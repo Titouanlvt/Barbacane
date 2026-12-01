@@ -50,6 +50,9 @@ pub enum Contenu {
     P12(Vec<u8>),
     /// Mot de passe provisoire d'un compte créé, remis au DEMANDEUR (séparation des remises).
     MotDePasse(String),
+    /// Clé de secours du disque d'une borne (v2.5.0), remise au demandeur après validation :
+    /// fichier texte prêt à télécharger (effacé de la mémoire à la remise ou à l'expiration).
+    CleSecours(zeroize::Zeroizing<String>),
 }
 
 pub struct RemiseP12 {
@@ -177,7 +180,7 @@ impl Web {
         )
     }
 
-    fn deposer_remise(
+    pub(crate) fn deposer_remise(
         &self,
         pour: &str,
         identifiant: &str,
@@ -374,6 +377,25 @@ impl Web {
                             c.adresse, c.port
                         ),
                     },
+                    None,
+                )
+            }
+            Operation::RemettreCleSecours { borne, nom } => {
+                let texte = self.ouvrir_cle_secours(borne, nom, &demande.par, &a, t)?;
+                let pour = format!("web:{}", demande.par);
+                self.deposer_remise(
+                    &pour,
+                    borne,
+                    Contenu::CleSecours(texte),
+                    crate::disques::REMISE_S,
+                    t,
+                );
+                self.auditer_web(&a, &action("cle-secours-ouverte", &[borne, &demande.par]))?;
+                (
+                    format!(
+                        "Clé de secours de la borne {nom} déchiffrée : remise au seul demandeur ({}), téléchargement unique dans « Disques des bornes » (1 h).",
+                        demande.par
+                    ),
                     None,
                 )
             }
@@ -712,15 +734,27 @@ impl Web {
         }))
     }
 
-    /// Retire une remise destinée à `u` (une seule fois).
-    fn retirer_remise(&self, jeton: &str, u: &Utilisateur, p12: bool, t: u64) -> Option<RemiseP12> {
+    /// Retire une remise destinée à `u` (une seule fois) ; `genre` : nature attendue.
+    pub(crate) fn retirer_remise_de(
+        &self,
+        jeton: &str,
+        u: &Utilisateur,
+        genre: fn(&Contenu) -> bool,
+        t: u64,
+    ) -> Option<RemiseP12> {
         let mut m = self.remises.lock().unwrap_or_else(|e| e.into_inner());
         m.retain(|_, x| x.expire_le > t);
         match m.get(jeton) {
-            Some(x) if x.pour == u.acteur() && matches!(x.contenu, Contenu::P12(_)) == p12 => {
-                m.remove(jeton)
-            }
+            Some(x) if x.pour == u.acteur() && genre(&x.contenu) => m.remove(jeton),
             _ => None,
+        }
+    }
+
+    fn retirer_remise(&self, jeton: &str, u: &Utilisateur, p12: bool, t: u64) -> Option<RemiseP12> {
+        if p12 {
+            self.retirer_remise_de(jeton, u, |c| matches!(c, Contenu::P12(_)), t)
+        } else {
+            self.retirer_remise_de(jeton, u, |c| matches!(c, Contenu::MotDePasse(_)), t)
         }
     }
 

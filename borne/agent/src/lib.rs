@@ -884,7 +884,11 @@ impl<C: Coffre> Agent<C> {
             barbacane_protocole::secours::sha256_hex(&octets),
             barbacane_protocole::secours::sha256_hex(&tete)
         );
-        if std::fs::read_to_string(self.chemin(secours::DEPOSE)).ok().as_deref() == Some(&marque) {
+        if std::fs::read_to_string(self.chemin(secours::DEPOSE))
+            .ok()
+            .as_deref()
+            == Some(&marque)
+        {
             return Ok(());
         }
         if let Some(c) = &d.cle {
@@ -893,7 +897,9 @@ impl<C: Coffre> Agent<C> {
             };
             let spki = hex::decode(&k.spki).context("clé d'échange")?;
             if barbacane_protocole::secours::sha256_hex(&spki) != c.cle_serveur {
-                eprintln!("agent : clé de secours chiffrée pour une autre clé du serveur : nouvelle clé demandée");
+                eprintln!(
+                    "agent : clé de secours chiffrée pour une autre clé du serveur : nouvelle clé demandée"
+                );
                 self.supprimer(secours::DEPOT)?;
                 return self.demander_secours(&k);
             }
@@ -929,7 +935,9 @@ impl<C: Coffre> Agent<C> {
     fn demander_secours(&self, k: &CleSecoursServeur) -> Result<()> {
         let o = encoder(k).map_err(|c| anyhow::anyhow!("demande : {c}"))?;
         ecrire_atomique(&self.chemin(secours::DEMANDE), &o, 0o600)?;
-        eprintln!("agent : clé d'échange du serveur reçue : création de la clé de secours demandée");
+        eprintln!(
+            "agent : clé d'échange du serveur reçue : création de la clé de secours demandée"
+        );
         Ok(())
     }
 

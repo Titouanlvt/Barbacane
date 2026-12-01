@@ -293,7 +293,11 @@ pub fn ouvrir(
     if z.len() != 32 || !c.valide() || sha256_hex(spki_serveur) != c.cle_serveur {
         return Err(EchecSecours);
     }
-    let d = |s: &str| data_encoding::HEXLOWER.decode(s.as_bytes()).map_err(|_| EchecSecours);
+    let d = |s: &str| {
+        data_encoding::HEXLOWER
+            .decode(s.as_bytes())
+            .map_err(|_| EchecSecours)
+    };
     let eph = d(&c.ephemere)?;
     let n: [u8; 12] = d(&c.nonce)?.try_into().map_err(|_| EchecSecours)?;
     let cle = cle_aead(z, &eph, serveur)?;
@@ -332,7 +336,9 @@ mod tests {
         let luks = "0b4a3d6e-1f2a-4c5d-8e9f-a0b1c2d3e4f5";
         let c = sceller(&spki, luks, cle.as_bytes()).unwrap();
         // Clé privée 1 : Z = coordonnée x du point éphémère.
-        let eph = data_encoding::HEXLOWER.decode(c.ephemere.as_bytes()).unwrap();
+        let eph = data_encoding::HEXLOWER
+            .decode(c.ephemere.as_bytes())
+            .unwrap();
         let z = &eph[1..33];
         assert_eq!(&*ouvrir(z, &spki, luks, &c).unwrap(), cle.as_bytes());
         // Données associées : autre disque, autre clé de serveur, chiffré altéré → refus.
@@ -361,7 +367,10 @@ mod tests {
             cle: Some(c.clone()),
             cree_le: 1,
         };
-        assert_eq!(decoder::<DepotSecours>(&encoder(&d).unwrap()), Ok(d.clone()));
+        assert_eq!(
+            decoder::<DepotSecours>(&encoder(&d).unwrap()),
+            Ok(d.clone())
+        );
         // Incohérences refusées : chiffré sans clé, non chiffré avec clé, uuid faux.
         let mut m = d.clone();
         m.cle = None;

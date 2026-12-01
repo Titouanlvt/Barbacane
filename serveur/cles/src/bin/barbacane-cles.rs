@@ -141,7 +141,9 @@ fn executer(args: &[String]) -> Result<ExitCode> {
             let d = match usage(cle)? {
                 Usage::Secret => m.importer_secret(cle, &std::fs::read(f)?)?,
                 Usage::Signature(_) => m.importer_cle(cle, &std::fs::read_to_string(f)?)?,
-                Usage::Echange => bail!("« {cle} » : clé d'échange née dans le TPM, jamais importée"),
+                Usage::Echange => {
+                    bail!("« {cle} » : clé d'échange née dans le TPM, jamais importée")
+                }
             };
             if !garder {
                 effacer_fichier(f).with_context(|| format!("effacement de {fichier}"))?;

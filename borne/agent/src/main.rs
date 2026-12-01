@@ -34,14 +34,15 @@ fn outil(args: &[String]) -> Result<bool> {
         }
         [c, spki, luks] if c == "sceller-secours" => {
             let mut sortie = zeroize::Zeroizing::new(String::new());
-            std::io::stdin()
-                .take(4096)
-                .read_to_string(&mut sortie)?;
+            std::io::stdin().take(4096).read_to_string(&mut sortie)?;
             let d = secours::sceller_depot(&hex::decode(spki)?, luks, &sortie, maintenant)?;
             println!("{}", serde_json::to_string(&d)?);
         }
         [c] if c == "depot-non-chiffre" => {
-            println!("{}", serde_json::to_string(&secours::depot_non_chiffre(maintenant))?);
+            println!(
+                "{}",
+                serde_json::to_string(&secours::depot_non_chiffre(maintenant))?
+            );
         }
         _ => return Ok(false),
     }

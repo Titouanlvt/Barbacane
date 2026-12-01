@@ -53,9 +53,10 @@ pub fn verifier_cle(config: &Config, demande: &[u8], maintenant: UnixTime) -> Re
     let (tete, inter) = chaine.split_first().context("chaîne du serveur vide")?;
     let mut ancres = RootCertStore::empty();
     ancres.add(ca)?;
-    let verif = WebPkiServerVerifier::builder_with_provider(Arc::new(ancres), Arc::new(fournisseur()))
-        .build()
-        .context("vérificateur")?;
+    let verif =
+        WebPkiServerVerifier::builder_with_provider(Arc::new(ancres), Arc::new(fournisseur()))
+            .build()
+            .context("vérificateur")?;
     let nom = ServerName::try_from(config.nom_serveur.clone()).context("nom du serveur")?;
     verif
         .verify_server_cert(tete, inter, &nom, &[], maintenant)
@@ -76,7 +77,12 @@ pub fn verifier_cle(config: &Config, demande: &[u8], maintenant: UnixTime) -> Re
 
 /// Dépôt d'une clé de secours fraîchement créée : `sortie` est la sortie standard de
 /// `systemd-cryptenroll --recovery-key` (la clé y est cherchée), chiffrée pour `spki`.
-pub fn sceller_depot(spki: &[u8], luks_uuid: &str, sortie: &str, cree_le: u64) -> Result<DepotSecours> {
+pub fn sceller_depot(
+    spki: &[u8],
+    luks_uuid: &str,
+    sortie: &str,
+    cree_le: u64,
+) -> Result<DepotSecours> {
     let cle = zeroize::Zeroizing::new(
         sortie
             .split_whitespace()

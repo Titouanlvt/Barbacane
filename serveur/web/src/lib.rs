@@ -15,6 +15,7 @@
 pub mod admin_comptes;
 pub mod annuaire;
 pub mod comptes;
+pub mod disques;
 pub mod html;
 pub mod http;
 pub mod iso_bornes;
@@ -502,7 +503,7 @@ pub fn droit_route(methode: &str, chemin: &str) -> Droit {
         }
         ("GET", "/comptes") => Droit::ConsulterComptes,
         ("GET", "/enrolement/demande" | "/bornes/revoquer" | iso_bornes::ROUTE) => Droit::Exploiter,
-        ("GET", quarantaine::ROUTE) => Droit::Administrer,
+        ("GET", quarantaine::ROUTE | disques::ROUTE) => Droit::Administrer,
         ("GET", _) => Droit::Consulter,
         ("POST", "/deconnexion" | "/mot-de-passe") => Droit::Consulter,
         (
@@ -1058,6 +1059,7 @@ impl Web {
             }
             journal::ROUTE_EXPORT => self.export_journal(u, t)?,
             quarantaine::ROUTE => self.page_quarantaine(u, t, None)?,
+            disques::ROUTE => self.page_disques(u, t, None)?,
             "/audit" => {
                 admin.stockage.auditer(
                     &u.acteur(),
@@ -1361,6 +1363,9 @@ impl Web {
             return Ok(rep);
         }
         if let Some(rep) = self.post_quarantaine(&r.chemin, f, u, t)? {
+            return Ok(rep);
+        }
+        if let Some(rep) = self.post_disques(&r.chemin, f, u, t)? {
             return Ok(rep);
         }
         if let Some(rep) = self.post_journal(&r.chemin, f, u, t)? {

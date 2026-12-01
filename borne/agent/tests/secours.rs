@@ -138,7 +138,10 @@ fn cle_de_secours_deposee_chiffree_ouverte_par_la_console() {
         "clé d'échange du TPM du serveur"
     );
     let d = sceller_depot(&spki, LUKS, &format!("🔐 clé :\n{CLE}\n"), 7).unwrap();
-    assert!(!serde_json::to_string(&d).unwrap().contains(CLE), "jamais en clair");
+    assert!(
+        !serde_json::to_string(&d).unwrap().contains(CLE),
+        "jamais en clair"
+    );
     std::fs::write(
         a.config.etat.join(secours::DEPOT),
         serde_json::to_vec(&d).unwrap(),
@@ -146,7 +149,11 @@ fn cle_de_secours_deposee_chiffree_ouverte_par_la_console() {
     .unwrap();
     std::fs::remove_file(a.config.etat.join(secours::DEMANDE)).unwrap();
     a.cycle();
-    assert!(a.config.etat.join(secours::DEPOSE).exists(), "{}", a.etat.message);
+    assert!(
+        a.config.etat.join(secours::DEPOSE).exists(),
+        "{}",
+        a.etat.message
+    );
     // Sur le serveur : fiche de la borne, chiffrée ; aucune trace de la clé en clair.
     let reg = b.config.registre.join("secours");
     let fiche = std::fs::read_to_string(reg.join(format!("{uuid}.json"))).unwrap();
@@ -156,7 +163,10 @@ fn cle_de_secours_deposee_chiffree_ouverte_par_la_console() {
     // Ouverture : socket « console » du service des clés seulement.
     let f: barbacane_passerelle::secours::FicheSecours = serde_json::from_str(&fiche).unwrap();
     let c = f.depot.cle.unwrap();
-    assert_eq!(b.cles_console.ouvrir_secours(LUKS, &c).unwrap().as_str(), CLE);
+    assert_eq!(
+        b.cles_console.ouvrir_secours(LUKS, &c).unwrap().as_str(),
+        CLE
+    );
     let passerelle = Client::new(b.config.cles.as_deref().unwrap());
     assert!(passerelle.ouvrir_secours(LUKS, &c).is_err());
     // Pas de second dépôt tant que rien ne change.
@@ -190,11 +200,21 @@ fn attestation_fausse_autre_ca_autre_nom_refuses() {
         .to_string();
     assert!(e.contains("FAUSSE"), "{e}");
     // Autre CA épinglée (CA des bornes : n'a pas émis le certificat du serveur).
-    let c = config_agent(&b, &b.pki.join("ca-bornes/cert.pem"), "passerelle.barbacane.invalid");
+    let c = config_agent(
+        &b,
+        &b.pki.join("ca-bornes/cert.pem"),
+        "passerelle.barbacane.invalid",
+    );
     assert!(verifier_cle(&c, &demande, UnixTime::now()).is_err());
     // Nom du serveur différent de celui de l'ISO.
-    let c = config_agent(&b, &b.pki.join("ca-serveur/cert.pem"), "autre.barbacane.invalid");
-    let e = verifier_cle(&c, &demande, UnixTime::now()).unwrap_err().to_string();
+    let c = config_agent(
+        &b,
+        &b.pki.join("ca-serveur/cert.pem"),
+        "autre.barbacane.invalid",
+    );
+    let e = verifier_cle(&c, &demande, UnixTime::now())
+        .unwrap_err()
+        .to_string();
     assert!(e.contains("NON authentifiée"), "{e}");
 }
 

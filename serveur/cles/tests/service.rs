@@ -245,7 +245,11 @@ fn cle_de_secours_des_bornes() {
     let ch = secours::sceller(&spki, luks, cle.as_bytes()).unwrap();
     // Ouverture : Console seulement ; jamais la passerelle (exposée aux bornes) ni les autres.
     for r in [Role::Passerelle, Role::Syslog, Role::Racine] {
-        let e = b.client(r).ouvrir_secours(luks, &ch).unwrap_err().to_string();
+        let e = b
+            .client(r)
+            .ouvrir_secours(luks, &ch)
+            .unwrap_err()
+            .to_string();
         assert!(e.contains("non permise"), "{r:?} : {e}");
     }
     assert_eq!(c.ouvrir_secours(luks, &ch).unwrap().as_str(), cle);

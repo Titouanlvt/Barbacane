@@ -362,10 +362,8 @@ impl Magasin {
                 Self::depuis_clair(u, &clair)?
             }
         };
-        if let (
-            Chargee::Logicielle { spki, .. } | Chargee::LogicielleEchange { spki, .. },
-            Some(p),
-        ) = (&chargee, &f.publique)
+        if let (Chargee::Logicielle { spki, .. } | Chargee::LogicielleEchange { spki, .. }, Some(p)) =
+            (&chargee, &f.publique)
             && hex::encode(spki) != *p
         {
             bail!("« {nom} » : clé publique différente de la fiche");
@@ -394,12 +392,9 @@ impl Magasin {
                 }
             }
             Usage::Echange => {
-                let paire = EcdsaKeyPair::from_pkcs8(
-                    alg_ring(Courbe::P256),
-                    clair,
-                    &SystemRandom::new(),
-                )
-                .map_err(|_| anyhow::anyhow!("clé d'échange PKCS#8 : P-256 attendue"))?;
+                let paire =
+                    EcdsaKeyPair::from_pkcs8(alg_ring(Courbe::P256), clair, &SystemRandom::new())
+                        .map_err(|_| anyhow::anyhow!("clé d'échange PKCS#8 : P-256 attendue"))?;
                 Chargee::LogicielleEchange {
                     spki: spki(Courbe::P256, paire.public_key().as_ref()),
                     pkcs8: Zeroizing::new(clair.to_vec()),

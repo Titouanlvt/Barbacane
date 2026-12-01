@@ -43,6 +43,8 @@ pub enum Rubrique {
     Audit,
     IsoBornes,
     Quarantaine,
+    /// Disques des bornes et clés de secours (v2.5.0).
+    Disques,
     Passages,
     Comptes,
     /// Page personnelle (mot de passe) : hors navigation.
@@ -111,6 +113,12 @@ const NAV: &[(Rubrique, &str, &str, &str)] = &[
         "/quarantaine",
         "Quarantaine",
         "<rect width=\"16\" height=\"11\" x=\"4\" y=\"10\" rx=\"2\"/><path d=\"M8 10V7a4 4 0 0 1 8 0v3\"/>",
+    ),
+    (
+        Rubrique::Disques,
+        "/disques",
+        "Disques des bornes",
+        "<rect width=\"18\" height=\"12\" x=\"3\" y=\"9\" rx=\"2\"/><path d=\"M7 9V6a5 5 0 0 1 10 0v3\"/><path d=\"M12 14v3\"/>",
     ),
     (
         Rubrique::Comptes,
