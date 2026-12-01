@@ -34,7 +34,7 @@ parcours_cles() {
         && ok "9 clés dans le TPM : 6 de signature dans le TPM (TLS, CA bornes et administrateurs reprises de la PKI de TEST ; audit, sauvegarde, Syslog nées dans le TPM), 3 secrets scellés" \
         || echec "clés du TPM : $(tr '\n' ' ' < "$SORTIE")"
     grep -qP '^audit\tTpm\tNeeDansLeTpm' "$SORTIE" && ok "clé d'audit née dans le TPM (non exportable)" || echec "clé d'audit : $(grep audit "$SORTIE")"
-    racine "ps -o user=,args= -C barbacane-cles; ls -l /dev/tpmrm0; ls -ld /run/barbacane-cles/*/socket"
+    racine "ps -o user:20=,args= -C barbacane-cles; ls -l /dev/tpmrm0; ls -ld /run/barbacane-cles/*/socket"
     grep -q '^barbacane-cles .*barbacane-cles servir' "$SORTIE" && ok "service des clés exécuté par le compte dédié barbacane-cles" \
         || echec "service des clés : $(head -2 "$SORTIE")"
     # 3. Signatures faites par le TPM : poignées de main TLS, émission, CRL, audit.
@@ -49,7 +49,7 @@ parcours_cles() {
     [ "$RC" = 0 ] && grep -q 'Journal intègre' "$SORTIE" \
         && ok "journal d'audit vérifié avec la clé publique du TPM : $(grep 'Journal intègre' "$SORTIE")" || echec "journal d'audit : $(head -3 "$SORTIE")"
     # 4. Passerelle : aucune clé, socket de son rôle seulement ; émission refusée.
-    racine "runuser -u barbacane-svc -- env XDG_RUNTIME_DIR=/run/user/\$(id -u barbacane-svc) podman inspect -f '{{range .Mounts}}{{.Source}}={{.Destination}} {{end}}' barbacane-passerelle"
+    racine "cd / && runuser -u barbacane-svc -- env XDG_RUNTIME_DIR=/run/user/\$(id -u barbacane-svc) podman inspect -f '{{range .Mounts}}{{.Source}}={{.Destination}} {{end}}' barbacane-passerelle"
     grep -q '/run/barbacane-cles/passerelle=/cles' "$SORTIE" && ! grep -q 'console' "$SORTIE" \
         && ok "conteneur de la passerelle : seule la socket « passerelle » du service des clés est montée" \
         || echec "montages de la passerelle : $(cat "$SORTIE")"

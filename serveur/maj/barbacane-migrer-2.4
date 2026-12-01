@@ -48,7 +48,8 @@ if [ "$SYSTEME" = 1 ]; then
 fi
 
 # ------------------------------------------------------------------ 0. mode et arrêt des services
-if openssl x509 -in "$SVC_H/pki/ca-bornes.pem" -noout -subject -issuer | grep -q TEST; then MODE=test; else MODE=production; fi
+MODE=production
+if openssl x509 -in "$SVC_H/pki/ca-bornes.pem" -noout -subject -issuer | grep -q TEST; then MODE=test; fi
 info "mode : $MODE$([ "$MODE" = test ] && echo ' (PKI de TEST : serveur de TEST, bandeau dans la Console)')"
 if [ "$SYSTEME" = 1 ]; then
     uid=$(id -u "$SVC")

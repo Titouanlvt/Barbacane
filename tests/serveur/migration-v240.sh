@@ -180,7 +180,7 @@ ca_administrateurs = $K/ca-administrateurs.pem
 racine = $K/racine.pem
 FIN
 mkdir -p "$W/tmp"
-if SYSTEME=0 ETC="$ETC" SVC_H="$H" K="$K" CONF="$K/cles.conf" CL="$N/barbacane-cles" AUDIT="$N/barbacane-audit" \
+if env SYSTEME=0 ETC="$ETC" SVC_H="$H" K="$K" CONF="$K/cles.conf" CL="$N/barbacane-cles" AUDIT="$N/barbacane-audit" \
     SOCKET_PASSERELLE="$W/run-cles/passerelle/socket" SOCKET_REGISTRE="$W/run-cles/console/socket" \
     SOCKET_WEB="$W/run-cles/console/socket" TMPDIR_CLES="$W/tmp" JOURNAL_SERVICE="$W/service-migration.log" \
     bash "$REPO/serveur/maj/barbacane-migrer-2.4" > "$W/migration.txt" 2>&1; then
