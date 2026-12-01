@@ -919,6 +919,7 @@ dependencies = [
 name = "barbacane-protocole"
 version = "2.4.0"
 dependencies = [
+ "argon2",
  "data-encoding",
  "serde",
  "serde_json",
