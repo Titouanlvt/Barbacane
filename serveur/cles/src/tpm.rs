@@ -28,6 +28,9 @@ const ATTR_PRIMAIRE: &str =
 const ATTR_SIGNATURE: &str = "sign|fixedtpm|fixedparent|sensitivedataorigin|userwithauth|noda";
 /// Clé de signature importée : pas de politique de duplication (authPolicy vide) → non exportable.
 const ATTR_IMPORT: &str = "sign|userwithauth|noda";
+/// Clé d'échange ECDH née dans le TPM (clé de secours des bornes, v2.5.0) : déchiffrement
+/// seulement (`tpm2_ecdhzgen`), jamais exportable.
+const ATTR_ECHANGE: &str = "decrypt|fixedtpm|fixedparent|sensitivedataorigin|userwithauth|noda";
 /// Données scellées (secret de 32 octets ou clé logicielle de repli).
 const ATTR_SCELLE: &str = "fixedtpm|fixedparent|userwithauth|noda";
 
@@ -227,6 +230,72 @@ impl Tpm {
         self.apres()?;
         res?;
         self.lire_blocs(&u, &r)
+    }
+
+    /// Nouvelle clé d'échange ECDH P-256 NÉE dans le TPM (jamais exportable).
+    pub fn creer_echange(&self) -> Result<Blocs> {
+        let _g = self.verrou();
+        let (u, r) = (self.passage("pub"), self.passage("priv"));
+        let res = self.outil(
+            "tpm2_create",
+            &[
+                "-Q",
+                "-C",
+                &self.chemin("primaire.ctx"),
+                "-G",
+                "ecc256:ecdh",
+                "-a",
+                ATTR_ECHANGE,
+                "-u",
+                &u.to_string_lossy(),
+                "-r",
+                &r.to_string_lossy(),
+            ],
+            None,
+        );
+        self.apres()?;
+        res?;
+        self.lire_blocs(&u, &r)
+    }
+
+    /// Secret ECDH `Z` (coordonnée x, 32 octets) entre la clé d'échange `nom` (chargée) et le
+    /// point P-256 non compressé `point` (65 octets), calculé dans le TPM (`tpm2_ecdhzgen`).
+    pub fn ecdh(&self, nom: &str, point: &[u8]) -> Result<zeroize::Zeroizing<Vec<u8>>> {
+        if point.len() != 65 || point[0] != 4 {
+            bail!("point P-256 non compressé attendu");
+        }
+        // TPM2B_ECC_POINT : taille totale, puis x et y précédés de leur taille.
+        let mut entree = vec![0x00, 0x44, 0x00, 0x20];
+        entree.extend_from_slice(&point[1..33]);
+        entree.extend_from_slice(&[0x00, 0x20]);
+        entree.extend_from_slice(&point[33..65]);
+        let _g = self.verrou();
+        let (p, z) = (self.passage("pt"), self.passage("z"));
+        std::fs::write(&p, &entree)?;
+        let res = self.outil(
+            "tpm2_ecdhzgen",
+            &[
+                "-Q",
+                "-c",
+                &self.chemin(&format!("{nom}.ctx")),
+                "-u",
+                &p.to_string_lossy(),
+                "-o",
+                &z.to_string_lossy(),
+            ],
+            None,
+        );
+        let _ = std::fs::remove_file(&p);
+        self.apres()?;
+        let lu = std::fs::read(&z).map(zeroize::Zeroizing::new);
+        effacer(&z);
+        res.with_context(|| format!("ECDH par la clé « {nom} » du TPM"))?;
+        let lu = lu?;
+        // Sortie : TPM2B_ECC_POINT (taille, x, y) ; Z = x.
+        if lu.len() < 36 || lu[2..4] != [0x00, 0x20] {
+            bail!("réponse ECDH du TPM inattendue");
+        }
+        Ok(zeroize::Zeroizing::new(lu[4..36].to_vec()))
     }
 
     /// Importe une clé privée ECDSA existante (PEM, migration 2.3.0) : après import, elle

@@ -15,7 +15,9 @@
 //!   exportables), ou scellées si la courbe manque ;
 //! - secrets de 32 octets (poivre des PIN, clé des pseudonymes, clé de quarantaine) : scellés,
 //!   descellés en mémoire du service seulement ; les calculs (Argon2id, HMAC, AES-GCM) sont
-//!   faits par le service, le secret ne lui sort jamais.
+//!   faits par le service, le secret ne lui sort jamais ;
+//! - clé d'échange ECDH P-256 `secours` (v2.5.0, clés de secours des bornes) : **née dans le
+//!   TPM**, déchiffrement seulement (`tpm2_ecdhzgen`), jamais exportable.
 //!
 //! Pas de politique liée aux PCR sur ces objets : le disque qui les porte est déjà scellé au
 //! PCR 7 (LUKS2) ; une politique PCR par objet ferait perdre les CA et le poivre à la première
@@ -44,6 +46,8 @@ use crate::tpm::{Blocs, Courbe, Tpm};
 pub enum Usage {
     Signature(Courbe),
     Secret,
+    /// Clé d'échange ECDH P-256 (déchiffrement des clés de secours des bornes, v2.5.0).
+    Echange,
 }
 
 /// Les clés du serveur (2.4.0).
@@ -57,6 +61,8 @@ pub const CLES: &[(&str, Usage)] = &[
     ("pseudonyme", Usage::Secret),
     ("poivre-pin", Usage::Secret),
     ("quarantaine", Usage::Secret),
+    // v2.5.0 : clés de secours du disque des bornes, chiffrées pour cette clé.
+    ("secours", Usage::Echange),
 ];
 
 pub fn usage(nom: &str) -> Result<Usage> {
@@ -126,6 +132,16 @@ enum Chargee {
         spki: Vec<u8>,
     },
     Secret(Zeroizing<[u8; 32]>),
+    /// Clé d'échange dans le TPM.
+    TpmEchange {
+        spki: Vec<u8>,
+    },
+    /// ESSAIS SEULEMENT (moteur « fichiers ») : clé d'échange PKCS#8 en mémoire ; l'ECDH est
+    /// calculé par `openssl pkeyutl -derive` (ring n'a pas d'ECDH à clé statique).
+    LogicielleEchange {
+        pkcs8: Zeroizing<Vec<u8>>,
+        spki: Vec<u8>,
+    },
 }
 
 /// Description publique d'une clé (`barbacane-cles etat`).
@@ -321,8 +337,12 @@ impl Magasin {
                 bail!("clé « {nom} » du TPM : moteur TPM nécessaire")
             }
             (Nature::Tpm, Moteur::Tpm(tpm)) => {
-                let Usage::Signature(courbe) = u else {
-                    bail!("« {nom} » : un secret ne peut pas être une clé du TPM");
+                let courbe = match u {
+                    Usage::Signature(c) => c,
+                    Usage::Echange => Courbe::P256,
+                    Usage::Secret => {
+                        bail!("« {nom} » : un secret ne peut pas être une clé du TPM")
+                    }
                 };
                 tpm.charger(nom, &Self::blocs(&f)?)?;
                 let spki = tpm.publique(nom)?;
@@ -330,7 +350,11 @@ impl Magasin {
                 if f.publique.as_deref() != Some(hex::encode(&spki).as_str()) {
                     bail!("« {nom} » : clé publique du TPM différente de la fiche");
                 }
-                Chargee::Tpm { courbe, spki }
+                if u == Usage::Echange {
+                    Chargee::TpmEchange { spki }
+                } else {
+                    Chargee::Tpm { courbe, spki }
+                }
             }
             (Nature::Scellee, Moteur::Tpm(tpm)) => {
                 tpm.charger(nom, &Self::blocs(&f)?)?;
@@ -338,7 +362,10 @@ impl Magasin {
                 Self::depuis_clair(u, &clair)?
             }
         };
-        if let (Chargee::Logicielle { spki, .. }, Some(p)) = (&chargee, &f.publique)
+        if let (
+            Chargee::Logicielle { spki, .. } | Chargee::LogicielleEchange { spki, .. },
+            Some(p),
+        ) = (&chargee, &f.publique)
             && hex::encode(spki) != *p
         {
             bail!("« {nom} » : clé publique différente de la fiche");
@@ -364,6 +391,18 @@ impl Magasin {
                 Chargee::Logicielle {
                     paire: Box::new(paire),
                     spki,
+                }
+            }
+            Usage::Echange => {
+                let paire = EcdsaKeyPair::from_pkcs8(
+                    alg_ring(Courbe::P256),
+                    clair,
+                    &SystemRandom::new(),
+                )
+                .map_err(|_| anyhow::anyhow!("clé d'échange PKCS#8 : P-256 attendue"))?;
+                Chargee::LogicielleEchange {
+                    spki: spki(Courbe::P256, paire.public_key().as_ref()),
+                    pkcs8: Zeroizing::new(clair.to_vec()),
                 }
             }
         })
@@ -412,9 +451,25 @@ impl Magasin {
                 tpm.charger(nom, &b)?;
                 f.publique = Some(hex::encode(tpm.publique(nom)?));
             }
+            (Moteur::Tpm(tpm), Usage::Echange) => {
+                // P-256 est obligatoire dans le profil PC Client : jamais de repli scellé.
+                let b = tpm.creer_echange()?;
+                f.nature = Nature::Tpm;
+                f.origine = Origine::NeeDansLeTpm;
+                f.tpm_public = Some(hex::encode(&b.public));
+                f.tpm_prive = Some(hex::encode(&b.prive));
+                tpm.charger(nom, &b)?;
+                f.publique = Some(hex::encode(tpm.publique(nom)?));
+            }
             (moteur, u) => {
                 let clair: Zeroizing<Vec<u8>> = match u {
                     Usage::Secret => Zeroizing::new(aleatoire::<32>().to_vec()),
+                    Usage::Echange => Zeroizing::new(
+                        EcdsaKeyPair::generate_pkcs8(alg_ring(Courbe::P256), &SystemRandom::new())
+                            .map_err(|_| anyhow::anyhow!("génération"))?
+                            .as_ref()
+                            .to_vec(),
+                    ),
                     Usage::Signature(c) => Zeroizing::new(
                         EcdsaKeyPair::generate_pkcs8(alg_ring(c), &SystemRandom::new())
                             .map_err(|_| anyhow::anyhow!("génération"))?
@@ -431,11 +486,11 @@ impl Magasin {
     }
 
     fn remplir_clair(&self, f: &mut Fiche, moteur: &Moteur, u: Usage, clair: &[u8]) -> Result<()> {
-        if let Usage::Signature(_) = u {
-            let Chargee::Logicielle { spki, .. } = Self::depuis_clair(u, clair)? else {
-                unreachable!()
-            };
-            f.publique = Some(hex::encode(spki));
+        match Self::depuis_clair(u, clair)? {
+            Chargee::Logicielle { spki, .. } | Chargee::LogicielleEchange { spki, .. } => {
+                f.publique = Some(hex::encode(spki))
+            }
+            _ => (),
         }
         match moteur {
             Moteur::Tpm(tpm) => {
@@ -556,8 +611,24 @@ impl Magasin {
     /// Clé publique (SubjectPublicKeyInfo DER).
     pub fn publique(&self, nom: &str) -> Result<Vec<u8>> {
         match &*self.obtenir(nom)? {
-            Chargee::Tpm { spki, .. } | Chargee::Logicielle { spki, .. } => Ok(spki.clone()),
+            Chargee::Tpm { spki, .. }
+            | Chargee::Logicielle { spki, .. }
+            | Chargee::TpmEchange { spki }
+            | Chargee::LogicielleEchange { spki, .. } => Ok(spki.clone()),
             Chargee::Secret(_) => bail!("« {nom} » est un secret"),
+        }
+    }
+
+    /// Secret ECDH `Z` (32 octets) entre la clé d'échange `nom` et un point P-256 non
+    /// compressé ; calculé dans le TPM (moteur « fichiers » : par openssl, essais seulement).
+    pub fn ecdh(&self, nom: &str, point_pair: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
+        match &*self.obtenir(nom)? {
+            Chargee::TpmEchange { .. } => match &self.moteur {
+                Moteur::Tpm(tpm) => tpm.ecdh(nom, point_pair),
+                Moteur::Fichiers => bail!("moteur"),
+            },
+            Chargee::LogicielleEchange { pkcs8, .. } => ecdh_openssl(pkcs8, point_pair),
+            _ => bail!("« {nom} » n'est pas une clé d'échange"),
         }
     }
 
@@ -574,6 +645,9 @@ impl Magasin {
                 .as_ref()
                 .to_vec()),
             Chargee::Secret(_) => bail!("« {nom} » est un secret"),
+            Chargee::TpmEchange { .. } | Chargee::LogicielleEchange { .. } => {
+                bail!("« {nom} » est une clé d'échange : aucune signature")
+            }
         }
     }
 
@@ -584,4 +658,42 @@ impl Magasin {
             _ => bail!("« {nom} » n'est pas un secret"),
         }
     }
+}
+
+/// ECDH par openssl (moteur « fichiers », ESSAIS SEULEMENT) : clé PEM et point du pair dans un
+/// dossier temporaire 0700 effacé aussitôt.
+fn ecdh_openssl(pkcs8: &[u8], point_pair: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
+    point(Courbe::P256, &spki(Courbe::P256, point_pair))?;
+    let d = std::env::temp_dir().join(format!(
+        "barbacane-cles-ecdh-{}-{}",
+        std::process::id(),
+        hex::encode(aleatoire::<8>())
+    ));
+    std::fs::DirBuilder::new().mode(0o700).create(&d)?;
+    let k = d.join("k.pem");
+    let p = d.join("p.der");
+    let r = (|| -> Result<Zeroizing<Vec<u8>>> {
+        let mut o = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&k)?;
+        o.write_all(pem_pkcs8(pkcs8).as_bytes())?;
+        std::fs::write(&p, spki(Courbe::P256, point_pair))?;
+        let s = std::process::Command::new("openssl")
+            .args(["pkeyutl", "-derive", "-inkey"])
+            .arg(&k)
+            .args(["-peerkey"])
+            .arg(&p)
+            .args(["-peerform", "DER"])
+            .output()
+            .context("openssl (moteur « fichiers »)")?;
+        if !s.status.success() || s.stdout.len() != 32 {
+            bail!("ECDH (openssl) en échec");
+        }
+        Ok(Zeroizing::new(s.stdout))
+    })();
+    crate::tpm::effacer(&k);
+    let _ = std::fs::remove_dir_all(&d);
+    r
 }

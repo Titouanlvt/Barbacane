@@ -161,6 +161,19 @@ impl Client {
         })
     }
 
+    /// Clé de secours d'une borne, en clair (v2.5.0 ; socket « console » seulement, après
+    /// double validation dans la Console). Effacée de la mémoire à la destruction.
+    pub fn ouvrir_secours(
+        &self,
+        luks_uuid: &str,
+        cle: &barbacane_protocole::secours::CleSecoursChiffree,
+    ) -> Result<zeroize::Zeroizing<String>> {
+        Ok(zeroize::Zeroizing::new(self.texte(&Requete::OuvrirSecours {
+            luks_uuid: luks_uuid.into(),
+            cle: cle.clone(),
+        })?))
+    }
+
     pub fn nouvelle_cle_syslog(&self, cn: &str) -> Result<String> {
         self.texte(&Requete::NouvelleCleSyslog { cn: cn.into() })
     }

@@ -229,3 +229,31 @@ fn production_refuse_la_pki_de_test_et_les_fichiers() {
     // Refus au démarrage d'un service de production avec la CA de TEST : tests/serveur/tpm.sh
     // (moteur TPM, swtpm).
 }
+
+#[test]
+fn cle_de_secours_des_bornes() {
+    use barbacane_protocole::secours;
+    let b = banc();
+    let p = b.client(Role::Passerelle);
+    let c = b.client(Role::Console);
+    // Clé publique d'échange P-256, lisible par la passerelle (remise aux bornes).
+    let spki = p.publique("secours").unwrap();
+    assert!(secours::point_p256(&spki).is_some());
+    assert_eq!(c.publique("secours").unwrap(), spki);
+    let cle = "cbdefghi-jklnrtuv-cbdefghi-jklnrtuv-cbdefghi-jklnrtuv-cbdefghi-jklnrtuv";
+    let luks = "0b4a3d6e-1f2a-4c5d-8e9f-a0b1c2d3e4f5";
+    let ch = secours::sceller(&spki, luks, cle.as_bytes()).unwrap();
+    // Ouverture : Console seulement ; jamais la passerelle (exposée aux bornes) ni les autres.
+    for r in [Role::Passerelle, Role::Syslog, Role::Racine] {
+        let e = b.client(r).ouvrir_secours(luks, &ch).unwrap_err().to_string();
+        assert!(e.contains("non permise"), "{r:?} : {e}");
+    }
+    assert_eq!(c.ouvrir_secours(luks, &ch).unwrap().as_str(), cle);
+    // Autre disque (données associées) : refus.
+    assert!(
+        c.ouvrir_secours("0b4a3d6e-1f2a-4c5d-8e9f-a0b1c2d3e4f6", &ch)
+            .is_err()
+    );
+    // Aucune signature par la clé d'échange, et elle n'est jamais exportée.
+    assert!(c.signer("secours", b"m").is_err());
+}

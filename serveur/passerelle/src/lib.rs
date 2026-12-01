@@ -18,6 +18,7 @@ pub mod outils;
 pub mod passages;
 pub mod quarantaine;
 pub mod registre;
+pub mod secours;
 pub mod syslog;
 pub mod utilisateurs;
 
@@ -39,6 +40,9 @@ use barbacane_protocole::maj::{
 use barbacane_protocole::passage::{AccuseRapportPassage, RapportPassage, route as route_passage};
 use barbacane_protocole::quarantaine::{
     AccuseQuarantaine, DepotQuarantaine, route as route_quarantaine,
+};
+use barbacane_protocole::secours::{
+    AccuseSecours, CleSecoursServeur, DemandeCleSecours, DepotSecours, route as route_secours,
 };
 use barbacane_protocole::utilisateurs::{
     DemandeChangementPin, DemandePolitique, DemandeVerification, route as route_utilisateurs,
@@ -672,6 +676,8 @@ const ROUTES_SERVICE: &[(&str, &str, usize)] = &[
         route_quarantaine::DEPOT,
         DepotQuarantaine::TAILLE_MAX,
     ),
+    ("POST", route_secours::CLE, DemandeCleSecours::TAILLE_MAX),
+    ("POST", route_secours::DEPOT, DepotSecours::TAILLE_MAX),
 ];
 
 // ───────────────────────────── Passerelle ─────────────────────────────────────────────────────
@@ -733,6 +739,40 @@ impl Passerelle {
     /// Quarantaine (dossier `quarantaine/` du registre ; désactivée par défaut).
     pub fn quarantaine(&self) -> Result<quarantaine::Quarantaine> {
         quarantaine::Quarantaine::ouvrir(&self.stockage)
+    }
+
+    /// Clés de secours des bornes (dossier `secours/` du registre, v2.5.0).
+    pub fn secours(&self) -> Result<secours::Secours> {
+        secours::Secours::ouvrir(&self.stockage)
+    }
+
+    /// Clé publique d'échange du serveur (née dans son TPM) et son attestation : signature de
+    /// l'énoncé par la clé TLS du serveur, vérifiée par la borne avec la chaîne épinglée.
+    /// Sans service des clés (essais en fichiers) : route non servie.
+    fn cle_secours(&self, t: u64) -> Result<CleSecoursServeur> {
+        let Some(c) = self.config.client_cles() else {
+            return Err(Refus(CodeErreur::Introuvable).into());
+        };
+        let spki = c.publique("secours").map_err(|e| {
+            eprintln!("passerelle : clé d'échange « secours » indisponible : {e:#}");
+            Refus(CodeErreur::Introuvable)
+        })?;
+        let enonce = barbacane_protocole::secours::enonce_attestation(&spki);
+        let cle = self.config.cle_tls()?;
+        let signataire = cle
+            .choose_scheme(&[rustls::SignatureScheme::ECDSA_NISTP256_SHA256])
+            .context("clé TLS du serveur : ECDSA P-256 attendue")?;
+        let attestation = signataire
+            .sign(&enonce)
+            .map_err(|e| anyhow::anyhow!("attestation : {e}"))?;
+        Ok(CleSecoursServeur {
+            version: VERSION,
+            spki: hex::encode(&spki),
+            attestation: hex::encode(attestation),
+            chaine_pem: std::fs::read_to_string(&self.config.chaine_serveur)
+                .context("chaîne du serveur")?,
+            heure_serveur: t,
+        })
     }
 
     /// Dépôt des mises à jour (dossier `maj/` du registre).
@@ -994,6 +1034,23 @@ impl Passerelle {
                         version: VERSION,
                         element: e.id,
                         expire_le: e.expire_le,
+                        heure_serveur: t,
+                    },
+                )
+            }
+            route_secours::CLE => {
+                let _: DemandeCleSecours = decoder(&r.corps).map_err(Refus)?;
+                self.authentifier(id, t)?;
+                json(200, &self.cle_secours(t)?)
+            }
+            route_secours::DEPOT => {
+                let d: DepotSecours = decoder(&r.corps).map_err(Refus)?;
+                self.authentifier(id, t)?;
+                self.secours()?.recevoir(&id.uuid, &d, ACTEUR, t)?;
+                json(
+                    200,
+                    &AccuseSecours {
+                        version: VERSION,
                         heure_serveur: t,
                     },
                 )

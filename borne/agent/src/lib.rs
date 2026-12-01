@@ -18,6 +18,8 @@
 //!
 //! - **rapports de passage** ([`file`]) : déposés par admind (tailles, empreintes, verdicts),
 //!   revalidés, envoyés sur `/rapport/passage`, retirés seulement après l'accusé `200`.
+//! - **clé de secours du disque** ([`secours`], v2.5.0) : clé d'échange du serveur demandée
+//!   pour le service root qui crée la clé de secours ; dépôt chiffré transmis, jamais lu.
 //!
 //! Aucune donnée ni nom de fichier n'est envoyé (D2) : le battement ne porte que des compteurs,
 //! les rapports de passage que des tailles, empreintes et verdicts.
@@ -27,6 +29,7 @@ pub mod coffre;
 pub mod config;
 pub mod file;
 pub mod maj;
+pub mod secours;
 pub mod transport;
 pub mod utilisateurs;
 
@@ -40,6 +43,9 @@ use barbacane_protocole::maj::{
     route as route_maj,
 };
 use barbacane_protocole::passage::{AccuseRapportPassage, RapportPassage, route as route_passage};
+use barbacane_protocole::secours::{
+    AccuseSecours, CleSecoursServeur, DemandeCleSecours, DepotSecours, route as route_secours,
+};
 use barbacane_protocole::{
     AccuseDemande, Battement, CodeErreur, ConsultationDemande, Decision, DemandeEnrolement,
     DemandeRenouvellement, EtatBorne, EtatDemande, Jeton, Message, ReponseCertificat,
@@ -580,6 +586,10 @@ impl<C: Coffre> Agent<C> {
                     eprintln!("agent : rapports de passage : {e:#}");
                     self.etat.message = format!("liaison établie ; rapports de passage : {e:#}");
                 }
+                if let Err(e) = self.suivre_secours() {
+                    eprintln!("agent : clé de secours : {e:#}");
+                    self.etat.message = format!("liaison établie ; clé de secours : {e:#}");
+                }
                 Ok(Duration::from_secs(a.prochain_battement_s.into()))
             }
             Reponse::Erreur(CodeErreur::BorneRefusee) => self.refuser("borne_refusee"),
@@ -806,6 +816,121 @@ impl<C: Coffre> Agent<C> {
             eprintln!("agent : {n} rapport(s) de passage transmis");
         }
         Ok(n)
+    }
+
+    /// Clé d'échange du serveur et son attestation ; `None` si le serveur ne la propose pas
+    /// (serveur antérieur à la 2.5.0, ou sans service des clés).
+    fn cle_secours(&self) -> Result<Option<CleSecoursServeur>> {
+        let corps = encoder(&DemandeCleSecours { version: VERSION })
+            .map_err(|c| anyhow::anyhow!("demande : {c}"))?;
+        let (statut, reponse) = self
+            .client
+            .requete(
+                self.adresse_service(),
+                Some(self.identite()?),
+                "POST",
+                route_secours::CLE,
+                &corps,
+            )
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
+        match interpreter::<CleSecoursServeur>(statut, 200, &reponse)? {
+            Reponse::Ok(k) => Ok(Some(k)),
+            Reponse::Erreur(CodeErreur::Introuvable) => Ok(None),
+            Reponse::Erreur(code) => bail!("clé d'échange refusée : {code}"),
+        }
+    }
+
+    /// Fichier d'état borné (`None` s'il n'existe pas ; supprimé s'il n'est pas un fichier
+    /// ordinaire ou s'il est trop gros).
+    fn lire_borne(&self, nom: &str) -> Result<Option<Vec<u8>>> {
+        let c = self.chemin(nom);
+        match std::fs::symlink_metadata(&c) {
+            Ok(m) if m.file_type().is_file() && m.len() <= secours::TAILLE_MAX => {
+                Ok(Some(std::fs::read(&c)?))
+            }
+            Ok(_) => {
+                self.supprimer(nom)?;
+                bail!("{nom} refusé (pas un fichier ordinaire, ou trop gros) : supprimé")
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e).with_context(|| format!("lecture de {nom}")),
+        }
+    }
+
+    /// Clé de secours (v2.5.0) : sans dépôt préparé, demande la clé d'échange du serveur pour
+    /// le service root ; avec un dépôt, le transmet (une fois par identité de la borne). Si le
+    /// dépôt a été chiffré pour une autre clé d'échange (serveur réinstallé), une nouvelle clé
+    /// de secours est demandée.
+    pub fn suivre_secours(&mut self) -> Result<()> {
+        let Some(octets) = self.lire_borne(secours::DEPOT)? else {
+            if self.chemin(secours::DEMANDE).exists() {
+                return Ok(());
+            }
+            if let Some(k) = self.cle_secours()? {
+                self.demander_secours(&k)?;
+            }
+            return Ok(());
+        };
+        let d: DepotSecours = match decoder(&octets) {
+            Ok(d) => d,
+            Err(c) => {
+                self.supprimer(secours::DEPOT)?;
+                bail!("dépôt de secours invalide ({c}) : supprimé");
+            }
+        };
+        let tete = self.identite()?.chaine[0].to_vec();
+        let marque = format!(
+            "{}:{}",
+            barbacane_protocole::secours::sha256_hex(&octets),
+            barbacane_protocole::secours::sha256_hex(&tete)
+        );
+        if std::fs::read_to_string(self.chemin(secours::DEPOSE)).ok().as_deref() == Some(&marque) {
+            return Ok(());
+        }
+        if let Some(c) = &d.cle {
+            let Some(k) = self.cle_secours()? else {
+                return Ok(());
+            };
+            let spki = hex::decode(&k.spki).context("clé d'échange")?;
+            if barbacane_protocole::secours::sha256_hex(&spki) != c.cle_serveur {
+                eprintln!("agent : clé de secours chiffrée pour une autre clé du serveur : nouvelle clé demandée");
+                self.supprimer(secours::DEPOT)?;
+                return self.demander_secours(&k);
+            }
+        }
+        let (statut, reponse) = self
+            .client
+            .requete(
+                self.adresse_service(),
+                Some(self.identite()?),
+                "POST",
+                route_secours::DEPOT,
+                &octets,
+            )
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
+        match interpreter::<AccuseSecours>(statut, 200, &reponse)? {
+            Reponse::Ok(_) => {
+                ecrire_atomique(&self.chemin(secours::DEPOSE), marque.as_bytes(), 0o600)?;
+                eprintln!(
+                    "agent : {} transmis au serveur",
+                    if d.disque_chiffre {
+                        "clé de secours chiffrée"
+                    } else {
+                        "état « disque NON chiffré »"
+                    }
+                );
+                Ok(())
+            }
+            Reponse::Erreur(CodeErreur::Introuvable) => Ok(()),
+            Reponse::Erreur(code) => bail!("dépôt refusé : {code}"),
+        }
+    }
+
+    fn demander_secours(&self, k: &CleSecoursServeur) -> Result<()> {
+        let o = encoder(k).map_err(|c| anyhow::anyhow!("demande : {c}"))?;
+        ecrire_atomique(&self.chemin(secours::DEMANDE), &o, 0o600)?;
+        eprintln!("agent : clé d'échange du serveur reçue : création de la clé de secours demandée");
+        Ok(())
     }
 
     /// Âge de la base antivirale la plus récente (0 si illisible).

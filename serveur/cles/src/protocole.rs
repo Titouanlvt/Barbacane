@@ -73,6 +73,12 @@ pub enum Requete {
         aad: String,
         enveloppe: String,
     },
+    /// Ouvre la clé de secours chiffrée d'une borne (v2.5.0) : ECDH par la clé d'échange
+    /// `secours` du TPM, puis AES-256-GCM ; Console seulement (après double validation).
+    OuvrirSecours {
+        luks_uuid: String,
+        cle: barbacane_protocole::secours::CleSecoursChiffree,
+    },
     /// Nouvelle clé client Syslog (née dans le TPM) ; renvoie sa demande de certificat.
     NouvelleCleSyslog {
         cn: String,

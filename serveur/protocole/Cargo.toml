@@ -10,3 +10,6 @@ license.workspace = true
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 data-encoding = "2.11.1"
+# Clé de secours des bornes (v2.5.0) : ECIES P-256, HKDF, AES-256-GCM (déjà dans Cargo.lock).
+ring = "0.17.14"
+zeroize = "1.9.1"
