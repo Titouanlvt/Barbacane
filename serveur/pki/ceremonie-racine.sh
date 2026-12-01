@@ -29,7 +29,12 @@ umask 077
 export LC_ALL=C.UTF-8
 VERSION_SCRIPT=2.4.0
 MOTIFS="unspecified keyCompromise CACompromise affiliationChanged superseded cessationOfOperation"
-erreur() { echo "CÉRÉMONIE : ÉCHEC : $*" >&2; exit 1; }
+PV=''
+erreur() {
+    echo "CÉRÉMONIE : ÉCHEC : $*" >&2
+    [ -z "$PV" ] || echo "CÉRÉMONIE INTERROMPUE ($(date -u '+%H:%M:%S') UTC) : $*" >> "$PV"
+    exit 1
+}
 CMD=${1:-}; [ $# -gt 0 ] && shift
 [ -n "$CMD" ] || { sed -n '2,32p' "$0"; exit 2; }
 command -v openssl >/dev/null || erreur "openssl absent du poste"
@@ -111,11 +116,11 @@ authorityKeyIdentifier = keyid:always
 [ crl_ext ]
 authorityKeyIdentifier = keyid:always
 FIN
-    export OPENSSL_CONF="$T/openssl.cnf" SAN="DNS:inutilise.invalid"
+    export OPENSSL_CONF="$T/openssl.cnf" SAN="DNS:inutilise.invalid" CA_DIR="$T"
 }
 nouvelle_base() { mkdir -p "$1/emis"; : > "$1/index.txt"; openssl rand -hex 16 > "$1/serial"; echo 01 > "$1/crlnumber"; }
 chiffrer() { # CLÉ_CLAIRE SORTIE
-    openssl pkcs8 -topk8 -in "$1" -scrypt -scrypt_N 262144 -scrypt_r 8 -scrypt_p 1 -v2 aes-256-cbc \
+    openssl pkcs8 -topk8 -in "$1" -scrypt -scrypt_N 16384 -scrypt_r 8 -scrypt_p 16 -v2 aes-256-cbc \
         -passout "file:$T/phrase" -out "$2"
 }
 dechiffrer() { # CLÉ_CHIFFRÉE SORTIE (tmpfs)
@@ -191,7 +196,7 @@ initialiser)
     pv "EMPREINTE SHA-256 DE LA RACINE (à lire à voix haute, à publier hors bande) : $(empreinte "$T/racine.pem")"
     pv "CA serveur : $(empreinte "$T/ca-serveur.pem") (3 ans, nameConstraints : DNS passerelle.barbacane.invalid)"
     pv "CRL de la racine : 1 an ($(openssl crl -in "$T/crl-racine.pem" -noout -nextupdate))"
-    pv "Clés chiffrées : PKCS#8, scrypt (N=2^18, r=8, p=1), AES-256-CBC ; phrase en deux moitiés (une par détenteur)"
+    pv "Clés chiffrées : PKCS#8, scrypt (N=2^14, r=8, p=16 : 16 Mio, coût équivalent à N=2^18 ; limite mémoire d’openssl), AES-256-CBC ; phrase en deux moitiés (une par détenteur)"
     fin_pv
     ;;
 signer)
@@ -226,7 +231,8 @@ signer)
             -extensions "v3_${c//-/_}" -days 1095 -subj "/CN=$cn/O=Barbacane" -in "$X/demandes/$c.csr" -out "$X/signes/$c.pem" 2>/dev/null
         pv "$c : CN=$cn ; 3 ans ; série $(openssl x509 -in "$X/signes/$c.pem" -noout -serial | cut -d= -f2) ; $(empreinte "$X/signes/$c.pem")"
     done
-    san=$(openssl req -in "$X/demandes/serveur.csr" -noout -ext subjectAltName 2>/dev/null | tail -n +2 | tr -d ' ' | sed 's/IPAddress:/IP:/g')
+    san=$(openssl req -in "$X/demandes/serveur.csr" -noout -text | sed -n '/X509v3 Subject Alternative Name/{n;p;}' \
+        | tr -d ' ' | sed 's/IPAddress:/IP:/g' || true)
     [ -n "$san" ] && [[ "$san" =~ ^[A-Za-z0-9.:,-]+$ ]] || erreur "serveur.csr : noms (SAN) absents ou refusés"
     cn=$(sujet "$X/demandes/serveur.csr"); [[ "$cn" =~ ^[A-Za-z0-9\ ._:-]{1,64}$ ]] || erreur "serveur : nom commun refusé"
     SAN=$san CA_DIR="$T/base/ca-serveur" openssl ca -batch -notext -keyfile "$T/ca-serveur.cle.pem" -cert "$CF/ca-serveur.pem" \
