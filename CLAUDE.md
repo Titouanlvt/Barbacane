@@ -1,8 +1,8 @@
 # Notes pour Claude Code — projet BARBACANE
 
 Borne autonome de décontamination USB (Debian 13) et suite en ligne (Serveur Barbacane, Borne connectée,
-Console, Liaison bornes, Journal, Quarantaine). Versions publiées : v1.0.0 à v2.2.0 (19–22/11/2026) ;
-en cours : v2.3.0 (journal structuré, Syslog, conservation), feuille de route dans `AVANCEMENT.md`. Dépôt **autonome**
+Console, Liaison bornes, Journal, Quarantaine). Versions publiées : v1.0.0 à v2.3.0 (19–23/11/2026) ;
+en cours : v2.4.0 (clés dans le TPM, CA hors passerelle, PKI de production), feuille de route dans `AVANCEMENT.md`. Dépôt **autonome**
 `Titouanlvt/Barbacane` (plus de dépôt amont ni de dépendance externe au projet), géré
 par Claude. Le noyau de lecture USB provient d'usbsas (CEA) et vit dans `noyau/`.
 
@@ -27,7 +27,7 @@ par Claude. Le noyau de lecture USB provient d'usbsas (CEA) et vit dans `noyau/`
 
 ## Organisation
 `noyau/` (crates usbsas, chemins relatifs entre elles) · `borne/` (client, analyzer, admind,
-parcours, update, optique, agent) · `serveur/` (PKI, passerelle, audit, web, ISO serveur) · `systeme/` (ISO, deb, systemd, durcissement) · `tests/` · `docs/`.
+parcours, update, optique, agent) · `serveur/` (PKI et cérémonie, service des clés `cles`, passerelle, audit, web, ISO serveur) · `systeme/` (ISO, deb, systemd, durcissement) · `tests/` · `docs/`.
 Un seul workspace Cargo ; `.cargo/config.toml` fait pointer `USBSAS_BIN_PATH` sur
 `target/release` (binaires mock des tests). Clippy strict sur les crates de la borne seulement.
 
@@ -80,6 +80,11 @@ Un seul workspace Cargo ; `.cargo/config.toml` fait pointer `USBSAS_BIN_PATH` su
 - CI publique lisible sans `gh` : `curl api.github.com/repos/Titouanlvt/Barbacane/actions/runs`.
 - Journal d'audit (v2.3.0) : schéma chaîné version 2, segments dans `registre/audit-segments/` ;
   lire TOUT le journal avec `Journal::contenus()`/`verifier_tout()`, jamais `lire()` seul (journal actif).
+- v2.4.0 : le serveur n'a AUCUNE clé en fichier ; tout passe par `barbacane-cles` (TPM, sockets par
+  rôle). Configs en mode `production` par défaut : les tests et scripts d'essai doivent écrire
+  `mode = test` (clés en fichiers ou service « fichiers »). swtpm direct (sans gestionnaire) : vider
+  les objets transitoires (`tpm2_flushcontext -t`, fait par `tpm.rs`). Bancs : `tests/serveur/tpm.sh`,
+  `migration-v240.sh`, `ceremonie-qemu.sh` (live Debian 13.8 dans `/travail/serveur-cache`).
 - Banc serveur v2.3.0 : `MDP_ADMIN=…` active `tests/serveur/qemu-journal.sh` (console série en root,
   horloge de la VM avancée, collecteur Syslog de test sur l'hôte du banc via guestfwd 10.0.3.100).
 

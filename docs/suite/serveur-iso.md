@@ -152,7 +152,8 @@ correspondante). La mise à l'heure initiale de l'horloge matérielle se fait à
   `port_enrolement`, `chaine_serveur`, `cle_serveur`, `ca_bornes`, `cle_ca_bornes` dans `/pki` ;
   `crl_bornes`, `registre` dans `/etat`. Contrôlé par `tests/iso/serveur-config.sh` (la vraie
   passerelle, `--verifier-config`, CI locale).
-- **Clé de la CA bornes** : la passerelle **signe** les certificats des bornes à l'enrôlement
+- **v2.4.0** : la passerelle ne détient plus AUCUNE clé (`cles-tpm.md`) ; le paragraphe suivant
+  décrit la 2.3.0. **Clé de la CA bornes** : la passerelle **signe** les certificats des bornes à l'enrôlement
   (et la CRL à chaque révocation) : la clé privée de la CA bornes (CA intermédiaire en ligne,
   politique-certification.md) est donc sur le serveur. **Production** : déposée par la cérémonie
   dans `~barbacane-svc/pki/cle-ca-bornes.pem` (0400) avec `chaine.pem`, `cle.pem`, `ca-bornes.pem`
@@ -217,8 +218,9 @@ correspondante). La mise à l'heure initiale de l'horloge matérielle se fait à
    PKI ; le stockage des images est exclu, il se recharge depuis l'ISO), propriétaires numériques,
    ACL, attributs étendus ;
 2. **manifeste SHA-384** de chaque fichier + métadonnées (date, hôte, version) ;
-3. **signature** ECDSA P-384/SHA-384 par la clé du serveur (`signature.cle.pem`, créée à
-   l'installation ; l'empreinte de son certificat est à consigner hors du serveur) ;
+3. **signature** ECDSA P-384/SHA-384 par la clé du serveur : v2.4.0, clé née dans le TPM, signature
+   d'un condensé SHA-384 du paquet (format 2) ; clé publique `signature.pub` à consigner hors du
+   serveur (2.3.0 : `signature.cle.pem` en fichier, CMS signé, format 1 toujours lu) ;
 4. **chiffrement** AES-256-GCM (AuthEnvelopedData) pour le **certificat de la clé de sauvegarde**
    (ECDH P-384) : la clé privée est créée sur le poste hors ligne (`cles-destinataire`, protégée par
    une phrase) et reste au coffre ; **le serveur ne peut pas relire ses propres sauvegardes** ;

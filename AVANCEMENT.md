@@ -1,4 +1,4 @@
-# Avancement — Barbacane (état au 23/11/2026, v2.3.0 publiée)
+# Avancement — Barbacane (état au 01/12/2026, v2.4.0 prête sur la branche `v240`)
 
 ## Versions publiées
 - **v1.0.0** (19/11/2026) : borne hors ligne — [notes](docs/notes-de-version/v1.0.0.md),
@@ -66,23 +66,32 @@ signée) et purge, purge des sauvegardes ; consultations journalisées ; migrati
 ([notes](docs/notes-de-version/v2.3.0.md), références `docs/suite/journal-*.md`). Écarts E1 n° 1 et
 n° 3 traités. Choix à valider : `docs/suite/decisions.md` (23/11, v2.3.0).
 
+## v2.4.0 (branche `v240`, preuves faites, non fusionnée) : clés dans le TPM, CA hors de la passerelle, PKI de production
+Service des clés `barbacane-cles` (TPM 2.0 générique par tpm2-tools, compte dédié, sockets par rôle) :
+toutes les clés et secrets du serveur dans le TPM, aucune clé privée en fichier ; CA bornes et
+administrateurs hors de la passerelle (profils fixés, CRL qui ne fait que grossir) ; mode production
+par défaut (PKI de TEST refusée), mode test visible ; cérémonie de la racine hors ligne scriptée
+(`ceremonie-racine.sh`, procès-verbaux, 2 clés USB chiffrées), `barbacane-pki` ; sauvegardes signées
+par le TPM ; migration 2.3.0 (`barbacane-migrer-2.4`, transition signée de la clé d'audit). Écart E1
+n° 2 traité ([notes](docs/notes-de-version/v2.4.0.md), [référence](docs/suite/cles-tpm.md)).
+Choix à valider : `docs/suite/decisions.md` (01/12, v2.4.0).
+
 ## Reporté après 2.0.2 (reprend les [notes v2.0.0](docs/notes-de-version/v2.0.0.md))
-- **PKI et passerelle** : clés dans le TPM, refus des certificats TEST en production, CRL de la
-  racine et republication quotidienne, service PKI séparé, racine du lab sur VM sans réseau ;
-  cérémonie de production.
+- **PKI et passerelle** : ~~clés dans le TPM, refus des certificats TEST, service PKI séparé,
+  cérémonie~~ (v2.4.0) ; restent : vérification sur TPM matériel, renouvellement de la seule CA
+  serveur, changement de clé d'une CA du serveur sans réinstallation.
 - **Enrôlement** : PostgreSQL (double validation des révocations massives : faite en 2.2.0).
 - **ISO serveur** : machine physique avec TPM matériel et démarrage sécurisé, re-scellement (shim,
   `systemd-pcrlock`), faillock, AIDE, GNSS/radio, sauvegarde planifiée.
-- **Audit et mises à jour** : export automatique des empreintes (le scellement quotidien est fait en 2.3.0), clé d'audit dans le TPM, `chattr +a`,
+- **Audit et mises à jour** : export automatique des empreintes (le scellement quotidien est fait en 2.3.0), `chattr +a`,
   clé distincte pour le `.bcu` serveur, plancher étendu, diffusion par lot avec double validation.
-- **Interface web** : TPM, service systemd durci, pare-feu d'administration, facteur matériel
+- **Interface web** : service systemd durci, pare-feu d'administration, facteur matériel
   des administrateurs, comparaison aux exports d'audit, fin du journal.
-- **Utilisateurs et clés USB** : rattachement aux rapports, synchronisation de l'annuaire, secrets
-  dans le TPM, mode par borne, rôles de site ; LDAPS sur un vrai annuaire (D13 raccordée en 2.2.0).
+- **Utilisateurs et clés USB** : rattachement aux rapports, synchronisation de l'annuaire, mode par borne, rôles de site ; LDAPS sur un vrai annuaire (D13 raccordée en 2.2.0).
 - **Borne en ligne** : clés dans le TPM, session jointe aux rapports, captures des nouveaux écrans.
 - **Rapports de passage** : analyse en échec, signature par la borne, analyse
   réelle de bout en bout.
-- **Quarantaine** : clé dans le TPM, chiffrement sur la borne pour une clé d'analyste hors serveur,
+- **Quarantaine** : chiffrement sur la borne pour une clé d'analyste hors serveur,
   envoi par l'agent, fichiers > 4 Mio.
 - **Homologation** (hors logiciel) : décision de l'AH, produits agréés, cérémonie de la racine.
 

@@ -60,8 +60,9 @@ démarre pas.
 
 ## 5. PRÉVU (jalons suivants)
 
-- Clés serveur et CA dans le TPM (politique §6) ; ici fichiers PEM.
-- Vérification de l'empreinte de la racine de production (refus des certificats TEST).
+- ~~Clés serveur et CA dans le TPM ; vérification de la racine de production (refus des certificats
+  TEST)~~ : faits en v2.4.0 (`cles-tpm.md`) ; le service PKI séparé de la passerelle aussi
+  (`barbacane-cles`).
 - CRL de la racine (révocation d'une CA intermédiaire) ; republication quotidienne automatique.
 - ~~Protocole agent ↔ serveur, enrôlement (jeton 1 h), renouvellement à mi-vie~~ : faits
   (`protocole-agent.md`). Restent : agent de la borne, journal d'audit chaîné, interface web,

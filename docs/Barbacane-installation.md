@@ -557,7 +557,8 @@ corrigé de la v2.0.1 (Console déployée par l'ISO, options `--cle-maj-bornes` 
 1. Copier l'ISO sur une clé (§3.4), démarrer le serveur dessus (TPM 2.0 actif).
 2. L'installation est **automatique et sans réseau** (environ 5 minutes) : le plus grand disque
    interne est effacé et chiffré (LUKS2, AES-256), puis la clé du disque est **scellée dans le
-   TPM**. Sans TPM, l'installation s'arrête.
+   TPM**. Les clés du serveur naissent dans le TPM (v2.4.0) : aucune clé privée n'est écrite sur le
+   disque. Sans TPM 2.0, l'installation s'arrête.
 3. Retirer la clé ; le serveur redémarre.
 
 ## 10.4 Premier démarrage : TPM, clé de secours, comptes
@@ -588,31 +589,61 @@ sudo shred -u /root/cle-de-secours-luks.txt
 ## 10.5 Autorité (PKI) et premier administrateur de la Console
 
 La Liaison bornes et la Console ne démarrent qu'une fois la PKI (Autorité) en place (sans elle, c'est une
-« condition non remplie », pas une panne). En **production**, la PKI vient de la **cérémonie**
-(racine hors ligne, chapitre 14) ; aucun compte web n'existe par défaut.
+« condition non remplie », pas une panne ; l'état du serveur l'indique). En **production**, la PKI
+vient de la **cérémonie** de la racine hors ligne (politique de certification §8). **Aucune clé n'entre
+ni ne sort du serveur** (v2.4.0) : les clés du serveur, de la CA des bornes et de la CA des
+administrateurs sont **nées dans le TPM** à l'installation ; seules des demandes de certificat sortent,
+seuls des certificats entrent.
 
-1. Déposer la PKI issue de la cérémonie dans `~barbacane-svc/pki/`, puis démarrer la Liaison bornes (`barbacane-passerelle`).
-2. Console : déposer `ca-administrateurs.pem` et `crl-administrateurs.pem`
-   dans `~barbacane-svc/web/` (lecture seule, 0444) et, pour que la Console émette elle-même les
-   certificats des comptes (**v2.2.0**, recommandé), la clé de la CA des administrateurs
-   `cle-ca-administrateurs.pem` (0400) ; puis créer le premier compte, lié au certificat de cet
-   administrateur (mot de passe lu au clavier, politique du §10.6) :
+1. Copier les demandes sur la clé USB de transfert :
 
 ```sh
-/usr/local/lib/barbacane-serveur/barbacane-web compte IDENTIFIANT administrateur CERT.pem \
-    > ~barbacane-svc/web/comptes      # 0600, propriétaire barbacane-svc
-systemctl --user -M barbacane-svc@ start barbacane-web
+sudo barbacane-pki demandes /media/transfert/demandes
 ```
 
-Ce fichier `comptes` n'est lu qu'au **premier démarrage** : son contenu est importé dans la base
-des comptes de la Console ; ensuite, tout se gère dans la page **Comptes** (§10.6).
+2. **Cérémonie**, sur le poste hors ligne (live Debian 13 officiel, aucune carte réseau, deux
+   détenteurs, deux clés USB « coffre ») ; la première fois :
 
-**ISO de TEST** (`--pki-test`) : la PKI de test, la clé de sa CA des administrateurs et un compte
-`admin-01` lié au certificat `administrateurs/admin-01.cert.pem` sont déjà installés.
+```sh
+bash /media/transfert/ceremonie-racine.sh initialiser "Nom de l'organisme" /media/coffre1 /media/coffre2 /media/transfert
+bash /media/transfert/ceremonie-racine.sh signer /media/coffre1 /media/transfert
+```
 
-> La **CRL des administrateurs** doit rester valide : avec la clé de la CA sur le serveur, la
-> Console la republie seule (moins de 4 jours restants, et à chaque révocation) ; sans elle,
-> republiez-la avant son échéance, sinon plus aucune connexion n'est acceptée (sécurité par défaut).
+   Chaque détenteur saisit sa moitié de phrase (12 caractères au moins) sans la montrer à l'autre.
+   L'empreinte SHA-256 de la racine est lue à voix haute, notée au procès-verbal (imprimé, signé) et
+   publiée hors bande. Recopier le dossier `base` du coffre 1 sur le coffre 2, ranger les coffres.
+3. Sur le serveur, déposer les certificats (contrôles : racine, correspondance avec les clés du TPM,
+   aucune marque TEST ; CRL initiales ; démarrage des services) :
+
+```sh
+sudo barbacane-pki deposer /media/transfert/signes
+```
+
+4. Créer le premier compte de la Console (mot de passe de 12 caractères au moins sur l'entrée
+   standard ; le `.p12` est écrit sur la clé USB, son mot de passe affiché une fois) :
+
+```sh
+sudo barbacane-pki premier-administrateur IDENTIFIANT /media/transfert < /dev/tty
+```
+
+Ensuite, tout se gère dans la page **Comptes** (§10.6). Renouvellement du certificat du serveur
+(chaque année) et des CRL de la racine : mêmes étapes avec `signer` et `crl` (politique §9).
+
+**ISO de TEST** (`--pki-test`) : le serveur est en **MODE TEST** (bandeau rouge dans la Console et
+dans l'état) ; la PKI de test et un compte `admin-01` lié au certificat
+`administrateurs/admin-01.cert.pem` sont installés, les clés de TEST reprises dans le TPM puis
+effacées. Un serveur de production refuse tout certificat de la PKI de TEST.
+
+> La **CRL des administrateurs** est republiée par la Console (moins de 4 jours restants, et à chaque
+> révocation), signée par la CA du TPM ; celle des bornes à chaque révocation. Si elles expiraient,
+> plus aucune connexion ne serait acceptée (sécurité par défaut).
+
+### Clés du serveur (v2.4.0)
+
+`sudo barbacane-cles etat /etc/barbacane-cles/cles.conf` liste les clés (toutes « Tpm » ou
+« Scellee »). Le service `barbacane-cles` est le seul à utiliser le TPM ; si le TPM est effacé ou la
+carte mère changée, les clés sont perdues par construction : réinstaller, refaire la cérémonie,
+ré-enrôler les bornes (le disque s'ouvre avec la clé de secours). Détail : `docs/suite/cles-tpm.md`.
 
 ### Mise à jour d'un serveur 2.1.0 en 2.2.0
 
@@ -731,6 +762,24 @@ tracée de ce qui dépasse 365 jours (allonger la durée avant si nécessaire). 
 modèle de pare-feu (ensemble `syslog`) : l'ISO 2.3.0 le fait. Retour en 2.2.0 non pris en charge
 après la mise à jour (journal de schéma 2, signalé par la 2.2.0).
 
+### Mise à jour d'un serveur 2.3.0 en 2.4.0 (clés dans le TPM)
+
+Faire d'abord une **sauvegarde** (§10.8). Installer les fichiers de la 2.4.0 (binaires, unités,
+modèles : `fichiers.tar` de l'ISO 2.4.0, `tar -xf … -C /`), puis :
+
+```sh
+sudo barbacane-migrer-2.4
+```
+
+Toutes les clés et tous les secrets en fichier passent dans le TPM puis les fichiers sont effacés :
+clé TLS et CA reprises (bornes et administrateurs toujours acceptés, mêmes certificats), poivre des
+PIN, pseudonymes et quarantaine conservés, **clé d'audit remplacée** par une clé née dans le TPM (le
+journal reste vérifiable avec l'ancienne clé publique, gardée dans `cle-audit-2.3.pub`, comme avec la
+nouvelle), clé de signature des sauvegardes remplacée (ancien certificat gardé :
+`signature-2.3.pem`, pour vérifier les anciennes sauvegardes). Consigner hors du serveur les nouvelles
+clés publiques (`/etc/barbacane-serveur/audit/cle-audit.pub`, `…/sauvegarde/signature.pub`). Retour
+en 2.3.0 : restaurer la sauvegarde (la 2.3.0 refuse la configuration 2.4.0).
+
 ## 10.8 Sauvegarde et restauration
 
 La sauvegarde (`barbacane-sauvegarde`) est **chiffrée** pour une clé qui reste au coffre (le
@@ -743,8 +792,9 @@ serveur ne peut pas relire ses propres sauvegardes) et **signée** par le serveu
 barbacane-sauvegarde cles-destinataire DOSSIER
 ```
 
-2. Déposer le certificat `destinataire.pem` dans `/etc/barbacane-serveur/sauvegarde/` et noter,
-   hors du serveur, l'empreinte du certificat de signature du serveur.
+2. Déposer le certificat `destinataire.pem` dans `/etc/barbacane-serveur/sauvegarde/` et copier,
+   hors du serveur, la clé publique de signature du serveur `signature.pub` (sa clé privée est dans
+   le TPM, v2.4.0).
 3. Sauvegarder vers un support amovible monté (refus si le dossier est sur le disque système) :
 
 ```sh
@@ -759,8 +809,8 @@ sudo barbacane-sauvegarde creer --destination /media/sauvegarde --garder 14
    consigné :
 
 ```sh
-barbacane-sauvegarde verifier  --archive FICHIER --cle-privee CLE --signataire CERT
-barbacane-sauvegarde restaurer --archive FICHIER --cle-privee CLE --signataire CERT
+barbacane-sauvegarde verifier  --archive FICHIER --cle-privee CLE --signataire signature.pub
+barbacane-sauvegarde restaurer --archive FICHIER --cle-privee CLE --signataire signature.pub
 ```
 
 La restauration contrôle tout (empreinte, déchiffrement, signature, manifeste) **avant** d'écrire ;
@@ -994,10 +1044,12 @@ servent à l'essai ; **ce ne sont pas des ISO de site**.
 
 En production, la PKI est créée lors d'une **cérémonie** : racine hors ligne, puis CA des bornes,
 du serveur et des administrateurs (politique de certification, `docs/suite/politique-certification.md`).
-Les clés ne sont **jamais** dans une ISO de production : elles sont déposées sur le serveur après
-la cérémonie (§10.5). La procédure de cérémonie de production est prévue en **v2.4.0** (feuille de route).
+Les clés ne sont **jamais** dans une ISO de production : celles du serveur naissent dans son TPM,
+la racine et la CA serveur restent hors ligne (deux clés USB chiffrées au coffre) ; seuls des
+certificats sont déposés sur le serveur après la cérémonie (§10.5, v2.4.0). Un serveur de production
+refuse tout certificat de la PKI de TEST.
 
-## 14.2 Mesures en place (v2.2.0)
+## 14.2 Mesures en place (v2.4.0)
 
 - Serveur : disque chiffré LUKS2 scellé au TPM, pare-feu en liste blanche, aucune route par
   défaut, aucun accès distant, services en conteneurs sans root, journal persistant 1 an.
@@ -1006,36 +1058,40 @@ la cérémonie (§10.5). La procédure de cérémonie de production est prévue 
 - Console : certificat + mot de passe, quatre rôles, comptes nominatifs gérés dans la Console,
   double validation des actions sensibles, protection CSRF, aucun JavaScript.
 - Aucun nom de fichier transmis ; mises à jour toujours signées hors ligne et revérifiées.
+- Clés du serveur (TLS, CA des bornes et des administrateurs, audit, sauvegardes, Syslog) et secrets
+  (poivre des PIN, pseudonymes, quarantaine) dans le **TPM 2.0**, utilisés par un service dédié ; la
+  Liaison bornes ne détient aucune clé de CA ; aucune clé privée en fichier.
 
 ## 14.3 Limites connues
 
 - **Pas d'homologation** : décision de l'autorité d'homologation ; produits agréés hors projet
   (chiffreur IP DR entre sites, chiffrement de disque agréé, authentification forte, poste
   d'administration dédié).
-- Clés de la PKI, de l'audit, de l'interface, de la quarantaine et secrets des utilisateurs : encore
-  en fichiers protégés (0600), pas dans le TPM. Preuves faites avec un TPM logiciel seulement.
-- Pas encore de facteur matériel (carte à puce, FIDO2) pour les administrateurs ; la clé de la CA
-  des administrateurs est en fichier sur le serveur (TPM prévu en 2.4).
+- Preuves faites avec un **TPM logiciel** (swtpm) seulement ; à vérifier sur un TPM matériel. Perte
+  du TPM = nouvelle cérémonie et ré-enrôlement des bornes.
+- Liaison bornes et Console sous le même compte système (séparation par conteneur ; comptes
+  distincts en 2.8).
+- Pas encore de facteur matériel (carte à puce, FIDO2) pour les administrateurs (version à part).
 - Limites de la borne v1 toujours valables.
 
 ## 14.4 Prévu (feuille de route 2.3 à 3.0)
 
-- **Autorité et Liaison bornes** : clés dans le TPM, refus des certificats TEST en production, CRL de la
-  racine et republication quotidienne automatique, service PKI séparé ; cérémonie de production.
+- **Autorité** : renouvellement de la seule CA serveur à la cérémonie, changement de clé d'une CA du
+  serveur sans réinstallation.
 - **Enrôlement** : PostgreSQL.
 - **ISO serveur** : machine physique avec TPM matériel et démarrage sécurisé, re-scellement (shim,
   `systemd-pcrlock`), faillock, AIDE, GNSS/radio, sauvegarde planifiée.
-- **Audit et mises à jour** : minuteries de scellement/export, clé d'audit dans le TPM, `chattr +a`,
+- **Audit et mises à jour** : export automatique des empreintes, `chattr +a`,
   clé distincte pour le `.bcu` serveur, plancher étendu, diffusion par lot avec double validation.
-- **Console** : TPM, service systemd durci, pare-feu d'administration, facteur matériel des
+- **Console** : service systemd durci, pare-feu d'administration, facteur matériel des
   administrateurs, comparaison aux exports d'audit, lecture de la fin
   du journal.
 - **Utilisateurs et clés USB** : rattachement aux rapports, synchronisation périodique de
-  l'annuaire, secrets dans le TPM, mode par borne, rôles de site ; LDAPS sur un vrai annuaire.
+  l'annuaire, mode par borne, rôles de site ; LDAPS sur un vrai annuaire.
 - **Borne connectée** : clés dans le TPM, session jointe aux rapports, captures des nouveaux écrans.
 - **Rapports de passage** : rapport d'analyse en échec, signature par la borne, rétention/purge,
   analyse réelle de bout en bout.
-- **Quarantaine** : clé dans le TPM, chiffrement sur la borne pour une clé d'analyste hors
+- **Quarantaine** : chiffrement sur la borne pour une clé d'analyste hors
   serveur, envoi par l'agent, fichiers > 4 Mio.
 - **Homologation** (hors logiciel) : décision de l'AH, produits agréés (chiffreur IP, disque,
-  FIDO2/carte à puce, poste d'administration), cérémonie de la racine.
+  FIDO2/carte à puce, poste d'administration), cérémonie réelle de la racine.

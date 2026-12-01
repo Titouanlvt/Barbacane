@@ -336,6 +336,12 @@ fn reponse_octets(o: &[u8]) -> Reponse {
 }
 
 fn journal(role: Role, pid: i32, uid: u32, quoi: &str) {
+    // Aucun caractère de contrôle (un appelant ne fabrique pas de fausses lignes de journal).
+    let quoi: String = quoi
+        .chars()
+        .take(600)
+        .map(|c| if c.is_control() { '?' } else { c })
+        .collect();
     eprintln!(
         "barbacane-cles : rôle={} pid={pid} uid={uid} {quoi}",
         role.nom()

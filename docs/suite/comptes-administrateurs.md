@@ -95,10 +95,10 @@ que le titulaire ne doit détenir les deux.
 
 ## 4. Certificats et `.p12`
 
-- **CA « administrateurs » sur le serveur** (décision du 22/11, §9) : clé P-384 en fichier 0400
-  (`/web/cle-ca-administrateurs.pem`, conteneur en lecture seule ; TPM prévu en 2.4, comme la CA
-  bornes). Absente : la Console n'émet rien (création et nouveau certificat refusés avec un
-  message), le reste fonctionne.
+- **CA « administrateurs » sur le serveur** (décision du 22/11, §9) : clé P-384 **dans le TPM**
+  depuis la v2.4.0, utilisée par le service `barbacane-cles` à la demande de la Console (socket
+  « console », `cles-tpm.md`) ; en 2.2–2.3 : fichier 0400. Absente du service : la Console n'émet rien
+  (création et nouveau certificat refusés avec un message), le reste fonctionne.
 - Émission : clé **P-256 tirée par le serveur**, certificat 1 an (`clientAuth`, CN
   `administrateur <identifiant>`), puis `.p12` construit en mémoire : clé PKCS#8 chiffrée en
   **PBES2** (PBKDF2-HMAC-SHA256, 210 000 itérations, AES-256-CBC), certificats (compte + CA), MAC

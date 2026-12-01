@@ -39,6 +39,7 @@ adresse = 127.0.0.1
 port = $PS
 port_enrolement = $PE
 chaine_serveur = $W/pki/serveur/chaine.pem
+mode = test
 cle_serveur = $W/pki/serveur/cle.pem
 ca_bornes = $W/pki/ca-bornes/cert.pem
 cle_ca_bornes = $W/pki/ca-bornes/cle.pem

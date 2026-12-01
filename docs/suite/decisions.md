@@ -125,3 +125,45 @@ par une nouvelle entrée datée.
 - **TPM cible (2.4)** : TPM 2.0 générique (discret ou firmware), rien de propre à un constructeur ; labo sur swtpm, vérification sur un TPM matériel quand un serveur réel sera disponible.
 - **Racine de la PKI de production** : poste hors ligne (live Debian, sans réseau), cérémonie scriptée, clé racine chiffrée sur 2 clés USB rangées au coffre, procès-verbal. Pas de jeton matériel ni de HSM pour l'instant.
 - **Facteur matériel des administrateurs (FIDO2 / carte à puce)** : plus tard, version à part, après la 2.6 ; la 2.4 reste centrée sur TPM + PKI.
+
+## 01/12/2026 — v2.4.0 (clés dans le TPM, CA hors de la passerelle, PKI de production), choix de Claude à valider
+
+Pris sans l'utilisateur, selon la consigne « sécurité d'abord » ; détail : `cles-tpm.md`,
+`politique-certification.md` v0.2. À confirmer ou corriger par une nouvelle entrée datée.
+
+- **TPM par `tpm2-tools`** (paquet Debian, `/dev/tpmrm0`) plutôt qu'une bibliothèque liée (`tss-esapi`) :
+  aucun code C dans le processus, aucune crate nouvelle, TPM générique ; une commande par signature.
+- **Un service dédié `barbacane-cles`** (compte `barbacane-cles`, sans réseau) est le SEUL utilisateur
+  du TPM ; quatre sockets par rôle (passerelle, console, syslog, racine), appelant identifié par le
+  noyau ; la socket « console » n'est montée que dans le conteneur de la Console. Limite assumée :
+  passerelle et Console partagent le compte `barbacane-svc` (comptes distincts en 2.8).
+- **Aucune signature arbitraire par une CA** : profils fixés dans le service ; renouvellement d'une
+  borne lié à un certificat émis, valide, non révoqué, à mi-vie ; révocations tenues par le service
+  (CRL qui ne fait que grossir).
+- **CA « serveur » gardée HORS LIGNE avec la racine** (elle ne signe que le certificat du serveur,
+  1 an, à la cérémonie) ; CA bornes et administrateurs dans le TPM du serveur.
+- **Clés nées dans le TPM**, sauf P-384 non prise en charge par le TPM : clé tirée par le service et
+  **scellée** (P-384 est facultative dans le profil PC Client ; D6 l'exige pour les CA).
+- **Secrets de 32 octets scellés** (poivre, pseudonymes, quarantaine) et calculs faits par le service
+  (Argon2id, HMAC, AES-GCM) : le secret ne sort jamais du service ; **débit PIN limité** (rafale 20,
+  puis 1 toutes les 2 s).
+- **Pas de politique PCR** sur les objets du TPM (le disque est déjà scellé au PCR 7 ; une politique
+  par objet ferait perdre CA et poivre à la première mise à jour du micrologiciel).
+- **Perte du TPM** = nouvelle cérémonie, ré-enrôlement, PIN réinitialisés (aucun séquestre des clés,
+  conformément à « clés non exportables »).
+- **Migration** : clé TLS, CA, client Syslog **importées** (certificats inchangés, bornes et comptes
+  acceptés) ; poivre, pseudonymes, quarantaine **scellés avec leur valeur** ; clé d'audit et de
+  sauvegarde **remplacées** (transition signée au journal, schéma 3 ; anciennes clés publiques
+  gardées) ; fichiers effacés (réécrits puis supprimés ; limite documentée : journal du système de
+  fichiers / SSD, sous LUKS2).
+- **Mode** : production par défaut ; test seulement pour une ISO de TEST, bandeau « MODE TEST » ;
+  un serveur de TEST ne passe pas en production (réinstallation). **Aucune installation sans TPM**,
+  même en test (essais sans TPM : moteur « fichiers » hors ISO, en mode test seulement).
+- **Cérémonie** : clé racine et CA serveur chiffrées en PKCS#8 (scrypt N=2^14, r=8, p=16 ;
+  AES-256) par une **phrase en deux moitiés** (une par détenteur, 12 caractères au moins chacune),
+  sur deux clés USB ext4 ; base des CA (publique) sur les coffres, à resynchroniser ; procès-verbal
+  à chaque commande, tentative interrompue consignée.
+- **Sauvegardes, format 2** : signature d'un condensé SHA-384 du paquet par la clé du TPM (le format 1,
+  CMS signé par une clé en fichier, reste lu).
+- **Racine attendue facultative** si absente (serveurs migrés de la 2.3.0) : contrôle de la marque
+  TEST seul, signalé au démarrage.

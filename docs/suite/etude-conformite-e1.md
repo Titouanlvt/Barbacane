@@ -70,14 +70,14 @@ l'IGI 1300. L'IGI 1300 ne concerne que *Secret* et *Très Secret*. `decisions.md
 | Exigence (nature) | État (preuve) | Écart | Traité par |
 |---|---|---|---|
 | Comptes nominatifs des administrateurs, pas de compte partagé (R1, R5, recommandé) | **FAIT (v2.2.0)** : comptes nominatifs gérés dans la Console (création, désactivation, suppression, rôle, mot de passe, certificat `.p12`, dernier accès), liés à un certificat + mot de passe Argon2id, politique de robustesse (`comptes-administrateurs.md`, `serveur/web/tests/comptes.rs`) | — | 2.2 |
-| Authentification forte des administrateurs (R5) | PARTIEL : certificat client mTLS + mot de passe ; certificats en fichiers, pas de carte à puce/FIDO2 | support matériel du facteur | 2.4 (TPM) + NOUVEAU FIDO2/carte (HORS PROJET pour le matériel) |
+| Authentification forte des administrateurs (R5) | PARTIEL : certificat client mTLS + mot de passe ; CA des administrateurs dans le TPM du serveur (v2.4.0) ; certificats des administrateurs dans un `.p12`, pas de carte à puce/FIDO2 | support matériel du facteur | FIDO2/carte : version à part après 2.6 (décision du 01/12) |
 | Poste et réseau d'administration dédiés (R5) | interface d'administration distincte (`serveur/iso/configurer-serveur.sh`) ; poste dédié : HORS PROJET | pare-feu d'administration à compléter | 2.2 / organisme |
 | Séparation des rôles, double validation (R5) | **FAIT (v2.2.0)** : 4 rôles (administrateur, opérateur, auditeur, lecture seule), double validation généralisée (comptes, certificats, révocation d'un site, quarantaine), auto-validation refusée, expiration 1 h (`comptes-administrateurs.md` §2, §5) | conservation (2.3) sur le même mécanisme | 2.2 |
 | Durcissement GNU/Linux (R4) | borne FAIT (systemd confiné, nftables, GRUB verrouillé S-01) ; serveur PARTIEL (sysctl, auditd, journald : `serveur/iso/fichiers/etc/`) | pas d'auto-évaluation BP-028 ligne à ligne ; faillock, AIDE absents ; services web non durcis (systemd) | NOUVEAU : grille BP-028 (niveau visé à fixer) ; AIDE/faillock en 2.7 ou 2.8 |
 | Journalisation centralisée, horodatée, protégée (R6) | **FAIT (v2.3.0)** pour le format et l'export : audit chaîné SHA-384 + points ECDSA P-384, **scellement quotidien automatique**, segments scellés ; **format structuré** (JSON par ligne, RFC 3339 UTC, identifiant, gravité RFC 5424, `journal-structure.md`) ; **export Syslog** RFC 5424 en TLS 1.3 (RFC 5425, mTLS possible) ou en clair signalé, double validation, file persistante, remise confirmée, alertes (`journal-syslog.md`, `serveur/passerelle/tests/syslog.rs`, banc QEMU) | collecteur séparé et homologué (organisme), `chattr +a` absent | collecteur séparé 2.8 |
 | TLS 1.3, suites et courbes RGS (R7) | FAIT : `serveur/passerelle/tests/mtls.rs` ; LDAPS TLS 1.2 optionnel audité (`serveur/web/tests/annuaire.rs`) | — | — |
-| Clés non exportables (R7, recommandé) | ABSENT : clés serveur en fichiers 0600 ; TPM seulement pour LUKS (swtpm au labo) | **écart important** | 2.4 |
-| Racine PKI hors ligne, politique de certification (R7) | document FAIT (`politique-certification.md`) ; racine de TEST seulement (`serveur/pki/racine-test.sh`) | PKI de production, cérémonie, refus des certificats TEST | 2.4 |
+| Clés non exportables (R7, recommandé) | **FAIT (v2.4.0)** : toutes les clés et secrets du serveur dans le TPM 2.0 générique (service `barbacane-cles`, `cles-tpm.md`) : TLS, CA bornes et administrateurs, audit, sauvegardes, client Syslog nés dans le TPM (ou importés à la migration, non exportables) ; poivre, pseudonymes, quarantaine scellés ; aucune clé privée en fichier (recherche sur tout le disque au banc QEMU) ; CA hors de la passerelle | vérification sur un TPM **matériel** (labo : swtpm) ; clés P-384 scellées (descellées en mémoire du service) si le TPM ne connaît pas P-384 ; perte du TPM = nouvelle cérémonie | serveur réel (organisme) |
+| Racine PKI hors ligne, politique de certification (R7) | **FAIT (v2.4.0)** : cérémonie scriptée sur live Debian hors ligne (`ceremonie-racine.sh`, procès-verbaux, clé racine chiffrée sur 2 clés USB, phrase en deux moitiés), éprouvée dans une VM sans carte réseau ; refus des certificats TEST en production ; renouvellement et révocation (`politique-certification.md` v0.2) | cérémonie réelle (organisme) ; pas de produit agréé ni de HSM (décision du 01/12) ; renouvellement de la seule CA serveur | organisme |
 | Mises à jour maîtrisées (R1) | bornes FAIT (`.bcu`) ; serveur : paquets de l'ISO, pas de mise à jour signée du serveur | — | 2.7 |
 | Sauvegarde testée (R1) | FAIT manuel (`tests/serveur/sauvegarde.sh`, désormais en CI locale) ; purge par âge (v2.3.0) ; non planifiée | sauvegarde planifiée, hors site | NOUVEAU (petit, à rattacher à 2.7) |
 | Veille et correction des vulnérabilités (R1) | PARTIEL : reprise des correctifs usbsas (v2.0.3), dependabot | pas de processus de veille écrit (CVE Debian, ClamAV) | NOUVEAU (document MCS, §4.5) |
@@ -137,14 +137,16 @@ relèvent du périmètre du SI DR qui les héberge (D1).
 
 1. ~~**Purge non implémentée** des rapports de passage, du journal d'audit et des sauvegardes~~ —
    **traité en v2.3.0** (`journal-conservation.md`).
-2. **Secrets du serveur en fichiers** (clés de la passerelle, de l'audit, poivre des PIN, CA émettrice
-   sur la passerelle) — objet même de 2.4 ; pré-requis : décision sur le TPM matériel cible.
+2. ~~**Secrets du serveur en fichiers** (clés de la passerelle, de l'audit, poivre des PIN, CA émettrice
+   sur la passerelle)~~ — **traité en v2.4.0** (`cles-tpm.md`) : TPM 2.0 générique (décision du 01/12),
+   CA hors de la passerelle, migration des serveurs 2.3.0 ; reste la vérification sur un TPM matériel.
 3. ~~**Pas d'export de journal hors serveur**~~ (R6, II 901) — **traité en v2.3.0** (export Syslog
    TLS 1.3, `journal-syslog.md`) ; reste le collecteur séparé (2.8, organisme).
 4. ~~**Double validation et comptes administrateurs incomplets** (R5)~~ — **traité en v2.2.0**
    (`comptes-administrateurs.md`) ; reste le facteur matériel (P8).
-5. **Niveau de conformité non décidé** : la PKI de production (2.4) ne doit pas être figée avant de savoir
-   si une AH exige des supports/produits agréés (carte à puce, HSM).
+5. ~~**Niveau de conformité non décidé**~~ — décidé le 22/11 (trois profils) et le 01/12 (pas de HSM ni
+   de jeton matériel pour la racine) : PKI de production livrée en v2.4.0 ; une AH qui exigerait un
+   produit agréé (HSM, carte) le signalera à l'homologation (`dossier-homologation.md` §6-§7).
 6. Confusion DR / IGI 1300 dans `decisions.md` et `README.md` à corriger (documentaire).
 
 ### 6.2 Propositions de changements de la feuille de route
