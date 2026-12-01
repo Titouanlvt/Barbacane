@@ -1,0 +1,11 @@
+PROCÈS-VERBAL DE CÉRÉMONIE — PKI Barbacane de PRODUCTION — crl
+Date (UTC) : 2026-12-01 10:40:49    script ceremonie-racine.sh 2.4.0 (SHA-256 1892b93cb94ba8c43ac9b459ed39c95123fdf987bae02935dfe23c1147ff2d8a)
+Détenteurs présents : « à compléter à la main »
+Poste : Linux 6.12.117+deb13-amd64 x86_64, démarrage : boot=live components console=ttyS0,115200n8
+Contrôles du poste : aucune interface réseau hors « lo », aucune route ; clés en clair en mémoire seulement (/dev/shm/ceremonie.lmxk6x, tmpfs)
+OpenSSL 3.5.9 29 Sep 2026 (Library: OpenSSL 3.5.9 29 Sep 2026)
+CRL racine publiée : nextUpdate=Dec  1 10:40:50 2027 GMT ; 0 révocation(s)
+CRL ca-serveur publiée : nextUpdate=Dec  1 10:40:50 2027 GMT ; 0 révocation(s)
+
+Signatures des détenteurs :     1. ______________________     2. ______________________
+Fin de la cérémonie : mémoire effacée (shred), poste à éteindre ; coffres rangés en deux lieux.

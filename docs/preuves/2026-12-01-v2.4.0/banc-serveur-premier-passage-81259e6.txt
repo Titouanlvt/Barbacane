@@ -1,0 +1,13 @@
+PKI=0
+ISO_BANC=0
+QEMU_SERVEUR=1
+105
+ÉCHEC : purge des passages : Finished barbacane-conservation-registre.service - Conservation : purge des rapports de passage (Barbacane).
+ÉCHEC : service des clés : barbaca+ /usr/local/sbin/barbacane-cles servir /etc/barbacane-cles/cles.conf
+ÉCHEC : montages de la passerelle : cannot chdir to /root: Permission denied
+OK : jeton de clé de secours
+OK : 2 emplacements de clé (TPM + secours)
+OK : phrase de passe d'installation effacée du disque
+OK : une seule partition en clair (/boot)
+TPM : logiciel (swtpm Corp.), banc de test uniquement
+FIN

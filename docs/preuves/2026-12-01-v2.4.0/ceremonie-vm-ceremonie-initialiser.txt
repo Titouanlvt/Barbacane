@@ -1,0 +1,17 @@
+PROCÈS-VERBAL DE CÉRÉMONIE — PKI Barbacane de PRODUCTION — initialisation
+Date (UTC) : 2026-12-01 10:40:42    script ceremonie-racine.sh 2.4.0 (SHA-256 1892b93cb94ba8c43ac9b459ed39c95123fdf987bae02935dfe23c1147ff2d8a)
+Détenteurs présents : Détenteur A (banc), Détenteur B (banc)
+Poste : Linux 6.12.117+deb13-amd64 x86_64, démarrage : boot=live components console=ttyS0,115200n8
+Contrôles du poste : aucune interface réseau hors « lo », aucune route ; clés en clair en mémoire seulement (/dev/shm/ceremonie.EPO3e2, tmpfs)
+OpenSSL 3.5.9 29 Sep 2026 (Library: OpenSSL 3.5.9 29 Sep 2026)
+Coffre /media/c1 : clés relues et vérifiées (racine.cle.chiffree.pem SHA-256 32ea558589ead02d3c06a9d5c3abf6412c3ee368c65259a5a5b11561c25f9681)
+Coffre /media/c2 : clés relues et vérifiées (racine.cle.chiffree.pem SHA-256 32ea558589ead02d3c06a9d5c3abf6412c3ee368c65259a5a5b11561c25f9681)
+
+Racine : CN=Racine Barbacane Labo 2026, O=Barbacane ; ECDSA P-384 ; 10 ans
+EMPREINTE SHA-256 DE LA RACINE (à lire à voix haute, à publier hors bande) : 39:F6:1E:B1:F2:C8:2C:80:6D:AB:62:E5:D8:7D:7B:4B:0D:58:30:CB:DA:25:54:C8:75:A7:75:BD:EB:20:55:41
+CA serveur : 0C:D3:45:EC:F9:73:5E:35:07:39:A0:F3:73:46:D1:08:2A:80:62:F5:B1:87:ED:06:BD:86:CD:FA:FF:1E:DC:8B (3 ans, nameConstraints : DNS passerelle.barbacane.invalid)
+CRL de la racine : 1 an (nextUpdate=Dec  1 10:40:42 2027 GMT)
+Clés chiffrées : PKCS#8, scrypt (N=2^14, r=8, p=16 : 16 Mio, coût équivalent à N=2^18 ; limite mémoire d’openssl), AES-256-CBC ; phrase en deux moitiés (une par détenteur)
+
+Signatures des détenteurs :     1. ______________________     2. ______________________
+Fin de la cérémonie : mémoire effacée (shred), poste à éteindre ; coffres rangés en deux lieux.

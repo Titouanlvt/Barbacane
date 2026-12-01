@@ -110,7 +110,7 @@ n=$(find "$W/support" -name '*.cms' | wc -l)
 refuse "durée de conservation invalide" bash "$S" purger --destination "$W/support" --conservation-jours 'x;y'
 if [ -x "$AUDIT_BIN" ]; then
     [ "$(grep -c '"purge":{"objet":"sauvegardes","nombre":1,' "$JA")" = 2 ] \
-        && "$AUDIT_BIN" structurer "$JA" srv | grep -q '"type":"purge"' \
+        && "$AUDIT_BIN" structurer "$JA" srv > "$W/structure.jsonl" && grep -q '"type":"purge"' "$W/structure.jsonl" \
         && ok "purges des sauvegardes inscrites au journal d'audit (vrai barbacane-audit) : $(wc -l < "$JA") enregistrements" \
         || echec "purge des sauvegardes absente du journal : $(cat "$JA")"
 else

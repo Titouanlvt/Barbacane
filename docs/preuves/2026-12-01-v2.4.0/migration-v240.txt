@@ -1,0 +1,31 @@
+== 1. Serveur 2.3.0 (clés et secrets EN FICHIERS)
+OK : 2.3.0 : borne enrôlée par le protocole réel, rapport de passage reçu
+OK : 2.3.0 : Console, admin-01 connecté
+OK : 2.3.0 : journal scellé par la clé d'audit EN FICHIER
+OK : 2.3.0 : 6 clés privées en fichier + 3 secrets de 32 octets (état de départ)
+OK : références 2.3.0 : PIN haché avec le poivre de la 2.3.0, clé de fichier enveloppée par sa clé de quarantaine
+OK : 2.3.0 : sauvegarde au format 1 (CMS signé par la clé en fichier)
+== 2. Migration 2.3.0 → 2.4.0 (TPM logiciel swtpm)
+OK : barbacane-migrer-2.4 : terminée (migration 2.4 : terminée : aucune clé privée ni aucun secret en fichier ; clés dans le TPM (ancienne clé d'audit publique : /travail/v2)
+OK : après migration : aucune clé privée en fichier (était : 6)
+OK : secrets de 32 octets effacés, marque « secrets-dans-le-tpm » posée
+OK : configurations réécrites : aucune clé en fichier, socket du service des clés, mode test
+OK : clés reprises dans le TPM (TLS, CA bornes, CA administrateurs, Syslog : tpm2_import ; poivre, pseudonymes, quarantaine : scellés), audit et sauvegarde nées dans le TPM
+OK : journal : remplacement de la clé d'audit inscrit (signé par l'ancienne clé)
+== 3. Serveur 2.4.0 sur les mêmes données
+OK : 2.4.0 : la borne enrôlée en 2.3.0 est toujours acceptée (même certificat, TLS signé par le TPM)
+OK : 2.4.0 : Console, admin-01 connecté avec le même certificat et le même mot de passe
+OK : 2.4.0 : bandeau « MODE TEST » sur la page de connexion
+OK : 2.4.0 : nouvelle borne enrôlée par la CA émettrice du service des clés (émission journalisée)
+OK : révocation publiée par le service : borne 2.3.0 refusée, révocation antérieure (borne-revoquee) conservée dans la CRL
+OK : journal d'audit vérifiable de bout en bout avec l'ANCIENNE (2.3.0) et la NOUVELLE (TPM) clé publique
+OK : scellement par la clé du TPM, chaîne toujours vérifiable avec la clé 2.3.0
+OK : pseudonyme inchangé (u-322f2b4770d6c5eb = HMAC de la clé 2.3.0)
+OK : PIN haché avec le poivre 2.3.0 vérifié par le TPM (bon PIN accepté, mauvais refusé)
+OK : enveloppe de quarantaine de la 2.3.0 ouverte par la clé scellée
+OK : sauvegarde 2.3.0 (format 1) relue avec l'ancien certificat gardé
+OK : nouvelle sauvegarde signée par la clé du TPM (format 2)
+== 4. Retour arrière vers la 2.3.0
+OK : retour arrière : la 2.3.0 refuse la configuration 2.4.0 (code 1 : Error: ligne 8 : clé inconnue « mode ») — restauration de la sauvegarde 2.3.0 nécessaire
+BILAN : 25 OK
+MIGRATION 2.3.0 → 2.4.0 : OK

@@ -1,0 +1,12 @@
+lo
+lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> 
+/media/t:
+ceremonie-racine.sh
+demandes
+lost+found
+
+/media/t/demandes:
+ca-administrateurs.csr
+ca-bornes.csr
+empreintes-cles.txt
+serveur.csr

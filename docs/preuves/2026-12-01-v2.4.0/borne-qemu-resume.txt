@@ -1,0 +1,5 @@
+72a4115f6568cdbe804ffe40b87c4bba8921326fc3707c94b73ab26558233beb  /travail/v240-borne.iso
+passage 1 : code 0
+passage 2 : code 0
+passage 3 : code 0
+FIN

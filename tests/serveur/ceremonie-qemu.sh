@@ -22,6 +22,7 @@ ok() { nok=$((nok + 1)); echo "OK : $*"; }
 echec() { echo "ÉCHEC : $*" >&2; ko=1; }
 rm -rf "$W"; mkdir -p "$W"
 PIDS=()
+# shellcheck disable=SC2329 # appelée par trap
 fin() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done; for m in "$W"/m/*; do umount "$m" 2>/dev/null || true; done; }
 trap fin EXIT
 P1="Moitie-detenteur-1-$(head -c 9 /dev/urandom | base64 | tr -dc a-zA-Z0-9)"

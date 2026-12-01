@@ -1,0 +1,19 @@
+PROCÈS-VERBAL DE CÉRÉMONIE — PKI Barbacane de PRODUCTION — signature
+Date (UTC) : 2026-12-01 10:40:47    script ceremonie-racine.sh 2.4.0 (SHA-256 1892b93cb94ba8c43ac9b459ed39c95123fdf987bae02935dfe23c1147ff2d8a)
+Détenteurs présents : Détenteur A (banc), Détenteur B (banc)
+Poste : Linux 6.12.117+deb13-amd64 x86_64, démarrage : boot=live components console=ttyS0,115200n8
+Contrôles du poste : aucune interface réseau hors « lo », aucune route ; clés en clair en mémoire seulement (/dev/shm/ceremonie.H6dfGm, tmpfs)
+OpenSSL 3.5.9 29 Sep 2026 (Library: OpenSSL 3.5.9 29 Sep 2026)
+Racine utilisée : 39:F6:1E:B1:F2:C8:2C:80:6D:AB:62:E5:D8:7D:7B:4B:0D:58:30:CB:DA:25:54:C8:75:A7:75:BD:EB:20:55:41
+Demande ca-bornes : SHA-256 de la clé publique 4499f7fe4879b58f438cba353c4672585e9a167a8285c86b2ce9bb5855969cef
+Demande ca-administrateurs : SHA-256 de la clé publique 0bcdd964716c71ec60a0032c9d5c0bbc54d87f0a60fdb2997049e91bc3d7c8fe
+Demande serveur : SHA-256 de la clé publique 96e06f1aeb5f582b400ec2e25b0a76923a7e0993bdff7336d04dcf6c53ac3ad9
+Empreintes annoncées par le serveur : serveur 96e06f1aeb5f582b400ec2e25b0a76923a7e0993bdff7336d04dcf6c53ac3ad9;ca-bornes 4499f7fe4879b58f438cba353c4672585e9a167a8285c86b2ce9bb5855969cef;ca-administrateurs 0bcdd964716c71ec60a0032c9d5c0bbc54d87f0a60fdb2997049e91bc3d7c8fe;
+ca-bornes : CN=CA bornes banc ; 3 ans ; série 876061FC3A33B50805E7ADADD6DBA82F ; 04:3D:EF:C1:AB:8E:27:7E:0B:1C:E4:2D:C5:B8:F8:FD:4A:27:61:67:63:F2:B2:1F:8E:0D:11:59:8E:2B:4D:11
+ca-administrateurs : CN=CA administrateurs banc ; 3 ans ; série 876061FC3A33B50805E7ADADD6DBA830 ; 98:63:71:73:6D:8C:33:2E:1B:58:FB:6D:84:D8:77:A0:13:CB:69:FA:60:1E:66:9A:F1:C3:BC:74:DA:C6:A7:64
+serveur : CN=serveur banc ; noms DNS:passerelle.barbacane.invalid,IP:10.0.2.15,IP:10.0.3.15 ; 1 an ; série 772B2796935A11DA23AB9ABB1546E144
+Base des CA mise à jour sur le coffre /media/c1 : recopier le dossier « base » sur le second coffre.
+Sur le serveur : sudo barbacane-pki deposer <clé de transfert>/signes
+
+Signatures des détenteurs :     1. ______________________     2. ______________________
+Fin de la cérémonie : mémoire effacée (shred), poste à éteindre ; coffres rangés en deux lieux.

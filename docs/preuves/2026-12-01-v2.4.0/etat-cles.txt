@@ -1,0 +1,10 @@
+mode test ; moteur tpm
+serveur	Tpm	Importee	7b1217cc5b4635e01988a2fa7c14105dc7d1ddbe06b8a2e04b0f23d4ea04900f
+ca-bornes	Tpm	Importee	da89b2d90647bec03d37127f5b9aeb4a1e674e67a51cebbea4e38bafc4bdff0c
+ca-administrateurs	Tpm	Importee	122372d291ca1891be0964b11551d5588b68b4ba4278551f6a48c994fe131459
+audit	Tpm	NeeDansLeTpm	16bd38ebab097ac2a959de88ebcbafc24b17a58f6a08207725c21a1c462faa4d
+sauvegarde	Tpm	NeeDansLeTpm	658b9a96c8a7c818c8419483effcd9466dfa1c1646ccc1825961dadbf45890a9
+syslog-client	Tpm	NeeDansLeTpm	32ef65a017a5e20bebe59ee1122062fd3887146f7b435f77b4eda755e23c62c2
+pseudonyme	Scellee	TireeParLeService	(secret)
+poivre-pin	Scellee	TireeParLeService	(secret)
+quarantaine	Scellee	TireeParLeService	(secret)

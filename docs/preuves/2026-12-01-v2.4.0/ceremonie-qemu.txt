@@ -1,0 +1,26 @@
+== 1. Serveur simulé : clés nées dans le TPM (production), demandes de certificat
+OK : serveur simulé (production) : 6 clés de signature nées dans le TPM, 3 demandes de certificat signées par le TPM
+== 2. Cérémonie dans une VM SANS carte réseau (live Debian 13, clés USB virtuelles)
+sed: can't read /travail/v240-ceremonie/console.log: No such file or directory
+OK : poste de cérémonie : aucune interface réseau hors « lo », aucune route ; 3 clés USB montées
+OK : cérémonie : racine P-384 et CA serveur générées, clés chiffrées sur les 2 coffres et relues (RACINE (à lire à voix haute, à publier hors bande) : 39:F6:1E:B1:F2:C8:2C:80:6D:AB:62:E5:D8:7D:7B:4B:0D:58:30:CB:DA:2)
+OK : cérémonie : signature refusée avec une mauvaise moitié de phrase
+OK : cérémonie : CA bornes, CA administrateurs (racine) et serveur (CA serveur) signés depuis les demandes
+OK : cérémonie : base recopiée sur le second coffre, CRL de la racine et de la CA serveur republiées depuis ce coffre
+== 3. Contrôles des supports (hors VM)
+OK : aucune clé en clair sur les coffres ni sur la clé de transfert
+OK : coffres identiques : racine et CA serveur chiffrées (PKCS#8 scrypt, AES-256), mêmes certificats émis dans la base des CA (le second coffre porte en plus la dernière CRL)
+OK : clé racine du second coffre : déchiffrée par la phrase complète (deux moitiés), refusée sinon
+OK : chaînes vérifiées : racine → CA bornes, CA administrateurs ; racine → CA serveur → serveur
+OK : certificats signés = clés nées dans le TPM du serveur (aucune clé sortie du serveur)
+OK : aucune marque TEST dans la PKI de la cérémonie
+OK : 4 procès-verbaux (initialisation, tentative interrompue par la mauvaise phrase, signature, CRL), empreinte de la racine, signatures des détenteurs
+OK : CRL de la racine signée (nextUpdate=Dec  1 10:40:50 2027 GMT)
+== 4. Production avec la PKI de la cérémonie
+OK : service des clés en PRODUCTION avec les CA de la cérémonie (rattachées à la racine attendue)
+OK : production : borne enrôlée (TLS de la passerelle vérifié contre la racine de la cérémonie), certificat émis par la CA bornes du TPM
+OK : production : borne acceptée en mTLS : {"version":1,"etat":"ok","borne":"borne borne-prod","heure_serveur":1796121658}
+OK : production : certificat de borne de la PKI de TEST refusé à la poignée de main
+OK : production : passerelle configurée avec la PKI de TEST refusée au démarrage (Error: chaîne du serveur : certificat de la PKI de TEST (« CN=serveur passerelle.barbacane.invalid, OU=site-)
+BILAN : 19 OK
+CÉRÉMONIE : OK
