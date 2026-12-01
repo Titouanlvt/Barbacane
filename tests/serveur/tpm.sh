@@ -7,7 +7,9 @@
 #   - production : moteur « fichiers » et CA de la PKI de TEST refusés au démarrage ;
 #   - TPM redémarré : clés rechargées ; AUTRE TPM : clés inutilisables (non portables) ;
 #   - clé d'audit : transition signée d'une clé en fichier vers la clé du TPM, journal vérifiable
-#     avec l'une ou l'autre clé publique.
+#     avec l'une ou l'autre clé publique ;
+#   - v2.5.0 : clé d'échange « secours » née dans le TPM ; clé de secours d'une borne chiffrée
+#     pour elle (outil de la borne), ouverte par ECDH DANS le TPM, socket « console » seule.
 # Prérequis : root, swtpm, tpm2-tools, openssl ; binaires dans ${CARGO_TARGET_DIR:-target}/debug.
 #   tests/serveur/tpm.sh
 set -euo pipefail
@@ -17,8 +19,8 @@ for o in swtpm tpm2_createprimary openssl; do
 done
 [ "$(id -u)" = 0 ] || { echo "à lancer en root (comptes des rôles)" >&2; exit 2; }
 CIBLE=${CARGO_TARGET_DIR:-$PWD/target}
-cargo build -q -p barbacane-cles -p barbacane-audit
-C=$CIBLE/debug/barbacane-cles A=$CIBLE/debug/barbacane-audit
+cargo build -q -p barbacane-cles -p barbacane-audit -p barbacane-agent
+C=$CIBLE/debug/barbacane-cles A=$CIBLE/debug/barbacane-audit AG=$CIBLE/debug/barbacane-agent
 W=$(mktemp -d "${TMPDIR:-/tmp}/tpm-XXXXXX"); chmod 755 "$W"
 PIDS=()
 fin() {
@@ -65,9 +67,10 @@ echo "== TPM logiciel swtpm (port $port) : clés créées dans le TPM"
 tpm_demarrer "$W/tpm1" "$port"
 conf "$W/prod.conf" production tpm "$port"
 "$C" initialiser "$W/prod.conf" > "$W/init.txt"
-si "9 clés créées" "création incomplète" test "$(grep -c créée "$W/init.txt")" = 9
-si "clés de signature nées dans le TPM (fixedtpm, sensitivedataorigin)" "clé de signature hors TPM" \
-    test "$(grep -c 'Tpm, NeeDansLeTpm' "$W/init.txt")" = 6
+si "10 clés créées" "création incomplète" test "$(grep -c créée "$W/init.txt")" = 10
+si "6 clés de signature et la clé d'échange « secours » nées dans le TPM (fixedtpm, sensitivedataorigin)" "clé hors TPM" \
+    test "$(grep -c 'Tpm, NeeDansLeTpm' "$W/init.txt")" = 7
+si "clé d'échange « secours » née dans le TPM" "clé « secours » hors TPM" grep -q '^secours : créée (Tpm, NeeDansLeTpm' "$W/init.txt"
 si "secrets (poivre, pseudonymes, quarantaine) scellés" "secret non scellé" test "$(grep -c 'Scellee' "$W/init.txt")" = 3
 si "magasin sans aucun champ en clair" "champ « clair » dans le magasin" bash -c "! grep -l '\"clair\"' '$W'/magasin/*.cle"
 si "magasin sans clé PEM" "clé PEM dans le magasin" bash -c "! grep -rl 'PRIVATE KEY' '$W/magasin'"
@@ -188,6 +191,19 @@ si "console : borne émise par la CA du TPM, vérifiée par openssl" "émission 
 si "émission journalisée par le service (appelant, série)" "émission non journalisée" grep -q "rôle=console.*émission borne série=" "$W/service7.log"
 si "passerelle : ouverture d'enveloppe REFUSÉE (rôle)" "passerelle : ouverture permise" \
     bash -c "! '$C' appel '$W/sockets/passerelle/socket' '{\"op\":\"desenvelopper\",\"aad\":\"00\",\"enveloppe\":\"00\"}' >/dev/null"
+# v2.5.0 : clé de secours d'une borne chiffrée (outil de la borne) pour la clé d'échange du TPM.
+spki=$("$C" appel "$W/sockets/passerelle/socket" '{"op":"publique","cle":"secours"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["hex"])')
+CLE_ESSAI=cbdefghi-jklnrtuv-cbdefghi-jklnrtuv-cbdefghi-jklnrtuv-cbdefghi-jklnrtuv
+echo "$CLE_ESSAI" | "$AG" sceller-secours "$spki" 0b4a3d6e-1f2a-4c5d-8e9f-a0b1c2d3e4f5 > "$W/depot.json"
+si "dépôt de la borne sans la clé en clair" "clé de secours en clair dans le dépôt" bash -c "! grep -q '$CLE_ESSAI' '$W/depot.json'"
+ouvrir=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(json.dumps({"op":"ouvrir-secours","luks_uuid":d["luks_uuid"],"cle":d["cle"]}))' "$W/depot.json")
+si "passerelle : ouverture d'une clé de secours REFUSÉE (rôle)" "passerelle : clé de secours ouverte" \
+    bash -c "! '$C' appel '$W/sockets/passerelle/socket' '$ouvrir' >/dev/null"
+"$C" appel "$W/sockets/console/socket" "$ouvrir" > "$W/ouverte.json" || true
+si "console : clé de secours ouverte par ECDH dans le TPM (tpm2_ecdhzgen)" "ouverture de la clé de secours" \
+    grep -q "\"texte\":\"$CLE_ESSAI\"" "$W/ouverte.json"
+si "ouverture journalisée (appelant, disque), jamais la clé" "ouverture non journalisée ou clé au journal" \
+    bash -c "grep -q 'rôle=console.*ouverture d.une clé de secours de borne luks=0b4a3d6e' '$W/service7.log' && ! grep -q '$CLE_ESSAI' '$W/service7.log'"
 arreter_service
 
 echo "BILAN : $n OK, $ko ÉCHEC"
