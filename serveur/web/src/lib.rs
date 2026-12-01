@@ -529,6 +529,18 @@ pub fn droit_route(methode: &str, chemin: &str) -> Droit {
     }
 }
 
+/// Bornes actives d'un site (uuid, nom) : candidates à une réinstallation (v2.5.0).
+fn reinstallables(
+    reg: &barbacane_passerelle::registre::Registre,
+    site: &str,
+) -> Vec<(String, String)> {
+    reg.bornes
+        .iter()
+        .filter(|b| b.site == site && b.statut == StatutBorne::Active)
+        .map(|b| (b.uuid.clone(), b.nom.clone()))
+        .collect()
+}
+
 pub(crate) fn page(statut: u16, html: String) -> Reponse {
     Reponse::html(statut, html)
 }
@@ -957,7 +969,10 @@ impl Web {
             "/enrolement/demande" => {
                 let id = r.parametres.get("id").map(String::as_str).unwrap_or("");
                 match admin.demandes(t)?.into_iter().find(|d| d.id == id) {
-                    Some(d) => page(200, pages::demande(&ctx, &d, None, "")),
+                    Some(d) => {
+                        let r = reinstallables(&admin.stockage.lire()?, &d.site);
+                        page(200, pages::demande(&ctx, &d, None, "", &r))
+                    }
                     None => refus(404, "Demande inconnue, expirée ou déjà traitée."),
                 }
             }
@@ -1423,7 +1438,28 @@ impl Web {
                     return Ok(refus(404, "Demande inconnue, expirée ou déjà traitée."));
                 };
                 let nom_opt = (!nom.is_empty()).then_some(nom);
-                match admin.valider(id, champ("empreinte"), nom_opt, t) {
+                let remplace = champ("remplace").trim();
+                let r = if remplace.is_empty() {
+                    admin.valider(id, champ("empreinte"), nom_opt, t)
+                } else {
+                    admin
+                        .valider_remplacement(id, champ("empreinte"), remplace, t)
+                        .map(|_| remplace.to_owned())
+                };
+                match r {
+                    Ok(uuid) if !remplace.is_empty() => page(
+                        200,
+                        pages::resultat(
+                            &ctx,
+                            Rubrique::Enrolement,
+                            "Borne réinstallée",
+                            true,
+                            &format!(
+                                "Demande validée : borne {uuid} réinstallée avec le même enrôlement (nom, historique) ; ancien certificat révoqué, nouveau certificat de 90 jours émis."
+                            ),
+                            "/tableau",
+                        ),
+                    ),
                     Ok(uuid) => page(
                         200,
                         pages::resultat(
@@ -1446,7 +1482,11 @@ impl Web {
                         if !toujours {
                             return Err(e);
                         }
-                        page(400, pages::demande(&ctx, &d, Some(&format!("{e:#}")), nom))
+                        let r = reinstallables(&reg, &d.site);
+                        page(
+                            400,
+                            pages::demande(&ctx, &d, Some(&format!("{e:#}")), nom, &r),
+                        )
                     }
                 }
             }

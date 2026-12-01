@@ -1016,3 +1016,53 @@ fn utilisateurs_relayes_pin_jamais_ecrit() {
     }
     parcourir(t.path(), &["48291637", "73928164"]);
 }
+
+#[test]
+fn rescellement_du_disque_borne_en_ligne_session_et_cle_exigees() {
+    let cle = "cbdefghi-jklnrtuv-cbdefghi-jklnrtuv-cbdefghi-jklnrtuv-cbdefghi-jklnrtuv";
+    // Borne hors ligne : refusé.
+    let t = tempfile::tempdir().unwrap();
+    let c = ctx(t.path());
+    let tok = login(&c);
+    let e = req(
+        &c,
+        json!({"op": "disque_resceller", "token": tok, "cle": cle}),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(e.contains("hors ligne"), "{e}");
+    // Borne en ligne : session administrateur exigée, clé strictement contrôlée.
+    let t = tempfile::tempdir().unwrap();
+    let c = ctx(t.path());
+    en_ligne(&c, t.path());
+    assert!(
+        req(&c, json!({"op": "disque_resceller", "cle": cle})).is_err(),
+        "sans session"
+    );
+    let tok = login(&c);
+    for mauvais in [
+        "",
+        "abcdefgh",
+        &cle.replace('c', "a"),
+        &format!("{cle}-cbdefghi"),
+        &format!("{cle}\n; reboot"),
+    ] {
+        let e = req(
+            &c,
+            json!({"op": "disque_resceller", "token": tok, "cle": mauvais}),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(e.contains("mal formée"), "{mauvais:?} : {e}");
+    }
+    // Majuscules et espaces de la saisie tolérés (clavier virtuel).
+    let r = req(
+        &c,
+        json!({"op": "disque_resceller", "token": tok, "cle": format!(" {} ", cle.to_uppercase())}),
+    )
+    .unwrap();
+    assert!(
+        r["message"].as_str().unwrap().contains("scellé au TPM"),
+        "{r}"
+    );
+}

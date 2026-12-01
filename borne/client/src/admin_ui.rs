@@ -28,6 +28,8 @@ pub enum Page {
     Serveur,
     /// Borne en ligne seulement : saisie du jeton d'enrôlement
     Jeton,
+    /// Borne en ligne seulement (v2.5.0) : clé de secours pour sceller de nouveau le disque au TPM
+    Resceller,
     Confirmer(&'static str),
 }
 
@@ -57,6 +59,8 @@ pub enum AdminMsg {
     AppliquerMajServeur,
     /// Relire l'état (page Serveur)
     Actualiser,
+    /// Borne en ligne : clé de secours saisie, disque à sceller de nouveau au TPM
+    Resceller,
 }
 
 pub struct AdminUi {
@@ -131,6 +135,11 @@ pub fn update(app: &mut App, m: AdminMsg) -> Task<Msg> {
                 Input {
                     visible: true,
                     ..Input::text(40)
+                }
+            } else if p == Page::Resceller {
+                Input {
+                    visible: true,
+                    ..Input::text(71)
                 }
             } else {
                 Input::digits(12)
@@ -213,6 +222,10 @@ pub fn update(app: &mut App, m: AdminMsg) -> Task<Msg> {
                         Some((true, v["message"].as_str().unwrap_or("Fait.").to_string()));
                     if tag == "set_pin" {
                         app.admin.page = Page::Menu;
+                    }
+                    if tag == "disque_resceller" {
+                        app.admin.input = Input::digits(12);
+                        app.admin.page = Page::Serveur;
                     }
                     if tag == "serveur_jeton" {
                         app.admin.message_jeton =
@@ -312,6 +325,15 @@ pub fn update(app: &mut App, m: AdminMsg) -> Task<Msg> {
             return a.call("apply_update", json!({"op": "serveur_appliquer_maj"}));
         }
         AdminMsg::Actualiser => return app.refresh_etat(),
+        AdminMsg::Resceller => {
+            let c = zeroize::Zeroizing::new(a.input.value.to_string());
+            a.input = Input::digits(12);
+            a.message = None;
+            return a.call(
+                "disque_resceller",
+                json!({"op": "disque_resceller", "cle": c.as_str()}),
+            );
+        }
     }
     Task::none()
 }
@@ -639,6 +661,22 @@ pub fn view(app: &App) -> Element<'_, Msg> {
         .spacing(12) // tient en 1280×768
         .align_x(Alignment::Center)
         .into(),
+        Page::Resceller => column![
+            titre("Sceller de nouveau le disque au TPM"),
+            texte("Saisissez la clé de secours remise par le serveur (8 groupes de 8 lettres)."),
+            petit("Une nouvelle clé de secours sera ensuite créée et déposée au serveur : celle-ci ne servira plus."),
+            container(text(a.input.value.to_lowercase()).size(22).font(style::MONO)).padding(8).width(Length::Fixed(1000.0)).style(style::carte),
+            a.input.view(|k| am(AdminMsg::Key(k))),
+            msg,
+            row![
+                bouton("Annuler", am(AdminMsg::Aller(Page::Serveur)), style::secondaire),
+                bouton_busy("Sceller", am(AdminMsg::Resceller), a.busy),
+            ]
+            .spacing(30),
+        ]
+        .spacing(12) // tient en 1280×768
+        .align_x(Alignment::Center)
+        .into(),
         Page::Confirmer(op) => column![
             titre(if *op == "reboot" { "Redémarrer la borne ?" } else { "Éteindre la borne ?" }),
             msg,
@@ -726,6 +764,16 @@ fn mode_lisible(mode: Option<&str>) -> &'static str {
     }
 }
 
+/// État du disque (v2.5.0) publié par admind.
+fn disque_lisible(d: &Value) -> &'static str {
+    match (d["chiffre"].as_bool(), d["tpm"].as_bool()) {
+        (Some(true), Some(true)) => "Chiffré, déverrouillé par le TPM",
+        (Some(true), _) => "Chiffré, démarré par la clé de secours : à sceller de nouveau au TPM",
+        (Some(false), _) => "NON chiffré (installée avant la 2.5.0) : à réinstaller",
+        _ => "inconnu",
+    }
+}
+
 fn view_serveur<'a>(
     etat: &Value,
     msg: Element<'a, Msg>,
@@ -748,6 +796,9 @@ fn view_serveur<'a>(
         s["adresse"].as_str().unwrap_or("?").to_string(),
     ));
     c = c.push(line("État", mode_lisible(ag["mode"].as_str()).into()));
+    let disque = &etat["disque"];
+    let resceller = disque["chiffre"] == true && disque["tpm"] == false;
+    c = c.push(line("Disque", disque_lisible(disque).into()));
     if let Some(e) = ag["empreinte"].as_str() {
         c = c.push(texte(
             "Empreinte de la demande, à faire retaper par l'administrateur du serveur :",
@@ -796,6 +847,13 @@ fn view_serveur<'a>(
             maj["version_maj"].as_u64().unwrap_or(0)
         )));
     }
+    if resceller {
+        actions = actions.push(bouton(
+            "Sceller au TPM",
+            am(AdminMsg::Aller(Page::Resceller)),
+            style::primaire,
+        ));
+    }
     actions = actions
         .push(bouton(
             "Actualiser",
@@ -816,6 +874,17 @@ fn view_serveur<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn etat_du_disque_lisible() {
+        assert_eq!(
+            disque_lisible(&json!({"chiffre": true, "tpm": true})),
+            "Chiffré, déverrouillé par le TPM"
+        );
+        assert!(disque_lisible(&json!({"chiffre": true, "tpm": false})).contains("clé de secours"));
+        assert!(disque_lisible(&json!({"chiffre": false})).contains("NON chiffré"));
+        assert_eq!(disque_lisible(&Value::Null), "inconnu");
+    }
 
     #[test]
     fn hors_ligne_sans_page_serveur() {

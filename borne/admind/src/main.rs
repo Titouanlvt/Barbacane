@@ -164,6 +164,32 @@ impl Ctx {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     }
 
+    /// Comme [`Self::run`], avec des octets sur l'entrée standard (jamais en argument : visibles
+    /// dans /proc) ; l'entrée n'est pas journalisée.
+    pub fn run_entree(&self, argv: &[&str], entree: &[u8]) -> Result<String> {
+        use std::io::Write;
+        log::info!("commande : {} (entrée standard)", argv.join(" "));
+        if self.conf.dry_run {
+            return Ok(String::new());
+        }
+        let mut c = std::process::Command::new(argv[0])
+            .args(&argv[1..])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()?;
+        c.stdin.take().context("entrée")?.write_all(entree)?;
+        let out = c.wait_with_output()?;
+        if !out.status.success() {
+            bail!(
+                "{} : {}",
+                argv[0],
+                String::from_utf8_lossy(&out.stderr).trim()
+            );
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    }
+
     fn set_pin(&self, pin: &str) -> Result<()> {
         if pin.len() < 6 || !pin.chars().all(|c| c.is_ascii_digit()) {
             bail!("le PIN doit comporter au moins 6 chiffres");
@@ -338,7 +364,14 @@ impl Ctx {
         });
         // Borne en ligne seulement : sans configuration d'agent, l'état est celui de la v1.
         match serveur::Liaison::ouvrir(self) {
-            Ok(Some(l)) => v["serveur"] = l.etat(),
+            Ok(Some(l)) => {
+                v["serveur"] = l.etat();
+                // v2.5.0 : disque chiffré (TPM, clé de secours), publié par barbacane-disque.
+                v["disque"] = std::fs::read(ETAT_DISQUE)
+                    .ok()
+                    .and_then(|o| serde_json::from_slice(&o).ok())
+                    .unwrap_or(Value::Null);
+            }
             Ok(None) => (),
             Err(e) => v["serveur"] = json!({"erreur": format!("{e:#}")}),
         }
@@ -597,6 +630,42 @@ impl Ctx {
                 l.deposer_jeton(self, req["jeton"].as_str().unwrap_or_default())?;
                 "Jeton enregistré : la demande d'enrôlement va être envoyée au serveur.".into()
             }
+            // v2.5.0 : après une récupération par la clé de secours (TPM remplacé, démarrage
+            // modifié), le disque est de nouveau scellé au TPM avec cette clé ; une nouvelle clé de
+            // secours est ensuite créée et déposée au serveur (celle-ci a été vue).
+            "disque_resceller" => {
+                serveur::Liaison::exiger(self)?;
+                let cle = zeroize::Zeroizing::new(
+                    req["cle"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .chars()
+                        .filter(|c| !c.is_whitespace())
+                        .collect::<String>()
+                        .to_lowercase(),
+                );
+                if !cle_secours_valide(&cle) {
+                    bail!(
+                        "clé de secours mal formée : 8 groupes de 8 lettres séparés par des tirets"
+                    );
+                }
+                let _g = self.op.lock().unwrap();
+                // Hors du bac à sable d'admind (en-tête LUKS, TPM), comme apt.
+                self.run_entree(
+                    &[
+                        "systemd-run",
+                        "--wait",
+                        "--pipe",
+                        "--quiet",
+                        "--collect",
+                        "/usr/lib/barbacane/barbacane-disque",
+                        "resceller",
+                    ],
+                    format!("{}\n", cle.as_str()).as_bytes(),
+                )?;
+                log::info!("disque de nouveau scellé au TPM (clé de secours saisie)");
+                "Disque de nouveau scellé au TPM : une nouvelle clé de secours va être créée et déposée au serveur.".into()
+            }
             "serveur_appliquer_maj" => {
                 let l = serveur::Liaison::exiger(self)?;
                 let o = l.appliquer_maj(self)?;
@@ -727,4 +796,16 @@ fn espace_travail() -> Value {
         "total": st.f_blocks as u64 * st.f_frsize as u64,
         "libre": st.f_bavail as u64 * st.f_frsize as u64,
     })
+}
+
+/// État du disque publié par `barbacane-disque etat` (borne en ligne, v2.5.0).
+const ETAT_DISQUE: &str = "/run/barbacane/disque.json";
+
+/// Clé de secours au format de `systemd-cryptenroll --recovery-key` (8 groupes de 8 caractères
+/// « modhex » séparés par des tirets).
+fn cle_secours_valide(c: &str) -> bool {
+    let g: Vec<&str> = c.split('-').collect();
+    g.len() == 8
+        && g.iter()
+            .all(|x| x.len() == 8 && x.bytes().all(|b| b"cbdefghijklnrtuv".contains(&b)))
 }

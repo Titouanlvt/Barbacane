@@ -561,7 +561,15 @@ pub fn enrolement(
 }
 
 /// Examen d'une demande : l'empreinte n'est PAS affichée, elle est à retaper.
-pub fn demande(ctx: &Contexte, d: &Demande, erreur: Option<&str>, nom: &str) -> String {
+/// `reinstallables` : bornes actives du site de la demande (uuid, nom), que la demande peut
+/// remplacer (réinstallation, v2.5.0 : même enrôlement).
+pub fn demande(
+    ctx: &Contexte,
+    d: &Demande,
+    erreur: Option<&str>,
+    nom: &str,
+    reinstallables: &[(String, String)],
+) -> String {
     let mut c = Html::new();
     c.b("<div class=\"b-cartes\"><div class=\"b-carte\"><h2>Demande</h2><dl class=\"b-details\"><dt>Identifiant</dt><dd class=\"b-mono\">")
         .t(&d.id)
@@ -592,7 +600,21 @@ pub fn demande(ctx: &Contexte, d: &Demande, erreur: Option<&str>, nom: &str) -> 
     }
     c.b("</span></div><div class=\"b-champ\"><label for=\"nom\">Nom de la borne (facultatif)</label><input class=\"b-saisie b-mono\" id=\"nom\" name=\"nom\" maxlength=\"32\" value=\"")
         .t(nom)
-        .b("\"><span class=\"b-aide\">Lettres minuscules, chiffres et tirets, 32 au plus.</span></div><div class=\"b-formulaire__actions\"><a class=\"b-btn b-btn--discret\" href=\"/enrolement\">Annuler</a><button class=\"b-btn b-btn--principal\" type=\"submit\">Valider et émettre le certificat</button></div></form></div><div class=\"b-carte\"><h2>Refuser</h2><p>La borne devra obtenir un nouveau jeton.</p><form class=\"b-formulaire\" method=\"post\" action=\"/enrolement/refuser\">");
+        .b("\"><span class=\"b-aide\">Lettres minuscules, chiffres et tirets, 32 au plus.</span></div>");
+    if !reinstallables.is_empty() {
+        c.b("<div class=\"b-champ\"><label for=\"remplace\">Réinstallation d'une borne de ce site</label><select class=\"b-saisie\" id=\"remplace\" name=\"remplace\"><option value=\"\">Non : nouvelle borne</option>");
+        for (uuid, n) in reinstallables {
+            c.b("<option value=\"")
+                .t(uuid)
+                .b("\">")
+                .t(n)
+                .b(" (")
+                .t(uuid)
+                .b(")</option>");
+        }
+        c.b("</select><span class=\"b-aide\">Borne réinstallée (passage au disque chiffré, v2.5.0) : elle garde son nom, son identifiant et son historique ; son ancien certificat est révoqué.</span></div>");
+    }
+    c.b("<div class=\"b-formulaire__actions\"><a class=\"b-btn b-btn--discret\" href=\"/enrolement\">Annuler</a><button class=\"b-btn b-btn--principal\" type=\"submit\">Valider et émettre le certificat</button></div></form></div><div class=\"b-carte\"><h2>Refuser</h2><p>La borne devra obtenir un nouveau jeton.</p><form class=\"b-formulaire\" method=\"post\" action=\"/enrolement/refuser\">");
     csrf(&mut c, ctx.csrf);
     c.b("<input type=\"hidden\" name=\"id\" value=\"")
         .t(&d.id)

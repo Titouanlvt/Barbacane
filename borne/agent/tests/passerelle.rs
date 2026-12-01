@@ -674,3 +674,93 @@ fn pin_faux_refuse_verrouillage_pin_jamais_ecrit() {
         absent_partout(b.dossier.path(), p);
     }
 }
+
+/// v2.5.0 : réinstallation d'une borne (passage au disque chiffré) SANS perte de l'enrôlement :
+/// la nouvelle installation (nouvelle clé, nouveau jeton du même site) remplace le certificat de
+/// la borne ; uuid, nom et site sont gardés ; l'ancienne installation est refusée.
+#[test]
+fn reinstallation_garde_l_enrolement() {
+    let b = banc();
+    let mut ancienne = agent(&b);
+    let uuid = enroler(&b, &mut ancienne, maintenant());
+    ancienne.cycle();
+    assert_eq!(
+        ancienne.etat.mode,
+        Mode::Connectee,
+        "{}",
+        ancienne.etat.message
+    );
+    let serie_avant = b.admin.stockage.lire().unwrap().bornes[0].serie.clone();
+    // Nouvelle installation : autre dossier d'état (disque effacé), nouvelle clé.
+    let mut c = config_agent(&b, &b.pki.join("ca-serveur/cert.pem"), b.config.port);
+    c.etat = b.dossier.path().join("agent-reinstallee");
+    let coffre = CoffreFichier::nouveau(&c.etat);
+    let mut nouvelle = Agent::nouveau(c, coffre).unwrap();
+    deposer_jeton(&b, &nouvelle);
+    nouvelle.cycle();
+    assert_eq!(
+        nouvelle.etat.mode,
+        Mode::AttenteValidation,
+        "{}",
+        nouvelle.etat.message
+    );
+    let e = nouvelle.etat.empreinte.clone().unwrap();
+    let d = b.admin.demandes(maintenant()).unwrap();
+    let id = d.iter().find(|d| d.empreinte == e).unwrap().id.clone();
+    // Mauvaise empreinte ou borne inconnue : refus, rien ne change.
+    assert!(
+        b.admin
+            .valider_remplacement(&id, &"0".repeat(64), &uuid, maintenant())
+            .is_err()
+    );
+    assert!(
+        b.admin
+            .valider_remplacement(
+                &id,
+                &e,
+                "0b6f4b0e-6a43-4c8e-9a51-2f7d0f3c9e11",
+                maintenant()
+            )
+            .is_err()
+    );
+    b.admin
+        .valider_remplacement(&id, &e, &uuid, maintenant())
+        .unwrap();
+    assert_eq!(
+        nouvelle.cycle(),
+        Duration::ZERO,
+        "{}",
+        nouvelle.etat.message
+    );
+    nouvelle.cycle();
+    assert_eq!(
+        nouvelle.etat.mode,
+        Mode::Connectee,
+        "{}",
+        nouvelle.etat.message
+    );
+    let reg = b.admin.stockage.lire().unwrap();
+    assert_eq!(reg.bornes.len(), 1, "même borne, aucune nouvelle identité");
+    let borne = &reg.bornes[0];
+    assert_eq!(
+        (borne.uuid.as_str(), borne.nom.as_str()),
+        (uuid.as_str(), "borne-agent")
+    );
+    assert_ne!(borne.serie, serie_avant);
+    assert!(
+        reg.revocations
+            .iter()
+            .any(|r| r.serie == serie_avant && r.motif == Motif::Remplace),
+        "ancien certificat révoqué (remplacé)"
+    );
+    let audit = std::fs::read_to_string(b.config.registre.join("audit.jsonl")).unwrap();
+    assert!(audit.contains(&format!("reinstallation:{uuid}")));
+    // L'ancienne installation n'est plus admise.
+    ancienne.cycle();
+    assert_eq!(
+        ancienne.etat.mode,
+        Mode::Refusee,
+        "{}",
+        ancienne.etat.message
+    );
+}

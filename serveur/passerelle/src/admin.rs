@@ -126,6 +126,35 @@ impl Admin {
         Ok(uuid)
     }
 
+    /// Réinstallation (v2.5.0) : la demande remplace le certificat de la borne `uuid` (même
+    /// identité, ancien certificat révoqué « remplacé », CRL republiée dans la même transaction).
+    pub fn valider_remplacement(
+        &self,
+        id: &str,
+        empreinte: &str,
+        uuid: &str,
+        t: u64,
+    ) -> Result<()> {
+        let ca = self.ca()?;
+        self.stockage.transaction(|r| {
+            r.remplacer(&ca, id, empreinte, uuid, t)?;
+            publier_crl(&ca, &self.config, r, t)?;
+            self.auditer(Evenement::EnrolementValide {
+                demande: id.into(),
+                borne: uuid.into(),
+            })?;
+            self.auditer(Evenement::Administration {
+                action: format!("reinstallation:{uuid}"),
+            })
+        })?;
+        self.stockage.journaliser(
+            t,
+            "borne_reinstallee",
+            json!({"demande": id, "borne": uuid}),
+        );
+        Ok(())
+    }
+
     pub fn refuser(&self, id: &str, t: u64) -> Result<()> {
         self.stockage.transaction(|r| {
             r.refuser(id, t)?;

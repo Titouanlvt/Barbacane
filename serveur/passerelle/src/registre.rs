@@ -363,6 +363,73 @@ impl Registre {
         Ok(uuid.into())
     }
 
+    /// Réinstallation d'une borne (v2.5.0, passage au disque chiffré) : la demande, dont
+    /// l'empreinte a été comparée à celle affichée par la borne, REMPLACE le certificat d'une
+    /// borne ACTIVE du même site. L'identité (uuid, nom, site), l'historique et les rapports sont
+    /// conservés ; les certificats courant et précédent sont révoqués (« remplacé ») : l'ancienne
+    /// installation n'est plus admise. La CRL est à republier.
+    pub fn remplacer(
+        &mut self,
+        ca: &CaBornes,
+        id: &str,
+        empreinte: &str,
+        uuid: &str,
+        maintenant: u64,
+    ) -> Result<()> {
+        let saisie: String = empreinte
+            .chars()
+            .filter(|c| c.is_ascii_hexdigit())
+            .collect::<String>()
+            .to_ascii_lowercase();
+        let d = self.demande_en_attente(id, maintenant)?;
+        if saisie != d.empreinte {
+            bail!(
+                "empreinte différente de celle de la demande : NE PAS valider, vérifier la borne"
+            );
+        }
+        let (csr_pem, site_demande) = (d.csr_pem.clone(), d.site.clone());
+        let b = self
+            .bornes
+            .iter()
+            .find(|b| b.uuid == uuid)
+            .context("borne à remplacer inconnue")?;
+        if b.statut != StatutBorne::Active {
+            bail!("seule une borne active peut être réinstallée en gardant son enrôlement");
+        }
+        if b.site != site_demande {
+            bail!(
+                "le jeton de la demande est du site {site_demande}, la borne est du site {} : refusé",
+                b.site
+            );
+        }
+        let csr = verifier_csr(&csr_pem).map_err(|c| anyhow::anyhow!("demande : {c}"))?;
+        let cert = ca.emettre(&csr, &b.nom, &b.site, uuid, maintenant)?;
+        let b = self.borne(uuid)?;
+        let anciennes: Vec<String> = std::iter::once(std::mem::replace(&mut b.serie, cert.serie))
+            .chain(b.serie_precedente.take())
+            .collect();
+        b.certificat_pem = cert.pem;
+        b.emis_le = cert.emis_le;
+        b.expire_le = cert.expire_le;
+        b.derniere_vue = None;
+        b.ecart_horloge_s = None;
+        b.dernier_battement = None;
+        for serie in anciennes {
+            self.revocations.push(Revocation {
+                serie,
+                borne: uuid.into(),
+                le: maintenant,
+                motif: Motif::Remplace,
+            });
+        }
+        let d = self.demande_en_attente(id, maintenant)?;
+        d.statut = StatutDemande::Validee {
+            le: maintenant,
+            borne: uuid.into(),
+        };
+        Ok(())
+    }
+
     pub fn refuser(&mut self, id: &str, maintenant: u64) -> Result<()> {
         let d = self.demande_en_attente(id, maintenant)?;
         d.statut = StatutDemande::Refusee { le: maintenant };
