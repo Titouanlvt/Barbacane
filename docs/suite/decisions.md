@@ -118,3 +118,10 @@ par une nouvelle entrée datée.
   d'entreprise privé ; facilité 13 (« log audit ») ; gravités du `journal-structure.md` §3.
 - **Consultations journalisées** avec la cible (rapport de passage consulté, pseudonyme de la fiche),
   export du journal structuré ouvert aux auditeurs (journalisé).
+
+## 01/12/2026 — décisions de l'utilisateur (validation 2.3.0, cadrage 2.4.0)
+
+- **Choix v2.3.0 validés** : conservation 180–730 j (défaut 365), préavis de 7 j, segments d'audit quotidiens, alerte à 100 000 événements Syslog en attente, collecteur limité au réseau d'administration.
+- **TPM cible (2.4)** : TPM 2.0 générique (discret ou firmware), rien de propre à un constructeur ; labo sur swtpm, vérification sur un TPM matériel quand un serveur réel sera disponible.
+- **Racine de la PKI de production** : poste hors ligne (live Debian, sans réseau), cérémonie scriptée, clé racine chiffrée sur 2 clés USB rangées au coffre, procès-verbal. Pas de jeton matériel ni de HSM pour l'instant.
+- **Facteur matériel des administrateurs (FIDO2 / carte à puce)** : plus tard, version à part, après la 2.6 ; la 2.4 reste centrée sur TPM + PKI.
