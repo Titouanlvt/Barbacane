@@ -2,7 +2,8 @@
 
 Borne autonome de décontamination USB (Debian 13) et suite en ligne (Serveur Barbacane, Borne connectée,
 Console, Liaison bornes, Journal, Quarantaine). Versions publiées : v1.0.0 à v2.3.0 (19–23/11/2026) ;
-en cours : v2.4.0 (clés dans le TPM, CA hors passerelle, PKI de production), feuille de route dans `AVANCEMENT.md`. Dépôt **autonome**
+en cours : v2.4.0 (clés dans le TPM, CA hors passerelle, PKI de production), v2.5.0 (chiffrement des bornes), v2.6.0
+(PIN d'administration nominatifs, `docs/suite/pin-administrateurs.md`), feuille de route dans `AVANCEMENT.md`. Dépôt **autonome**
 `Titouanlvt/Barbacane` (plus de dépôt amont ni de dépendance externe au projet), géré
 par Claude. Le noyau de lecture USB provient d'usbsas (CEA) et vit dans `noyau/`.
 
@@ -85,6 +86,10 @@ Un seul workspace Cargo ; `.cargo/config.toml` fait pointer `USBSAS_BIN_PATH` su
   `mode = test` (clés en fichiers ou service « fichiers »). swtpm direct (sans gestionnaire) : vider
   les objets transitoires (`tpm2_flushcontext -t`, fait par `tpm.rs`). Bancs : `tests/serveur/tpm.sh`,
   `migration-v240.sh`, `ceremonie-qemu.sh` (live Debian 13.8 dans `/travail/serveur-cache`).
+- v2.6.0 : borne EN LIGNE = PIN nominatifs (cache `pins-administrateurs.json` de l'agent, mode
+  `transition` puis `nominatif` définitif, marque `pins-nominatifs` dans l'état d'admind) ; borne hors
+  ligne = PIN partagé v1. Audit schéma 4 (`administration_borne`). Bancs : `migration-v260.sh`,
+  `qemu-pins.sh` (banc serveur), `qemu-en-ligne.sh` avec `PINS_ESSAI` (exemple `pins-essai`).
 - Banc serveur v2.3.0 : `MDP_ADMIN=…` active `tests/serveur/qemu-journal.sh` (console série en root,
   horloge de la VM avancée, collecteur Syslog de test sur l'hôte du banc via guestfwd 10.0.3.100).
 

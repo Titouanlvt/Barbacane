@@ -44,7 +44,7 @@ Les noms techniques (paquets, services, commandes, chemins) ne changent pas : il
 | Réseau | **aucun**, jamais | réseau dédié borne → serveur seulement (TLS 1.3 mutuel) |
 | ISO de la borne | `build-iso.sh` sans option (identique à la v1.0.0) | `build-iso.sh --profil en-ligne`, ou ISO personnalisée téléchargée depuis le serveur |
 | Mises à jour | clé USB, paquet signé | clé USB **ou** diffusées par le serveur (toujours signées hors ligne, revérifiées par la borne) |
-| Administration | PIN sur chaque borne | PIN sur chaque borne + Console du Serveur Barbacane (Parc, enrôlement, utilisateurs, Clés Barbacane…) |
+| Administration | PIN sur chaque borne | **PIN personnel** de chaque administrateur, défini dans la Console (v2.6.0, §12.6) + Console du Serveur Barbacane (Parc, enrôlement, utilisateurs, Clés Barbacane…) |
 | Chapitres | 2 à 9 | 10 à 14 (et 2 à 9 pour l'usage de la borne, qui ne change pas) |
 
 **La Borne autonome est inchangée** en v2 : son ISO, son parcours et ses écrans sont ceux de la
@@ -205,6 +205,9 @@ Sécurités du PIN :
 - la session administrateur se ferme seule après 15 minutes d'inactivité.
 
 ![Mauvais PIN](preuves/2026-11-18-finale/passe1/pin/03-mauvais-pin.png)
+
+*Borne connectée (v2.6.0)* : ce PIN partagé ne sert que jusqu'à ce que le serveur distribue les
+PIN personnels des administrateurs ; ensuite il est refusé (§12.6).
 
 **PIN oublié** : il n'existe volontairement aucune porte dérobée (root verrouillé, aucun pilote
 clavier, menu de démarrage protégé par un mot de passe que personne ne connaît). Il faut
@@ -1009,9 +1012,37 @@ Messages : « Identifiant ou PIN refusé. » ; « Borne bloquée … réessayez 
 serveur est injoignable, l'identification est impossible. Le PIN n'est jamais enregistré sur la
 borne.
 
-## 12.6 Ce qui change par rapport à la Borne autonome
+## 12.6 PIN personnel des administrateurs (v2.6.0)
+
+Sur une Borne connectée, le mode administrateur s'ouvre avec **votre identifiant de la Console et
+votre PIN personnel de 6 chiffres** ; chaque action faite sur la borne est inscrite au journal
+d'audit du serveur **à votre nom**.
+
+1. **Console** → lien **Mon PIN de borne** (sous votre nom, comptes administrateur et opérateur) :
+   saisir le **mot de passe de la Console**, puis le PIN deux fois (6 chiffres, ni suite comme
+   123456, ni chiffre répété). Le PIN n'est jamais affiché ni enregistré : seule son empreinte est
+   envoyée aux bornes, qui la reçoivent en une minute environ.
+2. **Borne** → Administration : saisir l'identifiant (clavier virtuel), **Suivant**, puis le PIN.
+   Le menu affiche « Connecté : <identifiant> » ; le bouton « Changer le PIN » n'existe plus (le
+   changement se fait dans la Console).
+
+**Passage depuis le PIN partagé** : tant qu'aucun PIN personnel n'a été distribué, la borne accepte
+encore son PIN partagé (§5) et le journal du serveur porte « pin-partage ». Dès le premier PIN
+personnel reçu, **l'ancien PIN de la borne est refusé définitivement**. Faites donc définir leur PIN
+par tous les administrateurs et opérateurs concernés avant de mettre à jour les bornes d'un site.
+
+Sécurités : 5 PIN faux pour un identifiant → cet identifiant est verrouillé 15 min (puis 30, 60…),
+les autres administrateurs gardent l'accès ; 10 échecs au total → mode administrateur verrouillé
+15 min. Un compte désactivé, supprimé, rétrogradé (auditeur, lecture seule) ou dont le certificat
+est révoqué perd son PIN sur les bornes au battement suivant ; un administrateur peut aussi
+**Retirer le PIN de borne** d'un compte (page Comptes). Une borne sans liaison avec le serveur depuis
+**plus de 7 jours** n'accepte plus aucun PIN (elle continue d'analyser) : rétablir la liaison.
+**Perte ou vol d'une borne** : faire changer leur PIN à tous les administrateurs et opérateurs.
+
+## 12.7 Ce qui change par rapport à la Borne autonome
 
 - bouton **Serveur** dans le menu d'administration, pied de page « station blanche en ligne » ;
+- PIN personnel de chaque administrateur au lieu du PIN partagé (§12.6) ;
 - rapports de passage envoyés au serveur (§11.4) ;
 - politique de site : identification (§11.5) et clés USB (§11.6), qui **remplacent** la liste
   locale du §6 dès qu'une politique est reçue ;
@@ -1033,6 +1064,9 @@ borne.
 | Validation d'enrôlement refusée | Empreinte mal retapée : relire la page Serveur de la borne. |
 | Dépôt de mise à jour refusé | Lire le motif (Journal) : pas de plancher, pas de clé des bornes, signature, version. |
 | « Borne hors service » sur une Borne connectée | File des rapports pleine : rétablir la liaison avec le serveur. |
+| Borne : « PIN nominatifs périmés » ou « aucun cache valide » | Plus de 7 jours sans liaison, ou aucune liste reçue : rétablir la liaison avec le serveur (§12.6). |
+| Borne : « identifiant verrouillé » | 5 PIN faux pour cet identifiant : attendre 15 min, ou se connecter avec un autre compte. |
+| Borne : « journal d'administration en attente plein » | Plus de 1000 actions non transmises : rétablir la liaison avec le serveur. |
 
 # 14. Sécurité et limites
 

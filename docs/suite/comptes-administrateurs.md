@@ -45,6 +45,8 @@ sont pas affichés.
 | Exploiter : jetons, validation/refus d'enrôlement, révocation d'UNE borne (nom retapé), plancher, dépôt et diffusion des mises à jour, ISO des bornes, PIN, déverrouillage, annuaire, modes de site, clés USB | ✔ | ✔ | — | — |
 | Administrer : comptes, double validation, Quarantaine, révocation de toutes les bornes d'un site | ✔ | — | — | — |
 | Son propre mot de passe, déconnexion | ✔ | ✔ | ✔ | ✔ |
+| Son **PIN de borne** (v2.6.0, `pin-administrateurs.md`) : administrer les bornes en ligne à son nom | ✔ | ✔ | — | — |
+| Retirer le PIN de borne d'un autre compte (v2.6.0) | ✔ | — | — | — |
 
 Comptes de la v2.1.0 : `administrateur` et `auditeur` gardent leurs droits (l'auditeur garde la
 lecture du journal et des utilisateurs). Nouveaux rôles : `operateur`, `lecture`.
@@ -63,6 +65,8 @@ lecture du journal et des utilisateurs). Nouveaux rôles : `operateur`, `lecture
 | Rétrograder (rôle autre qu'administrateur) | administrateur | non (sens sûr) | idem |
 | Réinitialiser le mot de passe d'un autre | administrateur | non | provisoire affiché une fois, changement imposé ; pas sur son propre compte ; refusé à qui a reçu le certificat en cours de ce compte (§3.2) |
 | Changer son mot de passe | tout compte | non | ancien mot de passe exigé, politique |
+| Définir ou changer son PIN de borne (v2.6.0) | administrateur, opérateur | non (secret personnel, sans remise) | mot de passe de la Console exigé, 6 chiffres, ni suite ni répétition, différent de l'actuel ; jamais affiché ni journalisé |
+| Retirer un PIN de borne (v2.6.0) | le titulaire ; un administrateur pour un autre compte | non (sens sûr) | propagé aux bornes au battement suivant |
 
 « Administrateur utilisable » : actif, rôle administrateur, certificat lié.
 
@@ -189,6 +193,14 @@ CA des administrateurs (`~barbacane-svc/web/cle-ca-administrateurs.pem`, 0400) e
 | `serveur/passerelle/tests/maj.rs` `quarantaine_refusee_par_la_passerelle_si_desactivee` | D13 sur l'état réel, `sites_en_mode_aucun`, jetons |
 | `tests/serveur/migration-comptes.sh` | vrais binaires 2.1.0 puis 2.2.0 sur les mêmes fichiers : comptes conservés |
 | `tests/serveur/qemu-serveur.sh` | ISO installée : 2e administrateur, `.p12`, double validation, D13, lecture seule refusée |
+
+## 8 bis. PIN de borne (v2.6.0)
+
+Chaque compte administrateur ou opérateur actif, avec un certificat, peut définir un PIN personnel de
+6 chiffres qui ouvre le mode administrateur des **bornes en ligne** à son nom (le PIN partagé de la
+borne disparaît dès la distribution des PIN nominatifs). Champ `pin_borne` de `comptes.json` (sel,
+empreinte Argon2id poivrée par le poivre des bornes, date) ; liste publiée pour les bornes à chaque
+écriture de la base. Référence : `pin-administrateurs.md`.
 
 ## 9. Limites
 

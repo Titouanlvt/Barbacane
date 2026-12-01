@@ -732,7 +732,7 @@ dependencies = [
 
 [[package]]
 name = "barbacane-admind"
-version = "2.4.0"
+version = "2.6.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -757,7 +757,7 @@ dependencies = [
 
 [[package]]
 name = "barbacane-agent"
-version = "2.4.0"
+version = "2.6.0"
 dependencies = [
  "anyhow",
  "barbacane-passerelle",
@@ -777,7 +777,7 @@ dependencies = [
 
 [[package]]
 name = "barbacane-analyzer"
-version = "2.4.0"
+version = "2.6.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -808,7 +808,7 @@ dependencies = [
 
 [[package]]
 name = "barbacane-audit"
-version = "2.4.0"
+version = "2.6.0"
 dependencies = [
  "anyhow",
  "barbacane-cles",
@@ -822,7 +822,7 @@ dependencies = [
 
 [[package]]
 name = "barbacane-cles"
-version = "2.4.0"
+version = "2.6.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -843,7 +843,7 @@ dependencies = [
 
 [[package]]
 name = "barbacane-client"
-version = "2.4.0"
+version = "2.6.0"
 dependencies = [
  "barbacane-parcours",
  "barbacane-protocole",
@@ -860,7 +860,7 @@ dependencies = [
 
 [[package]]
 name = "barbacane-optique"
-version = "2.4.0"
+version = "2.6.0"
 dependencies = [
  "anyhow",
  "env_logger",
@@ -876,7 +876,7 @@ dependencies = [
 
 [[package]]
 name = "barbacane-parcours"
-version = "2.4.0"
+version = "2.6.0"
 dependencies = [
  "libc",
  "log",
@@ -894,7 +894,7 @@ dependencies = [
 
 [[package]]
 name = "barbacane-passerelle"
-version = "2.4.0"
+version = "2.6.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -917,7 +917,7 @@ dependencies = [
 
 [[package]]
 name = "barbacane-protocole"
-version = "2.4.0"
+version = "2.6.0"
 dependencies = [
  "argon2",
  "data-encoding",
@@ -927,7 +927,7 @@ dependencies = [
 
 [[package]]
 name = "barbacane-web"
-version = "2.4.0"
+version = "2.6.0"
 dependencies = [
  "aes",
  "anyhow",

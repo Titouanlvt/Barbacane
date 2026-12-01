@@ -804,6 +804,8 @@ impl<C: Coffre> Agent<C> {
                 }
                 Ok(())
             }
+            // Serveur antérieur à la 2.6.0 : aucun PIN nominatif, la borne reste en transition.
+            Reponse::Erreur(CodeErreur::Introuvable) => Ok(()),
             Reponse::Erreur(code) => bail!("cache des PIN refusé : {code}"),
         }
     }

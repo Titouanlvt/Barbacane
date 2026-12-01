@@ -1,0 +1,40 @@
+== 1. Serveur et borne 2.4.0
+OK : 2.4.0 : borne enrôlée par le protocole réel
+OK : 2.4.0 : Console, admin-01 connecté
+OK : borne 2.4.0 : PIN partagé posé à l'installation, connexion
+== 2. Serveur 2.6.0 sur les mêmes données ; borne 2.6.0 en transition
+OK : 2.6.0 : Console, admin-01 connecté (comptes conservés)
+OK : 2.6.0 : liste des PIN de borne publiée au démarrage, vide, 0600
+OK : la borne de la 2.4.0 reçoit le cache (vide, version 1)
+OK : borne 2.6.0 en ligne, cache vide : mode transition
+OK : transition : PIN partagé de la 2.4.0 toujours accepté
+OK : transition : connexion rapportée au serveur au nom « pin-partage »
+== 3. PIN de borne défini dans la Console, distribué, ancien PIN refusé
+OK : Console : mot de passe exigé pour définir le PIN
+OK : Console : PIN trop simple refusé
+OK : Console : PIN de borne défini
+OK : aucun PIN en clair sur le serveur (registre, Console)
+OK : cache distribué à la borne : admin-01, version 2 > 1, empreinte seulement
+OK : borne : mode nominatif, empreinte du PIN partagé effacée
+OK : ancien PIN partagé refusé
+OK : mauvais PIN nominatif refusé
+OK : admin-01 connecté sur la borne par son PIN nominatif
+OK : action d'administration faite
+OK : changement du PIN sur la borne refusé (Console seulement)
+OK : aucun PIN en clair sur la borne (état, file de l'agent)
+OK : 7 événements transmis à la passerelle (comme l'agent), rejeu accusé sans doublon
+OK : journal d'audit nominatif : actions d'admin-01 sur la borne 7ba6aeef-5821-4896-b1f1-25eefe996167, transition « pin-partage »
+OK : aucun doublon au journal (7)
+OK : journal : lignes de schéma 3 (2.4.0) suivies de lignes de schéma 4
+OK : journal scellé et vérifié de bout en bout par la 2.6.0
+OK : aucun PIN dans le journal d'audit
+== 4. PIN retiré dans la Console : refusé par la borne
+OK : Console : PIN de borne retiré
+OK : révocation propagée (version 3) : PIN retiré refusé, PIN partagé toujours refusé
+OK : journal : définition et retrait du PIN (acteur web:admin-01)
+== 5. Retour arrière
+OK : retour arrière : la Console 2.4.0 refuse la base des comptes 2.6.0 (code 1 : barbacane-web : comptes.json illisible: unknown field `pin_borne`, expected one of `numero`, `identifiant`, `role`, `act) — restauration de la sauvegarde nécessaire
+BILAN : 31 OK
+MIGRATION 2.4.0 → 2.6.0 : OK
+MIGRATION=0
+FIN

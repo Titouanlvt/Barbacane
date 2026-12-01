@@ -167,3 +167,42 @@ Pris sans l'utilisateur, selon la consigne « sécurité d'abord » ; détail : 
   CMS signé par une clé en fichier, reste lu).
 - **Racine attendue facultative** si absente (serveurs migrés de la 2.3.0) : contrôle de la marque
   TEST seul, signalé au démarrage.
+
+## 01/12/2026 — v2.6.0 (PIN d'administration nominatifs des bornes en ligne), choix de Claude à valider
+
+Pris sans l'utilisateur, selon la consigne « sécurité d'abord » ; détail : `pin-administrateurs.md`.
+À confirmer ou corriger par une nouvelle entrée datée.
+
+- **Rôles qui administrent une borne** : administrateur et opérateur (droit « Exploiter » de la
+  matrice), compte actif avec certificat lié non expiré ; jamais auditeur ni lecture seule.
+- **PIN de 6 chiffres exactement**, ni suite ni chiffre répété ; défini par son titulaire dans la
+  Console avec **son mot de passe** (pas de double validation : secret personnel sans remise ; la
+  double validation couvre déjà la création, l'élévation, la réactivation et le certificat du compte) ;
+  retrait sans double validation (sens sûr), par le titulaire ou un administrateur.
+- **Vérification sur la borne contre un cache haché** (et non en ligne par le serveur) : la borne reste
+  administrable si le serveur est momentanément injoignable ; aucun PIN ne transite par le réseau ni
+  par l'agent. Empreinte Argon2id 64 Mio / 3 passes avec sel par PIN et **poivre des bornes** (secret
+  Argon2) **dérivé par le service des clés du poivre des PIN scellé dans le TPM** (le poivre des PIN
+  des utilisateurs reste dans le service).
+- **Limite acceptée** : le poivre des bornes est présent sur chaque borne en ligne (indispensable pour
+  vérifier sans le serveur) ; un disque de borne lu en clair permet d'essayer les 10⁶ PIN. Mesures :
+  chiffrement du disque des bornes (2.5.0), 32 entrées au plus, validité 7 jours ; **procédure : à la
+  perte ou au vol d'une borne, faire changer les PIN de tous les comptes du cache**. Rotation du poivre
+  des bornes : non prévue en 2.6.0 (étiquette versionnée pour une rotation future).
+- **Cache** : 32 entrées au plus (les PIN définis le plus récemment), validité **7 jours** depuis la
+  dernière liaison ; périmé → aucune connexion nominative (borne toujours utilisable pour l'analyse).
+  Mis à jour à chaque battement accepté (révocation propagée en ≈ 1 min) ; un cache plus ancien est
+  ignoré (agent et admind).
+- **Transition** : sur une borne en ligne, PIN partagé accepté tant qu'aucun PIN nominatif n'a été
+  reçu (actions rapportées `pin-partage`) ; au premier cache non vide, mode nominatif **définitif** et
+  empreinte du PIN partagé **effacée**. Borne hors ligne (v1) : PIN partagé inchangé.
+- **Verrouillage** : par administrateur 5 échecs (15 min, doublé), global 10 échecs tous identifiants
+  confondus (15 min, doublé), persistants. Le message révèle qu'un identifiant est verrouillé (pour que
+  l'administrateur comprenne) ; un identifiant inconnu reçoit le même message qu'un PIN faux.
+- **Événements** : chaque connexion et chaque opération faite avec le jeton (y compris refusée) est
+  rapportée au serveur, administrateur `inconnu` si l'identifiant saisi est absent du cache (la saisie
+  n'est jamais transmise) ; file de 1000 événements, pleine → plus de connexion. Événement d'audit
+  dédié `administration_borne` (schéma 4).
+- **Intégrité du cache** : protégée par mTLS jusqu'à l'agent, revalidée par admind ; non signée par le
+  serveur (un agent compromis pourrait déposer un faux cache, mais il faut alors la présence physique
+  à la borne). Signature du cache par une clé du serveur : à étudier avec la séparation des rôles (2.8).

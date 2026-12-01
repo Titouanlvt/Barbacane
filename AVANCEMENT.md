@@ -1,4 +1,4 @@
-# Avancement — Barbacane (état au 01/12/2026, v2.4.0 prête sur la branche `v240`)
+# Avancement — Barbacane (état au 01/12/2026, v2.4.0 prête sur la branche `v240`, v2.6.0 en cours sur `v260`)
 
 ## Versions publiées
 - **v1.0.0** (19/11/2026) : borne hors ligne — [notes](docs/notes-de-version/v1.0.0.md),
@@ -75,6 +75,14 @@ par défaut (PKI de TEST refusée), mode test visible ; cérémonie de la racine
 par le TPM ; migration 2.3.0 (`barbacane-migrer-2.4`, transition signée de la clé d'audit). Écart E1
 n° 2 traité ([notes](docs/notes-de-version/v2.4.0.md), [référence](docs/suite/cles-tpm.md)).
 Choix à valider : `docs/suite/decisions.md` (01/12, v2.4.0).
+
+## v2.6.0 (branche `v260`, à rebaser sur la 2.5.0) : PIN d'administration nominatifs des bornes en ligne
+PIN personnel de 6 chiffres par compte administrateur ou opérateur, défini dans la Console (mot de
+passe exigé) ; cache haché (Argon2id, poivre des bornes dérivé du poivre scellé dans le TPM, 32 entrées,
+7 jours) distribué aux bornes à chaque battement ; transition puis PIN partagé refusé ; verrous par
+administrateur et global ; chaque action faite sur la borne au journal d'audit du serveur au nom de
+l'administrateur (schéma 4). Borne hors ligne inchangée ([notes](docs/notes-de-version/v2.6.0.md),
+[référence](docs/suite/pin-administrateurs.md)). Choix à valider : `docs/suite/decisions.md` (01/12, v2.6.0).
 
 ## Reporté après 2.0.2 (reprend les [notes v2.0.0](docs/notes-de-version/v2.0.0.md))
 - **PKI et passerelle** : ~~clés dans le TPM, refus des certificats TEST, service PKI séparé,
