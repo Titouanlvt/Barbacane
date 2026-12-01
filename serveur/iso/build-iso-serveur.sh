@@ -283,6 +283,7 @@ install -D -m 755 "$BINS/barbacane-audit" "$F/usr/local/sbin/barbacane-audit"
 # Service des clés (v2.4.0, seul utilisateur du TPM) et outil de dépôt de la PKI de production.
 install -D -m 755 "$BINS/barbacane-cles" "$F/usr/local/sbin/barbacane-cles"
 install -D -m 755 "$REPO/serveur/pki/barbacane-pki" "$F/usr/local/sbin/barbacane-pki"
+install -D -m 755 "$REPO/serveur/maj/barbacane-migrer-2.4" "$F/usr/local/sbin/barbacane-migrer-2.4"
 install -D -m 755 "$REPO/serveur/iso-bornes/barbacane-iso-borne" "$F/usr/local/sbin/barbacane-iso-borne"
 tar --sort=name --owner=0 --group=0 --numeric-owner -cf "$B/fichiers.tar" -C "$F" .
 if [ -n "$ISO_EL" ]; then

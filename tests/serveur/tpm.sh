@@ -21,7 +21,11 @@ cargo build -q -p barbacane-cles -p barbacane-audit
 C=$CIBLE/debug/barbacane-cles A=$CIBLE/debug/barbacane-audit
 W=$(mktemp -d "${TMPDIR:-/tmp}/tpm-XXXXXX"); chmod 755 "$W"
 PIDS=()
-fin() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done; rm -rf "$W"; }
+fin() {
+    for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done
+    for f in "$W"/tpm*/pid; do [ -f "$f" ] && kill "$(cat "$f")" 2>/dev/null || true; done
+    rm -rf "$W"
+}
 trap fin EXIT
 n=0 ko=0
 ok() { n=$((n + 1)); echo "OK    $*"; }

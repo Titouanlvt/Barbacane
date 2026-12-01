@@ -1,0 +1,190 @@
+#!/bin/bash
+# Migration d'un serveur Barbacane 2.3.0 → 2.4.0 (docs/suite/cles-tpm.md §6) : TOUTES les clés et
+# tous les secrets en fichier passent dans le TPM, puis les fichiers sont effacés.
+#
+#   1. clé TLS, CA bornes, CA administrateurs, client Syslog : reprises dans le TPM (tpm2_import ;
+#      certificats inchangés : bornes enrôlées et administrateurs toujours acceptés) ;
+#   2. poivre des PIN, clé des pseudonymes, clé de quarantaine : scellés avec leur VALEUR (PIN,
+#      pseudonymes et fichiers en quarantaine restent valides) ;
+#   3. clé d'audit : REMPLACÉE par une clé née dans le TPM ; transition signée par l'ancienne inscrite
+#      au journal, puis point de contrôle de la nouvelle : chaîne vérifiable avec l'une ou l'autre clé
+#      publique (l'ancienne est gardée : cle-audit-2.3.pub) ;
+#   4. clé de signature des sauvegardes : remplacée (TPM) ; l'ancien certificat est gardé
+#      (signature-2.3.pem) pour vérifier les sauvegardes de la 2.3.0 ;
+#   5. révocations déjà publiées reprises par le service (CRL) ; configurations réécrites (aucune clé
+#      en fichier, socket du service, mode) ; marque « secrets-dans-le-tpm » posée.
+#
+# Préalable (procédure du manuel) : binaires et fichiers de la 2.4.0 installés depuis l'ISO 2.4.0
+# (fichiers.tar), services arrêtés par ce script. Root, TPM 2.0 exigé. Mode : « test » si la CA
+# bornes porte la marque TEST (serveur installé depuis une ISO de TEST), sinon production.
+#
+#   barbacane-migrer-2.4                 (serveur)
+# Banc (tests/serveur/migration-v240.sh) : SYSTEME=0 et chemins par variables (ETC, SVC_H, K,
+# CONF, CL, AUDIT, SOCKET_PASSERELLE, SOCKET_REGISTRE, SOCKET_WEB) ; le service est alors lancé ici.
+set -Eeuo pipefail
+umask 077
+export LC_ALL=C.UTF-8
+trap 'echo "barbacane-migrer-2.4 : ÉCHEC ligne $LINENO : $BASH_COMMAND" >&2' ERR
+[ ! -e /etc/pve ] || { echo "REFUS : hôte Proxmox VE" >&2; exit 1; }
+SYSTEME=${SYSTEME:-1}
+ETC=${ETC:-/etc/barbacane-serveur} SVC_H=${SVC_H:-/var/lib/barbacane-serveur/svc}
+K=${K:-/etc/barbacane-cles} CONF=${CONF:-/etc/barbacane-cles/cles.conf}
+CL=${CL:-/usr/local/sbin/barbacane-cles} AUDIT=${AUDIT:-/usr/local/sbin/barbacane-audit}
+SOCKET_PASSERELLE=${SOCKET_PASSERELLE:-/cles/socket}
+SOCKET_REGISTRE=${SOCKET_REGISTRE:-/run/barbacane-cles/console/socket}
+SOCKET_WEB=${SOCKET_WEB:-/cles/socket}
+SVC=barbacane-svc
+R=$SVC_H/etat/registre
+info() { echo "migration 2.4 : $*"; }
+erreur() { echo "migration 2.4 : ÉCHEC : $*" >&2; exit 1; }
+# Fichiers de passage des clés en mémoire seulement.
+export TMPDIR=${TMPDIR_CLES:-/run}
+
+[ -f "$SVC_H/pki/passerelle.conf" ] || erreur "$SVC_H/pki/passerelle.conf absent : pas un serveur 2.3.0"
+if [ "$SYSTEME" = 1 ]; then
+    [ "$(id -u)" = 0 ] || erreur "root exigé"
+    [ -e /dev/tpmrm0 ] || erreur "aucun TPM 2.0 (/dev/tpmrm0) : la 2.4.0 l'exige (D9)"
+    [ -x "$CL" ] || erreur "$CL absent : installer d'abord les fichiers de la 2.4.0 (ISO, fichiers.tar)"
+fi
+
+# ------------------------------------------------------------------ 0. mode et arrêt des services
+if openssl x509 -in "$SVC_H/pki/ca-bornes.pem" -noout -subject -issuer | grep -q TEST; then MODE=test; else MODE=production; fi
+info "mode : $MODE$([ "$MODE" = test ] && echo ' (PKI de TEST : serveur de TEST, bandeau dans la Console)')"
+if [ "$SYSTEME" = 1 ]; then
+    uid=$(id -u "$SVC")
+    runuser -u "$SVC" -- env XDG_RUNTIME_DIR="/run/user/$uid" systemctl --user stop barbacane-passerelle.service barbacane-web.service || true
+    systemctl stop barbacane-syslog.service barbacane-conservation.timer || true
+    getent group tss >/dev/null || groupadd --system tss
+    id barbacane-cles >/dev/null 2>&1 || useradd --system --no-create-home --home-dir /var/lib/barbacane-cles \
+        --shell /usr/sbin/nologin -G tss -c "Service des clés Barbacane (TPM)" barbacane-cles
+    install -d -m 755 "$K"
+    install -d -o barbacane-cles -g barbacane-cles -m 700 /var/lib/barbacane-cles
+    cat > "$CONF" <<FIN
+# Écrit par barbacane-migrer-2.4. Aucun secret ici.
+mode = $MODE
+moteur = tpm
+tcti = device:/dev/tpmrm0
+magasin = /var/lib/barbacane-cles/magasin
+etat = /var/lib/barbacane-cles/etat
+travail = /run/barbacane-cles/travail
+sockets = /run/barbacane-cles
+uid_services = $uid
+uid_racine = 0
+ca_bornes = $K/ca-bornes.pem
+ca_administrateurs = $K/ca-administrateurs.pem
+racine = $K/racine.pem
+FIN
+    chmod 644 "$CONF"
+fi
+[ -f "$CONF" ] || erreur "$CONF absent"
+echo "$MODE" > "$ETC/mode"
+
+# ------------------------------------------------------------------ 1-2. clés et secrets → TPM
+reprendre() { # NOM FICHIER : reprise puis effacement (barbacane-cles importer)
+    [ -f "$2" ] || { info "$1 : pas de fichier ($2)"; return 0; }
+    "$CL" importer "$CONF" "$1" "$2"
+}
+reprendre serveur "$SVC_H/pki/cle.pem"
+reprendre ca-bornes "$SVC_H/pki/cle-ca-bornes.pem"
+reprendre ca-administrateurs "$SVC_H/web/cle-ca-administrateurs.pem"
+reprendre syslog-client "$R/syslog/client.cle.pem"
+reprendre poivre-pin "$R/utilisateurs/poivre-pin"
+reprendre pseudonyme "$R/utilisateurs/cle-pseudonyme"
+reprendre quarantaine "$R/quarantaine/cle-quarantaine"
+"$CL" initialiser "$CONF"
+for d in utilisateurs quarantaine syslog; do
+    mkdir -p "$R/$d"
+    : > "$R/$d/secrets-dans-le-tpm"
+done
+# Certificats (publics) pour le service : ses CA émettrices et, si présente, la racine attendue.
+cp "$SVC_H/pki/ca-bornes.pem" "$K/ca-bornes.pem"
+[ ! -f "$SVC_H/web/ca-administrateurs.pem" ] || cp "$SVC_H/web/ca-administrateurs.pem" "$K/ca-administrateurs.pem"
+[ ! -f "$SVC_H/pki/racine.pem" ] || cp "$SVC_H/pki/racine.pem" "$K/racine.pem"
+chmod 644 "$K"/*.pem
+# Révocations déjà publiées (une CRL ne fait ensuite que grossir).
+[ ! -f "$SVC_H/etat/crl-bornes.pem" ] || "$CL" reprendre-crl "$CONF" bornes "$SVC_H/etat/crl-bornes.pem"
+if [ -f "$R/administrateurs/crl-administrateurs.pem" ]; then
+    "$CL" reprendre-crl "$CONF" administrateurs "$R/administrateurs/crl-administrateurs.pem"
+elif [ -f "$SVC_H/web/crl-administrateurs.pem" ]; then
+    "$CL" reprendre-crl "$CONF" administrateurs "$SVC_H/web/crl-administrateurs.pem"
+fi
+
+# ------------------------------------------------------------------ 3. service, puis clé d'audit
+if [ "$SYSTEME" = 1 ]; then
+    chown -R barbacane-cles:barbacane-cles /var/lib/barbacane-cles
+    systemctl daemon-reload
+    systemctl enable barbacane-cles.service
+    systemctl restart barbacane-cles.service
+else
+    "$CL" servir "$CONF" 2>> "${JOURNAL_SERVICE:-/dev/null}" &
+    PID_SERVICE=$!
+    trap 'kill "$PID_SERVICE" 2>/dev/null || true' EXIT
+fi
+S=$(sed -n 's/^sockets = //p' "$CONF")
+for _ in $(seq 100); do [ -S "$S/racine/socket" ] && break; sleep 0.2; done
+[ -S "$S/racine/socket" ] || erreur "service des clés non démarré"
+if [ -f "$ETC/audit/cle-audit.pem" ]; then
+    "$AUDIT" changer-cle "$R/audit.jsonl" "$ETC/audit/cle-audit.pem" "tpm:$CONF"
+    cp "$ETC/audit/cle-audit.pub" "$ETC/audit/cle-audit-2.3.pub"
+    "$AUDIT" publique "tpm:$CONF" > "$ETC/audit/cle-audit.pub.nouvelle"
+    mv "$ETC/audit/cle-audit.pub.nouvelle" "$ETC/audit/cle-audit.pub"
+    chmod 644 "$ETC/audit/cle-audit.pub" "$ETC/audit/cle-audit-2.3.pub"
+    install -m 444 "$ETC/audit/cle-audit.pub" "$SVC_H/web/cle-audit.pub"
+    shred -u -z "$ETC/audit/cle-audit.pem"
+    "$AUDIT" verifier "$R/audit.jsonl" "$ETC/audit/cle-audit-2.3.pub" >/dev/null || erreur "journal non vérifiable avec l'ancienne clé"
+    "$AUDIT" verifier "$R/audit.jsonl" "$ETC/audit/cle-audit.pub" >/dev/null || erreur "journal non vérifiable avec la nouvelle clé"
+    info "clé d'audit remplacée par une clé née dans le TPM ; journal vérifié avec l'ancienne et la nouvelle clé publique"
+fi
+
+# ------------------------------------------------------------------ 4. clé de signature des sauvegardes
+if [ -f "$ETC/sauvegarde/signature.cle.pem" ]; then
+    [ ! -f "$ETC/sauvegarde/signature.pem" ] || mv "$ETC/sauvegarde/signature.pem" "$ETC/sauvegarde/signature-2.3.pem"
+    shred -u -z "$ETC/sauvegarde/signature.cle.pem"
+fi
+mkdir -p "$ETC/sauvegarde"
+"$CL" publique "$CONF" sauvegarde > "$ETC/sauvegarde/signature.pub"
+chmod 644 "$ETC/sauvegarde/signature.pub"
+
+# ------------------------------------------------------------------ 5. configurations : plus aucune clé en fichier
+reecrire() { # FICHIER SOCKET
+    [ -f "$1" ] || return 0
+    local t; t=$(mktemp -p "$(dirname "$1")")
+    grep -vE '^[[:space:]]*(cle_serveur|cle_ca_bornes|cle_ca_administrateurs|cles|mode)[[:space:]]*=' "$1" > "$t"
+    printf 'mode = %s\ncles = %s\n' "$MODE" "$2" >> "$t"
+    chmod --reference="$1" "$t"; chown --reference="$1" "$t"
+    mv "$t" "$1"
+}
+reecrire "$SVC_H/pki/passerelle.conf" "$SOCKET_PASSERELLE"
+reecrire "$SVC_H/registre.conf" "$SOCKET_REGISTRE"
+reecrire "$SVC_H/web/web.conf" "$SOCKET_WEB"
+
+if [ "$SYSTEME" = 1 ]; then
+    # Unités des conteneurs régénérées depuis les modèles de la 2.4.0 (socket du service montée).
+    # shellcheck source=/dev/null
+    . "$ETC/serveur.conf"
+    PORT=$(sed -n 's/^port = //p' "$SVC_H/pki/passerelle.conf")
+    PORT_ENROLEMENT=$(sed -n 's/^port_enrolement = //p' "$SVC_H/pki/passerelle.conf")
+    PORT_WEB=$(cat "$ETC/port-web")
+    Q=$SVC_H/.config/containers/systemd
+    sed -e "s|@VERSION@|$VERSION|g" -e "s|@IP_BORNES@|${IP_BORNES%/*}|g" -e "s|@PORT@|$PORT|g" \
+        -e "s|@PORT_ENROLEMENT@|$PORT_ENROLEMENT|g" /usr/share/barbacane-serveur/barbacane-passerelle.container > "$Q/barbacane-passerelle.container"
+    sed -e "s|@VERSION@|$VERSION|g" -e "s|@IP_ADMIN@|${IP_ADMIN%/*}|g" -e "s|@PORT_WEB@|$PORT_WEB|g" -e "s|@IF_ADMIN@|$IF_ADMIN|g" \
+        -e "s|@PORT_ADMIN@|$PORT_ADMIN|g" /usr/share/barbacane-serveur/barbacane-web.container > "$Q/barbacane-web.container"
+    chown "$SVC:$SVC" "$Q"/*.container
+fi
+
+# ------------------------------------------------------------------ 6. contrôle final
+reste=$(grep -rlE -- '-----BEGIN ([A-Z0-9]+ )?PRIVATE KEY-----' "$ETC" "$SVC_H" "$K" 2>/dev/null | grep -v '/\.local/share/containers/' || true)
+for f in "$R/utilisateurs/poivre-pin" "$R/utilisateurs/cle-pseudonyme" "$R/quarantaine/cle-quarantaine"; do
+    [ ! -e "$f" ] || reste="$reste $f"
+done
+[ -z "$reste" ] || erreur "clé privée ou secret encore en fichier : $reste"
+"$CL" etat "$CONF"
+if [ "$SYSTEME" = 1 ]; then
+    systemctl daemon-reload
+    runuser -u "$SVC" -- env XDG_RUNTIME_DIR="/run/user/$uid" systemctl --user daemon-reload
+    systemctl start barbacane-syslog.service barbacane-conservation.timer || true
+    runuser -u "$SVC" -- env XDG_RUNTIME_DIR="/run/user/$uid" systemctl --user start barbacane-passerelle.service barbacane-web.service
+    echo 2.4.0 > "$ETC/version"
+fi
+info "terminée : aucune clé privée ni aucun secret en fichier ; clés dans le TPM (ancienne clé d'audit publique : $ETC/audit/cle-audit-2.3.pub)"

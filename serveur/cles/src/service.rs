@@ -304,7 +304,15 @@ fn charger_ac(
     if config.mode == Mode::Production {
         refuser_test(&pem, quoi)?;
     }
-    if let Some(r) = &config.racine {
+    if let Some(r) = config.racine.as_ref().filter(|r| {
+        r.exists() || {
+            eprintln!(
+                "barbacane-cles : racine attendue absente ({}) : rattachement de la {quoi} non vérifié",
+                r.display()
+            );
+            false
+        }
+    }) {
         let racine = std::fs::read(r).with_context(|| format!("racine {}", r.display()))?;
         if config.mode == Mode::Production {
             refuser_test(&racine, "racine")?;

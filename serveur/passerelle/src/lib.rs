@@ -304,8 +304,19 @@ pub fn controler_pki(
     racine: Option<&Path>,
     fichiers: &[(&Path, &str, bool)],
 ) -> Result<()> {
+    // Racine attendue absente (serveur migré d'une 2.3.0, PKI déposée sans elle) : contrôle de la
+    // marque TEST seul, signalé.
     let racine = match racine {
-        Some(r) => Some(std::fs::read(r).with_context(|| format!("racine {}", r.display()))?),
+        Some(r) if r.exists() => {
+            Some(std::fs::read(r).with_context(|| format!("racine {}", r.display()))?)
+        }
+        Some(r) => {
+            eprintln!(
+                "racine attendue absente ({}) : rattachement des CA non vérifié",
+                r.display()
+            );
+            None
+        }
         None => None,
     };
     if mode == barbacane_cles::Mode::Production {
