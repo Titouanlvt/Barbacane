@@ -24,6 +24,8 @@ x509-parser = "0.18.1"
 zeroize = "1.9.1"
 
 [dev-dependencies]
+# Service des clés d'essai (clé d'échange de la clé de secours, v2.5.0).
+barbacane-cles = { path = "../../serveur/cles" }
 # Passerelle de TEST en cours de processus (PKI générée par serveur/pki/racine-test.sh).
 barbacane-passerelle = { path = "../../serveur/passerelle" }
 barbacane-protocole = { path = "../../serveur/protocole" }
