@@ -181,50 +181,64 @@ pub fn deposer_pem(stockage: &Stockage, prefixe: &str, pem: &[u8]) -> Result<Str
     Ok(h)
 }
 
+fn cn_client(nom_serveur: &str) -> String {
+    format!(
+        "barbacane-syslog {}",
+        barbacane_audit::structure::nom_serveur(nom_serveur)
+    )
+}
+
 /// Clé client (P-256) tirée par le serveur pour le mTLS, et sa demande de certificat (PEM),
-/// à faire signer par l'AC du collecteur. La clé ne quitte jamais le serveur.
+/// à faire signer par l'AC du collecteur. La clé ne quitte jamais le serveur : née dans le TPM
+/// (service des clés, v2.4.0) ; fichier 0600 en essai seulement.
 pub fn generer_cle_client(stockage: &Stockage, nom_serveur: &str) -> Result<String> {
+    if let Some(c) = stockage.cles() {
+        return c.nouvelle_cle_syslog(&cn_client(nom_serveur));
+    }
+    let d = dossier(stockage)?;
+    stockage.refuser_fichiers_si_tpm(&d)?;
     let cle = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?;
     let mut p = rcgen::CertificateParams::new(Vec::<String>::new())?;
     p.distinguished_name = rcgen::DistinguishedName::new();
-    p.distinguished_name.push(
-        rcgen::DnType::CommonName,
-        format!(
-            "barbacane-syslog {}",
-            barbacane_audit::structure::nom_serveur(nom_serveur)
-        ),
-    );
+    p.distinguished_name
+        .push(rcgen::DnType::CommonName, cn_client(nom_serveur));
     let csr = p.serialize_request(&cle)?.pem()?;
-    ecrire_atomique(
-        &dossier(stockage)?.join("client.cle.pem"),
-        cle.serialize_pem().as_bytes(),
-    )?;
+    ecrire_atomique(&d.join("client.cle.pem"), cle.serialize_pem().as_bytes())?;
     Ok(csr)
 }
 
 /// Demande de certificat de la clé client en place (pour l'afficher de nouveau).
 pub fn csr_client(stockage: &Stockage, nom_serveur: &str) -> Result<Option<String>> {
+    if let Some(c) = stockage.cles() {
+        return c.demande_syslog(&cn_client(nom_serveur)).map(Some);
+    }
     let Some(pem) = lire_borne(&dossier(stockage)?.join("client.cle.pem"), PEM_MAX)? else {
         return Ok(None);
     };
     let cle = rcgen::KeyPair::from_pem(std::str::from_utf8(&pem)?)?;
     let mut p = rcgen::CertificateParams::new(Vec::<String>::new())?;
     p.distinguished_name = rcgen::DistinguishedName::new();
-    p.distinguished_name.push(
-        rcgen::DnType::CommonName,
-        format!(
-            "barbacane-syslog {}",
-            barbacane_audit::structure::nom_serveur(nom_serveur)
-        ),
-    );
+    p.distinguished_name
+        .push(rcgen::DnType::CommonName, cn_client(nom_serveur));
     Ok(Some(p.serialize_request(&cle)?.pem()?))
+}
+
+/// Clé client publique (SubjectPublicKeyInfo DER) : service des clés ou fichier.
+fn spki_client(stockage: &Stockage, d: &Path) -> Result<Vec<u8>> {
+    if let Some(c) = stockage.cles() {
+        return c.publique("syslog-client");
+    }
+    let cle = lire_borne(&d.join("client.cle.pem"), PEM_MAX)?
+        .context("mTLS : clé client absente (générer la clé)")?;
+    let paire = rcgen::KeyPair::from_pem(std::str::from_utf8(&cle)?)?;
+    Ok(rcgen::PublicKeyData::subject_public_key_info(&paire))
 }
 
 /// Dépose le certificat client signé par l'AC du collecteur (mTLS) : il doit correspondre à
 /// la clé tirée par le serveur. Devient le certificat « actuel » proposé dans la Console.
 pub fn deposer_certificat_client(stockage: &Stockage, pem: &[u8]) -> Result<String> {
     let h = deposer_pem(stockage, "client", pem)?;
-    verifier_client(&dossier(stockage)?, &h)?;
+    verifier_client(stockage, &dossier(stockage)?, &h)?;
     ecrire_atomique(&dossier(stockage)?.join("client-actuel"), h.as_bytes())?;
     Ok(h)
 }
@@ -255,19 +269,17 @@ pub fn resume_pem(stockage: &Stockage, prefixe: &str, h: &str) -> Option<String>
     ))
 }
 
-fn verifier_client(d: &Path, h: &str) -> Result<()> {
+fn verifier_client(stockage: &Stockage, d: &Path, h: &str) -> Result<()> {
     let cert = lire_borne(&d.join(format!("client-{h}.pem")), PEM_MAX)?
         .context("mTLS : certificat client absent")?;
     if sha256_hex(&cert) != *h {
         bail!("mTLS : fichier du certificat client modifié");
     }
-    let cle = lire_borne(&d.join("client.cle.pem"), PEM_MAX)?
-        .context("mTLS : clé client absente (générer la clé)")?;
-    let paire = rcgen::KeyPair::from_pem(std::str::from_utf8(&cle)?)?;
+    let spki = spki_client(stockage, d)?;
     let der = certificats(&cert)?;
     let (_, x) = x509_parser::parse_x509_certificate(der[0].as_ref())
         .map_err(|e| anyhow::anyhow!("certificat client : {e}"))?;
-    if x.public_key().raw != rcgen::PublicKeyData::subject_public_key_info(&paire).as_slice() {
+    if x.public_key().raw != spki.as_slice() {
         bail!("mTLS : le certificat client ne correspond pas à la clé du serveur");
     }
     Ok(())
@@ -312,7 +324,7 @@ pub fn controler(stockage: &Stockage, c: &ConfigSyslog) -> Result<()> {
                 if !hex64(h) {
                     bail!("certificat client invalide");
                 }
-                verifier_client(&d, h)?;
+                verifier_client(stockage, &d, h)?;
             }
         }
         Mode::TcpClair | Mode::UdpClair => {
@@ -482,6 +494,23 @@ pub fn lire_lot(journal: &Journal, serveur: &str, apres: u64, max: usize) -> Res
 
 // ───────────────────────────── Transport ──────────────────────────────────────────────────────
 
+/// Certificat client toujours présenté (mTLS).
+#[derive(Debug)]
+struct ClientUnique(Arc<rustls::sign::CertifiedKey>);
+
+impl rustls::client::ResolvesClientCert for ClientUnique {
+    fn resolve(
+        &self,
+        _: &[&[u8]],
+        _: &[rustls::SignatureScheme],
+    ) -> Option<Arc<rustls::sign::CertifiedKey>> {
+        Some(self.0.clone())
+    }
+    fn has_certs(&self) -> bool {
+        true
+    }
+}
+
 /// Configuration TLS du client (TLS 1.3, suites D6, AC du collecteur, mTLS facultatif).
 pub fn config_tls(stockage: &Stockage, c: &ConfigSyslog) -> Result<Arc<rustls::ClientConfig>> {
     controler(stockage, c)?;
@@ -498,9 +527,18 @@ pub fn config_tls(stockage: &Stockage, c: &ConfigSyslog) -> Result<Arc<rustls::C
         None => b.with_no_client_auth(),
         Some(h) => {
             let chaine = certificats(&std::fs::read(d.join(format!("client-{h}.pem")))?)?;
-            let cle = PrivateKeyDer::from_pem_slice(&std::fs::read(d.join("client.cle.pem"))?)
-                .context("clé client illisible")?;
-            b.with_client_auth_cert(chaine, cle)?
+            let cle: Arc<dyn rustls::sign::SigningKey> = match stockage.cles() {
+                Some(c) => c.cle_tls("syslog-client")?,
+                None => {
+                    let k =
+                        PrivateKeyDer::from_pem_slice(&std::fs::read(d.join("client.cle.pem"))?)
+                            .context("clé client illisible")?;
+                    crate::fournisseur().key_provider.load_private_key(k)?
+                }
+            };
+            b.with_client_cert_resolver(Arc::new(ClientUnique(Arc::new(
+                rustls::sign::CertifiedKey::new(chaine, cle),
+            ))))
         }
     };
     Ok(Arc::new(tls))

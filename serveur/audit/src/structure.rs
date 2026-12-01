@@ -64,6 +64,8 @@ pub fn gravite(e: &Evenement) -> (u8, &'static str) {
                 5
             }
         }
+        // Changement de la clé d'audit : notice (5) — événement de sécurité à remarquer.
+        CleAuditRemplacee { .. } => 5,
         Syslog { action, .. } => match action.as_str() {
             "debordement" | "perte" => 3,
             "clair" | "injoignable" => 4,
@@ -135,6 +137,7 @@ pub fn categorie(e: &Evenement) -> &'static str {
         | SegmentPurge { .. }
         | Purge { .. }
         | ConservationReglee { .. }
+        | CleAuditRemplacee { .. }
         | Syslog { .. } => "journal",
     }
 }

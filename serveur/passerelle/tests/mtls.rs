@@ -43,9 +43,12 @@ fn banc(crl: &str) -> Banc {
         port: 1,
         port_enrolement: 2,
         chaine_serveur: pki.join("serveur/chaine.pem"),
-        cle_serveur: pki.join("serveur/cle.pem"),
+        cle_serveur: Some(pki.join("serveur/cle.pem")),
         ca_bornes: pki.join("ca-bornes/cert.pem"),
-        cle_ca_bornes: pki.join("ca-bornes/cle.pem"),
+        cle_ca_bornes: Some(pki.join("ca-bornes/cle.pem")),
+        cles: None,
+        mode: barbacane_cles::Mode::Test,
+        racine: None,
         crl_bornes: pki.join(crl),
         registre: dossier.path().join("registre"),
     };
@@ -55,8 +58,7 @@ fn banc(crl: &str) -> Banc {
     // refuser à chaque connexion, ce que prouvent les tests.
     let passerelle = std::sync::Arc::new(Passerelle {
         stockage: barbacane_passerelle::registre::Stockage::ouvrir(&config.registre).unwrap(),
-        ca: barbacane_passerelle::ca::CaBornes::charger(&config.ca_bornes, &config.cle_ca_bornes)
-            .unwrap(),
+        ca: config.ca().unwrap(),
         config,
     });
     std::thread::spawn(move || servir(ecoute, passerelle));

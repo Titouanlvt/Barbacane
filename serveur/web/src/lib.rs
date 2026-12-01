@@ -52,7 +52,7 @@ use barbacane_protocole::utilisateurs::{
     EntreeNonEnrolees, ModeUtilisateurs, normaliser_identifiant,
 };
 use rustls::pki_types::pem::PemObject;
-use rustls::pki_types::{CertificateDer, CertificateRevocationListDer, PrivateKeyDer};
+use rustls::pki_types::{CertificateDer, CertificateRevocationListDer};
 use rustls::server::{NoServerSessionStorage, WebPkiClientVerifier};
 use rustls::{RootCertStore, ServerConfig, ServerConnection, StreamOwned};
 use x509_parser::prelude::{ASN1Time, FromDer};
@@ -86,7 +86,8 @@ pub struct Config {
     /// Port de l'écoute d'administration (différent de ceux de la passerelle).
     pub port: u16,
     pub chaine_serveur: PathBuf,
-    pub cle_serveur: PathBuf,
+    /// ESSAIS (mode test) : clé TLS en fichier. Production : TPM, par le service des clés.
+    pub cle_serveur: Option<PathBuf>,
     /// CA « administrateurs » : seule ancre des certificats clients.
     pub ca_administrateurs: PathBuf,
     pub crl_administrateurs: PathBuf,
@@ -106,6 +107,13 @@ pub struct Config {
     /// Console n'émet aucun certificat). Avec elle, la Console publie la CRL des
     /// administrateurs (`<registre>/administrateurs/crl-administrateurs.pem`).
     pub cle_ca_administrateurs: Option<PathBuf>,
+    /// Socket « console » du service des clés (v2.4.0) : clé TLS, CA administrateurs et bornes,
+    /// secrets des utilisateurs et de la quarantaine.
+    pub cles: Option<PathBuf>,
+    /// `production` (défaut) ou `test` (PKI de TEST acceptée, bandeau dans la Console).
+    pub mode: barbacane_cles::Mode,
+    /// Racine attendue (production) : la CA des administrateurs doit en être issue.
+    pub racine: Option<PathBuf>,
 }
 
 impl Config {
@@ -131,6 +139,9 @@ impl Config {
             "iso_bornes",
             "outil_iso_borne",
             "cle_ca_administrateurs",
+            "cles",
+            "mode",
+            "racine",
         ];
         for (n, ligne) in texte.lines().enumerate() {
             let ligne = ligne.trim();
@@ -154,11 +165,21 @@ impl Config {
         if port == 0 {
             bail!("port 0 refusé");
         }
+        let mode = barbacane_cles::Mode::analyser(v.get("mode").copied().unwrap_or("production"))?;
+        let cles = v.get("cles").map(PathBuf::from);
+        barbacane_passerelle::controler_cles(
+            mode,
+            cles.is_some(),
+            &[v.contains_key("cle_serveur")],
+        )?;
+        if mode == barbacane_cles::Mode::Production && v.contains_key("cle_ca_administrateurs") {
+            bail!("clé de la CA des administrateurs en fichier refusée en production (v2.4.0)");
+        }
         Ok(Config {
             adresse: obtenir("adresse")?.parse().context("adresse")?,
             port,
             chaine_serveur: chemin("chaine_serveur")?,
-            cle_serveur: chemin("cle_serveur")?,
+            cle_serveur: v.get("cle_serveur").map(PathBuf::from),
             ca_administrateurs: chemin("ca_administrateurs")?,
             crl_administrateurs: chemin("crl_administrateurs")?,
             comptes: chemin("comptes")?,
@@ -176,11 +197,18 @@ impl Config {
                     .unwrap_or(iso_bornes::OUTIL_DEFAUT),
             ),
             cle_ca_administrateurs: v.get("cle_ca_administrateurs").map(PathBuf::from),
+            cles,
+            mode,
+            racine: v.get("racine").map(PathBuf::from),
         })
     }
 
     pub fn adresse_ecoute(&self) -> SocketAddr {
         SocketAddr::new(self.adresse, self.port)
+    }
+
+    pub fn client_cles(&self) -> Option<barbacane_cles::Client> {
+        self.cles.as_deref().map(barbacane_cles::Client::new)
     }
 }
 
@@ -238,15 +266,17 @@ pub fn config_tls(
             .with_crls(crls)
             .enforce_revocation_expiration()
             .build()?;
-    let chaine = CertificateDer::pem_file_iter(&config.chaine_serveur)
-        .context("chaîne serveur")?
-        .collect::<Result<Vec<_>, _>>()
-        .context("chaîne serveur illisible")?;
-    let cle = PrivateKeyDer::from_pem_file(&config.cle_serveur).context("clé serveur")?;
+    let resolveur = barbacane_passerelle::certificat_et_cle(
+        &config.chaine_serveur,
+        barbacane_passerelle::cle_tls(
+            config.client_cles().as_ref(),
+            config.cle_serveur.as_deref(),
+        )?,
+    )?;
     let mut tls = ServerConfig::builder_with_provider(Arc::new(fournisseur()))
         .with_protocol_versions(&[&rustls::version::TLS13])?
         .with_client_cert_verifier(verificateur)
-        .with_single_cert(chaine, cle)?;
+        .with_cert_resolver(resolveur);
     // Pas de reprise de session : chaque connexion revérifie le certificat et la CRL.
     tls.session_storage = Arc::new(NoServerSessionStorage {});
     tls.send_tls13_tickets = 0;
@@ -257,6 +287,39 @@ pub fn config_tls(
 /// Charge la CA « administrateurs » si sa clé est sur le serveur : le certificat est cherché
 /// parmi les ancres de `ca_administrateurs` (celui qui correspond à la clé).
 fn charger_ca_admin(config: &Config, registre: &Path) -> Result<Option<CaAdmin>> {
+    if let Some(client) = config.client_cles() {
+        // v2.4.0 : clé dans le TPM ; absente du service (CA hors serveur) → pas d'émission.
+        let Ok(spki) = client.publique("ca-administrateurs") else {
+            return Ok(None);
+        };
+        for c in CertificateDer::pem_file_iter(&config.ca_administrateurs)? {
+            let der = c?;
+            let (_, x) = x509_parser::prelude::X509Certificate::from_der(&der)
+                .map_err(|e| anyhow::anyhow!("CA administrateurs : {e}"))?;
+            if x.public_key().raw != spki.as_slice() {
+                continue;
+            }
+            let pem = format!(
+                "-----BEGIN CERTIFICATE-----\n{}\n-----END CERTIFICATE-----\n",
+                data_encoding::BASE64.encode(&der)
+            );
+            let f = Comptes::ouvrir(registre)?.dossier().join("ca-tpm.pem");
+            barbacane_passerelle::outils::ecrire_atomique(&f, pem.as_bytes())?;
+            return Ok(Some(CaAdmin {
+                ca: barbacane_passerelle::ca::CaBornes::service(
+                    client,
+                    barbacane_cles::QuelleCa::Administrateurs,
+                    &f,
+                )?,
+                sujet: x.subject().as_raw().to_vec(),
+                cert_der: der.to_vec(),
+                crl: Comptes::ouvrir(registre)?
+                    .dossier()
+                    .join("crl-administrateurs.pem"),
+            }));
+        }
+        return Ok(None);
+    }
     let Some(cle) = config
         .cle_ca_administrateurs
         .as_ref()
@@ -488,7 +551,26 @@ impl Web {
 
     fn preparer(config: Config, ecrire: bool) -> Result<Arc<Web>> {
         ClePublique::lire(&config.cle_audit_publique).context("clé publique d'audit")?;
-        let passerelle = barbacane_passerelle::Config::lire(&config.passerelle)?;
+        let mut passerelle = barbacane_passerelle::Config::lire(&config.passerelle)?;
+        if passerelle.mode != config.mode {
+            bail!("mode de la Console différent de celui de la passerelle");
+        }
+        // La Console utilise SA socket du service des clés (rôle « console »).
+        if config.cles.is_some() {
+            passerelle.cles = config.cles.clone();
+        }
+        barbacane_passerelle::controler_pki(
+            config.mode,
+            config.racine.as_deref(),
+            &[
+                (config.chaine_serveur.as_path(), "chaîne du serveur", false),
+                (
+                    config.ca_administrateurs.as_path(),
+                    "CA administrateurs",
+                    true,
+                ),
+            ],
+        )?;
         if passerelle.port == config.port || passerelle.port_enrolement == config.port {
             bail!(
                 "l'écoute de la Console doit être distincte de celles de la Liaison bornes (passerelle)"
@@ -559,7 +641,7 @@ impl Web {
     }
 
     pub(crate) fn stockage(&self) -> Result<barbacane_passerelle::registre::Stockage> {
-        barbacane_passerelle::registre::Stockage::ouvrir(&self.passerelle.registre)
+        barbacane_passerelle::registre::Stockage::ouvrir_config(&self.passerelle)
     }
 
     /// CRL de la poignée de main : celles du fichier configuré, sauf celles de la CA gérée par
@@ -1654,7 +1736,7 @@ pub fn css() -> &'static str {
 mod tests {
     use super::*;
 
-    const CONF: &str = "adresse = 127.0.0.1\nport = 8443\nchaine_serveur = /a\ncle_serveur = /b\nca_administrateurs = /c\ncrl_administrateurs = /d\ncomptes = /e\npasserelle = /f\ncle_audit_publique = /g\n";
+    const CONF: &str = "mode = test\nadresse = 127.0.0.1\nport = 8443\nchaine_serveur = /a\ncle_serveur = /b\nca_administrateurs = /c\ncrl_administrateurs = /d\ncomptes = /e\npasserelle = /f\ncle_audit_publique = /g\n";
 
     #[test]
     fn configuration() {

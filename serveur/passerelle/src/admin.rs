@@ -38,7 +38,7 @@ pub struct Admin {
 
 impl Admin {
     pub fn ouvrir(config: Config) -> Result<Admin> {
-        let stockage = Stockage::ouvrir(&config.registre)?;
+        let stockage = Stockage::ouvrir_config(&config)?;
         let maj = DepotMaj::ouvrir(&stockage)?;
         Ok(Admin {
             config,
@@ -64,7 +64,7 @@ impl Admin {
     }
 
     fn ca(&self) -> Result<CaBornes> {
-        CaBornes::charger(&self.config.ca_bornes, &self.config.cle_ca_bornes)
+        self.config.ca()
     }
 
     /// Nouveau jeton (1 h, usage unique) pour un site ; le secret n'est affiché qu'une fois.

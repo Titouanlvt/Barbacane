@@ -57,7 +57,10 @@ fn executer(args: &[String]) -> Result<()> {
             let annuaire = config
                 .annuaire
                 .context("clé « annuaire » absente de la configuration")?;
-            let passerelle = barbacane_passerelle::Config::lire(&config.passerelle)?;
+            let mut passerelle = barbacane_passerelle::Config::lire(&config.passerelle)?;
+            if config.cles.is_some() {
+                passerelle.cles = config.cles.clone();
+            }
             let admin = barbacane_passerelle::admin::Admin::ouvrir(passerelle)?;
             let u = barbacane_passerelle::utilisateurs::Utilisateurs::ouvrir(&admin.stockage)?;
             let b = barbacane_web::annuaire::synchroniser(

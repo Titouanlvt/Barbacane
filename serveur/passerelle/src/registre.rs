@@ -484,7 +484,14 @@ impl Registre {
         if maintenant < borne.emis_le + (borne.expire_le - borne.emis_le) / 2 {
             return refus(CodeErreur::RenouvellementPremature);
         }
-        let cert = ca.emettre(&csr, &borne.nom, &borne.site, &borne.uuid, maintenant)?;
+        let cert = ca.renouveler(
+            &borne.certificat_pem,
+            &csr,
+            &borne.nom,
+            &borne.site,
+            &borne.uuid,
+            maintenant,
+        )?;
         borne.serie_precedente = Some(std::mem::replace(&mut borne.serie, cert.serie));
         borne.certificat_pem = cert.pem.clone();
         borne.emis_le = cert.emis_le;
@@ -571,10 +578,16 @@ impl Registre {
 
 // ───────────────────────────── Stockage ───────────────────────────────────────────────────────
 
+/// Marque d'un dossier dont les secrets ont été repris dans le TPM (v2.4.0).
+pub const MARQUE_TPM: &str = "secrets-dans-le-tpm";
+
 /// Dossier d'état du registre.
 #[derive(Debug, Clone)]
 pub struct Stockage {
     dossier: PathBuf,
+    /// Service des clés (v2.4.0) : secrets des utilisateurs et de la quarantaine, clé Syslog.
+    /// `None` : essais, secrets en fichiers 0600 (refusé si le registre a été repris dans le TPM).
+    cles: Option<barbacane_cles::Client>,
 }
 
 impl Stockage {
@@ -587,7 +600,32 @@ impl Stockage {
             .with_context(|| format!("dossier du registre {}", dossier.display()))?;
         Ok(Stockage {
             dossier: dossier.to_owned(),
+            cles: None,
         })
+    }
+
+    /// Ouvre le registre d'une configuration (avec son service des clés).
+    pub fn ouvrir_config(config: &crate::Config) -> Result<Stockage> {
+        let mut s = Stockage::ouvrir(&config.registre)?;
+        s.cles = config.client_cles();
+        Ok(s)
+    }
+
+    /// Service des clés du registre (`None` : essais, secrets en fichiers).
+    pub fn cles(&self) -> Option<&barbacane_cles::Client> {
+        self.cles.as_ref()
+    }
+
+    /// Refuse les secrets en fichiers si ce dossier a été repris dans le TPM (marque écrite
+    /// par la migration 2.3.0 → 2.4.0) : jamais de nouveau secret créé en silence.
+    pub fn refuser_fichiers_si_tpm(&self, dossier: &Path) -> Result<()> {
+        if self.cles.is_none() && dossier.join(MARQUE_TPM).exists() {
+            bail!(
+                "{} : secrets repris dans le TPM ; service des clés (barbacane-cles) exigé",
+                dossier.display()
+            );
+        }
+        Ok(())
     }
 
     fn fichier(&self) -> PathBuf {

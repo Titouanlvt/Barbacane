@@ -20,14 +20,21 @@ use barbacane_passerelle::registre::Stockage;
 use barbacane_passerelle::syslog::{Exportateur, Passe};
 
 fn executer(args: &[String]) -> Result<ExitCode> {
-    let (config, une) = match args {
-        [c] => (c, false),
-        [c, o] if o == "--une-passe" => (c, true),
-        _ => bail!("usage : barbacane-syslog CONFIG [--une-passe]"),
+    // SOCKET : socket « syslog » du service des clés (v2.4.0), à la place de celle de la
+    // configuration du registre (rôle « console ») : l'exportateur n'utilise que la clé client.
+    let (config, socket, une) = match args {
+        [c] => (c, None, false),
+        [c, o] if o == "--une-passe" => (c, None, true),
+        [c, s] => (c, Some(s), false),
+        [c, s, o] if o == "--une-passe" => (c, Some(s), true),
+        _ => bail!("usage : barbacane-syslog CONFIG [SOCKET_CLES] [--une-passe]"),
     };
-    let config = Config::lire(&PathBuf::from(config))?;
+    let mut config = Config::lire(&PathBuf::from(config))?;
+    if let Some(s) = socket {
+        config.cles = Some(PathBuf::from(s));
+    }
     let e = Exportateur {
-        stockage: Stockage::ouvrir(&config.registre)?,
+        stockage: Stockage::ouvrir_config(&config)?,
         serveur: barbacane_audit::structure::nom_serveur(
             &std::fs::read_to_string("/etc/hostname").unwrap_or_default(),
         ),

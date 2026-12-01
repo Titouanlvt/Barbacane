@@ -26,7 +26,7 @@ use anyhow::{Context, Result, bail};
 
 use crate::{
     Bilan, CleAudit, ClePublique, Defaut, Enregistrement, Evenement, Journal, PointExporte,
-    VERSION_SCHEMA, aligner_proprietaire, controler_exports, message_ancre, verifier_segment,
+    VERSION_SCHEMA, aligner_proprietaire, controler_exports, message_ancre,
 };
 
 /// Nom d'un segment rangé : numéro de son premier enregistrement sur 20 chiffres.
@@ -220,8 +220,15 @@ impl Journal {
             // Vérifie toute la chaîne avant de signer quoi que ce soit.
             self.sceller_sous_verrou(&mut f, cle, le)?;
         } else {
-            self.verifier_tout(&cle.publique(), &[])
+            let b = self
+                .verifier_tout(&cle.publique(), &[])
                 .map_err(|d| anyhow::anyhow!("journal d'audit altéré, pas de rotation : {d}"))?;
+            if b.cle != cle.publique().id() {
+                bail!(
+                    "clé d'audit remplacée : seule la clé en vigueur ({}) signe",
+                    b.cle
+                );
+            }
         }
         let (n, h, _) = Journal::dernier_enr(&mut f)?.context("journal d'audit vide")?;
         let ancre = Enregistrement {
@@ -329,6 +336,8 @@ fn verifier_fichiers(
     cle: &ClePublique,
     exports: &[PointExporte],
 ) -> Result<Bilan, Defaut> {
+    let contenus: Vec<&[u8]> = fichiers.iter().map(|(_, _, c)| c.as_slice()).collect();
+    let mut cles = crate::ChaineCles::depuis(&contenus, cle)?;
     let mut total: Option<Bilan> = None;
     for (nom, attendu, contenu) in fichiers {
         if attendu.is_some() && contenu.is_empty() {
@@ -338,7 +347,7 @@ fn verifier_fichiers(
             });
         }
         let depart = total.as_ref().map(|b| (b.dernier, b.derniere.clone()));
-        let b = verifier_segment(contenu, cle, depart.as_ref())?;
+        let b = crate::verifier_segment_cles(contenu, &mut cles, depart.as_ref())?;
         if let Some(a) = attendu
             && *a != b.premier
         {
@@ -359,6 +368,7 @@ fn verifier_fichiers(
                 };
                 t.derniere = b.derniere;
                 t.dernier = b.dernier;
+                t.cle = b.cle;
                 t.segments += 1;
                 t
             }
@@ -374,6 +384,8 @@ fn verifier_fichiers(
         purges: 0,
         segments: 0,
         exports_purges: 0,
+        cle: cle.id(),
     });
+    cles.conclure(total.dernier)?;
     controler_exports(total, exports)
 }

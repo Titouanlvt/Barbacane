@@ -49,13 +49,18 @@ use serde::{Deserialize, Serialize};
 /// les segments, purges, réglage de conservation et Syslog ; les lignes de version 1 restent
 /// lues telles quelles (journal d'un serveur 2.2.0), mais un événement de la version 2 n'est
 /// jamais accepté dans une ligne de version 1.
-pub const VERSION_SCHEMA: u16 = 2;
+///
+/// La version 3 (v2.4.0) ajoute le remplacement signé de la clé d'audit
+/// ([`Evenement::CleAuditRemplacee`]).
+pub const VERSION_SCHEMA: u16 = 3;
 /// Taille maximale d'une ligne (sans le saut de ligne).
 pub const TAILLE_ENREGISTREMENT_MAX: usize = 2048;
 /// Contexte signé avec chaque point de contrôle (séparation des usages de la clé).
 pub const CONTEXTE_SIGNATURE: &str = "barbacane-audit-v1 point-de-controle";
 /// Contexte signé avec chaque ouverture de segment (ancre de la chaîne).
 pub const CONTEXTE_ANCRE: &str = "barbacane-audit-v2 ouverture-de-segment";
+/// Contexte signé par la clé SORTANTE lors d'un remplacement de la clé d'audit (v2.4.0).
+pub const CONTEXTE_TRANSITION: &str = "barbacane-audit-v3 remplacement-de-cle";
 /// En-tête SubjectPublicKeyInfo d'une clé publique ECDSA P-384 (point non compressé).
 const SPKI_P384: [u8; 23] = [
     0x30, 0x76, 0x30, 0x10, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x05, 0x2b,
@@ -328,6 +333,20 @@ pub enum Evenement {
         action: String,
         detail: String,
     },
+    // ── Version 3 (v2.4.0) ──
+    /// Remplacement de la clé d'audit (migration vers le TPM), écrit seulement par
+    /// [`Journal::changer_cle`] : `ancienne` et `nouvelle` = points publics (hex) ; `signature`
+    /// = signature par la clé SORTANTE de `precedent` (numéro de l'enregistrement qui précède),
+    /// `empreinte` (sa ligne) et `nouvelle`. Le point de contrôle qui suit est signé par la
+    /// NOUVELLE clé : la chaîne reste vérifiable de bout en bout, avec l'ancienne comme avec
+    /// la nouvelle clé publique.
+    CleAuditRemplacee {
+        precedent: u64,
+        empreinte: String,
+        ancienne: String,
+        nouvelle: String,
+        signature: String,
+    },
 }
 
 /// Identifiant ou mot court : `[A-Za-z0-9._:+~=-]`, 1 à 128.
@@ -407,6 +426,19 @@ impl Evenement {
                 (conservation::JOURS_MIN..=conservation::JOURS_MAX).contains(jours)
             }
             Syslog { action, detail } => ident_valide(action) && ident_valide(detail),
+            CleAuditRemplacee {
+                empreinte,
+                ancienne,
+                nouvelle,
+                signature,
+                ..
+            } => {
+                hex_valide(empreinte, 96)
+                    && hex_valide(ancienne, 194)
+                    && hex_valide(nouvelle, 194)
+                    && hex_valide(signature, 192)
+                    && ancienne != nouvelle
+            }
         }
     }
 
@@ -419,6 +451,7 @@ impl Evenement {
             | Purge { .. }
             | ConservationReglee { .. }
             | Syslog { .. } => 2,
+            CleAuditRemplacee { .. } => 3,
             _ => 1,
         }
     }
@@ -532,6 +565,27 @@ impl ClePublique {
         )
     }
 
+    /// Depuis un SubjectPublicKeyInfo DER (clé du TPM, service des clés).
+    pub fn depuis_spki(der: &[u8]) -> Result<ClePublique> {
+        let point = der
+            .strip_prefix(&SPKI_P384[..])
+            .filter(|p| p.len() == 97 && p[0] == 4)
+            .context("clé publique d'audit : ECDSA P-384 attendue")?;
+        Ok(ClePublique {
+            point: point.to_vec(),
+        })
+    }
+
+    /// Depuis un point non compressé en hexadécimal (enregistrement de remplacement).
+    pub fn depuis_point_hex(h: &str) -> Option<ClePublique> {
+        let point = hex::decode(h).ok()?;
+        (point.len() == 97 && point[0] == 4).then_some(ClePublique { point })
+    }
+
+    pub fn point_hex(&self) -> String {
+        hex::encode(&self.point)
+    }
+
     pub fn pem(&self) -> String {
         let mut der = SPKI_P384.to_vec();
         der.extend_from_slice(&self.point);
@@ -553,10 +607,18 @@ impl ClePublique {
     }
 }
 
-/// Clé privée d'audit (PKCS#8, ECDSA P-384). Jamais lue par la passerelle.
-pub struct CleAudit {
-    paire: EcdsaKeyPair,
-    alea: SystemRandom,
+/// Clé privée d'audit (ECDSA P-384). Jamais lue par la passerelle. Production (v2.4.0) :
+/// dans le TPM, utilisée par le service des clés (socket « racine ») ; fichier PKCS#8 pour les
+/// essais et pour signer la transition depuis la clé de la 2.3.0.
+pub enum CleAudit {
+    Fichier {
+        paire: EcdsaKeyPair,
+        alea: SystemRandom,
+    },
+    Service {
+        client: barbacane_cles::Client,
+        publique: ClePublique,
+    },
 }
 
 impl CleAudit {
@@ -573,7 +635,13 @@ impl CleAudit {
         let alea = SystemRandom::new();
         let paire = EcdsaKeyPair::from_pkcs8(&ECDSA_P384_SHA384_FIXED_SIGNING, &der, &alea)
             .map_err(|_| anyhow::anyhow!("clé d'audit : PKCS#8 ECDSA P-384 attendue"))?;
-        Ok(CleAudit { paire, alea })
+        Ok(CleAudit::Fichier { paire, alea })
+    }
+
+    /// Clé d'audit du TPM, par le service des clés (`barbacane-cles`, socket « racine »).
+    pub fn service(client: barbacane_cles::Client) -> Result<CleAudit> {
+        let publique = ClePublique::depuis_spki(&client.publique("audit")?)?;
+        Ok(CleAudit::Service { client, publique })
     }
 
     /// Lit la clé ; refuse un fichier lisible par le groupe ou les autres (comme ssh).
@@ -593,23 +661,43 @@ impl CleAudit {
     }
 
     pub fn publique(&self) -> ClePublique {
-        ClePublique {
-            point: self.paire.public_key().as_ref().to_vec(),
+        match self {
+            CleAudit::Fichier { paire, .. } => ClePublique {
+                point: paire.public_key().as_ref().to_vec(),
+            },
+            CleAudit::Service { publique, .. } => publique.clone(),
         }
     }
 
     fn signer(&self, message: &[u8]) -> Result<String> {
-        let s = self
-            .paire
-            .sign(&self.alea, message)
-            .map_err(|_| anyhow::anyhow!("signature du point de contrôle"))?;
-        Ok(hex::encode(s.as_ref()))
+        let fixe = match self {
+            CleAudit::Fichier { paire, alea } => paire
+                .sign(alea, message)
+                .map_err(|_| anyhow::anyhow!("signature du point de contrôle"))?
+                .as_ref()
+                .to_vec(),
+            CleAudit::Service { client, publique } => {
+                let der = client.signer("audit", message)?;
+                let fixe = barbacane_cles::outils::der_vers_fixe(&der, 48)?;
+                // Contrôle : la signature du TPM se vérifie avec la clé publique annoncée.
+                if !publique.verifier(message, &hex::encode(&fixe)) {
+                    bail!("signature d'audit du TPM invalide");
+                }
+                fixe
+            }
+        };
+        Ok(hex::encode(fixe))
     }
 }
 
 /// Message signé par un point de contrôle.
 fn message_point(jusqua: u64, empreinte: &str) -> Vec<u8> {
     format!("{CONTEXTE_SIGNATURE}\n{jusqua}\n{empreinte}\n").into_bytes()
+}
+
+/// Message signé par la clé sortante lors d'un remplacement de clé.
+fn message_transition(precedent: u64, empreinte: &str, nouvelle: &str) -> Vec<u8> {
+    format!("{CONTEXTE_TRANSITION}\n{precedent}\n{empreinte}\n{nouvelle}\n").into_bytes()
 }
 
 /// Message signé par une ouverture de segment.
@@ -656,6 +744,11 @@ pub enum Defaut {
         point: u64,
         cause: &'static str,
     },
+    /// Chaîne des clés d'audit (remplacement de clé, v2.4.0) invalide.
+    Cle {
+        ligne: u64,
+        cause: &'static str,
+    },
 }
 
 impl std::fmt::Display for Defaut {
@@ -678,6 +771,7 @@ impl std::fmt::Display for Defaut {
                 write!(f, "ouverture de segment ligne {ligne} : {cause}")
             }
             Defaut::Segment { fichier, cause } => write!(f, "segment {fichier} : {cause}"),
+            Defaut::Cle { ligne, cause } => write!(f, "clé d'audit ligne {ligne} : {cause}"),
             Defaut::Export { point, cause } => write!(f, "point exporté n° {point} : {cause}"),
         }
     }
@@ -717,6 +811,8 @@ pub struct Bilan {
     pub segments: u64,
     /// Points exportés hors du serveur antérieurs à la partie purgée (non revérifiables).
     pub exports_purges: u64,
+    /// Identifiant de la clé d'audit en vigueur à la fin de la chaîne (v2.4.0).
+    pub cle: String,
 }
 
 /// État de la chaîne à la fin d'un segment : numéro et empreinte de sa dernière ligne.
@@ -733,12 +829,104 @@ pub fn verifier(
     controler_exports(b, exports)
 }
 
+/// Clés d'audit au fil de la vérification (v2.4.0) : la clé courante change à chaque
+/// [`Evenement::CleAuditRemplacee`] signé par la clé sortante.
+#[derive(Debug, Clone)]
+pub struct ChaineCles {
+    courante: ClePublique,
+    confiance: ClePublique,
+    /// La clé fournie par l'auditeur a-t-elle signé quelque chose de vérifié ? Exigé si ce
+    /// n'est pas la première clé de la chaîne (sinon une chaîne de clés inventée passerait).
+    confiance_a_signe: bool,
+}
+
+impl ChaineCles {
+    /// Parcourt les contenus pour retrouver la première clé ; `cle` (fournie par l'auditeur)
+    /// doit être l'une des clés de la chaîne.
+    pub fn depuis(contenus: &[&[u8]], cle: &ClePublique) -> Result<ChaineCles, Defaut> {
+        let mut cles: Vec<(u64, ClePublique)> = Vec::new();
+        for c in contenus {
+            for ligne in c.split(|o| *o == b'\n').filter(|l| !l.is_empty()) {
+                if let Ok(e) = Enregistrement::analyser(ligne)
+                    && let Evenement::CleAuditRemplacee {
+                        ancienne, nouvelle, ..
+                    } = &e.evenement
+                {
+                    let (Some(a), Some(n)) = (
+                        ClePublique::depuis_point_hex(ancienne),
+                        ClePublique::depuis_point_hex(nouvelle),
+                    ) else {
+                        return Err(Defaut::Cle {
+                            ligne: e.n,
+                            cause: "clé illisible",
+                        });
+                    };
+                    if cles.is_empty() {
+                        cles.push((0, a));
+                    }
+                    cles.push((e.n, n));
+                }
+            }
+        }
+        let Some((_, premiere)) = cles.first().cloned() else {
+            return Ok(ChaineCles {
+                courante: cle.clone(),
+                confiance: cle.clone(),
+                confiance_a_signe: true,
+            });
+        };
+        if !cles.iter().any(|(_, k)| k == cle) {
+            return Err(Defaut::Cle {
+                ligne: 0,
+                cause: "la clé publique fournie n'est pas dans la chaîne des clés d'audit",
+            });
+        }
+        Ok(ChaineCles {
+            confiance_a_signe: premiere == *cle,
+            courante: premiere,
+            confiance: cle.clone(),
+        })
+    }
+
+    fn verifier(&mut self, message: &[u8], signature: &str) -> bool {
+        let ok = self.courante.verifier(message, signature);
+        if ok && self.courante == self.confiance {
+            self.confiance_a_signe = true;
+        }
+        ok
+    }
+
+    /// Fin de vérification : la clé fournie doit avoir signé (sauf première clé).
+    pub fn conclure(&self, ligne: u64) -> Result<(), Defaut> {
+        if self.confiance_a_signe {
+            Ok(())
+        } else {
+            Err(Defaut::Cle {
+                ligne,
+                cause: "aucune signature de la clé fournie après le remplacement : chaîne non authentifiée",
+            })
+        }
+    }
+}
+
 /// Vérifie un segment. `depart` : fin du segment précédent (le segment doit alors s'ouvrir par
 /// une ancre qui la signe) ; `None` : premier fichier présent, qui commence soit au tout premier
 /// enregistrement, soit par une ancre signée (segments antérieurs purgés).
 pub fn verifier_segment(
     contenu: &[u8],
     cle: &ClePublique,
+    depart: Option<&Depart>,
+) -> Result<Bilan, Defaut> {
+    let mut cles = ChaineCles::depuis(&[contenu], cle)?;
+    let b = verifier_segment_cles(contenu, &mut cles, depart)?;
+    cles.conclure(b.dernier)?;
+    Ok(b)
+}
+
+/// Comme [`verifier_segment`], avec la chaîne des clés (plusieurs segments).
+pub fn verifier_segment_cles(
+    contenu: &[u8],
+    cles: &mut ChaineCles,
     depart: Option<&Depart>,
 ) -> Result<Bilan, Defaut> {
     if !contenu.is_empty() && !contenu.ends_with(b"\n") {
@@ -783,10 +971,10 @@ pub fn verifier_segment(
                         if e.n != precedent + 1 || e.prec != *e_ancre {
                             return Err(defaut("incohérente avec son propre enregistrement"));
                         }
-                        if *id != cle.id() {
+                        if *id != cles.courante.id() {
                             return Err(defaut("clé d'audit inconnue"));
                         }
-                        if !cle.verifier(&message_ancre(*precedent, e_ancre), signature) {
+                        if !cles.verifier(&message_ancre(*precedent, e_ancre), signature) {
                             return Err(defaut("signature invalide"));
                         }
                         if depart.is_none() {
@@ -834,10 +1022,10 @@ pub fn verifier_segment(
                 if *jusqua != n || *e_point != prec {
                     return Err(defaut("incohérent avec la chaîne"));
                 }
-                if *id != cle.id() {
+                if *id != cles.courante.id() {
                     return Err(defaut("clé d'audit inconnue"));
                 }
-                if !cle.verifier(&message_point(*jusqua, e_point), signature) {
+                if !cles.verifier(&message_point(*jusqua, e_point), signature) {
                     return Err(defaut("signature invalide"));
                 }
                 points.push(PointExporte {
@@ -845,6 +1033,30 @@ pub fn verifier_segment(
                     le: e.le,
                     empreinte: h.clone(),
                 });
+            }
+            if let Evenement::CleAuditRemplacee {
+                precedent,
+                empreinte: e_prec,
+                ancienne,
+                nouvelle,
+                signature,
+            } = &e.evenement
+            {
+                let defaut = |cause| Defaut::Cle {
+                    ligne: attendu,
+                    cause,
+                };
+                if *precedent != n || *e_prec != prec {
+                    return Err(defaut("incohérent avec la chaîne"));
+                }
+                if *ancienne != cles.courante.point_hex() {
+                    return Err(defaut("la clé sortante n'est pas la clé en vigueur"));
+                }
+                if !cles.verifier(&message_transition(*precedent, e_prec, nouvelle), signature) {
+                    return Err(defaut("signature de la clé sortante invalide"));
+                }
+                cles.courante = ClePublique::depuis_point_hex(nouvelle)
+                    .ok_or(defaut("nouvelle clé illisible"))?;
             }
             prec = h;
             n = attendu;
@@ -865,6 +1077,7 @@ pub fn verifier_segment(
         purges,
         segments: 1,
         exports_purges: 0,
+        cle: cles.courante.id(),
     })
 }
 
@@ -1110,6 +1323,7 @@ impl Journal {
             Evenement::PointDeControle { .. }
                 | Evenement::SegmentOuvert { .. }
                 | Evenement::SegmentPurge { .. }
+                | Evenement::CleAuditRemplacee { .. }
         ) {
             bail!(
                 "un point de contrôle ou une ouverture de segment s'écrit par « barbacane-audit »"
@@ -1133,10 +1347,27 @@ impl Journal {
     /// Scelle le journal actif sous verrou déjà pris (vérifié depuis la fin du segment
     /// précédent).
     pub(crate) fn sceller_sous_verrou(&self, f: &mut File, cle: &CleAudit, le: u64) -> Result<u64> {
+        self.sceller_verifie_par(f, cle, &cle.publique(), le)
+    }
+
+    /// Scelle avec `cle` après vérification de toute la chaîne avec `verif`.
+    fn sceller_verifie_par(
+        &self,
+        f: &mut File,
+        cle: &CleAudit,
+        verif: &ClePublique,
+        le: u64,
+    ) -> Result<u64> {
         // TOUTE la chaîne (segments rangés compris) : une chaîne altérée n'est jamais scellée.
         let bilan = self
-            .verifier_tout(&cle.publique(), &[])
+            .verifier_tout(verif, &[])
             .map_err(|d| anyhow::anyhow!("journal d'audit altéré, non scellé : {d}"))?;
+        if bilan.cle != cle.publique().id() {
+            bail!(
+                "clé d'audit remplacée : seule la clé en vigueur ({}) scelle",
+                bilan.cle
+            );
+        }
         let signature = cle.signer(&message_point(bilan.dernier, &bilan.derniere))?;
         Journal::ecrire(
             f,
@@ -1157,6 +1388,45 @@ impl Journal {
         let _v = self.verrou()?;
         let mut f = self.ouvrir()?;
         self.sceller_sous_verrou(&mut f, cle, le)
+    }
+
+    /// Remplace la clé d'audit (v2.4.0) : vérifie toute la chaîne avec l'ANCIENNE clé, la
+    /// scelle avec elle, inscrit le remplacement signé par elle, puis un point de contrôle
+    /// signé par la NOUVELLE. Renvoie le numéro de l'enregistrement de remplacement.
+    pub fn changer_cle(&self, ancienne: &CleAudit, nouvelle: &CleAudit, le: u64) -> Result<u64> {
+        let (a, n) = (ancienne.publique(), nouvelle.publique());
+        if a == n {
+            bail!("nouvelle clé d'audit identique à l'ancienne");
+        }
+        let _v = self.verrou()?;
+        let mut f = self.ouvrir()?;
+        let dernier_est_point = matches!(
+            Journal::dernier_enr(&mut f)?.map(|(_, _, e)| e.evenement),
+            Some(Evenement::PointDeControle { .. })
+        );
+        if !dernier_est_point {
+            self.sceller_sous_verrou(&mut f, ancienne, le)?;
+        } else {
+            self.verifier_tout(&a, &[])
+                .map_err(|d| anyhow::anyhow!("journal d'audit altéré, clé non remplacée : {d}"))?;
+        }
+        let (dernier, h) = Journal::dernier(&mut f)?;
+        let nouvelle_hex = n.point_hex();
+        let signature = ancienne.signer(&message_transition(dernier, &h, &nouvelle_hex))?;
+        let r = Journal::ecrire(
+            &mut f,
+            le,
+            "audit",
+            Evenement::CleAuditRemplacee {
+                precedent: dernier,
+                empreinte: h,
+                ancienne: a.point_hex(),
+                nouvelle: nouvelle_hex,
+                signature,
+            },
+        )?;
+        self.sceller_verifie_par(&mut f, nouvelle, &a, le)?;
+        Ok(r)
     }
 }
 

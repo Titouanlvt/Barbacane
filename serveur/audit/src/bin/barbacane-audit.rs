@@ -1,7 +1,9 @@
 //! Outil du journal d'audit (compte dédié, jamais celui de la passerelle).
 //!
 //! ```text
-//! barbacane-audit cle DOSSIER                          clé d'audit P-384 (cle-audit.pem 0600, cle-audit.pub)
+//! barbacane-audit cle DOSSIER                          clé d'audit P-384 en FICHIER (essais seulement)
+//! barbacane-audit publique CLE_PRIVEE                  clé publique PEM (à copier dans cle-audit.pub)
+//! barbacane-audit changer-cle JOURNAL ANCIENNE NOUVELLE remplacement signé de la clé d'audit (v2.4.0)
 //! barbacane-audit sceller JOURNAL CLE_PRIVEE           vérifie la chaîne puis ajoute un point de contrôle signé
 //! barbacane-audit verifier JOURNAL CLE_PUBLIQUE [EXPORT…]   code 0 intègre, 2 altéré
 //! barbacane-audit exporter JOURNAL CLE_PUBLIQUE DOSSIER     empreintes des points (à sortir du serveur)
@@ -12,6 +14,8 @@
 //! barbacane-audit structurer JOURNAL [SERVEUR]              journal complet au format structuré (JSON par ligne)
 //! ```
 //! `verifier` et `exporter` lisent TOUS les fichiers (segments rangés puis journal actif).
+//! CLE_PRIVEE : `tpm:/etc/barbacane-cles/cles.conf` (production, v2.4.0 : clé du TPM par le
+//! service des clés, socket « racine ») ou fichier PKCS#8 (essais, clé de la 2.3.0).
 #![forbid(unsafe_code)]
 
 use std::io::Write;
@@ -27,7 +31,20 @@ use barbacane_audit::{
     structure, texte_export,
 };
 
-const USAGE: &str = "usage : barbacane-audit (cle DOSSIER | sceller JOURNAL CLE_PRIVEE | verifier JOURNAL CLE_PUBLIQUE [EXPORT…] | exporter JOURNAL CLE_PUBLIQUE DOSSIER | tourner JOURNAL CLE_PRIVEE [--forcer] | conservation JOURNAL CLE_PRIVEE REGISTRE | conservation-jours REGISTRE | consigner-purge-sauvegardes JOURNAL NOMBRE AVANT | structurer JOURNAL [SERVEUR])";
+const USAGE: &str = "usage : barbacane-audit (cle DOSSIER | publique CLE_PRIVEE | changer-cle JOURNAL ANCIENNE NOUVELLE | sceller JOURNAL CLE_PRIVEE | verifier JOURNAL CLE_PUBLIQUE [EXPORT…] | exporter JOURNAL CLE_PUBLIQUE DOSSIER | tourner JOURNAL CLE_PRIVEE [--forcer] | conservation JOURNAL CLE_PRIVEE REGISTRE | conservation-jours REGISTRE | consigner-purge-sauvegardes JOURNAL NOMBRE AVANT | structurer JOURNAL [SERVEUR])";
+
+/// Clé privée d'audit : `tpm:CONFIG` (service des clés) ou fichier PKCS#8.
+fn cle_privee(spec: &str) -> Result<CleAudit> {
+    match spec.strip_prefix("tpm:") {
+        Some(conf) => {
+            let c = barbacane_cles::service::Config::lire(Path::new(conf))?;
+            CleAudit::service(barbacane_cles::Client::new(
+                &c.socket(barbacane_cles::Role::Racine),
+            ))
+        }
+        None => CleAudit::lire(Path::new(spec)),
+    }
+}
 
 fn serveur_local() -> String {
     structure::nom_serveur(&std::fs::read_to_string("/etc/hostname").unwrap_or_default())
@@ -67,8 +84,20 @@ fn executer(args: &[String]) -> Result<ExitCode> {
                 publique.id()
             );
         }
+        [c, cle] if c == "publique" => {
+            print!("{}", cle_privee(cle)?.publique().pem());
+        }
+        [c, journal, ancienne, nouvelle] if c == "changer-cle" => {
+            let (a, n) = (cle_privee(ancienne)?, cle_privee(nouvelle)?);
+            let r = Journal::new(journal).changer_cle(&a, &n, maintenant())?;
+            println!(
+                "Clé d'audit remplacée (enregistrement n° {r}) : {} → {} ; chaîne vérifiable avec l'une ou l'autre clé publique.",
+                a.publique().id(),
+                n.publique().id()
+            );
+        }
         [c, journal, cle] if c == "sceller" => {
-            let cle = CleAudit::lire(Path::new(cle))?;
+            let cle = cle_privee(cle)?;
             let n = Journal::new(journal).sceller(&cle, maintenant())?;
             println!("Point de contrôle n° {n} ajouté.");
         }
@@ -140,7 +169,7 @@ fn executer(args: &[String]) -> Result<ExitCode> {
                 [o] if o == "--forcer" => true,
                 _ => bail!(USAGE),
             };
-            let cle = CleAudit::lire(Path::new(cle))?;
+            let cle = cle_privee(cle)?;
             match Journal::new(journal).tourner(&cle, maintenant(), forcer)? {
                 Some(n) => println!(
                     "Segment n° {n} scellé et rangé ; nouveau segment ouvert (ancre signée)."
@@ -149,7 +178,7 @@ fn executer(args: &[String]) -> Result<ExitCode> {
             }
         }
         [c, journal, cle, registre] if c == "conservation" => {
-            let cle = CleAudit::lire(Path::new(cle))?;
+            let cle = cle_privee(cle)?;
             let j = Journal::new(journal);
             let t = maintenant();
             if let Some(n) = j.tourner(&cle, t, false)? {

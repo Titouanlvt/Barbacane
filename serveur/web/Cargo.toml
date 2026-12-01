@@ -12,6 +12,7 @@ aes = "0.9.4"
 anyhow = "1.0.104"
 argon2 = { version = "0.6.0", features = ["getrandom"] }
 barbacane-audit = { path = "../audit" }
+barbacane-cles = { path = "../cles" }
 barbacane-passerelle = { path = "../passerelle" }
 barbacane-protocole = { path = "../protocole" }
 data-encoding = "2.11.1"

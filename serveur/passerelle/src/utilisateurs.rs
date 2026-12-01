@@ -17,11 +17,9 @@ use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 
 use anyhow::{Context, Result, bail};
-use argon2::password_hash::{PasswordHasher, PasswordVerifier};
-use argon2::{Algorithm, Argon2, Params, Version};
 use barbacane_audit::{Evenement, ResultatUtilisateur};
 use barbacane_protocole::VERSION;
 use barbacane_protocole::utilisateurs::{
@@ -54,8 +52,7 @@ pub const CONSERVATION_S: u64 = 365 * 86400;
 /// Longueur du PIN tiré à la réinitialisation (affiché une fois, à changer au premier usage).
 pub const LONGUEUR_PIN_INITIAL: usize = 8;
 /// Paramètres Argon2id (RFC 9106, 2e choix recommandé : 64 Mio ; 3 passes ; 1 voie).
-pub const ARGON2_MEMOIRE_KIO: u32 = 64 * 1024;
-pub const ARGON2_PASSES: u32 = 3;
+pub use barbacane_cles::secrets::{ARGON2_MEMOIRE_KIO, ARGON2_PASSES};
 
 /// Une seule dérivation Argon2 à la fois dans le processus : mémoire bornée (64 Mio) même
 /// sous attaque, et vérification + enregistrement de l'échec sans entrelacement.
@@ -372,8 +369,18 @@ pub fn tirer_pin() -> String {
 pub struct Utilisateurs {
     dossier: PathBuf,
     stockage: Stockage,
-    cle_pseudonyme: [u8; 32],
-    poivre: [u8; 32],
+    secrets: Secrets,
+}
+
+/// Poivre des PIN et clé des pseudonymes : dans le TPM, utilisés par le service des clés
+/// (production, v2.4.0) ; en fichiers 0600 pour les essais.
+#[derive(Debug, Clone)]
+enum Secrets {
+    Fichiers {
+        cle_pseudonyme: zeroize::Zeroizing<[u8; 32]>,
+        poivre: zeroize::Zeroizing<[u8; 32]>,
+    },
+    Service(barbacane_cles::Client),
 }
 
 impl Utilisateurs {
@@ -384,9 +391,20 @@ impl Utilisateurs {
             .mode(0o700)
             .create(&dossier)
             .with_context(|| format!("dossier {}", dossier.display()))?;
+        let secrets = match stockage.cles() {
+            Some(c) => Secrets::Service(c.clone()),
+            None => {
+                stockage.refuser_fichiers_si_tpm(&dossier)?;
+                Secrets::Fichiers {
+                    cle_pseudonyme: zeroize::Zeroizing::new(secret(
+                        &dossier.join("cle-pseudonyme"),
+                    )?),
+                    poivre: zeroize::Zeroizing::new(secret(&dossier.join("poivre-pin"))?),
+                }
+            }
+        };
         Ok(Utilisateurs {
-            cle_pseudonyme: secret(&dossier.join("cle-pseudonyme"))?,
-            poivre: secret(&dossier.join("poivre-pin"))?,
+            secrets,
             dossier,
             stockage: stockage.clone(),
         })
@@ -402,41 +420,31 @@ impl Utilisateurs {
     }
 
     /// Pseudonyme d'un identifiant : `u-` + 64 bits de HMAC-SHA256.
-    pub fn pseudonyme(&self, identifiant: &str) -> String {
-        let cle = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &self.cle_pseudonyme);
-        let tag = ring::hmac::sign(&cle, identifiant.as_bytes());
-        format!("u-{}", hex::encode(&tag.as_ref()[..8]))
-    }
-
-    fn argon2(&self) -> Result<Argon2<'_>> {
-        let p = Params::new(ARGON2_MEMOIRE_KIO, ARGON2_PASSES, 1, None)
-            .map_err(|e| anyhow::anyhow!("Argon2 : {e}"))?;
-        Argon2::new_with_secret(&self.poivre, Algorithm::Argon2id, Version::V0x13, p)
-            .map_err(|e| anyhow::anyhow!("Argon2 : {e}"))
+    pub fn pseudonyme(&self, identifiant: &str) -> Result<String> {
+        match &self.secrets {
+            Secrets::Fichiers { cle_pseudonyme, .. } => Ok(barbacane_cles::secrets::pseudonyme(
+                cle_pseudonyme,
+                identifiant,
+            )),
+            Secrets::Service(c) => c.pseudonyme(identifiant),
+        }
     }
 
     fn hacher(&self, pin: &str) -> Result<String> {
-        Ok(self
-            .argon2()?
-            .hash_password(pin.as_bytes())
-            .map_err(|e| anyhow::anyhow!("Argon2 : {e}"))?
-            .to_string())
+        match &self.secrets {
+            Secrets::Fichiers { poivre, .. } => barbacane_cles::secrets::hacher_pin(poivre, pin),
+            Secrets::Service(c) => c.hacher_pin(pin),
+        }
     }
 
     /// Vérifie un PIN contre un PHC ; `None` : hachage factice (temps identique).
     fn verifier_pin(&self, phc: Option<&str>, pin: &str) -> Result<bool> {
-        static FACTICE: OnceLock<String> = OnceLock::new();
-        let factice = match FACTICE.get() {
-            Some(f) => f.as_str(),
-            None => FACTICE
-                .get_or_init(|| self.hacher(&tirer_pin()).unwrap_or_default())
-                .as_str(),
-        };
-        let a = self.argon2()?;
-        let ok = a
-            .verify_password(pin.as_bytes(), phc.unwrap_or(factice))
-            .is_ok();
-        Ok(ok && phc.is_some())
+        match &self.secrets {
+            Secrets::Fichiers { poivre, .. } => {
+                barbacane_cles::secrets::verifier_pin(poivre, phc, pin)
+            }
+            Secrets::Service(c) => c.verifier_pin(phc, pin),
+        }
     }
 
     fn auditer(&self, acteur: &str, e: Evenement) -> Result<()> {
@@ -562,7 +570,7 @@ impl Utilisateurs {
                 if b.utilisateur(i).is_none() {
                     b.utilisateurs.push(Utilisateur {
                         identifiant: i.clone(),
-                        pseudonyme: self.pseudonyme(i),
+                        pseudonyme: self.pseudonyme(i)?,
                         actif: true,
                         ajoute_le: t,
                         retire_le: None,
@@ -1134,7 +1142,7 @@ mod tests {
             assert!(pin_acceptable(&p));
         }
         let (_d, u) = base();
-        let p = u.pseudonyme("j.dupont");
+        let p = u.pseudonyme("j.dupont").unwrap();
         assert!(p.starts_with("u-") && p.len() == 18);
         assert!(barbacane_audit::ident_valide(&p));
         let mode = std::fs::metadata(u.dossier().join("poivre-pin"))
@@ -1144,7 +1152,7 @@ mod tests {
         assert_eq!(mode & 0o777, 0o600);
         // Même poivre relu : même pseudonyme.
         let u2 = Utilisateurs::ouvrir(&u.stockage).unwrap();
-        assert_eq!(u2.pseudonyme("j.dupont"), p);
+        assert_eq!(u2.pseudonyme("j.dupont").unwrap(), p);
     }
 
     #[test]
@@ -1323,7 +1331,7 @@ mod tests {
         let base = u.lire().unwrap();
         assert_eq!(
             base.session(&borne("site-1").uuid, &s, t + BLOCAGE_BORNE_S),
-            Some(u.pseudonyme("j.dupont").as_str())
+            Some(u.pseudonyme("j.dupont").unwrap().as_str())
         );
         // Délai croissant : second blocage dans les 24 h = 30 min.
         let mut b = base.clone();

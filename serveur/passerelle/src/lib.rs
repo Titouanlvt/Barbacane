@@ -21,6 +21,9 @@ pub mod registre;
 pub mod syslog;
 pub mod utilisateurs;
 
+/// Mode du serveur (v2.4.0) : `production` (défaut) ou `test`.
+pub use barbacane_cles::Mode;
+
 use std::io::{Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -125,15 +128,22 @@ pub struct Config {
     pub port_enrolement: u16,
     /// Certificat serveur suivi de la CA serveur (PEM).
     pub chaine_serveur: PathBuf,
-    pub cle_serveur: PathBuf,
+    /// ESSAIS (mode test) : clé TLS du serveur en fichier. Production : dans le TPM.
+    pub cle_serveur: Option<PathBuf>,
     /// Certificat de la CA bornes : seule ancre de confiance des clients.
     pub ca_bornes: PathBuf,
-    /// Clé de la CA bornes (signature des certificats de borne et de la CRL).
-    pub cle_ca_bornes: PathBuf,
+    /// ESSAIS (mode test) : clé de la CA bornes en fichier. Production : service des clés.
+    pub cle_ca_bornes: Option<PathBuf>,
     /// CRL de la CA bornes (PEM), relue à chaque connexion, republiée à chaque révocation.
     pub crl_bornes: PathBuf,
     /// Dossier d'état du registre des bornes.
     pub registre: PathBuf,
+    /// Socket du service des clés (`barbacane-cles`, v2.4.0) : clé TLS, CA bornes, secrets.
+    pub cles: Option<PathBuf>,
+    /// `production` (défaut) : certificats de la PKI de TEST et clés en fichier refusés.
+    pub mode: barbacane_cles::Mode,
+    /// Certificat de la racine attendue : la CA bornes doit en être issue.
+    pub racine: Option<PathBuf>,
 }
 
 impl Config {
@@ -148,6 +158,7 @@ impl Config {
         let (mut port, mut port_enrolement) = (None, None);
         let (mut chaine, mut cle, mut ca, mut cle_ca, mut crl, mut registre) =
             (None, None, None, None, None, None);
+        let (mut cles, mut mode, mut racine) = (None, None, None);
         for (n, ligne) in texte.lines().enumerate() {
             let ligne = ligne.trim();
             if ligne.is_empty() || ligne.starts_with('#') {
@@ -171,6 +182,9 @@ impl Config {
                 "cle_ca_bornes" => cle_ca.replace(PathBuf::from(v)).is_some(),
                 "crl_bornes" => crl.replace(PathBuf::from(v)).is_some(),
                 "registre" => registre.replace(PathBuf::from(v)).is_some(),
+                "cles" => cles.replace(PathBuf::from(v)).is_some(),
+                "mode" => mode.replace(barbacane_cles::Mode::analyser(v)?).is_some(),
+                "racine" => racine.replace(PathBuf::from(v)).is_some(),
                 autre => bail!("ligne {} : clé inconnue « {autre} »", n + 1),
             };
             if deja {
@@ -182,16 +196,21 @@ impl Config {
         if port == 0 || port_enrolement == 0 || port == port_enrolement {
             bail!("ports 0 ou identiques refusés (deux écoutes distinctes)");
         }
+        let mode = mode.unwrap_or(barbacane_cles::Mode::Production);
+        controler_cles(mode, cles.is_some(), &[cle.is_some(), cle_ca.is_some()])?;
         Ok(Config {
             adresse: adresse.context("adresse absente")?,
             port,
             port_enrolement,
             chaine_serveur: chaine.context("chaine_serveur absente")?,
-            cle_serveur: cle.context("cle_serveur absente")?,
+            cle_serveur: cle,
             ca_bornes: ca.context("ca_bornes absente")?,
-            cle_ca_bornes: cle_ca.context("cle_ca_bornes absente")?,
+            cle_ca_bornes: cle_ca,
             crl_bornes: crl.context("crl_bornes absente")?,
             registre: registre.context("registre absent")?,
+            cles,
+            mode,
+            racine,
         })
     }
 
@@ -202,6 +221,149 @@ impl Config {
     pub fn adresse_enrolement(&self) -> SocketAddr {
         SocketAddr::new(self.adresse, self.port_enrolement)
     }
+
+    /// Client du service des clés (`None` : essais avec clés en fichiers).
+    pub fn client_cles(&self) -> Option<barbacane_cles::Client> {
+        self.cles.as_deref().map(barbacane_cles::Client::new)
+    }
+
+    /// CA bornes : service des clés (production) ou fichiers (mode test).
+    pub fn ca(&self) -> Result<CaBornes> {
+        match (&self.cles, &self.cle_ca_bornes) {
+            (Some(s), _) => CaBornes::service(
+                barbacane_cles::Client::new(s),
+                barbacane_cles::QuelleCa::Bornes,
+                &self.ca_bornes,
+            ),
+            (None, Some(k)) => CaBornes::charger(&self.ca_bornes, k),
+            (None, None) => bail!("ni service des clés ni clé de la CA bornes"),
+        }
+    }
+
+    /// Clé TLS du serveur pour rustls (TPM via le service, ou fichier en mode test).
+    pub fn cle_tls(&self) -> Result<Arc<dyn rustls::sign::SigningKey>> {
+        cle_tls(self.client_cles().as_ref(), self.cle_serveur.as_deref())
+    }
+
+    /// Mode production : aucun certificat de la PKI de TEST (chaîne du serveur, CA bornes) ;
+    /// racine attendue (si fournie) émettrice de la CA bornes.
+    pub fn controler_pki(&self) -> Result<()> {
+        controler_pki(
+            self.mode,
+            self.racine.as_deref(),
+            &[
+                (self.chaine_serveur.as_path(), "chaîne du serveur", false),
+                (self.ca_bornes.as_path(), "CA bornes", true),
+            ],
+        )
+    }
+}
+
+/// Règle des clés (v2.4.0) : production = service des clés obligatoire, aucune clé privée en
+/// fichier ; test = service des clés ou toutes les clés en fichiers.
+pub fn controler_cles(mode: barbacane_cles::Mode, service: bool, fichiers: &[bool]) -> Result<()> {
+    let n = fichiers.iter().filter(|f| **f).count();
+    match mode {
+        barbacane_cles::Mode::Production => {
+            if n > 0 {
+                bail!(
+                    "clé privée en fichier refusée en production (v2.4.0 : clés dans le TPM, service barbacane-cles)"
+                );
+            }
+            if !service {
+                bail!("cles absent : socket du service des clés exigée en production");
+            }
+        }
+        barbacane_cles::Mode::Test => {
+            if !service && n != fichiers.len() {
+                bail!("mode test : socket du service des clés, ou toutes les clés en fichiers");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Clé TLS : service des clés ou fichier PEM (mode test).
+pub fn cle_tls(
+    service: Option<&barbacane_cles::Client>,
+    fichier: Option<&Path>,
+) -> Result<Arc<dyn rustls::sign::SigningKey>> {
+    match (service, fichier) {
+        (Some(c), _) => c.cle_tls("serveur"),
+        (None, Some(f)) => {
+            let der = PrivateKeyDer::from_pem_file(f).context("clé serveur")?;
+            Ok(fournisseur().key_provider.load_private_key(der)?)
+        }
+        (None, None) => bail!("clé TLS du serveur absente"),
+    }
+}
+
+/// Contrôles de la PKI en production (`(fichier, nom, est une CA à rattacher à la racine)`).
+pub fn controler_pki(
+    mode: barbacane_cles::Mode,
+    racine: Option<&Path>,
+    fichiers: &[(&Path, &str, bool)],
+) -> Result<()> {
+    let racine = match racine {
+        Some(r) => Some(std::fs::read(r).with_context(|| format!("racine {}", r.display()))?),
+        None => None,
+    };
+    if mode == barbacane_cles::Mode::Production {
+        if let Some(r) = &racine {
+            barbacane_cles::ac::refuser_test(r, "racine")?;
+        }
+        for (f, quoi, _) in fichiers {
+            barbacane_cles::ac::refuser_test(
+                &std::fs::read(f).with_context(|| format!("{quoi} : {}", f.display()))?,
+                quoi,
+            )?;
+        }
+    }
+    if let Some(r) = &racine {
+        for (f, quoi, ca) in fichiers {
+            if *ca {
+                barbacane_cles::ac::verifier_par_racine(&std::fs::read(f)?, r)
+                    .with_context(|| quoi.to_string())?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Toujours le même certificat et la même clé (résolveur de rustls).
+#[derive(Debug)]
+struct CertificatUnique(Arc<rustls::sign::CertifiedKey>);
+
+impl rustls::server::ResolvesServerCert for CertificatUnique {
+    fn resolve(
+        &self,
+        _: rustls::server::ClientHello<'_>,
+    ) -> Option<Arc<rustls::sign::CertifiedKey>> {
+        Some(self.0.clone())
+    }
+}
+
+/// Certificat (chaîne PEM) et clé de signature, contrôlés : la clé publique du certificat
+/// doit être celle de la clé (TPM ou fichier).
+pub fn certificat_et_cle(
+    chaine: &Path,
+    cle: Arc<dyn rustls::sign::SigningKey>,
+) -> Result<Arc<dyn rustls::server::ResolvesServerCert>> {
+    let chaine = CertificateDer::pem_file_iter(chaine)
+        .context("chaîne serveur")?
+        .collect::<Result<Vec<_>, _>>()
+        .context("chaîne serveur illisible")?;
+    let premier = chaine.first().context("chaîne serveur vide")?;
+    let (_, x) = X509Certificate::from_der(premier)
+        .map_err(|e| anyhow::anyhow!("certificat du serveur : {e}"))?;
+    if let Some(spki) = cle.public_key()
+        && x.public_key().raw != spki.as_ref()
+    {
+        bail!("la clé du serveur ne correspond pas à son certificat");
+    }
+    Ok(Arc::new(CertificatUnique(Arc::new(
+        rustls::sign::CertifiedKey::new(chaine, cle),
+    ))))
 }
 
 /// Fournisseur `ring` réduit aux mécanismes de D6.
@@ -242,15 +404,11 @@ fn construire_tls(
     config: &Config,
     client: Arc<dyn ClientCertVerifier>,
 ) -> Result<Arc<ServerConfig>> {
-    let chaine = CertificateDer::pem_file_iter(&config.chaine_serveur)
-        .context("chaîne serveur")?
-        .collect::<Result<Vec<_>, _>>()
-        .context("chaîne serveur illisible")?;
-    let cle = PrivateKeyDer::from_pem_file(&config.cle_serveur).context("clé serveur")?;
+    let resolveur = certificat_et_cle(&config.chaine_serveur, config.cle_tls()?)?;
     let tls = ServerConfig::builder_with_provider(Arc::new(fournisseur()))
         .with_protocol_versions(&[&rustls::version::TLS13])?
         .with_client_cert_verifier(client)
-        .with_single_cert(chaine, cle)?;
+        .with_cert_resolver(resolveur);
     Ok(Arc::new(tls))
 }
 
@@ -540,10 +698,11 @@ struct Envoi {
 impl Passerelle {
     /// Contrôle au démarrage : configurations TLS (donc CRL valide), CA bornes, registre.
     pub fn nouvelle(config: Config) -> Result<Arc<Passerelle>> {
+        config.controler_pki()?;
         config_tls(&config)?;
         config_tls_enrolement(&config)?;
-        let ca = CaBornes::charger(&config.ca_bornes, &config.cle_ca_bornes)?;
-        let stockage = Stockage::ouvrir(&config.registre)?;
+        let ca = config.ca()?;
+        let stockage = Stockage::ouvrir_config(&config)?;
         stockage.lire()?;
         DepotMaj::ouvrir(&stockage)?.lire()?;
         utilisateurs::Utilisateurs::ouvrir(&stockage)?.lire()?;
@@ -1030,7 +1189,7 @@ pub fn servir_enrolement(ecoute: TcpListener, p: Arc<Passerelle>) -> Result<()> 
 mod tests {
     use super::*;
 
-    const CONF: &str = "# essai\nadresse = 127.0.0.1\nport = 43117\nport_enrolement = 43118\nchaine_serveur = /a\ncle_serveur = /b\nca_bornes = /c\ncle_ca_bornes = /e\ncrl_bornes = /d\nregistre = /f\n";
+    const CONF: &str = "# essai\nmode = test\nadresse = 127.0.0.1\nport = 43117\nport_enrolement = 43118\nchaine_serveur = /a\ncle_serveur = /b\nca_bornes = /c\ncle_ca_bornes = /e\ncrl_bornes = /d\nregistre = /f\n";
 
     #[test]
     fn config_complete() {
@@ -1047,6 +1206,35 @@ mod tests {
         assert!(Config::analyser(&CONF.replace("registre = /f\n", "")).is_err());
         assert!(Config::analyser(&format!("{CONF}port = 1\n")).is_err());
         assert!(Config::analyser(&format!("{CONF}inconnue = 1\n")).is_err());
+    }
+
+    /// v2.4.0 : en production (défaut), aucune clé privée en fichier ; socket du service des
+    /// clés exigée. En test : socket, ou TOUTES les clés en fichiers.
+    #[test]
+    fn production_sans_cle_en_fichier() {
+        let prod = CONF.replace("mode = test\n", "");
+        let e = Config::analyser(&prod).unwrap_err().to_string();
+        assert!(e.contains("refusée en production"), "{e}");
+        let sans_fichiers = prod
+            .replace("cle_serveur = /b\n", "")
+            .replace("cle_ca_bornes = /e\n", "");
+        assert!(Config::analyser(&sans_fichiers).is_err());
+        let c = Config::analyser(&format!("{sans_fichiers}cles = /run/s\n")).unwrap();
+        assert_eq!(c.mode, barbacane_cles::Mode::Production);
+        assert!(c.cle_serveur.is_none() && c.cle_ca_bornes.is_none());
+        assert!(
+            Config::analyser(&format!("{sans_fichiers}cles = /run/s\ncle_serveur = /b\n")).is_err()
+        );
+        assert!(Config::analyser(&CONF.replace("cle_ca_bornes = /e\n", "")).is_err());
+        assert!(
+            Config::analyser(&format!(
+                "{}cles = /s\n",
+                CONF.replace("cle_ca_bornes = /e\n", "")
+            ))
+            .is_ok()
+        );
+        assert!(Config::analyser(&format!("{CONF}mode = test\n")).is_err());
+        assert!(Config::analyser(&CONF.replace("mode = test", "mode = essai")).is_err());
     }
 
     fn lire(brut: &str) -> Result<Requete, CodeErreur> {

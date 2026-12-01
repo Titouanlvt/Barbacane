@@ -65,7 +65,7 @@ fn demarrer(d: &Path, pki: &Path) -> SocketAddr {
     let ecoute = TcpListener::bind("127.0.0.1:0").unwrap();
     let web = ecoute.local_addr().unwrap();
     let texte = format!(
-        "adresse = 127.0.0.1\nport = {}\nchaine_serveur = {p}/serveur/chaine.pem\ncle_serveur = {p}/serveur/cle.pem\nca_administrateurs = {p}/ca-administrateurs/cert.pem\ncrl_administrateurs = {p}/ca-administrateurs/crl.pem\ncle_ca_administrateurs = {p}/ca-administrateurs/cle.pem\ncomptes = {d}/comptes\npasserelle = {d}/passerelle.conf\ncle_audit_publique = {d}/audit.pub\n",
+        "mode = test\nadresse = 127.0.0.1\nport = {}\nchaine_serveur = {p}/serveur/chaine.pem\ncle_serveur = {p}/serveur/cle.pem\nca_administrateurs = {p}/ca-administrateurs/cert.pem\ncrl_administrateurs = {p}/ca-administrateurs/crl.pem\ncle_ca_administrateurs = {p}/ca-administrateurs/cle.pem\ncomptes = {d}/comptes\npasserelle = {d}/passerelle.conf\ncle_audit_publique = {d}/audit.pub\n",
         web.port(),
         p = pki.display(),
         d = d.display(),
@@ -109,7 +109,7 @@ fn banc() -> Banc {
     )
     .unwrap();
     let conf_passerelle = format!(
-        "adresse = 127.0.0.1\nport = 41001\nport_enrolement = 41002\nchaine_serveur = {p}/serveur/chaine.pem\ncle_serveur = {p}/serveur/cle.pem\nca_bornes = {p}/ca-bornes/cert.pem\ncle_ca_bornes = {p}/ca-bornes/cle.pem\ncrl_bornes = {p}/ca-bornes/crl.pem\nregistre = {}\n",
+        "mode = test\nadresse = 127.0.0.1\nport = 41001\nport_enrolement = 41002\nchaine_serveur = {p}/serveur/chaine.pem\ncle_serveur = {p}/serveur/cle.pem\nca_bornes = {p}/ca-bornes/cert.pem\ncle_ca_bornes = {p}/ca-bornes/cle.pem\ncrl_bornes = {p}/ca-bornes/crl.pem\nregistre = {}\n",
         d.join("etat").display(),
         p = pki.display()
     );

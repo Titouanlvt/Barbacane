@@ -280,6 +280,7 @@ fn main() {
         purges: 0,
         segments: 1,
         exports_purges: 0,
+        cle: "0123456789abcdef".into(),
     };
     // Utilisateurs, sites, clés USB (données d'EXEMPLE ; PIN fictif).
     let mut base = BaseUtilisateurs::default();

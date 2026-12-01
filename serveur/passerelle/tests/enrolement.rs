@@ -62,9 +62,12 @@ fn banc() -> Banc {
         port: service.port(),
         port_enrolement: enrolement.port(),
         chaine_serveur: pki.join("serveur/chaine.pem"),
-        cle_serveur: pki.join("serveur/cle.pem"),
+        cle_serveur: Some(pki.join("serveur/cle.pem")),
         ca_bornes: pki.join("ca-bornes/cert.pem"),
-        cle_ca_bornes: pki.join("ca-bornes/cle.pem"),
+        cle_ca_bornes: Some(pki.join("ca-bornes/cle.pem")),
+        cles: None,
+        mode: barbacane_cles::Mode::Test,
+        racine: None,
         crl_bornes: pki.join("ca-bornes/crl.pem"),
         registre: dossier.path().join("etat"),
     };
@@ -556,14 +559,14 @@ fn battement_met_a_jour_la_supervision() {
 
 fn config_texte(c: &Config) -> String {
     format!(
-        "adresse = {}\nport = {}\nport_enrolement = {}\nchaine_serveur = {}\ncle_serveur = {}\nca_bornes = {}\ncle_ca_bornes = {}\ncrl_bornes = {}\nregistre = {}\n",
+        "mode = test\nadresse = {}\nport = {}\nport_enrolement = {}\nchaine_serveur = {}\ncle_serveur = {}\nca_bornes = {}\ncle_ca_bornes = {}\ncrl_bornes = {}\nregistre = {}\n",
         c.adresse,
         c.port,
         c.port_enrolement,
         c.chaine_serveur.display(),
-        c.cle_serveur.display(),
+        c.cle_serveur.as_ref().unwrap().display(),
         c.ca_bornes.display(),
-        c.cle_ca_bornes.display(),
+        c.cle_ca_bornes.as_ref().unwrap().display(),
         c.crl_bornes.display(),
         c.registre.display()
     )

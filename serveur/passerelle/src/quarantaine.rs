@@ -118,6 +118,22 @@ impl CleFichier {
     }
 }
 
+/// Clé de quarantaine scellée dans le TPM (v2.4.0) : envelopper et ouvrir sont faits par le
+/// service des clés, la clé ne lui sort jamais.
+pub struct CleService(pub barbacane_cles::Client);
+
+impl CleQuarantaine for CleService {
+    fn envelopper(&self, aad: &[u8], cle: &[u8; 32]) -> Result<Vec<u8>> {
+        self.0.envelopper(aad, cle)
+    }
+    fn desenvelopper(&self, aad: &[u8], enveloppe: &[u8]) -> Result<[u8; 32]> {
+        self.0
+            .desenvelopper(aad, enveloppe)?
+            .try_into()
+            .map_err(|_| anyhow::anyhow!("clé de fichier : taille"))
+    }
+}
+
 impl CleQuarantaine for CleFichier {
     fn envelopper(&self, aad: &[u8], cle: &[u8; 32]) -> Result<Vec<u8>> {
         sceller(&self.0, aad, cle)
@@ -268,8 +284,16 @@ impl Quarantaine {
         )
     }
 
-    fn cle(&self) -> Result<CleFichier> {
-        CleFichier::ouvrir_ou_creer(&self.dossier.join("cle-quarantaine"))
+    fn cle(&self) -> Result<Box<dyn CleQuarantaine>> {
+        Ok(match self.stockage.cles() {
+            Some(c) => Box::new(CleService(c.clone())),
+            None => {
+                self.stockage.refuser_fichiers_si_tpm(&self.dossier)?;
+                Box::new(CleFichier::ouvrir_ou_creer(
+                    &self.dossier.join("cle-quarantaine"),
+                )?)
+            }
+        })
     }
 
     /// Active = activée par double validation (choix des administrateurs).

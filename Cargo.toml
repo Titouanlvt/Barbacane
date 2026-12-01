@@ -35,7 +35,8 @@ members = [
   "serveur/protocole",
   "serveur/passerelle",
   "serveur/audit",
-  "serveur/web"
+  "serveur/web",
+  "serveur/cles"
 ]
 # Copie externe (licence MIT), non membre : ni fmt ni clippy du projet, dépendances de test non résolues
 exclude = ["noyau/fscommon"]
@@ -70,7 +71,8 @@ default-members = [
   "serveur/protocole",
   "serveur/passerelle",
   "serveur/audit",
-  "serveur/web"
+  "serveur/web",
+  "serveur/cles"
 ]
 resolver = "3"
 

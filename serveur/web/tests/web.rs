@@ -156,7 +156,7 @@ fn banc() -> Banc {
     let enrolement = ecoute_enrolement.local_addr().unwrap();
     let service = TcpListener::bind("127.0.0.1:0").unwrap();
     let conf_passerelle = format!(
-        "adresse = 127.0.0.1\nport = {}\nport_enrolement = {}\nchaine_serveur = {p}/serveur/chaine.pem\ncle_serveur = {p}/serveur/cle.pem\nca_bornes = {p}/ca-bornes/cert.pem\ncle_ca_bornes = {p}/ca-bornes/cle.pem\ncrl_bornes = {p}/ca-bornes/crl.pem\nregistre = {}\n",
+        "mode = test\nadresse = 127.0.0.1\nport = {}\nport_enrolement = {}\nchaine_serveur = {p}/serveur/chaine.pem\ncle_serveur = {p}/serveur/cle.pem\nca_bornes = {p}/ca-bornes/cert.pem\ncle_ca_bornes = {p}/ca-bornes/cle.pem\ncrl_bornes = {p}/ca-bornes/crl.pem\nregistre = {}\n",
         service.local_addr().unwrap().port(),
         enrolement.port(),
         d.join("etat").display(),
@@ -170,7 +170,7 @@ fn banc() -> Banc {
     let ecoute = TcpListener::bind("127.0.0.1:0").unwrap();
     let web = ecoute.local_addr().unwrap();
     let config = Config::analyser(&format!(
-        "adresse = 127.0.0.1\nport = {}\nchaine_serveur = {p}/serveur/chaine.pem\ncle_serveur = {p}/serveur/cle.pem\nca_administrateurs = {d}/ca-admin.pem\ncrl_administrateurs = {d}/crl-admin.pem\ncomptes = {d}/comptes\npasserelle = {d}/passerelle.conf\ncle_audit_publique = {d}/audit.pub\n",
+        "mode = test\nadresse = 127.0.0.1\nport = {}\nchaine_serveur = {p}/serveur/chaine.pem\ncle_serveur = {p}/serveur/cle.pem\nca_administrateurs = {d}/ca-admin.pem\ncrl_administrateurs = {d}/crl-admin.pem\ncomptes = {d}/comptes\npasserelle = {d}/passerelle.conf\ncle_audit_publique = {d}/audit.pub\n",
         web.port(),
         p = pki.display(),
         d = d.display()
@@ -1137,7 +1137,7 @@ fn utilisateurs_auditeur_lecture_seule() {
     // L'auditeur voit les identifiants en clair et résout un pseudonyme.
     let r = get(&b, &b.bob, "/utilisateurs", Some(&c));
     assert!(r.corps.contains("j.dupont") && r.corps.contains("a.martin"));
-    let ps = base_utilisateurs(&b).pseudonyme("j.dupont");
+    let ps = base_utilisateurs(&b).pseudonyme("j.dupont").unwrap();
     let r = get(
         &b,
         &b.bob,
@@ -1217,7 +1217,7 @@ fn reinitialisation_pin_affiche_une_fois() {
         !etat.windows(8).any(|f| f == pin.as_bytes()),
         "PIN en clair dans un fichier"
     );
-    let ps = base_utilisateurs(&b).pseudonyme("j.dupont");
+    let ps = base_utilisateurs(&b).pseudonyme("j.dupont").unwrap();
     let j = journal(&b);
     assert!(j.iter().any(|e| e.acteur == "web:alice"
         && e.evenement

@@ -143,7 +143,7 @@ pub fn page(
 
 impl Web {
     fn quarantaine(&self) -> Result<Quarantaine> {
-        let stockage = barbacane_passerelle::registre::Stockage::ouvrir(&self.passerelle.registre)?;
+        let stockage = barbacane_passerelle::registre::Stockage::ouvrir_config(&self.passerelle)?;
         Quarantaine::ouvrir(&stockage)
     }
 

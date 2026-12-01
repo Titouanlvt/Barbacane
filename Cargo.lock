@@ -811,12 +811,34 @@ name = "barbacane-audit"
 version = "2.4.0"
 dependencies = [
  "anyhow",
+ "barbacane-cles",
  "data-encoding",
  "hex",
  "ring",
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "barbacane-cles"
+version = "2.4.0"
+dependencies = [
+ "anyhow",
+ "argon2",
+ "barbacane-protocole",
+ "data-encoding",
+ "hex",
+ "nix 0.32.0",
+ "rcgen",
+ "ring",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "time",
+ "x509-parser",
+ "zeroize",
 ]
 
 [[package]]
@@ -877,6 +899,7 @@ dependencies = [
  "anyhow",
  "argon2",
  "barbacane-audit",
+ "barbacane-cles",
  "barbacane-protocole",
  "data-encoding",
  "hex",
@@ -889,6 +912,7 @@ dependencies = [
  "tempfile",
  "time",
  "x509-parser",
+ "zeroize",
 ]
 
 [[package]]
@@ -908,6 +932,7 @@ dependencies = [
  "anyhow",
  "argon2",
  "barbacane-audit",
+ "barbacane-cles",
  "barbacane-passerelle",
  "barbacane-protocole",
  "data-encoding",
@@ -4704,6 +4729,7 @@ dependencies = [
  "cfg-if",
  "cfg_aliases",
  "libc",
+ "memoffset",
 ]
 
 [[package]]
