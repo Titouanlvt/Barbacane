@@ -1,0 +1,49 @@
+OK    audit
+OK    fmt
+OK    iso
+OK    cargo
+OK    shellcheck
+journaux : /travail/journaux-ci-v240
+FIN 0
+
+== tpm.sh (journal cargo)
+== TPM logiciel swtpm (port 29996) : clés créées dans le TPM
+OK    9 clés créées
+OK    clés de signature nées dans le TPM (fixedtpm, sensitivedataorigin)
+OK    secrets (poivre, pseudonymes, quarantaine) scellés
+OK    magasin sans aucun champ en clair
+OK    magasin sans clé PEM
+OK    fiches du magasin 0600
+== service (production) et signatures du TPM
+OK    signature d'audit (P-384) du TPM vérifiée par openssl
+OK    signature de sauvegarde du TPM vérifiée
+OK    demande de certificat du serveur signée par le TPM
+OK    racine : signature avec la clé TLS refusée (rôle)
+OK    socket « racine » refusée à un autre compte (SO_PEERCRED)
+OK    refus journalisé avec le compte de l'appelant
+== reprise des fichiers de la 2.3.0 (tpm2_import) puis effacement
+OK    clés importées dans le TPM
+OK    fichiers de clés effacés après reprise
+OK    état : clé du serveur importée dans le TPM
+== production : PKI de TEST et clés en clair refusées
+OK    service de production refusé avec la CA de la PKI de TEST
+OK    moteur « fichiers » refusé en production
+OK    mode test : CA de TEST acceptée, signalée au démarrage
+== TPM redémarré, puis autre TPM
+OK    TPM redémarré : clés rechargées depuis le magasin
+OK    AUTRE TPM : clés du magasin inutilisables (refus de démarrer)
+== clé d'audit : transition signée fichier → TPM
+OK    journal vérifié avec l'ANCIENNE clé publique
+OK    journal vérifié avec la NOUVELLE clé publique (TPM)
+OK    l'ancienne clé ne scelle plus
+== sauvegarde signée par la clé du TPM (format 2)
+OK    sauvegarde format 2 vérifiée avec la clé publique du TPM
+OK    sauvegarde refusée avec une autre clé publique
+== rôles : socket « passerelle » sans émission ni ouverture d'enveloppe
+OK    passerelle : émission d'une borne REFUSÉE (rôle)
+OK    console : borne émise par la CA du TPM, vérifiée par openssl
+OK    émission journalisée par le service (appelant, série)
+OK    passerelle : ouverture d'enveloppe REFUSÉE (rôle)
+BILAN : 29 OK, 0 ÉCHEC
+
+tests cargo réussis (somme des « passed ») : 381
