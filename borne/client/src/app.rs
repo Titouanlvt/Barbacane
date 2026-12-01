@@ -94,6 +94,8 @@ pub enum Msg {
     UValider,
     UAnnuler,
     UReponse(Result<serde_json::Value, String>),
+    /// Résultat du renouvellement de l'espace de travail en fin de session (S-08)
+    SessionRenouvelee(Result<(), String>),
 }
 
 pub struct App {
@@ -136,6 +138,9 @@ pub struct App {
     /// Une analyse a eu lieu depuis le dernier retour à l'accueil : l'espace de travail chiffré
     /// sera recréé (clé neuve) au retour à l'accueil.
     session_sale: bool,
+    /// Espace de travail de la session précédente NON recréé (S-08, v2.5.0) : aucune nouvelle
+    /// analyse tant que le renouvellement n'a pas réussi (nouvel essai à chaque minute).
+    travail_ko: bool,
     /// Blanchiment « en gardant démarrable » choisi (clé Ventoy reconstruite)
     demarrable: bool,
     /// « Maintenir pour effacer » : début de l'appui
@@ -236,7 +241,10 @@ impl App {
             optique_err: None,
             depuis: std::time::Instant::now(),
             retour_fin: false,
-            session_sale: false,
+            // Démarrage (ou redémarrage de l'interface après un arrêt brutal pendant une
+            // session) : l'espace de travail est recréé au premier passage par l'accueil.
+            session_sale: true,
+            travail_ko: false,
             demarrable: false,
             maintien: None,
             barre_val: 0.0,
@@ -254,6 +262,19 @@ impl App {
         };
         let t = app.refresh_etat();
         (app, t)
+    }
+
+    /// Fin de session : l'espace de travail chiffré est recréé avec une clé neuve (l'ancienne
+    /// est oubliée : rien de la session ne reste lisible). Échec → borne hors service.
+    fn renouveler_travail(&self) -> Task<Msg> {
+        let sock = self.cfg.admin_socket.clone();
+        Task::perform(
+            async move {
+                let op = serde_json::json!({"op": "nouvelle_session"});
+                crate::admin::call(sock, op).await.map(|_| ())
+            },
+            Msg::SessionRenouvelee,
+        )
     }
 
     pub fn refresh_etat(&self) -> Task<Msg> {
@@ -746,20 +767,7 @@ impl App {
         if self.session_sale && matches!(self.screen, Screen::Accueil) {
             // Fin de session : les données lues ne doivent pas rester sur le disque
             self.session_sale = false;
-            let sock = self.cfg.admin_socket.clone();
-            t = Task::batch([
-                t,
-                Task::perform(
-                    async move {
-                        let op = serde_json::json!({"op": "nouvelle_session"});
-                        if let Err(e) = crate::admin::call(sock.clone(), op).await {
-                            log::error!("espace de travail non recréé : {e}");
-                        }
-                        crate::admin::call(sock, serde_json::json!({"op": "status"})).await
-                    },
-                    Msg::Etat,
-                ),
-            ]);
+            t = Task::batch([t, self.renouveler_travail()]);
         }
         if std::mem::discriminant(&self.screen) != avant {
             self.depuis = std::time::Instant::now();
@@ -781,6 +789,13 @@ impl App {
     fn maj(&mut self, m: Msg) -> Task<Msg> {
         match m {
             Msg::Worker(ev) => self.on_worker(ev),
+            Msg::Choisir(_) if self.travail_ko => {
+                self.screen = Screen::Erreur {
+                    message: "Borne hors service : les fichiers de la session précédente n'ont pas pu être effacés de l'espace de travail. Aucune analyse n'est possible ; redémarrez la borne ou prévenez votre administrateur.".into(),
+                    retry: false,
+                };
+                Task::none()
+            }
             Msg::Choisir(mode) => {
                 // Borne en ligne seulement (aucun champ « serveur » hors ligne) : la file des
                 // rapports de passage est pleine → hors service, aucun passage sans rapport.
@@ -888,7 +903,35 @@ impl App {
                 }
                 Task::none()
             }
-            Msg::Tick => self.refresh_etat(),
+            Msg::Tick => {
+                // S-08 : session abandonnée après l'analyse (résultat, sortie, fin, erreur)
+                // sans aucune action pendant INACTIVITE → retour à l'accueil, qui recrée
+                // l'espace de travail : les fichiers sains ne restent pas jusqu'à la session
+                // suivante.
+                if session_abandonnee(&self.screen, self.depuis.elapsed()) {
+                    log::info!("session abandonnée : retour à l'accueil, espace de travail recréé");
+                    self.reset();
+                }
+                if self.travail_ko && matches!(self.screen, Screen::Accueil) {
+                    return Task::batch([self.refresh_etat(), self.renouveler_travail()]);
+                }
+                self.refresh_etat()
+            }
+            Msg::SessionRenouvelee(r) => {
+                match &r {
+                    Ok(()) => {
+                        if self.travail_ko {
+                            log::info!("espace de travail recréé : borne de nouveau en service");
+                        }
+                        self.travail_ko = false;
+                    }
+                    Err(e) => {
+                        log::error!("espace de travail non recréé : {e}");
+                        self.travail_ko = true;
+                    }
+                }
+                self.refresh_etat()
+            }
             Msg::Anim => {
                 // « Maintenir pour effacer » : 2 s d'appui continu valent confirmation.
                 if self
@@ -2401,6 +2444,21 @@ fn grand_choix<'a>(t: &str, d: &str, m: Msg) -> Element<'a, Msg> {
 
 /// Délai sans activité avant l'écran de veille.
 const VEILLE: std::time::Duration = std::time::Duration::from_secs(600);
+/// Session laissée sans action après l'analyse (S-08) : retour à l'accueil et effacement.
+const INACTIVITE: std::time::Duration = std::time::Duration::from_secs(600);
+
+/// Écran d'après l'analyse (des fichiers sains sont préparés) resté sans action pendant
+/// [`INACTIVITE`] : la session est abandonnée (S-08). Jamais pendant une lecture ou une écriture.
+fn session_abandonnee(ecran: &Screen, duree: std::time::Duration) -> bool {
+    matches!(
+        ecran,
+        Screen::Resume
+            | Screen::Sortie
+            | Screen::ConfirmBlanchir
+            | Screen::Fin(_)
+            | Screen::Erreur { .. }
+    ) && duree >= INACTIVITE
+}
 
 /// Décalage du logo de veille (-0,8‥0,8 en largeur et en hauteur), lent et sans saut.
 fn position_veille(t: f32) -> (f32, f32) {
@@ -2434,6 +2492,34 @@ mod tests_retour_accueil {
         // Disque optique : suivi par disque_ecarte, pas par cle_ecartee.
         let o = barbacane_parcours::optique("CD");
         assert!(cle_a_ecarter(Some(&o), &d).is_none());
+    }
+}
+
+#[cfg(test)]
+mod tests_session {
+    use super::*;
+
+    #[test]
+    fn session_abandonnee_apres_l_analyse_seulement() {
+        let longtemps = INACTIVITE + std::time::Duration::from_secs(1);
+        for e in [
+            Screen::Resume,
+            Screen::Sortie,
+            Screen::ConfirmBlanchir,
+            Screen::Fin(3),
+        ] {
+            assert!(session_abandonnee(&e, longtemps));
+            assert!(!session_abandonnee(&e, std::time::Duration::from_secs(30)));
+        }
+        // Lecture, analyse, écriture : jamais interrompues ; accueil : rien à effacer de plus.
+        for e in [
+            Screen::Analyse,
+            Screen::Ecriture,
+            Screen::Accueil,
+            Screen::Choix,
+        ] {
+            assert!(!session_abandonnee(&e, longtemps * 10));
+        }
     }
 }
 
