@@ -1,0 +1,79 @@
+#!/bin/bash
+# État du disque de la borne (v2.5.0, docs/suite/chiffrement-bornes.md) et nouveau scellement
+# au TPM après une récupération par la clé de secours.
+#
+#   barbacane-disque etat        écrit /run/barbacane/disque.json (au démarrage, après un
+#                                rescellement) : disque chiffré ou non, TPM capable de l'ouvrir
+#                                dans l'état de démarrage ACTUEL, clé de secours présente
+#   barbacane-disque resceller   clé de secours sur l'entrée standard : scelle de nouveau le disque
+#                                au TPM dans l'état de démarrage actuel (PCR 7), puis demande une
+#                                NOUVELLE clé de secours (celle qui vient d'être saisie a été vue :
+#                                elle est effacée dès que la nouvelle est créée et déposée).
+#
+# Le rescellement n'est PAS automatique : il exige la clé de secours (remise par le serveur après
+# double validation), saisie par un administrateur de la borne. Un démarrage modifié (PCR 7 :
+# démarrage sécurisé désactivé, autres clés de confiance) ne peut donc pas se faire accepter seul.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+ETAT=/run/barbacane/disque.json
+AGENT=/var/lib/barbacane-agent
+journal() { logger -t barbacane-disque "$*" 2>/dev/null || true; echo "barbacane-disque : $*" >&2; }
+
+luks_racine() {
+    local src
+    src=$(findmnt -no SOURCE /) || return 0
+    lsblk -slnpo NAME,FSTYPE "$src" 2>/dev/null | awk '$2 == "crypto_LUKS" { print $1; exit }'
+}
+
+etat() {
+    local dev chiffre=false tpm=false secours=false luks=""
+    dev=$(luks_racine)
+    if [ -n "$dev" ]; then
+        chiffre=true
+        luks=$(cryptsetup luksUUID "$dev")
+        # Le jeton TPM2 ouvre-t-il le disque dans l'état de démarrage actuel ? (sans l'activer)
+        if cryptsetup open --test-passphrase --token-only --token-type systemd-tpm2 "$dev" >/dev/null 2>&1; then
+            tpm=true
+        fi
+        if cryptsetup luksDump "$dev" | grep -q systemd-recovery; then secours=true; fi
+    fi
+    install -d -m 0755 /run/barbacane
+    printf '{"chiffre":%s,"tpm":%s,"secours":%s,"luks":"%s","le":%s}\n' \
+        "$chiffre" "$tpm" "$secours" "$luks" "$(date +%s)" > "$ETAT.tmp"
+    chmod 644 "$ETAT.tmp"
+    mv -f "$ETAT.tmp" "$ETAT"
+    if [ "$chiffre" = true ] && [ "$tpm" = false ]; then
+        journal "ATTENTION : le TPM n'ouvre plus le disque dans l'état de démarrage actuel (démarré par la clé de secours ?) : re-sceller au TPM"
+    fi
+    cat "$ETAT"
+}
+
+resceller() {
+    local dev k cle
+    dev=$(luks_racine)
+    [ -n "$dev" ] || { journal "REFUS : disque non chiffré"; exit 1; }
+    IFS= read -r -t 10 cle || true
+    cle=$(printf '%s' "$cle" | tr -d '[:space:]')
+    [[ "$cle" =~ ^[cbdefghijklnrtuv]{8}(-[cbdefghijklnrtuv]{8}){7}$ ]] \
+        || { journal "REFUS : clé de secours mal formée"; exit 1; }
+    install -d -m 0700 /run/barbacane-disque
+    k=/run/barbacane-disque/cle
+    (umask 077; printf '%s' "$cle" > "$k")
+    unset cle
+    local r=0
+    # Nouveau jeton TPM2 (PCR 7, état actuel) ; les anciens jetons TPM2 sont effacés ensuite.
+    systemd-cryptenroll --unlock-key-file="$k" --wipe-slot=tpm2 --tpm2-device=auto --tpm2-pcrs=7 "$dev" >/dev/null 2>&1 || r=$?
+    shred -u "$k" 2>/dev/null || rm -f "$k"
+    if [ "$r" != 0 ]; then journal "ÉCHEC : rescellement refusé (clé de secours fausse ?)"; exit 1; fi
+    journal "disque $(cryptsetup luksUUID "$dev") de nouveau scellé au TPM (PCR 7) ; nouvelle clé de secours demandée"
+    # La clé saisie a été vue : nouvelle clé de secours au prochain battement (l'agent redemande la
+    # clé d'échange, barbacane-secours crée la nouvelle clé et efface l'ancienne).
+    rm -f "$AGENT/secours.json" "$AGENT/secours-depose" "$AGENT/secours-demande.json"
+    etat >/dev/null
+}
+
+case "${1:-}" in
+    etat) etat ;;
+    resceller) resceller ;;
+    *) echo "usage : $0 etat|resceller" >&2; exit 2 ;;
+esac

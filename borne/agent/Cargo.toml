@@ -53,4 +53,6 @@ assets = [
   ["../../systeme/secours/barbacane-secours", "usr/lib/barbacane/", "755"],
   ["../../systeme/systemd/barbacane-secours.path", "usr/lib/systemd/system/", "644"],
   ["../../systeme/systemd/barbacane-secours.service", "usr/lib/systemd/system/", "644"],
+  ["../../systeme/secours/barbacane-disque", "usr/lib/barbacane/", "755"],
+  ["../../systeme/systemd/barbacane-disque.service", "usr/lib/systemd/system/", "644"],
 ]
