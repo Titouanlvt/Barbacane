@@ -52,12 +52,22 @@ if [ "$1" = "configure" ] || [ "$1" = "reconfigure" ]; then
         sed -i '1i official_images = "/var/lib/barbacane/listes/images-officielles.sha256"' "$C"
     fi
 
+    # v2.5.0 (S-08) : swap en clair → swap chiffrée par une clé éphémère à chaque démarrage
+    # (installation comme mise à jour). L'initramfs ne doit plus attendre l'ancienne swap
+    # (reprise après hibernation) : régénéré si la conversion a eu lieu.
+    if [ -x /usr/lib/barbacane/barbacane-swap ] && [ "$(/usr/lib/barbacane/barbacane-swap etat)" = "en clair" ]; then
+        /usr/lib/barbacane/barbacane-swap convertir || true
+        if [ "$(/usr/lib/barbacane/barbacane-swap etat)" = "chiffrée" ] && command -v update-initramfs >/dev/null; then
+            update-initramfs -u -k all >/dev/null 2>&1 || echo "ATTENTION : initramfs non régénéré" >&2
+        fi
+    fi
+
     systemctl daemon-reload >/dev/null 2>&1 || true
     sysctl --system >/dev/null 2>&1 || true
     udevadm control --reload-rules >/dev/null 2>&1 || true
     # Borne hors ligne : pas de mise à jour réseau des signatures
     systemctl disable --now clamav-freshclam.service >/dev/null 2>&1 || true
-    for s in clamav-daemon nftables barbacane-travail usbsas-server barbacane-analyzer barbacane-admind barbacane-optique barbacane-kiosk hid-dealer; do
+    for s in clamav-daemon nftables barbacane-travail barbacane-swap usbsas-server barbacane-analyzer barbacane-admind barbacane-optique barbacane-kiosk hid-dealer; do
         systemctl enable "$s.service" >/dev/null 2>&1 || true
     done
     systemctl mask getty@tty2.service autovt@tty2.service >/dev/null 2>&1 || true
@@ -67,6 +77,7 @@ if [ "$1" = "configure" ] || [ "$1" = "reconfigure" ]; then
     # installation (lab 18/11 : « réponse invalide : EOF »). admind fait redémarrer la borne ensuite.
     if [ -d /run/systemd/system ]; then
         systemctl try-restart barbacane-analyzer.service >/dev/null 2>&1 || true
+        systemctl start barbacane-swap.service >/dev/null 2>&1 || true
     fi
 fi
 

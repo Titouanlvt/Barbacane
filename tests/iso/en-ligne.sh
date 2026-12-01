@@ -6,7 +6,9 @@
 #   - le pare-feu accepte une connexion entrante, ou une sortie autre que adresse:ports du
 #     serveur (pour le seul compte barbacane-agent ; DHCP pour systemd-network si --reseau dhcp) ;
 #   - la CA épinglée ne correspond pas à l'empreinte inscrite dans la configuration de l'agent ;
-#   - l'installation elle-même utilise le réseau (preseed).
+#   - l'installation elle-même utilise le réseau (preseed) ;
+#   - v2.5.0 : le disque n'est pas chiffré (LUKS2), pas scellé au TPM (PCR 7, phrase
+#     d'installation effacée, refus sans TPM), ou le service de la clé de secours manque.
 # Usage : tests/iso/en-ligne.sh barbacane-en-ligne.iso SERVEUR PORT_ENROLEMENT PORT_SERVICE
 #   (prérequis : xorriso, dpkg-deb, openssl ; nft en root pour la vérification de syntaxe)
 set -euo pipefail
@@ -40,7 +42,19 @@ else
     else
         echec "unité barbacane-agent.service absente du paquet"
     fi
+    # v2.5.0 : clé de secours créée par un service root SANS réseau, déclenché par l'agent.
+    [ -x "$W/agent/usr/lib/barbacane/barbacane-secours" ] || echec "barbacane-secours absent du paquet de l'agent"
+    us="$W/agent/usr/lib/systemd/system/barbacane-secours.service"
+    for l in 'PrivateNetwork=yes' 'RestrictAddressFamilies=AF_UNIX' 'ProtectSystem=strict' 'ReadWritePaths=/var/lib/barbacane-agent /run'; do
+        grep -qx "$l" "$us" 2>/dev/null || echec "service barbacane-secours : « $l » absent"
+    done
+    grep -qx 'PathExists=/var/lib/barbacane-agent/secours-demande.json' "$W/agent/usr/lib/systemd/system/barbacane-secours.path" 2>/dev/null \
+        || echec "barbacane-secours.path absent ou différent"
 fi
+# v2.5.0 : disque chiffré déverrouillé par le TPM (dracut + systemd-cryptsetup + TSS)
+for p in dracut systemd-cryptsetup cryptsetup lvm2 tpm2-tools; do
+    grep -q "^${p}_" "$W/debs.txt" || echec "paquet $p absent de l'ISO en ligne (disque chiffré, v2.5.0)"
+done
 
 # 2. Aucun autre paquet réseau (démon, client de configuration, accès distant, découverte)
 INTERDITS='openssh-server openssh-client dropbear network-manager connman wpasupplicant iwd avahi-daemon
@@ -51,7 +65,7 @@ for p in $INTERDITS; do
 done
 
 # 3. Fichiers propres au profil en ligne
-for x in agent.toml ca-serveur.pem nftables.conf 10-barbacane.network serveur.conf fin-en-ligne.sh; do
+for x in agent.toml ca-serveur.pem nftables.conf 10-barbacane.network serveur.conf fin-en-ligne.sh chiffrer-en-ligne.sh; do
     extraire "/barbacane/en-ligne/$x" "$W/$x" || true
     [ -s "$W/$x" ] || echec "/barbacane/en-ligne/$x absent"
 done
@@ -119,6 +133,19 @@ grep -q '^d-i pkgsel/run_tasksel boolean false' "$W/preseed.cfg" || echec "prese
 if grep -E '^d-i pkgsel/include' "$W/preseed.cfg" | grep -q .; then echec "preseed : pkgsel/include tire des paquets du pool"; fi
 grep -qx 'd-i preseed/late_command string sh /cdrom/barbacane/fin-installation.sh && sh /cdrom/barbacane/en-ligne/fin-en-ligne.sh' "$W/preseed.cfg" \
     || echec "preseed : late_command en ligne attendu"
+
+# 5. v2.5.0 : disque chiffré (LUKS2 AES-XTS 512 bits → LVM), phrase temporaire propre à l'ISO
+# (effacée à l'installation), scellement au TPM (PCR 7), refus sans TPM.
+grep -qx 'd-i partman-auto/method string crypto' "$W/preseed.cfg" || echec "preseed : disque non chiffré"
+grep -q 'method string regular\|choose_recipe select atomic' "$W/preseed.cfg" && echec "preseed : partitionnement de la borne hors ligne"
+grep -qx 'd-i partman-crypto/keysize string 256' "$W/preseed.cfg" || echec "preseed : clé XTS de 512 bits attendue"
+phrase=$(sed -n 's/^d-i partman-crypto\/passphrase password //p' "$W/preseed.cfg")
+[ "${#phrase}" -ge 32 ] && [ "$phrase" != "@PHRASE_TEMPORAIRE@" ] || echec "preseed : phrase temporaire absente ou trop courte"
+c="$W/chiffrer-en-ligne.sh"
+grep -q 'systemd-cryptenroll --tpm2-device=auto --tpm2-pcrs=7' "$c" || echec "chiffrement : jeton TPM2 sur le PCR 7 absent"
+grep -q 'systemd-cryptenroll --wipe-slot=password' "$c" || echec "chiffrement : phrase d'installation non effacée"
+grep -q '\[ -e /dev/tpmrm0 \] ||' "$c" || echec "chiffrement : pas de refus sans TPM"
+grep -q 'discard' "$c" && grep -q 'luks,discard\|,discard' "$c" && echec "chiffrement : discard actif"
 
 [ "$ko" = 0 ] && echo "OK : ISO en ligne avec l'agent durci ; rien en entrée ; sortie vers $SERVEUR:{$PE,$PS} seulement (agent)"
 exit "$ko"

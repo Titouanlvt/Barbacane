@@ -1,0 +1,16 @@
+[Unit]
+Description=Barbacane : swap chiffrée par une clé éphémère (nouvelle à chaque démarrage, S-08)
+DefaultDependencies=no
+ConditionPathExists=/etc/barbacane/swap.conf
+After=local-fs.target systemd-udev-settle.service
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/barbacane/barbacane-swap demarrer
+ExecStop=/usr/lib/barbacane/barbacane-swap arreter
+
+[Install]
+WantedBy=multi-user.target

@@ -7,7 +7,9 @@
 #   - pare-feu : sortie vers adresse:ports du serveur pour le seul compte barbacane-agent,
 #     rien en entrée hors réponses du serveur ;
 #   - réseau : systemd-networkd (déjà dans le paquet systemd), IPv4 statique ou DHCP ;
-#   - restriction d'adresse du service (IPAddressAllow = serveur seul).
+#   - restriction d'adresse du service (IPAddressAllow = serveur seul) ;
+#   - v2.5.0 : disque chiffré (LUKS2, partman-en-ligne.cfg) scellé au TPM de la borne
+#     (chiffrer-en-ligne.sh) ; sans TPM, l'installation est refusée.
 # L'installation elle-même reste sans réseau.
 set -e
 X=/cdrom/barbacane/en-ligne
@@ -40,3 +42,16 @@ if [ -f $P ]; then
     echo "$S" > $T/etc/barbacane/agent/site
     logger -t barbacane "borne en ligne : jeton d'enrôlement de l'ISO personnalisée posé ($S)" || true
 fi
+
+# v2.5.0 : disque scellé au TPM. Phrase temporaire de l'installateur transmise par un fichier en
+# mémoire (tmpfs monté dans la cible hors de /run, que in-target remonte), jamais écrite sur disque.
+mkdir -p $T/mnt/barbacane-temp
+mount -t tmpfs -o size=1m,mode=700 tmpfs $T/mnt/barbacane-temp
+sed -n 's/^d-i partman-crypto\/passphrase password //p' /cdrom/barbacane/preseed.cfg > $T/mnt/barbacane-temp/phrase
+cp $X/chiffrer-en-ligne.sh $T/tmp/chiffrer-en-ligne.sh
+r=0
+in-target bash /tmp/chiffrer-en-ligne.sh || r=$?
+umount $T/mnt/barbacane-temp
+rmdir $T/mnt/barbacane-temp
+rm -f $T/tmp/chiffrer-en-ligne.sh
+[ "$r" = 0 ] || { logger -t barbacane "borne en ligne : chiffrement du disque REFUSÉ ou en échec (code $r)"; exit "$r"; }

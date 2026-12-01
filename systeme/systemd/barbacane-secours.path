@@ -1,0 +1,12 @@
+[Unit]
+Description=Barbacane : clé de secours du disque demandée par l'agent (borne en ligne)
+ConditionPathExists=/etc/barbacane/agent.toml
+
+[Path]
+PathExists=/var/lib/barbacane-agent/secours-demande.json
+# Un essai par minute au plus (attestation refusée : la demande est retirée puis redéposée).
+TriggerLimitIntervalSec=60
+TriggerLimitBurst=1
+
+[Install]
+WantedBy=multi-user.target

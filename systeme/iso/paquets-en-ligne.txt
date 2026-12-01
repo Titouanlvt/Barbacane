@@ -1,0 +1,12 @@
+# Paquets ajoutés à la borne EN LIGNE seulement (build-iso.sh --profil en-ligne ; jamais dans
+# l'ISO hors ligne). v2.5.0 : disque LUKS2 déverrouillé par le TPM 2.0 de la borne
+# (systemd-cryptenroll, initramfs systemd par dracut, comme le serveur), clé de secours.
+cryptsetup
+cryptsetup-bin
+systemd-cryptsetup
+dracut
+lvm2
+# Bibliothèques TSS du TPM (chargées par systemd) et outils (vérification des PCR, diagnostic)
+tpm2-tools
+libtss2-tcti-device0t64
+tpm-udev
