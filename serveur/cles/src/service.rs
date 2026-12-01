@@ -354,6 +354,29 @@ fn cn_valide(cn: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || b" ._-:".contains(&c))
 }
 
+/// Demande de certificat (PEM) d'une clé du serveur pour la cérémonie : `serveur`, `ca-bornes`,
+/// `ca-administrateurs` ; sujet `CN=<cn>, O=Barbacane`, noms DNS/IP (serveur seulement).
+pub fn construire_demande(
+    magasin: &Arc<Magasin>,
+    cle: &str,
+    cn: &str,
+    noms: &[String],
+) -> Result<String> {
+    if !matches!(cle, "serveur" | "ca-bornes" | "ca-administrateurs") {
+        bail!("demande de certificat : clé « {cle} » non prévue");
+    }
+    if !cn_valide(cn) || noms.len() > 8 || !noms.iter().all(|n| nom_hote_valide(n)) {
+        bail!("demande : nom commun ou noms invalides");
+    }
+    let mut p = rcgen::CertificateParams::new(noms.to_vec())?;
+    p.distinguished_name = rcgen::DistinguishedName::new();
+    p.distinguished_name.push(rcgen::DnType::CommonName, cn);
+    p.distinguished_name
+        .push(rcgen::DnType::OrganizationName, "Barbacane");
+    Ok(p.serialize_request(&SigneurMagasin::new(magasin, cle)?)?
+        .pem()?)
+}
+
 impl Service {
     pub fn nouveau(config: Config) -> Result<Service> {
         let magasin = Arc::new(Magasin::ouvrir(&config.magasin, config.moteur()?)?);
@@ -676,21 +699,7 @@ impl Service {
                 texte: self.csr_syslog(&cn)?,
             },
             Requete::Demande { cle, cn, noms } => {
-                if !matches!(cle.as_str(), "serveur" | "ca-bornes" | "ca-administrateurs") {
-                    bail!("demande de certificat : clé « {cle} » non prévue");
-                }
-                if !cn_valide(&cn) || noms.len() > 8 || !noms.iter().all(|n| nom_hote_valide(n)) {
-                    bail!("demande : nom commun ou noms invalides");
-                }
-                let mut p = rcgen::CertificateParams::new(noms.clone())?;
-                p.distinguished_name = rcgen::DistinguishedName::new();
-                p.distinguished_name
-                    .push(rcgen::DnType::CommonName, cn.as_str());
-                p.distinguished_name
-                    .push(rcgen::DnType::OrganizationName, "Barbacane");
-                let pem = p
-                    .serialize_request(&SigneurMagasin::new(&self.magasin, &cle)?)?
-                    .pem()?;
+                let pem = construire_demande(&self.magasin, &cle, &cn, &noms)?;
                 journal(
                     role,
                     pid,

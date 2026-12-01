@@ -15,6 +15,8 @@
 #            la passerelle doit être « en attente de PKI » (condition non remplie, pas d'échec).
 #     MDP_WEB fichier du mot de passe du compte web admin-01 (--mdp-web à la construction) : connexion
 #            complète à l'interface web (sinon : page de connexion seulement).
+#   v2.4.0 (avec MDP_ADMIN) : tests/serveur/qemu-cles.sh : clés dans le TPM, aucune clé privée en
+#            fichier sur le disque installé, CA hors de la passerelle, PKI de TEST refusée en production.
 #   MDP_ADMIN=FICHIER (v2.3.0) : mot de passe initial du compte d'administration système (--hache-admin
 #            à la construction) : parcours « journal » (tests/serveur/qemu-journal.sh) avec la console
 #            série : Syslog TLS/mTLS et en clair vers un collecteur de test, coupure et reprise,
@@ -323,6 +325,10 @@ if [ -n "$PKI" ]; then
             . "$(dirname "$0")/qemu-journal.sh"
             # Hors « set -e » (contexte « || ») : un contrôle en échec n'interrompt jamais le banc.
             parcours_journal || echec "parcours journal interrompu"
+            # v2.4.0 : clés dans le TPM, aucune clé privée en fichier, CA hors de la passerelle.
+            # shellcheck source=tests/serveur/qemu-cles.sh
+            . "$(dirname "$0")/qemu-cles.sh"
+            parcours_cles || echec "parcours clés interrompu"
         fi
     fi
 fi

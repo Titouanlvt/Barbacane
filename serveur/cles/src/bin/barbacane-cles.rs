@@ -7,8 +7,15 @@
 //!                                                  (2.3.0, PKI de test) puis EFFACE le fichier
 //! barbacane-cles reprendre-crl CONFIG bornes|administrateurs CRL.pem   révocations déjà publiées
 //! barbacane-cles etat CONFIG                       clés présentes (nature, origine, empreinte)
-//! barbacane-cles demande CONFIG CLÉ CN [NOM…]      demande de certificat (cérémonie), par le service
-//! barbacane-cles publique CONFIG CLÉ               clé publique PEM, par le service
+//! barbacane-cles demande CONFIG CLÉ CN [NOM…]      demande de certificat (cérémonie) ; par le service,
+//!                                                  ou directement si le service est arrêté (installation)
+//! barbacane-cles publique CONFIG CLÉ               clé publique PEM (idem)
+//! barbacane-cles crl CONFIG bornes|administrateurs  nouvelle CRL (PEM), socket « console » (barbacane-svc)
+//! barbacane-cles administrateur CONFIG IDENT JOURS CLÉ_PUBLIQUE.pem   certificat d'administrateur
+//!                                                  (premier compte, socket « console », barbacane-svc)
+//! barbacane-cles appel SOCKET JSON                 requête brute sur une socket (preuves : refus par rôle)
+//! barbacane-cles essai-emission SOCKET CSR.pem     demande d'émission d'un certificat de borne
+//!                                                  « essai » (preuve : refusée sur la socket « passerelle »)
 //! barbacane-cles signer CONFIG CLÉ FICHIER         signature DER (audit, sauvegarde), par le service
 //! ```
 #![forbid(unsafe_code)]
@@ -24,7 +31,31 @@ use barbacane_cles::magasin::{CLES, Magasin, Usage, usage};
 use barbacane_cles::service::{Config, Mode, Role, Service, ecouter};
 use barbacane_cles::{Client, QuelleCa, effacer_fichier};
 
-const USAGE: &str = "usage : barbacane-cles (servir CONFIG | initialiser CONFIG [CLÉ…] | importer CONFIG CLÉ FICHIER [--garder] | reprendre-crl CONFIG bornes|administrateurs CRL.pem | etat CONFIG | demande CONFIG CLÉ CN [NOM…] | publique CONFIG CLÉ | signer CONFIG CLÉ FICHIER)";
+const USAGE: &str = "usage : barbacane-cles (servir CONFIG | initialiser CONFIG [CLÉ…] | importer CONFIG CLÉ FICHIER [--garder] | reprendre-crl CONFIG bornes|administrateurs CRL.pem | etat CONFIG | demande CONFIG CLÉ CN [NOM…] | publique CONFIG CLÉ | signer CONFIG CLÉ FICHIER | crl CONFIG bornes|administrateurs | administrateur CONFIG IDENT JOURS CLÉ_PUBLIQUE.pem | appel SOCKET JSON | essai-emission SOCKET CSR.pem)";
+
+/// Service joignable ? Sinon (installation, service arrêté) : magasin ouvert directement.
+fn service_actif(c: &Config) -> bool {
+    std::os::unix::net::UnixStream::connect(c.socket(Role::Racine)).is_ok()
+}
+
+fn quelle(ca: &str) -> Result<QuelleCa> {
+    Ok(match ca {
+        "bornes" => QuelleCa::Bornes,
+        "administrateurs" => QuelleCa::Administrateurs,
+        _ => bail!("{USAGE}"),
+    })
+}
+
+/// PEM « PUBLIC KEY » → SubjectPublicKeyInfo DER.
+fn depem_publique(texte: &str) -> Result<Vec<u8>> {
+    let b: String = texte
+        .lines()
+        .skip_while(|l| l.trim() != "-----BEGIN PUBLIC KEY-----")
+        .skip(1)
+        .take_while(|l| l.trim() != "-----END PUBLIC KEY-----")
+        .collect();
+    Ok(data_encoding::BASE64.decode(b.trim().as_bytes())?)
+}
 
 fn pem(etiquette: &str, der: &[u8]) -> String {
     let b = data_encoding::BASE64.encode(der);
@@ -37,7 +68,11 @@ fn pem(etiquette: &str, der: &[u8]) -> String {
     s
 }
 
+/// Magasin ouvert directement par l'outil (installation, état) : dossier de travail PROPRE à ce
+/// processus, jamais celui du service (ses contextes ne sont pas touchés).
 fn magasin(c: &Config) -> Result<Magasin> {
+    let mut c = c.clone();
+    c.travail = std::env::temp_dir().join(format!("barbacane-cles-outil-{}", std::process::id()));
     Magasin::ouvrir(&c.magasin, c.moteur()?)
 }
 
@@ -121,11 +156,7 @@ fn executer(args: &[String]) -> Result<ExitCode> {
         }
         [c, conf, ca, crl] if c == "reprendre-crl" => {
             let config = Config::lire(Path::new(conf))?;
-            let q = match ca.as_str() {
-                "bornes" => QuelleCa::Bornes,
-                "administrateurs" => QuelleCa::Administrateurs,
-                _ => bail!("{USAGE}"),
-            };
+            let q = quelle(ca)?;
             let etat = EtatCrl::depuis_crl(&std::fs::read(crl)?)?;
             let n = etat.entrees.len();
             let s = Service::nouveau(config)?;
@@ -152,26 +183,70 @@ fn executer(args: &[String]) -> Result<ExitCode> {
         }
         [c, conf, cle, cn, noms @ ..] if c == "demande" => {
             let config = Config::lire(Path::new(conf))?;
-            print!(
-                "{}",
+            let pem = if service_actif(&config) {
                 Client::new(&config.socket(Role::Racine)).demande(cle, cn, noms)?
-            );
+            } else {
+                barbacane_cles::service::construire_demande(
+                    &Arc::new(magasin(&config)?),
+                    cle,
+                    cn,
+                    noms,
+                )?
+            };
+            print!("{pem}");
         }
         [c, conf, cle] if c == "publique" => {
             let config = Config::lire(Path::new(conf))?;
+            let spki = if service_actif(&config) {
+                Client::new(&config.socket(Role::Racine)).publique(cle)?
+            } else {
+                magasin(&config)?.publique(cle)?
+            };
+            print!("{}", pem("PUBLIC KEY", &spki));
+        }
+        [c, conf, ca] if c == "crl" => {
+            let config = Config::lire(Path::new(conf))?;
             print!(
                 "{}",
-                pem(
-                    "PUBLIC KEY",
-                    &Client::new(&config.socket(Role::Racine)).publique(cle)?
-                )
+                Client::new(&config.socket(Role::Console)).crl(quelle(ca)?, &[], 0)?
             );
+        }
+        [c, conf, ident, jours, publique] if c == "administrateur" => {
+            let config = Config::lire(Path::new(conf))?;
+            let spki = depem_publique(&std::fs::read_to_string(publique)?)?;
+            let cert = Client::new(&config.socket(Role::Console)).emettre_administrateur(
+                &spki,
+                ident,
+                jours.parse().context("JOURS : entier attendu")?,
+            )?;
+            print!("{}", cert.pem);
         }
         [c, conf, cle, fichier] if c == "signer" => {
             let config = Config::lire(Path::new(conf))?;
             let sig =
                 Client::new(&config.socket(Role::Racine)).signer(cle, &std::fs::read(fichier)?)?;
             std::io::stdout().write_all(&sig)?;
+        }
+        [c, socket, csr] if c == "essai-emission" => {
+            let cert = Client::new(Path::new(socket)).emettre_borne(
+                &std::fs::read_to_string(csr)?,
+                "essai",
+                "essai",
+                "00000000-0000-4000-8000-000000000000",
+            )?;
+            print!("{}", cert.pem);
+        }
+        [c, socket, json] if c == "appel" => {
+            let r: barbacane_cles::protocole::Requete =
+                serde_json::from_str(json).context("requête JSON")?;
+            let mut s = std::os::unix::net::UnixStream::connect(socket)
+                .with_context(|| format!("socket {socket}"))?;
+            barbacane_cles::protocole::ecrire(&mut s, &r)?;
+            let rep: barbacane_cles::protocole::Reponse = barbacane_cles::protocole::lire(&mut s)?;
+            println!("{}", serde_json::to_string(&rep)?);
+            if matches!(rep, barbacane_cles::protocole::Reponse::Erreur { .. }) {
+                return Ok(ExitCode::from(1));
+            }
         }
         _ => {
             eprintln!("{USAGE}");
@@ -183,7 +258,11 @@ fn executer(args: &[String]) -> Result<ExitCode> {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    match executer(&args) {
+    let r = executer(&args);
+    let _ = std::fs::remove_dir_all(
+        std::env::temp_dir().join(format!("barbacane-cles-outil-{}", std::process::id())),
+    );
+    match r {
         Ok(c) => c,
         Err(e) => {
             eprintln!("barbacane-cles : ÉCHEC : {e:#}");

@@ -551,6 +551,10 @@ impl Web {
 
     fn preparer(config: Config, ecrire: bool) -> Result<Arc<Web>> {
         ClePublique::lire(&config.cle_audit_publique).context("clé publique d'audit")?;
+        crate::pages::MODE_TEST.store(
+            config.mode == barbacane_cles::Mode::Test,
+            std::sync::atomic::Ordering::Relaxed,
+        );
         let mut passerelle = barbacane_passerelle::Config::lire(&config.passerelle)?;
         if passerelle.mode != config.mode {
             bail!("mode de la Console différent de celui de la passerelle");

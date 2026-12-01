@@ -7,17 +7,23 @@
 #             (coffre), un serveur compromis ne peut donc pas relire ses anciennes sauvegardes ;
 #   signé     par la clé de signature du serveur (ECDSA P-384/SHA-384) : une archive fabriquée
 #             par un tiers (qui n'a que la clé publique) est refusée à la restauration ;
+#             v2.4.0 (format 2) : clé dans le TPM, signature par le service des clés (barbacane-cles,
+#             socket « racine ») d'un condensé SHA-384 du paquet, jointe au paquet DANS le chiffré ;
+#             format 1 (signature CMS par une clé en fichier, v2.3.0 et essais) toujours lu ;
 #   contrôlé  par un manifeste SHA-384 de chaque fichier, vérifié AVANT toute écriture, et par
 #             une empreinte SHA-384 du fichier chiffré (support abîmé détecté sans clé).
 #
 #   barbacane-sauvegarde creer      --destination DOSSIER [--racine /] [--liste FICHIER] [--garder N]
 #                                   [--conservation-jours N|aucune] [--destinataire CERT]
-#                                   [--signature-cle CLÉ --signature-cert CERT]
+#                                   [--signature-cle CLÉ --signature-cert CERT | --cles CONFIG]
 #   barbacane-sauvegarde purger     --destination DOSSIER [--conservation-jours N|aucune]
-#   barbacane-sauvegarde verifier   --archive FICHIER --cle-privee CLÉ --signataire CERT
-#   barbacane-sauvegarde restaurer  --archive FICHIER --cle-privee CLÉ --signataire CERT [--racine /]
+#   barbacane-sauvegarde verifier   --archive FICHIER --cle-privee CLÉ --signataire CERT|CLÉ_PUBLIQUE
+#   barbacane-sauvegarde restaurer  --archive FICHIER --cle-privee CLÉ --signataire CERT|CLÉ_PUBLIQUE [--racine /]
 #   barbacane-sauvegarde cles-destinataire DOSSIER [--sans-phrase]   (poste hors ligne : clé de sauvegarde)
-#   barbacane-sauvegarde cles-signature DOSSIER                       (serveur : clé de signature)
+#   barbacane-sauvegarde cles-signature DOSSIER                       (ESSAIS : clé de signature en fichier ;
+#                                     serveur 2.4.0 : clé du TPM, publique dans signature.pub)
+# Signature : --signature-cle/--signature-cert (fichiers, format 1) si fournis ou présents ; sinon le
+# service des clés (--cles CONFIG, défaut /etc/barbacane-cles/cles.conf : format 2).
 # Options communes : --passin ARG (phrase de la clé privée, syntaxe openssl : pass:…, file:…, env:…).
 # Conservation (v2.3.0, docs/suite/journal-conservation.md) : une sauvegarde plus ancienne que la
 # durée réglée dans la Console (lue par « barbacane-audit conservation-jours » ; « aucune » pendant
@@ -32,7 +38,8 @@ CMD=${1:-}
 [ $# -gt 0 ] && shift
 DEST='' RACINE=/ LISTE="$C/liste" GARDER=14 DESTINATAIRE="$C/destinataire.pem"
 SIG_CLE="$C/signature.cle.pem" SIG_CERT="$C/signature.pem" ARCHIVE='' CLE_PRIVEE='' SIGNATAIRE='' PASSIN=''
-SANS_PHRASE=0 DOSSIER='' CONSERVATION=''
+SANS_PHRASE=0 DOSSIER='' CONSERVATION='' CLES_CONF=/etc/barbacane-cles/cles.conf
+CLES=${BARBACANE_CLES:-/usr/local/sbin/barbacane-cles}
 REGISTRE=/var/lib/barbacane-serveur/svc/etat/registre
 JOURNAL_AUDIT=${JOURNAL_AUDIT:-$REGISTRE/audit.jsonl}
 AUDIT=${BARBACANE_AUDIT:-/usr/local/sbin/barbacane-audit}
@@ -46,6 +53,7 @@ while [ $# -gt 0 ]; do
         --destinataire) DESTINATAIRE="$2"; shift 2 ;;
         --signature-cle) SIG_CLE="$2"; shift 2 ;;
         --signature-cert) SIG_CERT="$2"; shift 2 ;;
+        --cles) CLES_CONF="$2"; shift 2 ;;
         --archive) ARCHIVE="$2"; shift 2 ;;
         --cle-privee) CLE_PRIVEE="$2"; shift 2 ;;
         --signataire) SIGNATAIRE="$2"; shift 2 ;;
@@ -111,9 +119,25 @@ ouvrir() {
     # shellcheck disable=SC2046 # passin() rend 0 ou 2 mots
     openssl cms -decrypt -binary -inform DER -in "$ARCHIVE" -inkey "$CLE_PRIVEE" $(passin) -out "$W/signe.der" 2>"$W/err" \
         || { cat "$W/err" >&2; erreur "déchiffrement impossible (mauvaise clé de sauvegarde, ou archive altérée : GCM)"; }
-    openssl cms -verify -binary -inform DER -in "$W/signe.der" -CAfile "$SIGNATAIRE" -purpose any \
-        -out "$W/paquet.tar" 2>"$W/err" \
-        || { cat "$W/err" >&2; erreur "signature invalide : archive non produite par ce serveur"; }
+    if tar -tf "$W/signe.der" 2>/dev/null | grep -qx 'signature.der'; then
+        # Format 2 (v2.4.0) : condensé signé par la clé du TPM du serveur ; signataire = clé publique
+        # (signature.pub) ou certificat consigné hors du serveur.
+        mkdir "$W/f2"
+        tar -xf "$W/signe.der" -C "$W/f2" paquet.tar signature.txt signature.der
+        if grep -q 'BEGIN PUBLIC KEY' "$SIGNATAIRE"; then cp "$SIGNATAIRE" "$W/pub.pem"
+        else openssl x509 -in "$SIGNATAIRE" -noout -pubkey > "$W/pub.pem" || erreur "--signataire : clé publique ou certificat attendu"; fi
+        openssl dgst -sha384 -verify "$W/pub.pem" -signature "$W/f2/signature.der" "$W/f2/signature.txt" >/dev/null 2>"$W/err" \
+            || { cat "$W/err" >&2; erreur "signature invalide : archive non produite par ce serveur"; }
+        grep -qx 'format=barbacane-sauvegarde-2' "$W/f2/signature.txt" || erreur "signature : format inattendu"
+        [ "$(sed -n 's/^paquet_sha384=//p' "$W/f2/signature.txt")" = "$(sha384sum < "$W/f2/paquet.tar" | cut -d' ' -f1)" ] \
+            || erreur "signature : paquet différent de celui qui a été signé"
+        mv "$W/f2/paquet.tar" "$W/paquet.tar"
+    else
+        grep -q 'BEGIN PUBLIC KEY' "$SIGNATAIRE" && erreur "archive au format 1 (CMS) : certificat de signature attendu"
+        openssl cms -verify -binary -inform DER -in "$W/signe.der" -CAfile "$SIGNATAIRE" -purpose any \
+            -out "$W/paquet.tar" 2>"$W/err" \
+            || { cat "$W/err" >&2; erreur "signature invalide : archive non produite par ce serveur"; }
+    fi
     mkdir "$W/paquet"
     tar -xf "$W/paquet.tar" -C "$W/paquet" META MANIFEST donnees.tar
     local attendu
@@ -134,7 +158,9 @@ case "$CMD" in
 creer)
     { [ -n "$DEST" ] && [ -d "$DEST" ]; } || erreur "--destination : dossier du support amovible monté requis"
     [ -f "$DESTINATAIRE" ] || erreur "certificat de la clé de sauvegarde absent : $DESTINATAIRE"
-    { [ -f "$SIG_CLE" ] && [ -f "$SIG_CERT" ]; } || erreur "clé de signature du serveur absente ($SIG_CLE, $SIG_CERT)"
+    if [ -f "$SIG_CLE" ] && [ -f "$SIG_CERT" ]; then FORMAT=1
+    elif [ -f "$CLES_CONF" ]; then FORMAT=2
+    else erreur "ni clé de signature en fichier ($SIG_CLE) ni service des clés ($CLES_CONF)"; fi
     [ -f "$LISTE" ] || erreur "liste des chemins à sauvegarder absente : $LISTE"
     # Le support doit être distinct du disque du serveur (copie HORS du serveur, §3.8).
     if [ "$RACINE" = / ] && [ "$(stat -c %d "$DEST")" = "$(stat -c %d /)" ]; then
@@ -161,8 +187,18 @@ creer)
         echo "donnees_sha384=$(sha384sum < "$W/paquet/donnees.tar" | cut -d' ' -f1)"
     } > "$W/paquet/META"
     tar -cf "$W/paquet.tar" -C "$W/paquet" META MANIFEST donnees.tar
-    openssl cms -sign -binary -nodetach -md sha384 -signer "$SIG_CERT" -inkey "$SIG_CLE" \
-        -outform DER -in "$W/paquet.tar" -out "$W/signe.der"
+    if [ "$FORMAT" = 1 ]; then
+        openssl cms -sign -binary -nodetach -md sha384 -signer "$SIG_CERT" -inkey "$SIG_CLE" \
+            -outform DER -in "$W/paquet.tar" -out "$W/signe.der"
+    else
+        mkdir "$W/f2"
+        printf 'format=barbacane-sauvegarde-2\ndate=%s\npaquet_sha384=%s\n' "$date_iso" \
+            "$(sha384sum < "$W/paquet.tar" | cut -d' ' -f1)" > "$W/f2/signature.txt"
+        "$CLES" signer "$CLES_CONF" sauvegarde "$W/f2/signature.txt" > "$W/f2/signature.der" \
+            || erreur "signature par le service des clés (TPM) impossible"
+        mv "$W/paquet.tar" "$W/f2/paquet.tar"
+        tar -cf "$W/signe.der" -C "$W/f2" paquet.tar signature.txt signature.der
+    fi
     nom="barbacane-sauvegarde-$(hostname)-$(date -u +%Y%m%dT%H%M%SZ).cms"
     openssl cms -encrypt -binary -aes-256-gcm -recip "$DESTINATAIRE" -keyopt ecdh_kdf_md:sha384 \
         -outform DER -in "$W/signe.der" -out "$DEST/$nom.part"

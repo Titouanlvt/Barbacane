@@ -6,13 +6,14 @@
 Description=Export Syslog du journal Barbacane (RFC 5424, TLS 1.3 ou en clair)
 # Pas d'ordre après barbacane-syslog-pare-feu : ce dernier relance l'exportateur (sinon interblocage,
 # banc QEMU du 23/11/2026) ; sans cible ouverte, l'exportateur réessaie seul.
-After=network.target nftables.service
+After=network.target nftables.service barbacane-cles.service
 ConditionPathExists=/var/lib/barbacane-serveur/svc/registre.conf
 
 [Service]
 User=barbacane-svc
 Group=barbacane-svc
-ExecStart=/usr/local/lib/barbacane-serveur/barbacane-syslog /var/lib/barbacane-serveur/svc/registre.conf
+# Clé client mTLS dans le TPM (v2.4.0) : socket « syslog » du service des clés (signature seule).
+ExecStart=/usr/local/lib/barbacane-serveur/barbacane-syslog /var/lib/barbacane-serveur/svc/registre.conf /run/barbacane-cles/syslog/socket
 Restart=always
 RestartSec=10
 UMask=0077

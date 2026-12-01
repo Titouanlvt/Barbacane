@@ -1,0 +1,52 @@
+# Serveur Barbacane : service des clés (v2.4.0, docs/suite/cles-tpm.md). SEUL processus qui
+# utilise le TPM 2.0 (tpm2-tools, /dev/tpmrm0) et les clés du serveur : TLS, CA bornes et
+# administrateurs, audit, sauvegardes, client Syslog, poivre des PIN, pseudonymes, quarantaine.
+# Compte dédié sans réseau ; quatre sockets Unix par rôle dans /run/barbacane-cles (l'appelant
+# est identifié par le noyau). La passerelle (exposée aux bornes) ne détient aucune clé.
+[Unit]
+Description=Service des clés Barbacane (TPM 2.0)
+ConditionPathExists=/etc/barbacane-cles/cles.conf
+Before=barbacane-conservation.service barbacane-syslog.service
+
+[Service]
+User=barbacane-cles
+Group=barbacane-cles
+SupplementaryGroups=tss
+ExecStart=/usr/local/sbin/barbacane-cles servir /etc/barbacane-cles/cles.conf
+Restart=always
+RestartSec=5
+RuntimeDirectory=barbacane-cles
+RuntimeDirectoryMode=0755
+StateDirectory=barbacane-cles
+StateDirectoryMode=0700
+UMask=0077
+DevicePolicy=closed
+DeviceAllow=/dev/tpmrm0 rw
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+# Argon2id (64 Mio par PIN, une dérivation à la fois) et fils des connexions (64 au plus).
+MemoryMax=512M
+TasksMax=128
+
+[Install]
+WantedBy=multi-user.target

@@ -133,6 +133,16 @@ pub(crate) fn csrf(h: &mut Html, jeton: &str) {
         .b("\">");
 }
 
+/// Serveur en MODE TEST (v2.4.0) : bandeau sur chaque page (PKI de test acceptée).
+pub static MODE_TEST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Bandeau du mode test.
+pub(crate) fn bandeau_test(h: &mut Html) {
+    if MODE_TEST.load(std::sync::atomic::Ordering::Relaxed) {
+        h.b("<p class=\"b-avis b-avis--bloque\" role=\"alert\"><b>MODE TEST</b> : ce serveur accepte la PKI de TEST (racine « TEST — NE PAS UTILISER EN PRODUCTION »). Interdit en production.</p>");
+    }
+}
+
 /// Page complète avec navigation.
 pub(crate) fn coque(
     ctx: &Contexte,
@@ -168,7 +178,9 @@ pub(crate) fn coque(
         .b(ctx.role.libelle())
         .b("<br><a href=\"/mot-de-passe\">Changer mon mot de passe</a></div><form class=\"b-en-ligne\" method=\"post\" action=\"/deconnexion\">");
     csrf(&mut h, ctx.csrf);
-    h.b("<button class=\"b-btn\" type=\"submit\">Se déconnecter</button></form></div></nav><main class=\"b-contenu\" id=\"contenu\"><div class=\"b-entete\"><div><div class=\"b-fil\">")
+    h.b("<button class=\"b-btn\" type=\"submit\">Se déconnecter</button></form></div></nav><main class=\"b-contenu\" id=\"contenu\">");
+    bandeau_test(&mut h);
+    h.b("<div class=\"b-entete\"><div><div class=\"b-fil\">")
         .t(fil)
         .b("</div><h1>")
         .t(titre)
@@ -264,7 +276,9 @@ pub fn connexion(jeton: &str, erreur: Option<&str>) -> String {
     tete(&mut h, "Connexion");
     h.b("<body class=\"b-page\"><main class=\"b-seul\"><div class=\"b-carte\"><div class=\"b-seul__marque\">")
         .b(SYMBOLE)
-        .b(" Barbacane</div><h1 class=\"b-carte__titre\">Console</h1><p class=\"b-douce\">Administration du Serveur Barbacane.</p><p class=\"b-douce\">Votre certificat d'administrateur a été présenté. Saisissez votre identifiant et votre mot de passe.</p>");
+        .b(" Barbacane</div><h1 class=\"b-carte__titre\">Console</h1>");
+    bandeau_test(&mut h);
+    h.b("<p class=\"b-douce\">Administration du Serveur Barbacane.</p><p class=\"b-douce\">Votre certificat d'administrateur a été présenté. Saisissez votre identifiant et votre mot de passe.</p>");
     if let Some(e) = erreur {
         avis(&mut h, "b-avis--bloque", e);
     }

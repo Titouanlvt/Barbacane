@@ -17,15 +17,17 @@
 #     --compte-admin NOM   compte d'administration système (défaut : barbadmin)
 #     --hache-admin FICH   empreinte crypt(3) du mot de passe initial de ce compte (à changer à la
 #                          1re connexion) ; défaut : mot de passe aléatoire affiché UNE fois ici
-#     --pki-test DOSSIER   ISO de TEST : embarque la PKI de test (serveur/pki/racine-test.sh) ;
-#                          copiés : certificat serveur, sa clé, la CA bornes, SA CLÉ (TEST seulement : la
-#                          passerelle signe à l'enrôlement) et sa CRL ; CA des administrateurs de TEST,
-#                          sa CRL et le compte web initial « admin-01 » lié à administrateurs/admin-01.cert.pem
+#     --pki-test DOSSIER   ISO de TEST (serveur en MODE TEST, v2.4.0) : embarque la PKI de test
+#                          (serveur/pki/racine-test.sh) : racine, certificat serveur et sa clé, CA bornes et
+#                          SA CLÉ, sa CRL ; CA des administrateurs de TEST, sa clé, sa CRL et le compte web
+#                          initial « admin-01 » lié à administrateurs/admin-01.cert.pem. Les clés de TEST sont
+#                          reprises dans le TPM à l'installation puis effacées (aucune clé en fichier)
 #     --mdp-web FICHIER    ISO de TEST : mot de passe (1re ligne, 12 caractères au moins) du compte web
 #                          admin-01 ; défaut : aléatoire, affiché UNE fois ici
 #     --cle-maj-bornes PUB clé PUBLIQUE minisign des mises à jour des bornes (dépôt des .bcu, facultatif)
 #     --passerelle BIN     binaire barbacane-passerelle (défaut : cargo build --release) ; barbacane-registre,
-#                          barbacane-syslog, barbacane-web et barbacane-audit sont pris dans le même dossier
+#                          barbacane-syslog, barbacane-web, barbacane-audit et barbacane-cles sont pris dans le
+#                          même dossier
 #     --paquets DOSSIER    paquets .deb déjà résolus (défaut : résolus dans un Debian 13 minimal)
 #     --netinst ISO        ISO netinst Debian 13 amd64 (défaut : téléchargée, empreinte vérifiée)
 #     --sortie FICHIER     ISO produite (défaut : ./barbacane-serveur.iso)
@@ -196,11 +198,11 @@ if [ -z "$PASSERELLE" ]; then
     # shellcheck disable=SC1091
     [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
     command -v cargo >/dev/null || { echo "cargo absent : fournir --passerelle BINAIRE" >> "$JOURNAL"; false; }
-    (cd "$REPO" && journal cargo build --release --locked -p barbacane-passerelle -p barbacane-web -p barbacane-audit)
+    (cd "$REPO" && journal cargo build --release --locked -p barbacane-passerelle -p barbacane-web -p barbacane-audit -p barbacane-cles)
     PASSERELLE="${CARGO_TARGET_DIR:-$REPO/target}/release/barbacane-passerelle"
 fi
 BINS="$(dirname "$PASSERELLE")"
-for b in barbacane-passerelle barbacane-registre barbacane-syslog barbacane-web barbacane-audit; do
+for b in barbacane-passerelle barbacane-registre barbacane-syslog barbacane-web barbacane-audit barbacane-cles; do
     [ -x "$BINS/$b" ] || { echo "binaire introuvable : $BINS/$b" >> "$JOURNAL"; false; }
 done
 # Racine minimale : les binaires et leurs seules bibliothèques (ni gestionnaire de paquets ni
@@ -278,6 +280,9 @@ install -D -m 755 "$BINS/barbacane-registre" "$F/usr/local/lib/barbacane-serveur
 install -D -m 755 "$BINS/barbacane-syslog" "$F/usr/local/lib/barbacane-serveur/barbacane-syslog"
 install -D -m 755 "$BINS/barbacane-web" "$F/usr/local/lib/barbacane-serveur/barbacane-web"
 install -D -m 755 "$BINS/barbacane-audit" "$F/usr/local/sbin/barbacane-audit"
+# Service des clés (v2.4.0, seul utilisateur du TPM) et outil de dépôt de la PKI de production.
+install -D -m 755 "$BINS/barbacane-cles" "$F/usr/local/sbin/barbacane-cles"
+install -D -m 755 "$REPO/serveur/pki/barbacane-pki" "$F/usr/local/sbin/barbacane-pki"
 install -D -m 755 "$REPO/serveur/iso-bornes/barbacane-iso-borne" "$F/usr/local/sbin/barbacane-iso-borne"
 tar --sort=name --owner=0 --group=0 --numeric-owner -cf "$B/fichiers.tar" -C "$F" .
 if [ -n "$ISO_EL" ]; then
@@ -309,6 +314,7 @@ PORT_ENROLEMENT='$PORT_ENROLEMENT'
 SOURCE_HEURE='$SOURCE_HEURE'
 COMPTE_ADMIN='$COMPTE_ADMIN'
 HACHE_ADMIN='$HACHE_ADMIN'
+MODE='$( [ -n "$PKI_TEST" ] && echo test || echo production )'
 CONF
 if [ -n "$PKI_TEST" ]; then
     mkdir -p "$B/pki-test"
@@ -317,10 +323,11 @@ if [ -n "$PKI_TEST" ]; then
     openssl x509 -in "$PKI_TEST/serveur/cert.pem" -noout -checkip "${IP_ADMIN%/*}" | grep -q 'does match' \
         || refus "--pki-test : certificat serveur sans l'adresse d'administration ${IP_ADMIN%/*} dans son SAN (racine-test.sh --ip-serveur ${IP_ADMIN%/*})"
     cp "$PKI_TEST/serveur/chaine.pem" "$B/pki-test/chaine.pem"
+    cp "$PKI_TEST/racine/cert.pem" "$B/pki-test/racine.pem"
     cp "$PKI_TEST/serveur/cle.pem" "$B/pki-test/cle.pem"
     cp "$PKI_TEST/ca-bornes/cert.pem" "$B/pki-test/ca-bornes.pem"
-    # Clé de la CA bornes de TEST : la passerelle signe les certificats des bornes à l'enrôlement.
-    # En production, déposée par la cérémonie, jamais dans une ISO (politique-certification.md).
+    # Clé de la CA bornes de TEST : reprise dans le TPM à l'installation (service des clés), puis
+    # effacée. En production, la clé naît dans le TPM du serveur, jamais dans une ISO.
     grep -q "TEST" <(openssl x509 -in "$PKI_TEST/ca-bornes/cert.pem" -noout -subject) \
         || refus "--pki-test : la CA bornes n'est pas une CA de TEST (racine-test.sh) ; clé de production refusée"
     cp "$PKI_TEST/ca-bornes/cle.pem" "$B/pki-test/cle-ca-bornes.pem"

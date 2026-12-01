@@ -4,9 +4,11 @@
 Description=Passerelle mTLS des bornes Barbacane (Podman sans root)
 Requires=barbacane-images.service
 After=barbacane-images.service
-# En production, la PKI est déposée après la cérémonie (politique-certification.md) ; sans elle,
-# la passerelle ne démarre pas (état « condition non remplie », pas un échec).
-ConditionPathExists=%h/pki/cle-ca-bornes.pem
+# En production, la PKI est déposée après la cérémonie (politique-certification.md, barbacane-pki) ;
+# sans elle, la passerelle ne démarre pas (état « condition non remplie », pas un échec). v2.4.0 :
+# AUCUNE clé ici ; TLS et CA bornes par le service des clés (socket « passerelle » seulement).
+ConditionPathExists=%h/pki/chaine.pem
+ConditionPathExists=%h/pki/ca-bornes.pem
 
 [Quadlet]
 # Pas d'attente de network-online.target (dépendance ajoutée par défaut par quadlet) : adresses fixes,
@@ -21,6 +23,9 @@ ReadOnly=true
 NoNewPrivileges=true
 DropCapability=all
 Volume=%h/pki:/pki:ro
+# Service des clés : socket du rôle « passerelle » (TLS du serveur, renouvellement et CRL des
+# bornes, PIN, enveloppes de quarantaine ; ni émission, ni ouverture, ni audit).
+Volume=/run/barbacane-cles/passerelle:/cles:ro
 # Registre des bornes et CRL republiée à chaque révocation : seul volume en écriture.
 Volume=%h/etat:/etat:rw
 Network=pasta

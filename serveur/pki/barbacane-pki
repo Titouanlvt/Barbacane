@@ -1,0 +1,116 @@
+#!/bin/bash
+# PKI de PRODUCTION du serveur Barbacane (v2.4.0, docs/suite/politique-certification.md §8,
+# docs/suite/cles-tpm.md §5). Root, console locale du serveur. Les clés sont nées dans le TPM : seules
+# des demandes de certificat sortent du serveur, seuls des certificats y entrent.
+#
+#   barbacane-pki demandes DOSSIER       copie les demandes de certificat (serveur, CA bornes, CA
+#                                        administrateurs) et les empreintes des clés vers DOSSIER
+#                                        (clé USB de transfert vers le poste de la cérémonie)
+#   barbacane-pki deposer DOSSIER        installe les certificats signés à la cérémonie (racine.pem,
+#                                        ca-bornes.pem, ca-administrateurs.pem, serveur-chaine.pem) :
+#                                        contrôles (racine, correspondance avec les clés du TPM, aucune
+#                                        marque TEST en production), CRL initiales, redémarrage
+#   barbacane-pki premier-administrateur IDENT DOSSIER < mot-de-passe
+#                                        premier compte de la Console (serveur neuf) : clé tirée en
+#                                        mémoire, certificat par la CA du TPM, .p12 dans DOSSIER
+#   barbacane-pki mode                   mode du serveur (production ou test ; un serveur installé
+#                                        depuis une ISO de TEST ne passe pas en production : ses clés
+#                                        viennent de fichiers de TEST, réinstaller depuis l'ISO de production)
+set -Eeuo pipefail
+umask 077
+export LC_ALL=C.UTF-8
+C=/etc/barbacane-serveur K=/etc/barbacane-cles CONF=/etc/barbacane-cles/cles.conf
+SVC=barbacane-svc H=/var/lib/barbacane-serveur/svc
+CL=${BARBACANE_CLES:-/usr/local/sbin/barbacane-cles}
+erreur() { echo "barbacane-pki : ÉCHEC : $*" >&2; exit 1; }
+info() { echo "barbacane-pki : $*"; }
+[ "$(id -u)" = 0 ] || erreur "à lancer en root (sudo)"
+[ -e /etc/pve ] && erreur "hôte Proxmox VE détecté : refus"
+MODE=$(cat "$C/mode" 2>/dev/null || echo production)
+uid=$(id -u "$SVC")
+svc() { runuser -u "$SVC" -- "$@"; }
+utilisateur() { runuser -u "$SVC" -- env XDG_RUNTIME_DIR="/run/user/$uid" "$@"; }
+pub_cert() { openssl x509 -in "$1" -noout -pubkey | openssl pkey -pubin -outform DER | sha256sum | cut -d' ' -f1; }
+pub_tpm() { "$CL" publique "$CONF" "$1" | openssl pkey -pubin -outform DER | sha256sum | cut -d' ' -f1; }
+marque_test() { openssl x509 -in "$1" -noout -subject -issuer | grep -q TEST; }
+
+case "${1:-}" in
+demandes)
+    D=${2:?DOSSIER}; mkdir -p "$D"
+    for c in serveur ca-bornes ca-administrateurs; do
+        [ -f "$C/demandes/$c.csr" ] || erreur "demande $c absente ($C/demandes)"
+        openssl req -in "$C/demandes/$c.csr" -noout -verify 2>/dev/null || erreur "demande $c : signature invalide"
+        install -m 644 "$C/demandes/$c.csr" "$D/$c.csr"
+        echo "$c $(pub_tpm "$c")" >> "$D/empreintes-cles.txt"
+    done
+    chmod 644 "$D/empreintes-cles.txt"
+    info "demandes copiées dans $D ; empreintes des clés (SHA-256 de la clé publique) :"
+    cat "$D/empreintes-cles.txt"
+    ;;
+deposer)
+    D=${2:?DOSSIER}
+    for f in racine.pem ca-bornes.pem ca-administrateurs.pem serveur-chaine.pem; do
+        [ -f "$D/$f" ] || erreur "$D/$f absent"
+    done
+    T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+    if [ "$MODE" = production ]; then
+        for f in racine.pem ca-bornes.pem ca-administrateurs.pem serveur-chaine.pem; do
+            ! marque_test "$D/$f" || erreur "$f : certificat de la PKI de TEST refusé en production"
+        done
+    fi
+    openssl x509 -in "$D/racine.pem" -noout -text | grep -q 'CA:TRUE' || erreur "racine.pem : pas une autorité"
+    openssl verify -CAfile "$D/racine.pem" "$D/racine.pem" >/dev/null || erreur "racine non auto-signée"
+    for f in ca-bornes.pem ca-administrateurs.pem; do
+        openssl verify -CAfile "$D/racine.pem" "$D/$f" >/dev/null || erreur "$f non émise par la racine"
+    done
+    # Chaîne du serveur : son certificat puis la CA serveur (émise par la racine).
+    awk '/BEGIN CERT/{n++} {print > (T "/c" n ".pem")}' T="$T" "$D/serveur-chaine.pem"
+    [ -f "$T/c2.pem" ] || erreur "serveur-chaine.pem : certificat du serveur PUIS CA serveur attendus"
+    openssl verify -CAfile "$D/racine.pem" -untrusted "$T/c2.pem" "$T/c1.pem" >/dev/null \
+        || erreur "certificat du serveur non émis par la CA serveur de cette racine"
+    # Chaque certificat correspond à SA clé du TPM (les clés ne sont jamais sorties).
+    for p in "serveur:$T/c1.pem" "ca-bornes:$D/ca-bornes.pem" "ca-administrateurs:$D/ca-administrateurs.pem"; do
+        [ "$(pub_cert "${p#*:}")" = "$(pub_tpm "${p%%:*}")" ] || erreur "${p%%:*} : le certificat ne correspond pas à la clé du TPM"
+    done
+    install -m 644 "$D/racine.pem" "$D/ca-bornes.pem" "$D/ca-administrateurs.pem" "$K/"
+    install -o "$SVC" -g "$SVC" -m 444 "$D/racine.pem" "$D/ca-bornes.pem" "$H/pki/"
+    install -o "$SVC" -g "$SVC" -m 444 "$D/serveur-chaine.pem" "$H/pki/chaine.pem"
+    install -o "$SVC" -g "$SVC" -m 444 "$D/ca-administrateurs.pem" "$H/web/ca-administrateurs.pem"
+    systemctl restart barbacane-cles.service
+    for _ in $(seq 50); do [ -S /run/barbacane-cles/console/socket ] && break; sleep 0.2; done
+    # CRL initiales, signées par les CA du TPM (le service tient ensuite les révocations).
+    svc "$CL" crl "$CONF" bornes > "$T/crl-bornes.pem"
+    install -o "$SVC" -g "$SVC" -m 600 "$T/crl-bornes.pem" "$H/etat/crl-bornes.pem"
+    svc "$CL" crl "$CONF" administrateurs > "$T/crl-administrateurs.pem"
+    install -o "$SVC" -g "$SVC" -m 444 "$T/crl-administrateurs.pem" "$H/web/crl-administrateurs.pem"
+    utilisateur systemctl --user restart barbacane-passerelle.service barbacane-web.service 2>/dev/null || true
+    info "PKI installée ; empreinte SHA-256 de la racine : $(openssl x509 -in "$D/racine.pem" -noout -fingerprint -sha256 | cut -d= -f2) (à comparer au procès-verbal)"
+    ;;
+premier-administrateur)
+    I=${2:?IDENT} D=${3:?DOSSIER}
+    [[ "$I" =~ ^[a-z0-9._-]{1,32}$ ]] || erreur "identifiant : a-z, 0-9, « . _ - », 1 à 32"
+    [ ! -e "$H/etat/registre/administrateurs" ] || erreur "comptes déjà créés : utiliser la Console (double validation)"
+    [ ! -s "$H/web/comptes" ] || erreur "$H/web/comptes existe déjà"
+    IFS= read -r MDP || erreur "mot de passe attendu sur l'entrée standard"
+    [ "${#MDP}" -ge 12 ] || erreur "mot de passe : 12 caractères au moins"
+    mkdir -p "$D"
+    T=$(mktemp -d -p /dev/shm); trap 'rm -rf "$T"' EXIT
+    openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$T/cle.pem"
+    openssl pkey -in "$T/cle.pem" -pubout -out "$T/pub.pem"
+    chmod 755 "$T"; chmod 644 "$T/pub.pem"
+    svc "$CL" administrateur "$CONF" "$I" 365 "$T/pub.pem" > "$T/cert.pem"
+    P12=$(head -c 18 /dev/urandom | base64 | tr '+/' '-_')
+    openssl pkcs12 -export -inkey "$T/cle.pem" -in "$T/cert.pem" -certfile "$K/ca-administrateurs.pem" \
+        -name "Barbacane $I" -passout "pass:$P12" -out "$D/$I.p12"
+    printf '%s\n' "$MDP" | /usr/local/lib/barbacane-serveur/barbacane-web compte "$I" administrateur "$T/cert.pem" > "$T/comptes"
+    install -o "$SVC" -g "$SVC" -m 600 "$T/comptes" "$H/web/comptes"
+    utilisateur systemctl --user restart barbacane-web.service 2>/dev/null || true
+    info "$D/$I.p12 créé (clé tirée en mémoire, jamais écrite sur le disque du serveur) ; mot de passe du .p12 (affiché UNE fois) : $P12"
+    ;;
+mode)
+    echo "$MODE"
+    ;;
+*)
+    sed -n '2,22p' "$0"; exit 2
+    ;;
+esac

@@ -34,6 +34,11 @@ section() { printf -- '--- %s\n' "$1"; }
 echo "=== BARBACANE-ETAT DEBUT $(date -Is)"
 section version
 cat "$C/version" 2>/dev/null || echo inconnue
+section mode
+MODE=$(cat "$C/mode" 2>/dev/null || echo production)
+if [ "$MODE" = test ]; then
+    echo "MODE TEST : PKI de TEST acceptée (racine « TEST — NE PAS UTILISER EN PRODUCTION ») — interdit en production"
+else echo "production"; fi
 section disque
 lsblk -o NAME,TYPE,FSTYPE,SIZE,MOUNTPOINTS
 nom=$(awk '!/^#/ && NF >= 2 { print $1; exit }' /etc/crypttab)
@@ -95,6 +100,22 @@ section processus-passerelle
 ps -o user=,pid=,args= -C barbacane-passerelle 2>/dev/null || true
 section processus-web
 ps -o user=,pid=,args= -C barbacane-web 2>/dev/null || true
+section cles
+# v2.4.0 : clés du serveur dans le TPM (service barbacane-cles) ; aucune clé privée en fichier.
+printf 'barbacane-cles %s\n' "$(systemctl is-active barbacane-cles.service)"
+systemctl is-active -q barbacane-cles.service || alerte "service des clés (TPM) inactif"
+ps -o user=,args= -C barbacane-cles 2>/dev/null | head -n 2
+/usr/local/sbin/barbacane-cles etat /etc/barbacane-cles/cles.conf 2>&1 | head -n 12
+privees=$(grep -rlE -- '-----BEGIN ([A-Z0-9]+ )?PRIVATE KEY-----' /etc/barbacane-serveur /etc/barbacane-cles \
+    /var/lib/barbacane-serveur /var/lib/barbacane-cles /root 2>/dev/null || true)
+for f in "$h"/etat/registre/utilisateurs/poivre-pin "$h"/etat/registre/utilisateurs/cle-pseudonyme \
+    "$h"/etat/registre/quarantaine/cle-quarantaine; do
+    [ ! -e "$f" ] || privees="$privees $f"
+done
+if [ -n "$privees" ]; then alerte "clé privée ou secret en fichier : $privees"; else echo "aucune clé privée ni secret en fichier"; fi
+if [ -d "$C/demandes" ] && [ ! -s "$h/pki/chaine.pem" ]; then
+    echo "À FAIRE : PKI de production à déposer : sudo barbacane-pki demandes /media/… (cérémonie), puis barbacane-pki deposer"
+fi
 section paquets
 dpkg-query -W -f '${db:Status-Abbrev} ${Package}\n' | awk '$1 == "ii" { print $2 }' > /run/barbacane-paquets.txt
 echo "installés : $(wc -l < /run/barbacane-paquets.txt)"

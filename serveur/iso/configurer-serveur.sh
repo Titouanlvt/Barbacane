@@ -15,11 +15,15 @@ C=/etc/barbacane-serveur
 # shellcheck source=/dev/null
 . "$C/serveur.conf"
 : "${IF_BORNES:?}" "${IP_BORNES:?}" "${IF_ADMIN:?}" "${IP_ADMIN:?}" "${PORT_ADMIN:?}" "${VERSION:?}" "${COMPTE_ADMIN:?}"
+# Mode (v2.4.0) : « test » seulement pour une ISO de TEST (--pki-test) ; sinon production.
+MODE=${MODE:-production}
+case "$MODE" in production|test) ;; *) echo "ÉCHEC : MODE=$MODE" >&2; exit 1 ;; esac
 SVC=barbacane-svc
 DONNEES=/var/lib/barbacane-serveur
 etape() { echo "barbacane-serveur : $*"; }
 
 echo "$VERSION" > "$C/version"
+echo "$MODE" > "$C/mode"
 
 # ------------------------------------------------------------------ 0. paquets interdits (réseau, accès distant)
 mapfile -t presents < <(dpkg-query -W -f '${db:Status-Abbrev} ${Package}\n' | awk '$1 == "ii" { print $2 }' \
@@ -31,7 +35,9 @@ fi
 
 # ------------------------------------------------------------------ 1. disque : TPM 2.0 (D9)
 etape "scellement du disque au TPM"
-[ -e /dev/tpmrm0 ] || { echo "REFUS : aucun TPM 2.0 (/dev/tpmrm0) : exigé pour le serveur (D9)" >&2; exit 1; }
+# TPM 2.0 exigé (D9) : disque, clés du serveur (v2.4.0). Aucune installation sans TPM, en
+# production comme en test (essais sans TPM : moteur « fichiers » hors ISO, docs/suite/cles-tpm.md).
+[ -e /dev/tpmrm0 ] || { echo "REFUS : aucun TPM 2.0 (/dev/tpmrm0) : exigé pour le serveur (D9), clés du serveur dans le TPM (v2.4.0)" >&2; exit 1; }
 nom=$(awk '!/^#/ && NF >= 2 { print $1; exit }' /etc/crypttab)
 src=$(awk '!/^#/ && NF >= 2 { print $2; exit }' /etc/crypttab)
 if [ -z "$nom" ] || [ -z "$src" ]; then echo "ÉCHEC : /etc/crypttab vide (disque non chiffré ?)" >&2; exit 1; fi
@@ -231,25 +237,74 @@ sed -e "s|@VERSION@|$VERSION|g" -e "s|@IP_ADMIN@|$ip_admin|g" -e "s|@PORT_WEB@|$
 sed -e "s|@VERSION@|$VERSION|g" /usr/share/barbacane-serveur/barbacane-images.service \
     > "$H/.config/systemd/user/barbacane-images.service"
 # Racine en lecture seule et sans réseau sortant : storage.conf par défaut (overlay natif).
-# PKI : en production, déposée par la cérémonie (politique-certification.md §5) : chaine.pem,
-# cle.pem, ca-bornes.pem, cle-ca-bornes.pem (la passerelle SIGNE les certificats des bornes à
-# l'enrôlement), crl-bornes.pem initiale dans etat/. Une ISO de TEST embarque la PKI de test
-# (serveur/pki/racine-test.sh, y compris la clé de la CA bornes de TEST) ; jamais de clé de
-# production dans une ISO. passerelle.conf est écrit dans tous les cas (sans PKI, le quadlet
-# reste en « condition non remplie » : ConditionPathExists sur la clé de la CA bornes).
+
+# ------------------------------------------------------------------ 5 bis. clés dans le TPM (v2.4.0)
+# Service des clés (docs/suite/cles-tpm.md) : compte dédié (groupe tss pour /dev/tpmrm0), magasin
+# /var/lib/barbacane-cles (blocs du TPM seulement), sockets dans /run/barbacane-cles. Aucune clé
+# privée en fichier sur le serveur installé.
+etape "clés du serveur dans le TPM (mode $MODE)"
+getent group tss >/dev/null || groupadd --system tss
+if ! id barbacane-cles >/dev/null 2>&1; then
+    useradd --system --no-create-home --home-dir /var/lib/barbacane-cles --shell /usr/sbin/nologin \
+        -G tss -c "Service des clés Barbacane (TPM)" barbacane-cles
+fi
+K=/etc/barbacane-cles
+install -d -m 755 "$K"
+cat > "$K/cles.conf" <<FIN
+# Écrit par configurer-serveur.sh (v2.4.0). Aucun secret ici.
+mode = $MODE
+moteur = tpm
+tcti = device:/dev/tpmrm0
+magasin = /var/lib/barbacane-cles/magasin
+etat = /var/lib/barbacane-cles/etat
+travail = /run/barbacane-cles/travail
+sockets = /run/barbacane-cles
+uid_services = $(id -u "$SVC")
+uid_racine = 0
+ca_bornes = $K/ca-bornes.pem
+ca_administrateurs = $K/ca-administrateurs.pem
+racine = $K/racine.pem
+FIN
+chmod 644 "$K/cles.conf"
+install -d -o barbacane-cles -g barbacane-cles -m 700 /var/lib/barbacane-cles
+# Pendant l'installation, le service ne tourne pas : outil lancé directement, dossier de travail
+# en mémoire (tmpfs de fin-installation-serveur.sh).
+sed "s|^travail = .*|travail = /mnt/barbacane-temp/tpm|" "$K/cles.conf" > /mnt/barbacane-temp/cles.conf
+CL=(env TMPDIR=/mnt/barbacane-temp /usr/local/sbin/barbacane-cles)
+if [ -d "$C/pki-test" ]; then
+    # ISO de TEST : clés de la PKI de TEST reprises dans le TPM (tpm2_import) puis EFFACÉES.
+    "${CL[@]}" importer /mnt/barbacane-temp/cles.conf serveur "$C/pki-test/cle.pem"
+    "${CL[@]}" importer /mnt/barbacane-temp/cles.conf ca-bornes "$C/pki-test/cle-ca-bornes.pem"
+    [ ! -f "$C/web-test/cle-ca-administrateurs.pem" ] \
+        || "${CL[@]}" importer /mnt/barbacane-temp/cles.conf ca-administrateurs "$C/web-test/cle-ca-administrateurs.pem"
+fi
+"${CL[@]}" initialiser /mnt/barbacane-temp/cles.conf
+"${CL[@]}" etat /mnt/barbacane-temp/cles.conf
+# PKI : en production, déposée après la cérémonie (barbacane-pki deposer, politique-certification.md
+# §8) ; une ISO de TEST embarque la PKI de test (serveur/pki/racine-test.sh), mode « test ».
 # shellcheck source=/dev/null
 . /usr/share/barbacane-serveur/passerelle-conf.sh
-ecrire_conf_passerelle "$H/pki/passerelle.conf" "$PORT" "$PORT_ENROLEMENT"
+ecrire_conf_passerelle "$H/pki/passerelle.conf" "$PORT" "$PORT_ENROLEMENT" /pki /etat /cles/socket "$MODE"
 if [ -d "$C/pki-test" ]; then
-    install -o "$SVC" -g "$SVC" -m 400 "$C"/pki-test/chaine.pem "$C"/pki-test/cle.pem \
-        "$C"/pki-test/ca-bornes.pem "$C"/pki-test/cle-ca-bornes.pem "$H/pki/"
+    install -m 644 "$C"/pki-test/ca-bornes.pem "$C"/pki-test/racine.pem "$K/"
+    install -o "$SVC" -g "$SVC" -m 444 "$C"/pki-test/chaine.pem "$C"/pki-test/ca-bornes.pem "$C"/pki-test/racine.pem "$H/pki/"
     install -o "$SVC" -g "$SVC" -m 600 "$C"/pki-test/crl-bornes.pem "$H/etat/"
+    "${CL[@]}" reprendre-crl /mnt/barbacane-temp/cles.conf bornes "$C/pki-test/crl-bornes.pem"
     rm -rf "$C/pki-test"
+else
+    # Demandes de certificat pour la cérémonie (clés nées dans le TPM) : à copier sur une clé USB.
+    install -d -m 755 "$C/demandes"
+    "${CL[@]}" demande /mnt/barbacane-temp/cles.conf serveur "serveur $(hostname)" passerelle.barbacane.invalid \
+        "$ip_bornes" "$ip_admin" > "$C/demandes/serveur.csr"
+    "${CL[@]}" demande /mnt/barbacane-temp/cles.conf ca-bornes "CA bornes $(hostname)" > "$C/demandes/ca-bornes.csr"
+    "${CL[@]}" demande /mnt/barbacane-temp/cles.conf ca-administrateurs "CA administrateurs $(hostname)" \
+        > "$C/demandes/ca-administrateurs.csr"
 fi
 chown "$SVC:$SVC" "$H/pki/passerelle.conf"
 chmod 400 "$H/pki/passerelle.conf"
-# Vue hôte des mêmes fichiers pour l'outil barbacane-registre (sous barbacane-svc, hors conteneur).
-ecrire_conf_passerelle "$H/registre.conf" "$PORT" "$PORT_ENROLEMENT" "$H/pki" "$H/etat"
+# Vue hôte des mêmes fichiers pour l'outil barbacane-registre (sous barbacane-svc, hors conteneur) :
+# socket « console » du service des clés (validation des enrôlements, révocations).
+ecrire_conf_passerelle "$H/registre.conf" "$PORT" "$PORT_ENROLEMENT" "$H/pki" "$H/etat" /run/barbacane-cles/console/socket "$MODE"
 chown "$SVC:$SVC" "$H/registre.conf"
 chmod 400 "$H/registre.conf"
 # Clé de mise à jour des bornes (minisign, PUBLIQUE) : sans elle, tout dépôt de paquet est refusé
@@ -259,37 +314,47 @@ if [ -f "$C/cle-maj-bornes.pub" ]; then
     install -o "$SVC" -g "$SVC" -m 444 "$C/cle-maj-bornes.pub" "$H/etat/registre/maj/cle-bornes.pub"
 fi
 
-# Interface web (barbacane-web, serveur-web.md) : web.conf toujours écrit ; clé d'audit P-384
-# propre à ce serveur, privée dans /etc/barbacane-serveur/audit (root seul : la passerelle et
-# l'interface n'en ont que la clé PUBLIQUE, serveur-maj-audit.md §1, séparation des rôles).
+# Interface web (barbacane-web, serveur-web.md) : web.conf toujours écrit. Clé d'audit P-384 dans
+# le TPM (v2.4.0) : signée par le service des clés pour root seul ; la passerelle et l'interface
+# n'en ont que la clé PUBLIQUE (serveur-maj-audit.md §1, séparation des rôles).
 # shellcheck source=/dev/null
 . /usr/share/barbacane-serveur/web-conf.sh
-ecrire_conf_web "$H/web/web.conf" "$PORT_WEB"
-[ -f "$C/audit/cle-audit.pem" ] || /usr/local/sbin/barbacane-audit cle "$C/audit"
-chmod 700 "$C/audit"
+ecrire_conf_web "$H/web/web.conf" "$PORT_WEB" "$MODE"
+install -d -m 700 "$C/audit"
+"${CL[@]}" publique /mnt/barbacane-temp/cles.conf audit > "$C/audit/cle-audit.pub"
+chmod 644 "$C/audit/cle-audit.pub"
 install -o "$SVC" -g "$SVC" -m 444 "$C/audit/cle-audit.pub" "$H/web/cle-audit.pub"
-# CA des administrateurs : déposée par la cérémonie en production (ca-administrateurs.pem,
-# crl-administrateurs.pem, comptes) ; une ISO de TEST embarque celle de racine-test.sh et le
-# compte initial lié au certificat admin-01 (build-iso-serveur.sh --pki-test).
+# CA des administrateurs : certificat déposé par la cérémonie en production (barbacane-pki) ; une
+# ISO de TEST embarque celle de racine-test.sh (clé reprise dans le TPM ci-dessus) et le compte
+# initial lié au certificat admin-01 (build-iso-serveur.sh --pki-test).
 if [ -d "$C/web-test" ]; then
+    install -m 644 "$C/web-test/ca-administrateurs.pem" "$K/"
     install -o "$SVC" -g "$SVC" -m 444 "$C/web-test/ca-administrateurs.pem" "$C/web-test/crl-administrateurs.pem" "$H/web/"
     install -o "$SVC" -g "$SVC" -m 600 "$C/web-test/comptes" "$H/web/comptes"
-    [ -f "$C/web-test/cle-ca-administrateurs.pem" ] \
-        && install -o "$SVC" -g "$SVC" -m 400 "$C/web-test/cle-ca-administrateurs.pem" "$H/web/cle-ca-administrateurs.pem"
+    "${CL[@]}" reprendre-crl /mnt/barbacane-temp/cles.conf administrateurs "$C/web-test/crl-administrateurs.pem"
     rm -rf "$C/web-test"
 fi
+chown -R barbacane-cles:barbacane-cles /var/lib/barbacane-cles
+chmod 700 /var/lib/barbacane-cles
 chown "$SVC:$SVC" "$H/web/web.conf"
 chmod 400 "$H/web/web.conf"
 chown -R "$SVC:$SVC" "$H/.config"
-systemctl enable barbacane-serveur-etat.service
+systemctl enable barbacane-cles.service barbacane-serveur-etat.service
 # v2.3.0 : conservation quotidienne (purge des passages, rotation et purge du journal d'audit
 # en segments scellés) et export Syslog (inactif tant qu'aucun réglage n'est validé).
 systemctl enable barbacane-conservation.timer barbacane-syslog.service \
     barbacane-syslog-pare-feu.service barbacane-syslog-pare-feu.path
-# Clé de signature des sauvegardes (propre à ce serveur) ; le certificat de la clé de sauvegarde
-# (destinataire.pem) est déposé par l'administrateur, la clé privée restant hors du serveur.
-[ -f "$C/sauvegarde/signature.cle.pem" ] || /usr/local/sbin/barbacane-sauvegarde cles-signature "$C/sauvegarde"
-chmod 700 "$C/sauvegarde"
+# Clé de signature des sauvegardes (propre à ce serveur) : dans le TPM (v2.4.0) ; sa clé PUBLIQUE est
+# à consigner hors du serveur. Le certificat de la clé de sauvegarde (destinataire.pem) est déposé
+# par l'administrateur, la clé privée restant hors du serveur.
+install -d -m 700 "$C/sauvegarde"
+"${CL[@]}" publique /mnt/barbacane-temp/cles.conf sauvegarde > "$C/sauvegarde/signature.pub"
+chmod 644 "$C/sauvegarde/signature.pub"
+# Dernier contrôle : aucune clé privée en fichier sur le système installé (hors magasin du TPM).
+if grep -rlE -- '-----BEGIN ([A-Z]+ )?PRIVATE KEY-----' /etc /var/lib/barbacane-serveur /var/lib/barbacane-cles /root 2>/dev/null; then
+    echo "ÉCHEC : clé privée en fichier sur le serveur installé (v2.4.0 : toutes dans le TPM)" >&2
+    exit 1
+fi
 # Empreinte du mot de passe initial : inutile après création du compte.
 sed -i '/^HACHE_ADMIN=/d' "$C/serveur.conf"
 
