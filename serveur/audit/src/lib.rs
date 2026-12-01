@@ -52,7 +52,10 @@ use serde::{Deserialize, Serialize};
 ///
 /// La version 3 (v2.4.0) ajoute le remplacement signé de la clé d'audit
 /// ([`Evenement::CleAuditRemplacee`]).
-pub const VERSION_SCHEMA: u16 = 3;
+///
+/// La version 4 (v2.6.0) ajoute les actions faites sur une borne en ligne au nom d'un
+/// administrateur connecté par son PIN nominatif ([`Evenement::AdministrationBorne`]).
+pub const VERSION_SCHEMA: u16 = 4;
 /// Taille maximale d'une ligne (sans le saut de ligne).
 pub const TAILLE_ENREGISTREMENT_MAX: usize = 2048;
 /// Contexte signé avec chaque point de contrôle (séparation des usages de la clé).
@@ -347,6 +350,19 @@ pub enum Evenement {
         nouvelle: String,
         signature: String,
     },
+    // ── Version 4 (v2.6.0) ──
+    /// Action d'administration faite SUR une borne en ligne, rapportée par la borne :
+    /// `administrateur` = identifiant du compte de la Console connecté par son PIN nominatif
+    /// (`pin-partage` : ancien PIN de la borne, avant la distribution des PIN nominatifs ;
+    /// `inconnu` : identifiant saisi absent du cache, jamais recopié) ; `action` : opération
+    /// (`connexion`, `set_limits`, `apply_update`…) ; `le_borne` : heure de la borne. Jamais de PIN.
+    AdministrationBorne {
+        borne: String,
+        administrateur: String,
+        action: String,
+        resultat: String,
+        le_borne: u64,
+    },
 }
 
 /// Identifiant ou mot court : `[A-Za-z0-9._:+~=-]`, 1 à 128.
@@ -426,6 +442,18 @@ impl Evenement {
                 (conservation::JOURS_MIN..=conservation::JOURS_MAX).contains(jours)
             }
             Syslog { action, detail } => ident_valide(action) && ident_valide(detail),
+            AdministrationBorne {
+                borne,
+                administrateur,
+                action,
+                resultat,
+                ..
+            } => {
+                ident_valide(borne)
+                    && ident_valide(administrateur)
+                    && ident_valide(action)
+                    && matches!(resultat.as_str(), "reussite" | "echec")
+            }
             CleAuditRemplacee {
                 empreinte,
                 ancienne,
@@ -452,6 +480,7 @@ impl Evenement {
             | ConservationReglee { .. }
             | Syslog { .. } => 2,
             CleAuditRemplacee { .. } => 3,
+            AdministrationBorne { .. } => 4,
             _ => 1,
         }
     }
@@ -1458,6 +1487,37 @@ mod tests {
                 "{variante}"
             );
         }
+    }
+
+    #[test]
+    fn administration_borne_version_4() {
+        let ev = |admin: &str, resultat: &str| Evenement::AdministrationBorne {
+            borne: "0b6f4b0e-6a43-4c8e-9a51-2f7d0f3c9e11".into(),
+            administrateur: admin.into(),
+            action: "set_limits".into(),
+            resultat: resultat.into(),
+            le_borne: 7,
+        };
+        let mut e = Enregistrement {
+            v: 4,
+            n: 1,
+            le: 5,
+            acteur: "passerelle".into(),
+            evenement: ev("alice", "reussite"),
+            prec: empreinte_initiale(),
+        };
+        let ligne = e.ligne().unwrap();
+        assert_eq!(Enregistrement::analyser(&ligne).unwrap(), e);
+        assert_eq!(crate::structure::gravite(&e.evenement).0, 5);
+        assert_eq!(crate::structure::gravite(&ev("alice", "echec")).0, 4);
+        e.v = 3;
+        let l3 = serde_json::to_vec(&e).unwrap();
+        assert!(
+            Enregistrement::analyser(&l3).is_err(),
+            "événement de la version 4 dans une ligne de version 3"
+        );
+        assert!(!ev("alice", "peut-etre").valider());
+        assert!(!ev("alice bob", "echec").valider());
     }
 
     #[test]

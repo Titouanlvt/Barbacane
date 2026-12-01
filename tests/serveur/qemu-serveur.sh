@@ -15,6 +15,8 @@
 #            la passerelle doit être « en attente de PKI » (condition non remplie, pas d'échec).
 #     MDP_WEB fichier du mot de passe du compte web admin-01 (--mdp-web à la construction) : connexion
 #            complète à l'interface web (sinon : page de connexion seulement).
+#   v2.6.0 (avec MDP_ADMIN) : tests/serveur/qemu-pins.sh : PIN de borne nominatifs (Console, cache
+#            distribué à la borne de test, retrait et désactivation propagés, audit nominatif).
 #   v2.4.0 (avec MDP_ADMIN) : tests/serveur/qemu-cles.sh : clés dans le TPM, aucune clé privée en
 #            fichier sur le disque installé, CA hors de la passerelle, PKI de TEST refusée en production.
 #   MDP_ADMIN=FICHIER (v2.3.0) : mot de passe initial du compte d'administration système (--hache-admin
@@ -329,6 +331,10 @@ if [ -n "$PKI" ]; then
             # shellcheck source=tests/serveur/qemu-cles.sh
             . "$(dirname "$0")/qemu-cles.sh"
             parcours_cles || echec "parcours clés interrompu"
+            # v2.6.0 : PIN de borne nominatifs (Console, distribution, révocation, audit).
+            # shellcheck source=tests/serveur/qemu-pins.sh
+            . "$(dirname "$0")/qemu-pins.sh"
+            parcours_pins || echec "parcours PIN interrompu"
         fi
     fi
 fi

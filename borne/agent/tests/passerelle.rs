@@ -674,3 +674,99 @@ fn pin_faux_refuse_verrouillage_pin_jamais_ecrit() {
         absent_partout(b.dossier.path(), p);
     }
 }
+
+/// v2.6.0 : cache des PIN d'administration distribué à la borne (empreintes poivrées, jamais un
+/// PIN), révocation propagée au battement suivant, événements d'administration nominatifs
+/// inscrits au journal d'audit du serveur, rejeu sans doublon.
+#[test]
+fn pins_administrateurs_et_evenements() {
+    use barbacane_passerelle::pins_admin::{EntreeExport, ExportPins, ecrire_export};
+    use barbacane_passerelle::utilisateurs::Utilisateurs;
+    use barbacane_protocole::administration::{
+        EvenementAdministration, ResultatAction, decoder_entree, empreinte_pin,
+    };
+    let b = banc();
+    let mut a = agent(&b);
+    let uuid = enroler(&b, &mut a, maintenant());
+    // Serveur sans liste publiée (migré, aucun PIN) : cache vide, version 0.
+    a.cycle();
+    let c0 = barbacane_agent::pins::enregistre(&a.config.etat).unwrap();
+    assert!(c0.entrees.is_empty() && c0.version_cache == 0);
+    let reg = b.dossier.path().join("registre");
+    std::fs::create_dir_all(reg.join("administrateurs")).unwrap();
+    let poivre = Utilisateurs::ouvrir(&b.admin.stockage)
+        .unwrap()
+        .poivre_pins_bornes()
+        .unwrap();
+    let sel = [7u8; 16];
+    let entree = |id: &str| EntreeExport {
+        identifiant: id.into(),
+        sel: hex::encode(sel),
+        empreinte: hex::encode(empreinte_pin(&poivre, &sel, "502817").unwrap()),
+        defini_le: 1,
+        certificat_expire_le: None,
+    };
+    ecrire_export(
+        &reg,
+        &ExportPins {
+            version: 1,
+            version_cache: 5,
+            entrees: vec![entree("alice"), entree("bob")],
+        },
+    )
+    .unwrap();
+    a.cycle();
+    let c1 = barbacane_agent::pins::enregistre(&a.config.etat).unwrap();
+    assert_eq!(c1.version_cache, 5);
+    let e = c1.entree("alice").unwrap();
+    // La borne vérifie le PIN avec le poivre reçu, sans jamais connaître le PIN.
+    let (s, h) = decoder_entree(e).unwrap();
+    assert_eq!(
+        empreinte_pin(&c1.poivre().unwrap(), &s, "502817").unwrap(),
+        h
+    );
+    assert_ne!(
+        empreinte_pin(&c1.poivre().unwrap(), &s, "502818").unwrap(),
+        h
+    );
+    let brut = std::fs::read_to_string(a.config.etat.join(barbacane_agent::pins::FICHIER)).unwrap();
+    assert!(!brut.contains("502817"));
+    // Révocation de bob : propagée au cycle suivant.
+    ecrire_export(
+        &reg,
+        &ExportPins {
+            version: 1,
+            version_cache: 6,
+            entrees: vec![entree("alice")],
+        },
+    )
+    .unwrap();
+    a.cycle();
+    let c2 = barbacane_agent::pins::enregistre(&a.config.etat).unwrap();
+    assert!(c2.version_cache == 6 && c2.entree("bob").is_none());
+    // Événement d'administration déposé (comme admind) : journal d'audit nominatif.
+    const ID: &str = "3c6f4b0e-6a43-4c8e-9a51-2f7d0f3c9e11";
+    let ev = EvenementAdministration {
+        version: barbacane_protocole::VERSION,
+        id: ID.into(),
+        horodatage: maintenant(),
+        administrateur: "alice".into(),
+        action: "set_limits".into(),
+        resultat: ResultatAction::Reussite,
+    };
+    let o = barbacane_protocole::encoder(&ev).unwrap();
+    std::fs::write(a.config.etat.join(format!("admin-0001-{ID}.json")), &o).unwrap();
+    std::fs::write(a.config.etat.join(format!("admin-0002-{ID}.json")), &o).unwrap();
+    std::fs::write(a.config.etat.join("admin-0003-x.json"), b"{\"pin\":\"1\"}").unwrap();
+    assert_eq!(a.transmettre_evenements().unwrap(), 2);
+    assert!(a.config.etat.join("rejet-admin-0003-x.json").exists());
+    let audit = String::from_utf8(b.admin.stockage.journal_audit().lire().unwrap()).unwrap();
+    assert_eq!(
+        audit.matches("\"administration_borne\"").count(),
+        1,
+        "rejeu sans doublon"
+    );
+    assert!(audit.contains(&format!(
+        "\"borne\":\"{uuid}\",\"administrateur\":\"alice\",\"action\":\"set_limits\",\"resultat\":\"reussite\""
+    )));
+}

@@ -5,6 +5,11 @@
 #   demande → validation par barbacane-registre → battement visible dans la supervision ;
 #   depuis la borne, root lui-même ne peut joindre ni un autre port, ni le serveur hors agent ;
 #   un rapport de passage (analyse factice, op « serveur_passage » d'admind) arrive au serveur.
+#   v2.6.0, avec PINS_ESSAI=chemin de l'exemple `pins-essai` (serveur/passerelle/examples) : PIN
+#   d'administration nominatifs (scénario de diag-admin.sh, sur la borne, op d'admind comme
+#   l'interface) : transition (PIN partagé), PIN nominatifs publiés → ancien PIN refusé, PIN
+#   nominatifs acceptés, action journalisée au nom de l'administrateur au serveur, PIN révoqué
+#   refusé, verrouillage par administrateur ; aucun PIN en clair côté serveur.
 # Usage : qemu-en-ligne.sh ISO_EN_LIGNE DOSSIER PKI PASSERELLE REGISTRE
 #   ISO construite avec --serveur 10.0.2.2 --port-enrolement 43118 --port-service 43117 et la
 #   CA serveur de PKI (serveur/pki/racine-test.sh). Root, KVM, qemu, ovmf, qemu-utils, socat.
@@ -99,6 +104,57 @@ ExecStart=/usr/local/sbin/diag-passage.sh
 WantedBy=multi-user.target
 FIN
 ln -sf ../diag-passage.service "$W/rw/etc/systemd/system/multi-user.target.wants/diag-passage.service"
+if [ -n "${PINS_ESSAI:-}" ]; then
+cat > "$W/rw/usr/local/sbin/diag-admin.sh" <<'FIN'
+#!/bin/bash
+# Scénario PIN nominatifs (test uniquement) : op d'admind comme l'interface, résultats dans
+# /var/log/diag-admin.txt (jetons masqués, aucun PIN écrit).
+exec > /var/log/diag-admin.txt 2>&1
+op() { perl -MIO::Socket::UNIX -e '$s = IO::Socket::UNIX->new(Peer => "/run/barbacane/admin.sock") or die "socket : $!"; print $s $ARGV[0], "\n"; print scalar <$s>' "$1"; }
+jeton() { sed -n 's/.*"token":"\([0-9a-f]*\)".*/\1/p' <<<"$1"; }
+P=/var/lib/barbacane-agent/pins-administrateurs.json
+attendre() { for _ in $(seq 240); do if eval "$1"; then return 0; fi; sleep 5; done; echo "DÉLAI : $1"; return 1; }
+res() { if [ "$2" = 0 ]; then echo "RESULTAT $1 OK"; else echo "RESULTAT $1 KO"; fi; }
+attendre 'grep -q "\"mode\": \"connectee\"" /run/barbacane-agent/etat.json'
+# 1. Transition : aucun PIN nominatif reçu, PIN partagé (posé à la première saisie).
+s=$(op '{"op":"status"}'); r=$(op '{"op":"login","pin":"135790"}'); t=$(jeton "$r")
+grep -q '"pin_mode":"transition"' <<<"$s" && [ -n "$t" ]; res transition $?
+op "{\"op\":\"logout\",\"token\":\"$t\"}" >/dev/null
+# 2. PIN nominatifs publiés par le serveur : ancien PIN refusé.
+attendre 'grep -q "\"bob\"" $P'
+s=$(op '{"op":"status"}'); r=$(op '{"op":"login","pin":"135790"}')
+grep -q '"pin_mode":"nominatif"' <<<"$s" && grep -q '"error"' <<<"$r" && [ ! -e /var/lib/barbacane/admin/pin ]; res partage_refuse $?
+# 3. alice : mauvais PIN refusé, bon PIN accepté, action à son nom.
+r1=$(op '{"op":"login","identifiant":"alice","pin":"502818"}')
+r=$(op '{"op":"login","identifiant":"alice","pin":"502817"}'); t=$(jeton "$r")
+r2=$(op "{\"op\":\"set_preferences\",\"token\":\"$t\",\"theme\":\"nuit\"}")
+op "{\"op\":\"logout\",\"token\":\"$t\"}" >/dev/null
+grep -q '"error"' <<<"$r1" && grep -q '"administrateur":"alice"' <<<"$r" && grep -q '"message"' <<<"$r2"; res alice $?
+# 4. bob accepté, puis révoqué par le serveur : refusé.
+r=$(op '{"op":"login","identifiant":"bob","pin":"730194"}'); t=$(jeton "$r")
+[ -n "$t" ]; res bob $?
+op "{\"op\":\"logout\",\"token\":\"$t\"}" >/dev/null
+attendre '! grep -q "\"bob\"" $P'
+r=$(op '{"op":"login","identifiant":"bob","pin":"730194"}')
+grep -q '"error"' <<<"$r"; res revoque_refuse $?
+# 5. Verrouillage d'alice après 5 échecs : même le bon PIN est refusé.
+for _ in 1 2 3 4; do op '{"op":"login","identifiant":"alice","pin":"000000"}' >/dev/null; done
+r1=$(op '{"op":"login","identifiant":"alice","pin":"000000"}'); r=$(op '{"op":"login","identifiant":"alice","pin":"502817"}')
+echo "$r1"; echo "$r"
+grep -q 'verrouill' <<<"$r1" && grep -q 'verrouill' <<<"$r"; res verrouillage $?
+ls -l /var/lib/barbacane-agent
+echo FIN-ADMIN
+FIN
+chmod 755 "$W/rw/usr/local/sbin/diag-admin.sh"
+cat > "$W/rw/etc/systemd/system/diag-admin.service" <<'FIN'
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/diag-admin.sh
+[Install]
+WantedBy=multi-user.target
+FIN
+ln -sf ../diag-admin.service "$W/rw/etc/systemd/system/multi-user.target.wants/diag-admin.service"
+fi
 umount "$W/rw"; qemu-nbd -d "$NBD" >/dev/null; sleep 1
 
 echo "== premier démarrage (réseau QEMU user, DHCP)"
@@ -141,6 +197,36 @@ else
             echo "ÉCHEC : nom de fichier ou signature transmis au serveur" >&2; ko=1
         else echo "OK : aucun nom de fichier ni nom de menace côté serveur"; fi
     else echo "ÉCHEC : aucun rapport de passage reçu" >&2; ko=1; fi
+    if [ -n "${PINS_ESSAI:-}" ]; then
+        A=$W/registre/audit.jsonl
+        attendre_audit() { # MOTIF : 20 min au plus
+            for _ in $(seq 120); do grep -qs -- "$1" "$A" && return 0; sleep 10; done
+            echo "ÉCHEC : délai dépassé, absent du journal d'audit : $1" >&2; ko=1; return 1
+        }
+        echo "== PIN nominatifs (v2.6.0)"
+        if attendre_audit '"administrateur":"pin-partage","action":"connexion","resultat":"reussite"'; then
+            echo "OK : transition : connexion par le PIN partagé rapportée au serveur (« pin-partage »)"
+            "$PINS_ESSAI" "$W/registre" 1 alice:502817 bob:730194 && echo "publication : alice, bob (version 1)"
+        fi
+        if attendre_audit '"administrateur":"bob","action":"connexion","resultat":"reussite"'; then
+            "$PINS_ESSAI" "$W/registre" 2 alice:502817 && echo "publication : bob révoqué (version 2)"
+        fi
+        attendre_audit '"administrateur":"alice","action":"connexion_verrouillee","resultat":"echec"' || true
+        sleep 70   # dernier battement : événements restants transmis
+        for m in '"administrateur":"pin-partage","action":"pin_partage_retire","resultat":"reussite"' \
+                 '"administrateur":"alice","action":"connexion","resultat":"echec"' \
+                 '"administrateur":"alice","action":"connexion","resultat":"reussite"' \
+                 '"administrateur":"alice","action":"set_preferences","resultat":"reussite"' \
+                 '"administrateur":"alice","action":"logout","resultat":"reussite"' \
+                 '"administrateur":"bob","action":"connexion","resultat":"reussite"' \
+                 '"administrateur":"inconnu","action":"connexion","resultat":"echec"' \
+                 '"administrateur":"alice","action":"connexion_verrouillee","resultat":"echec"'; do
+            if grep -q -- "\"administration_borne\":{\"borne\":\"[0-9a-f-]*\",$m" "$A"; then echo "OK : journal d'audit du serveur : $m"
+            else echo "ÉCHEC : journal d'audit du serveur : $m absent" >&2; ko=1; fi
+        done
+        if grep -rqs -e 502817 -e 730194 -e 135790 "$W/registre"; then echo "ÉCHEC : PIN en clair côté serveur" >&2; ko=1
+        else echo "OK : aucun PIN en clair côté serveur (registre, journal)"; fi
+    fi
 fi
 sleep 30
 echo "screendump $W/ecran.png -f png" | socat - "UNIX-CONNECT:$W/mon.sock" >/dev/null || true
@@ -156,6 +242,17 @@ cp "$W/rw/var/log/diag-en-ligne.txt" "$W/diag-en-ligne.txt" || true
 cat "$W/diag-en-ligne.txt" || true
 cp "$W/rw/var/log/diag-passage.txt" "$W/diag-passage.txt" || true
 cat "$W/diag-passage.txt" || true
+if [ -n "${PINS_ESSAI:-}" ]; then
+    cp "$W/rw/var/log/diag-admin.txt" "$W/diag-admin.txt" || true
+    cat "$W/diag-admin.txt" || true
+    for e in transition partage_refuse alice bob revoque_refuse verrouillage; do
+        if grep -q "^RESULTAT $e OK" "$W/diag-admin.txt"; then echo "OK : borne : $e"
+        else echo "ÉCHEC : borne : $e" >&2; ko=1; fi
+    done
+    if grep -rqs -e 502817 -e 730194 -e 135790 "$W/rw/var/lib/barbacane" "$W/rw/var/lib/barbacane-agent"; then
+        echo "ÉCHEC : PIN en clair sur la borne" >&2; ko=1
+    else echo "OK : aucun PIN en clair sur la borne (état d'admind, dossier de l'agent)"; fi
+fi
 d="$W/diag-en-ligne.txt"
 if grep -q '"mode": "connectee"' "$d"; then echo "OK : agent connecté (etat.json)"; else echo "ÉCHEC : agent non connecté" >&2; ko=1; fi
 for c in "10.0.2.2/22" "10.0.2.2/43117" "10.0.2.3/53"; do

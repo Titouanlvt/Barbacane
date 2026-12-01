@@ -1009,3 +1009,105 @@ fn migration_conservee_au_redemarrage_et_certificats_de_la_ceremonie() {
         "numéro de série relevé à la connexion"
     );
 }
+
+/// v2.6.0 : PIN de borne défini dans la Console (mot de passe exigé, politique, jamais en clair),
+/// liste publiée pour les bornes (version croissante), retrait par un administrateur, journal.
+#[test]
+fn pin_de_borne_defini_publie_et_retire() {
+    use barbacane_passerelle::pins_admin;
+    use barbacane_protocole::administration::empreinte_pin;
+    const PIN: &str = "502817";
+    let b = banc();
+    let d = b.dossier.path();
+    let reg = d.join("etat");
+    let (c, s) = connecter(&b, &b.admin01, "admin-01", MDP_ADMIN, "/tableau");
+    // Liste publiée au démarrage : vide (serveur migré, aucun PIN).
+    let e0 = pins_admin::lire_export(&reg).unwrap().unwrap();
+    assert!(e0.entrees.is_empty());
+    let p = get(&b, &b.admin01, "/pin-borne", Some(&c));
+    assert_eq!(p.statut, 200);
+    assert!(p.texte().contains("Aucun PIN de borne"), "{}", p.texte());
+    let essai = |actuel: &str, nouveau: &str, conf: &str| {
+        post(
+            &b,
+            &b.admin01,
+            "/pin-borne",
+            &c,
+            &[
+                ("csrf", &s),
+                ("actuel", actuel),
+                ("nouveau", nouveau),
+                ("confirmation", conf),
+            ],
+        )
+    };
+    for (m, n, k, attendu) in [
+        ("mauvais mot de passe", PIN, PIN, "actuel incorrect"),
+        (MDP_ADMIN, "123456", "123456", "trop simple"),
+        (MDP_ADMIN, "12345", "12345", "6 chiffres"),
+        (MDP_ADMIN, PIN, "502818", "confirmation"),
+    ] {
+        let r = essai(m, n, k);
+        assert_eq!(r.statut, 400, "{n}");
+        assert!(r.texte().contains(attendu), "{attendu} : {}", r.texte());
+    }
+    let r = essai(MDP_ADMIN, PIN, PIN);
+    assert_eq!(r.statut, 200, "{}", r.texte());
+    assert!(r.texte().contains("PIN de borne enregistré"));
+    let e1 = pins_admin::lire_export(&reg).unwrap().unwrap();
+    assert!(e1.version_cache > e0.version_cache);
+    assert_eq!(e1.entrees.len(), 1);
+    let x = &e1.entrees[0];
+    assert_eq!(x.identifiant, "admin-01");
+    // L'empreinte publiée est celle du PIN, poivrée par le poivre des bornes du serveur.
+    let stockage = Admin::ouvrir(b.passerelle.clone()).unwrap().stockage;
+    let poivre = barbacane_passerelle::utilisateurs::Utilisateurs::ouvrir(&stockage)
+        .unwrap()
+        .poivre_pins_bornes()
+        .unwrap();
+    let sel: [u8; 16] = hex::decode(&x.sel).unwrap().try_into().unwrap();
+    assert_eq!(
+        hex::encode(empreinte_pin(&poivre, &sel, PIN).unwrap()),
+        x.empreinte
+    );
+    let cache = pins_admin::cache_pour(Some(&e1), &poivre, maintenant());
+    assert!(cache.entree("admin-01").is_some());
+    // Même PIN : refusé.
+    let r = essai(MDP_ADMIN, PIN, PIN);
+    assert!(r.texte().contains("différent de l"), "{}", r.texte());
+    // Jamais le PIN en clair dans le registre ni dans le journal.
+    let mut fichiers = vec![reg.clone()];
+    while let Some(f) = fichiers.pop() {
+        if f.is_dir() {
+            fichiers.extend(std::fs::read_dir(&f).unwrap().map(|e| e.unwrap().path()));
+        } else {
+            let o = std::fs::read(&f).unwrap();
+            assert!(
+                !o.windows(PIN.len()).any(|w| w == PIN.as_bytes()),
+                "PIN en clair dans {}",
+                f.display()
+            );
+        }
+    }
+    let p = get(&b, &b.admin01, "/pin-borne", Some(&c));
+    assert!(p.texte().contains("PIN en place"));
+    // Retrait par un administrateur (page Comptes) : la liste change de version.
+    let r = post(
+        &b,
+        &b.admin01,
+        "/comptes/retirer-pin",
+        &c,
+        &[("csrf", &s), ("identifiant", "admin-01")],
+    );
+    assert_eq!(r.statut, 200, "{}", r.texte());
+    let e2 = pins_admin::lire_export(&reg).unwrap().unwrap();
+    assert!(e2.version_cache > e1.version_cache && e2.entrees.is_empty());
+    let (_, a) = journal(&b);
+    for attendu in [
+        "pin-borne-defini",
+        "pin-borne-refuse",
+        "pin-borne-retire:admin-01",
+    ] {
+        assert!(a.iter().any(|x| x == attendu), "{attendu} : {a:?}");
+    }
+}

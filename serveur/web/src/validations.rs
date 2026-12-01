@@ -284,7 +284,7 @@ pub fn valider<T>(
     let demande = d.remove(i);
     match executer(&demande, &mut base) {
         Ok(r) => {
-            c.ecrire(&base)?;
+            c.ecrire(&mut base)?;
             ecrire(c, d)?;
             Ok(r)
         }
@@ -332,7 +332,7 @@ mod tests {
             b.compte_mut(id).unwrap().empreinte_certificat =
                 Some(format!("{:064}", b.prochain_numero));
         }
-        c.ecrire(&b).unwrap();
+        c.ecrire(&mut b).unwrap();
         (d, c)
     }
 

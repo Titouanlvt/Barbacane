@@ -64,6 +64,14 @@ pub fn gravite(e: &Evenement) -> (u8, &'static str) {
                 5
             }
         }
+        // Action sur une borne : échec (connexion refusée, verrouillage) = avertissement.
+        AdministrationBorne { resultat, .. } => {
+            if resultat == "echec" {
+                4
+            } else {
+                5
+            }
+        }
         // Changement de la clé d'audit : notice (5) — événement de sécurité à remarquer.
         CleAuditRemplacee { .. } => 5,
         Syslog { action, .. } => match action.as_str() {
@@ -130,7 +138,7 @@ pub fn categorie(e: &Evenement) -> &'static str {
         | CleUsbEnrolee { .. }
         | CleUsbRetiree { .. } => "utilisateurs",
         RapportPassage { .. } => "passages",
-        Administration { .. } => "administration",
+        Administration { .. } | AdministrationBorne { .. } => "administration",
         Quarantaine { .. } => "quarantaine",
         PointDeControle { .. }
         | SegmentOuvert { .. }

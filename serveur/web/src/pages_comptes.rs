@@ -100,6 +100,15 @@ fn ligne(c: &mut Html, ctx: &Contexte, k: &Compte, ca: bool) {
     } else {
         etat(c, "sain", "Actif");
     }
+    if let Some(p) = &k.pin_borne {
+        c.b("<br><span class=\"b-douce\">PIN de borne du ")
+            .t(&date_utc(p.defini_le))
+            .b(if k.administre_les_bornes() {
+                "</span>"
+            } else {
+                " (inactif : rôle ou compte)</span>"
+            });
+    }
     c.b("</td><td>");
     match (&k.empreinte_certificat, &k.serie_certificat) {
         (None, _) => {
@@ -192,6 +201,16 @@ fn ligne(c: &mut Html, ctx: &Contexte, k: &Compte, ca: bool) {
                 "/comptes/revoquer",
                 &[("identifiant", id)],
                 "Révoquer le certificat…",
+                true,
+            );
+        }
+        if k.pin_borne.is_some() {
+            bouton(
+                c,
+                ctx,
+                "/comptes/retirer-pin",
+                &[("identifiant", id)],
+                "Retirer le PIN de borne",
                 true,
             );
         }
@@ -350,5 +369,57 @@ pub fn mot_de_passe(ctx: &Contexte, force: bool, message: Option<(bool, &str)>) 
     h.b("<form class=\"b-en-ligne\" method=\"post\" action=\"/deconnexion\">");
     csrf(&mut h, ctx.csrf);
     h.b("<button class=\"b-btn b-btn--discret\" type=\"submit\">Se déconnecter</button></form></div></main></body></html>");
+    h.fin()
+}
+
+/// Page « PIN de borne » (v2.6.0) : le PIN personnel qui ouvre le mode administrateur des bornes
+/// en ligne. `defini_le` : date du PIN en place ; `autorise` : le compte administre les bornes.
+pub fn pin_borne(
+    ctx: &Contexte,
+    defini_le: Option<u64>,
+    autorise: bool,
+    message: Option<(bool, &str)>,
+) -> String {
+    let mut h = Html::new();
+    pages::tete(&mut h, "PIN de borne");
+    h.b("<body class=\"b-page\"><main class=\"b-seul\"><div class=\"b-carte\"><div class=\"b-seul__marque\">")
+        .b(pages::SYMBOLE)
+        .b(" Barbacane</div><h1 class=\"b-carte__titre\">PIN de borne</h1><p class=\"b-douce\">Compte <b>")
+        .t(ctx.compte)
+        .b("</b>. Ce PIN personnel de 6 chiffres ouvre le mode administrateur des bornes en ligne, à votre nom : chaque action faite sur une borne est inscrite au journal d'audit avec votre identifiant. Il n'est jamais affiché ni conservé : seule son empreinte (Argon2id poivré) est envoyée aux bornes.</p>");
+    if let Some((ok, m)) = message {
+        avis(
+            &mut h,
+            if ok { "b-avis--sain" } else { "b-avis--bloque" },
+            m,
+        );
+    }
+    match defini_le {
+        Some(d) => {
+            h.b("<p>PIN en place, défini le ")
+                .t(&date_utc(d))
+                .b(".</p>");
+        }
+        None => {
+            h.b("<p>Aucun PIN de borne défini.</p>");
+        }
+    }
+    if autorise {
+        h.b("<form class=\"b-formulaire\" method=\"post\" action=\"/pin-borne\" autocomplete=\"off\">");
+        csrf(&mut h, ctx.csrf);
+        h.b("<div class=\"b-champ\"><label for=\"actuel\">Mot de passe de la Console</label><input class=\"b-saisie\" id=\"actuel\" name=\"actuel\" type=\"password\" required maxlength=\"256\"></div><div class=\"b-champ\"><label for=\"nouveau\">Nouveau PIN (6 chiffres)</label><input class=\"b-saisie\" id=\"nouveau\" name=\"nouveau\" type=\"password\" inputmode=\"numeric\" pattern=\"[0-9]{6}\" required maxlength=\"6\"></div><div class=\"b-champ\"><label for=\"confirmation\">Confirmation</label><input class=\"b-saisie\" id=\"confirmation\" name=\"confirmation\" type=\"password\" inputmode=\"numeric\" pattern=\"[0-9]{6}\" required maxlength=\"6\"></div><div class=\"b-formulaire__actions\"><button class=\"b-btn b-btn--principal\" type=\"submit\">Enregistrer le PIN</button></div></form><p class=\"b-aide\">Ni suite (123456, 987654) ni chiffre répété. Les bornes reçoivent le changement au plus tard une minute après leur prochain battement ; une borne déconnectée plus de 7 jours n'accepte plus aucun PIN.</p>");
+        if defini_le.is_some() {
+            h.b("<form class=\"b-en-ligne\" method=\"post\" action=\"/pin-borne/retirer\">");
+            csrf(&mut h, ctx.csrf);
+            h.b("<button class=\"b-btn b-btn--danger\" type=\"submit\">Retirer mon PIN de borne</button></form>");
+        }
+    } else {
+        avis(
+            &mut h,
+            "b-avis--alerte",
+            "Seuls les comptes administrateur et opérateur actifs, avec un certificat, administrent les bornes.",
+        );
+    }
+    h.b("<p><a href=\"/tableau\">Retour au tableau de bord</a></p></div></main></body></html>");
     h.fin()
 }

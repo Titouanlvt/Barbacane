@@ -322,6 +322,21 @@ pub struct Compte {
     /// le sien) : il ne peut pas recevoir aussi le certificat de ce compte.
     #[serde(default)]
     pub mot_de_passe_remis_a: Option<String>,
+    /// PIN d'administration des bornes en ligne (v2.6.0) : empreinte Argon2id poivrée par le
+    /// poivre des bornes ; jamais le PIN. `None` : aucun PIN défini (ou retiré).
+    #[serde(default)]
+    pub pin_borne: Option<PinBorne>,
+}
+
+/// Empreinte du PIN de borne d'un compte (`docs/suite/pin-administrateurs.md`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PinBorne {
+    /// 16 octets (hexadécimal).
+    pub sel: String,
+    /// `barbacane_protocole::administration::empreinte_pin` (hexadécimal).
+    pub empreinte: String,
+    pub defini_le: u64,
 }
 
 impl Compte {
@@ -332,6 +347,13 @@ impl Compte {
 
     pub fn verifier(&self, mdp: &str) -> bool {
         verifier_mot_de_passe(Some(self), mdp)
+    }
+
+    /// Peut administrer une borne en ligne par son PIN : actif, certificat lié, rôle qui a le
+    /// droit d'exploiter le parc (administrateur, opérateur). Un auditeur ou un compte en
+    /// lecture seule n'administre jamais une borne.
+    pub fn administre_les_bornes(&self) -> bool {
+        self.actif && self.empreinte_certificat.is_some() && self.role.peut(Droit::Exploiter)
     }
 }
 
@@ -345,6 +367,9 @@ pub struct BaseComptes {
     /// administrateur) n'est plus jamais possible, sauf `barbacane-web reamorcer` (console locale).
     #[serde(default)]
     pub second_administrateur_cree: bool,
+    /// Version de la liste des PIN de borne publiée (v2.6.0) : croît à chaque changement.
+    #[serde(default)]
+    pub version_pins_bornes: u64,
 }
 
 impl Default for BaseComptes {
@@ -354,6 +379,7 @@ impl Default for BaseComptes {
             prochain_numero: 1,
             comptes: Vec::new(),
             second_administrateur_cree: false,
+            version_pins_bornes: 0,
         }
     }
 }
@@ -411,6 +437,10 @@ impl BaseComptes {
                 || c.empreinte_certificat
                     .as_deref()
                     .is_some_and(|e| !empreinte_valide(e))
+                || c.pin_borne.as_ref().is_some_and(|p| {
+                    !barbacane_protocole::hex_valide(&p.sel, 32)
+                        || !barbacane_protocole::hex_valide(&p.empreinte, 64)
+                })
             {
                 bail!("base des comptes : compte {} invalide", c.identifiant);
             }
@@ -424,6 +454,76 @@ impl BaseComptes {
             }
         }
         Ok(())
+    }
+
+    /// Entrées de la liste des PIN de borne : comptes qui administrent les bornes et ont un PIN.
+    pub fn entrees_pins_bornes(&self) -> Vec<barbacane_passerelle::pins_admin::EntreeExport> {
+        let mut v: Vec<_> = self
+            .comptes
+            .iter()
+            .filter(|c| c.administre_les_bornes())
+            .filter_map(|c| {
+                let p = c.pin_borne.as_ref()?;
+                Some(barbacane_passerelle::pins_admin::EntreeExport {
+                    identifiant: c.identifiant.clone(),
+                    sel: p.sel.clone(),
+                    empreinte: p.empreinte.clone(),
+                    defini_le: p.defini_le,
+                    certificat_expire_le: c.certificat_expire_le,
+                })
+            })
+            .collect();
+        v.sort_by(|a, b| a.identifiant.cmp(&b.identifiant));
+        v
+    }
+
+    /// Définit (ou change) le PIN de borne de `identifiant` : 6 chiffres, ni suite ni chiffre
+    /// répété, différent de l'actuel ; nouveau sel à chaque fois. Le PIN n'est ni conservé ni
+    /// journalisé : seule son empreinte (poivre des bornes) l'est.
+    pub fn definir_pin_borne(
+        &mut self,
+        identifiant: &str,
+        pin: &str,
+        poivre: &[u8; 32],
+        t: u64,
+    ) -> Result<()> {
+        use barbacane_protocole::administration::{empreinte_pin, pin_acceptable, pin_valide};
+        let c = self.compte_mut(identifiant).context("compte inconnu")?;
+        if !c.administre_les_bornes() {
+            bail!(
+                "ce compte n'administre pas les bornes (rôle administrateur ou opérateur, compte actif avec un certificat)"
+            );
+        }
+        if !pin_valide(pin) {
+            bail!("le PIN de borne comporte exactement 6 chiffres");
+        }
+        if !pin_acceptable(pin) {
+            bail!("PIN trop simple : ni suite (123456, 987654) ni chiffre répété");
+        }
+        let _un_seul = ARGON2.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(p) = &c.pin_borne {
+            let sel: [u8; 16] = hex::decode(&p.sel)?
+                .try_into()
+                .map_err(|_| anyhow::anyhow!("sel invalide"))?;
+            let e = empreinte_pin(poivre, &sel, pin).context("Argon2id")?;
+            if hex::encode(e) == p.empreinte {
+                bail!("le nouveau PIN doit être différent de l'actuel");
+            }
+        }
+        let sel = aleatoire::<16>();
+        let e = empreinte_pin(poivre, &sel, pin).context("Argon2id")?;
+        c.pin_borne = Some(PinBorne {
+            sel: hex::encode(sel),
+            empreinte: hex::encode(e),
+            defini_le: t,
+        });
+        Ok(())
+    }
+
+    /// Retire le PIN de borne (sens sûr) ; faux s'il n'y en avait pas.
+    pub fn retirer_pin_borne(&mut self, identifiant: &str) -> Result<bool> {
+        let c = self.compte_mut(identifiant).context("compte inconnu")?;
+        Ok(c.pin_borne.take().is_some())
     }
 
     /// Amorçage permis : un seul administrateur utilisable et jamais de second auparavant.
@@ -468,6 +568,7 @@ impl BaseComptes {
             mot_de_passe_change_le: None,
             certificat_remis_a: None,
             mot_de_passe_remis_a: Some(par.into()),
+            pin_borne: None,
         });
         if role == Role::Administrateur {
             self.second_administrateur_cree = true;
@@ -563,9 +664,40 @@ impl Comptes {
         self.lire_sans_verrou()
     }
 
-    pub(crate) fn ecrire(&self, b: &BaseComptes) -> Result<()> {
+    /// Registre (parent du dossier `administrateurs/`).
+    fn registre(&self) -> &Path {
+        self.dossier.parent().unwrap_or(&self.dossier)
+    }
+
+    /// Écrit la base, puis publie la liste des PIN de borne (v2.6.0) : sa version croît si
+    /// son contenu change (PIN défini, changé ou retiré ; compte désactivé, supprimé, rétrogradé,
+    /// certificat révoqué ou renouvelé).
+    pub(crate) fn ecrire(&self, b: &mut BaseComptes) -> Result<()> {
+        use barbacane_passerelle::pins_admin::{ExportPins, ecrire_export, lire_export};
+        let entrees = b.entrees_pins_bornes();
+        let actuel = lire_export(self.registre()).ok().flatten();
+        let change = actuel
+            .as_ref()
+            .is_none_or(|e| e.entrees != entrees || e.version_cache != b.version_pins_bornes);
+        if actuel.as_ref().is_none_or(|e| e.entrees != entrees) {
+            b.version_pins_bornes = b
+                .version_pins_bornes
+                .max(actuel.as_ref().map_or(0, |e| e.version_cache))
+                + 1;
+        }
         b.valider()?;
-        ecrire_atomique(&self.fichier(), &serde_json::to_vec_pretty(b)?)
+        ecrire_atomique(&self.fichier(), &serde_json::to_vec_pretty(b)?)?;
+        if change {
+            ecrire_export(
+                self.registre(),
+                &ExportPins {
+                    version: 1,
+                    version_cache: b.version_pins_bornes,
+                    entrees,
+                },
+            )?;
+        }
+        Ok(())
     }
 
     /// Transaction : verrou, lecture, modification, écriture atomique ; rien n'est écrit si
@@ -574,7 +706,7 @@ impl Comptes {
         let _v = self.verrou()?;
         let mut b = self.lire_sans_verrou()?;
         let r = f(&mut b)?;
-        self.ecrire(&b)?;
+        self.ecrire(&mut b)?;
         Ok(r)
     }
 
@@ -593,9 +725,9 @@ impl Comptes {
             return Ok(None);
         }
         let anciens = lire_comptes(ancien)?;
-        let b = depuis_anciens(&anciens, t);
+        let mut b = depuis_anciens(&anciens, t);
         auditer(anciens.len())?;
-        self.ecrire(&b)?;
+        self.ecrire(&mut b)?;
         Ok(Some(anciens.len()))
     }
 }
@@ -620,6 +752,7 @@ pub fn depuis_anciens(anciens: &[CompteAncien], t: u64) -> BaseComptes {
             mot_de_passe_change_le: None,
             certificat_remis_a: None,
             mot_de_passe_remis_a: None,
+            pin_borne: None,
         });
         b.prochain_numero += 1;
     }
@@ -869,5 +1002,86 @@ mod tests {
         assert!(v.verrouille(&k, 2000 + 2 * VERROU_S - 1));
         v.succes(&k);
         assert!(!v.verrouille(&k, 2001));
+    }
+
+    /// v2.6.0 : seuls les comptes qui administrent les bornes (administrateur, opérateur ; actif ;
+    /// certificat) figurent dans la liste publiée ; toute révocation en change la version.
+    #[test]
+    fn liste_des_pins_de_borne() {
+        use barbacane_passerelle::pins_admin::lire_export;
+        let d = tempfile::tempdir().unwrap();
+        let c = Comptes::ouvrir(d.path()).unwrap();
+        let mut b = BaseComptes::default();
+        for (id, role) in [
+            ("adm", Role::Administrateur),
+            ("op", Role::Operateur),
+            ("aud", Role::Auditeur),
+            ("lec", Role::Lecture),
+        ] {
+            b.ajouter(id, role, MDP, "test", 0).unwrap();
+            b.compte_mut(id).unwrap().empreinte_certificat =
+                Some(format!("{:064}", b.prochain_numero));
+        }
+        c.ecrire(&mut b).unwrap();
+        let v0 = lire_export(d.path()).unwrap().unwrap().version_cache;
+        let p = [9u8; 32];
+        b.definir_pin_borne("adm", "502817", &p, 10).unwrap();
+        b.definir_pin_borne("op", "502817", &p, 11).unwrap();
+        assert!(
+            b.definir_pin_borne("aud", "502817", &p, 1).is_err(),
+            "auditeur"
+        );
+        assert!(
+            b.definir_pin_borne("lec", "502817", &p, 1).is_err(),
+            "lecture seule"
+        );
+        assert!(
+            b.definir_pin_borne("adm", "502817", &p, 12).is_err(),
+            "même PIN"
+        );
+        assert!(b.definir_pin_borne("adm", "121212", &p, 12).is_ok());
+        let sels: Vec<_> = b
+            .comptes
+            .iter()
+            .filter_map(|k| k.pin_borne.as_ref())
+            .collect();
+        assert_ne!(sels[0].sel, sels[1].sel, "sel propre à chaque PIN");
+        assert_ne!(sels[0].empreinte, sels[1].empreinte);
+        c.ecrire(&mut b).unwrap();
+        let e = lire_export(d.path()).unwrap().unwrap();
+        assert!(e.version_cache > v0);
+        assert_eq!(
+            e.entrees
+                .iter()
+                .map(|x| x.identifiant.as_str())
+                .collect::<Vec<_>>(),
+            ["adm", "op"]
+        );
+        // Réécriture sans changement : même version.
+        c.ecrire(&mut b).unwrap();
+        assert_eq!(
+            lire_export(d.path()).unwrap().unwrap().version_cache,
+            e.version_cache
+        );
+        // Désactivation, rétrogradation, certificat révoqué : retiré de la liste.
+        for f in [
+            (|k: &mut Compte| k.actif = false) as fn(&mut Compte),
+            |k| k.role = Role::Auditeur,
+            |k| k.empreinte_certificat = None,
+        ] {
+            let mut b2 = b.clone();
+            f(b2.compte_mut("op").unwrap());
+            let avant = lire_export(d.path()).unwrap().unwrap().version_cache;
+            c.ecrire(&mut b2).unwrap();
+            let e2 = lire_export(d.path()).unwrap().unwrap();
+            assert!(e2.version_cache > avant);
+            assert!(e2.entrees.iter().all(|x| x.identifiant != "op"));
+            c.ecrire(&mut b).unwrap();
+        }
+        // Base relue (champ PIN conservé) ; retrait.
+        let mut lu = c.lire().unwrap();
+        assert!(lu.compte("adm").unwrap().pin_borne.is_some());
+        assert!(lu.retirer_pin_borne("adm").unwrap());
+        assert!(!lu.retirer_pin_borne("adm").unwrap());
     }
 }

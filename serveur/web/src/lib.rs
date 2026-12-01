@@ -501,10 +501,12 @@ pub fn droit_route(methode: &str, chemin: &str) -> Droit {
             Droit::ConsulterJournal
         }
         ("GET", "/comptes") => Droit::ConsulterComptes,
+        ("GET", "/pin-borne") => Droit::Exploiter,
         ("GET", "/enrolement/demande" | "/bornes/revoquer" | iso_bornes::ROUTE) => Droit::Exploiter,
         ("GET", quarantaine::ROUTE) => Droit::Administrer,
         ("GET", _) => Droit::Consulter,
         ("POST", "/deconnexion" | "/mot-de-passe") => Droit::Consulter,
+        ("POST", "/pin-borne" | "/pin-borne/retirer") => Droit::Exploiter,
         (
             "POST",
             "/enrolement/jeton"
@@ -605,6 +607,11 @@ impl Web {
             }
         } else {
             comptes.lire()?;
+        }
+        if ecrire {
+            // v2.6.0 : liste des PIN de borne publiée dès le démarrage (serveur migré : liste
+            // vide tant qu'aucun PIN n'est défini ; les bornes gardent alors leur PIN partagé).
+            comptes.transaction(|_| Ok(()))?;
         }
         if ecrire {
             // v2.3.0 : durée de conservation posée au premier démarrage (365 jours, préavis de 7
@@ -1006,6 +1013,7 @@ impl Web {
                 self.page_comptes(u, t, None, None)?
             }
             "/mot-de-passe" => self.page_mot_de_passe(u, t, None),
+            "/pin-borne" => self.page_pin_borne(u, t, None)?,
             "/passages" | "/passages/detail" => {
                 // Consultation de données personnelles journalisée, avec le rapport consulté.
                 let v = |k: &str| r.parametres.get(k).map(String::as_str).unwrap_or("");
@@ -1355,6 +1363,9 @@ impl Web {
         }
         if r.chemin == "/mot-de-passe" {
             return self.changer_mot_de_passe(f, u, t);
+        }
+        if r.chemin == "/pin-borne" || r.chemin == "/pin-borne/retirer" {
+            return self.post_pin_borne(&r.chemin, f, u, t);
         }
         let admin = self.admin(u)?;
         if let Some(rep) = self.post_comptes(&r.chemin, f, u, t)? {
@@ -1752,6 +1763,24 @@ mod tests {
         assert!(Config::analyser(&format!("{CONF}port = 1\n")).is_err());
         assert!(Config::analyser(&format!("{CONF}inconnue = 1\n")).is_err());
         assert!(Config::analyser(&CONF.replace("comptes = /e\n", "")).is_err());
+    }
+
+    /// v2.6.0 : le PIN de borne n'est ouvert qu'aux rôles qui administrent les bornes.
+    #[test]
+    fn pin_de_borne_reserve_a_l_exploitation() {
+        for (m, c) in [
+            ("GET", "/pin-borne"),
+            ("POST", "/pin-borne"),
+            ("POST", "/pin-borne/retirer"),
+        ] {
+            let d = droit_route(m, c);
+            assert!(
+                Role::Administrateur.peut(d) && Role::Operateur.peut(d),
+                "{m} {c}"
+            );
+            assert!(!Role::Auditeur.peut(d) && !Role::Lecture.peut(d), "{m} {c}");
+        }
+        assert!(!Role::Operateur.peut(droit_route("POST", "/comptes/retirer-pin")));
     }
 
     #[test]

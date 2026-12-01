@@ -95,6 +95,12 @@ fn roles_et_operations() {
     let h = p.hacher_pin("13572468").unwrap();
     assert!(c.verifier_pin(Some(&h), "13572468").unwrap());
     assert!(!c.verifier_pin(Some(&h), "13572469").unwrap());
+    // Poivre des bornes (v2.6.0) : dérivé, identique pour la Console et la passerelle,
+    // refusé aux autres rôles.
+    let pb = p.poivre_pins_bornes().unwrap();
+    assert_eq!(*pb, *c.poivre_pins_bornes().unwrap());
+    assert!(b.client(Role::Syslog).poivre_pins_bornes().is_err());
+    assert!(b.client(Role::Racine).poivre_pins_bornes().is_err());
     let env = p.envelopper(b"aad", &[9u8; 32]).unwrap();
     assert_eq!(c.desenvelopper(b"aad", &env).unwrap(), vec![9u8; 32]);
     assert!(

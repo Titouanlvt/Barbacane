@@ -46,7 +46,7 @@ fn parcours() -> (tempfile::TempDir, Journal, CleAudit, CleAudit) {
         trans.evenement,
         Evenement::CleAuditRemplacee { .. }
     ));
-    assert_eq!(trans.v, 3, "schéma version 3");
+    assert!(trans.v >= 3, "schéma version 3 au moins");
     for i in 0..2 {
         j.ajouter(T0 + JOUR + 3 + i, "passerelle", ev(20 + i))
             .unwrap();

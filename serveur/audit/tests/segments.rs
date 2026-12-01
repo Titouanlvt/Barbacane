@@ -275,9 +275,10 @@ fn version_1_lue_version_2_exigee_pour_les_nouveautes() {
     };
     assert!(Enregistrement::analyser(&e(2, purge.clone())).is_ok());
     assert!(Enregistrement::analyser(&e(1, purge)).is_err());
-    // v2.4.0 : schéma 3 (remplacement de clé) lu ; 4 inconnu.
+    // v2.4.0 : schéma 3 (remplacement de clé) lu ; v2.6.0 : schéma 4 lu ; 5 inconnu.
     assert!(Enregistrement::analyser(&e(3, ev(1))).is_ok());
-    assert!(Enregistrement::analyser(&e(4, ev(1))).is_err());
+    assert!(Enregistrement::analyser(&e(4, ev(1))).is_ok());
+    assert!(Enregistrement::analyser(&e(5, ev(1))).is_err());
     let remplacement = Evenement::CleAuditRemplacee {
         precedent: 0,
         empreinte: "ab".repeat(48),

@@ -1016,3 +1016,228 @@ fn utilisateurs_relayes_pin_jamais_ecrit() {
     }
     parcourir(t.path(), &["48291637", "73928164"]);
 }
+
+// ───────────────────────────── PIN nominatifs (v2.6.0) ─────────────────────────────────────────
+
+const POIVRE: [u8; 32] = [5u8; 32];
+
+/// Cache déposé « par l'agent » : (identifiant, PIN) ; validité `valide_s` depuis maintenant.
+fn cache_pins(etat: &Path, version: u64, admins: &[(&str, &str)], valide_s: i64) {
+    use barbacane_protocole::administration::{CachePins, EntreePin, empreinte_pin};
+    let t = now() as u64;
+    let c = CachePins {
+        version: barbacane_protocole::VERSION,
+        version_cache: version,
+        heure_serveur: t.saturating_sub(3600),
+        valide_jusqua: (t as i64 + valide_s) as u64,
+        poivre: hex::encode(POIVRE),
+        entrees: admins
+            .iter()
+            .enumerate()
+            .map(|(i, (id, pin))| {
+                let sel = [i as u8 + 1; 16];
+                EntreePin {
+                    identifiant: (*id).into(),
+                    sel: hex::encode(sel),
+                    empreinte: hex::encode(empreinte_pin(&POIVRE, &sel, pin).unwrap()),
+                }
+            })
+            .collect(),
+    };
+    // L'encodeur refuse un cache déjà expiré : écrit tel quel pour l'essai de péremption.
+    std::fs::write(
+        etat.join(nominatif::FICHIER_CACHE),
+        serde_json::to_vec(&c).unwrap(),
+    )
+    .unwrap();
+}
+
+/// Événements déposés pour l'agent : (administrateur, action, résultat).
+fn evenements(etat: &Path) -> Vec<(String, String, String)> {
+    let mut noms: Vec<_> = std::fs::read_dir(etat)
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("admin-")
+        })
+        .collect();
+    noms.sort();
+    noms.iter()
+        .map(|p| {
+            let e: barbacane_protocole::administration::EvenementAdministration =
+                barbacane_protocole::decoder(&std::fs::read(p).unwrap()).unwrap();
+            (e.administrateur, e.action, e.resultat.texte().to_owned())
+        })
+        .collect()
+}
+
+fn connexion(c: &Ctx, id: &str, pin: &str) -> Result<Value> {
+    req(c, json!({"op": "login", "identifiant": id, "pin": pin}))
+}
+
+#[test]
+fn pin_nominatif_transition_puis_ancien_pin_refuse() {
+    let t = tempfile::tempdir().unwrap();
+    let c = ctx(t.path());
+    // Hors ligne : PIN partagé, aucun événement (v1 inchangée).
+    assert_eq!(
+        req(&c, json!({"op": "status"})).unwrap()["pin_mode"],
+        "partage"
+    );
+    let (etat, _) = en_ligne(&c, t.path());
+    // En ligne sans PIN nominatif reçu : transition, PIN partagé accepté, rapporté au serveur.
+    assert_eq!(
+        req(&c, json!({"op": "status"})).unwrap()["pin_mode"],
+        "transition"
+    );
+    let r = connexion(&c, "", "246813").unwrap();
+    assert_eq!(r["administrateur"], "pin-partage");
+    let tok = r["token"].as_str().unwrap().to_owned();
+    req(
+        &c,
+        json!({"op": "set_preferences", "token": tok, "theme": "nuit"}),
+    )
+    .unwrap();
+    assert_eq!(
+        evenements(&etat),
+        [
+            ("pin-partage".into(), "connexion".into(), "reussite".into()),
+            (
+                "pin-partage".into(),
+                "set_preferences".into(),
+                "reussite".into()
+            )
+        ]
+    );
+    // Cache vide : toujours la transition.
+    cache_pins(&etat, 1, &[], 86400);
+    assert_eq!(
+        req(&c, json!({"op": "status"})).unwrap()["pin_mode"],
+        "transition"
+    );
+    // Premiers PIN nominatifs : mode nominatif définitif, PIN partagé effacé et refusé.
+    cache_pins(&etat, 2, &[("alice", "502817"), ("bob", "730194")], 86400);
+    let st = req(&c, json!({"op": "status"})).unwrap();
+    assert_eq!(
+        (st["pin_mode"].as_str(), st["pin_set"].as_bool()),
+        (Some("nominatif"), Some(false))
+    );
+    assert!(!c.path("pin").exists());
+    assert!(
+        connexion(&c, "", "246813").is_err(),
+        "ancien PIN partagé refusé"
+    );
+    assert!(connexion(&c, "pin-partage", "246813").is_err());
+    let e = connexion(&c, "alice", "502818").unwrap_err().to_string();
+    assert!(e.contains("identifiant ou PIN incorrect"), "{e}");
+    let r = connexion(&c, " Alice ", "502817").unwrap();
+    assert_eq!(r["administrateur"], "alice");
+    let tok = r["token"].as_str().unwrap().to_owned();
+    // Action au nom de l'administrateur ; changer le PIN sur la borne : refusé.
+    req(
+        &c,
+        json!({"op": "set_preferences", "token": tok, "theme": "pierre"}),
+    )
+    .unwrap();
+    let e = req(&c, json!({"op": "set_pin", "token": tok, "pin": "111111"}))
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("Console"), "{e}");
+    req(&c, json!({"op": "logout", "token": tok})).unwrap();
+    let ev = evenements(&etat);
+    // Ordre : PIN partagé retiré, deux échecs « inconnu » (ancien PIN), échec puis réussite
+    // d'alice, son action.
+    assert_eq!(
+        ev[2..8].to_vec(),
+        [
+            (
+                "pin-partage".into(),
+                "pin_partage_retire".into(),
+                "reussite".into()
+            ),
+            ("inconnu".into(), "connexion".into(), "echec".into()),
+            ("inconnu".into(), "connexion".into(), "echec".into()),
+            ("alice".into(), "connexion".into(), "echec".into()),
+            ("alice".into(), "connexion".into(), "reussite".into()),
+            ("alice".into(), "set_preferences".into(), "reussite".into()),
+        ]
+    );
+    assert!(ev.contains(&("alice".into(), "set_pin".into(), "echec".into())));
+    assert!(ev.contains(&("alice".into(), "logout".into(), "reussite".into())));
+    assert!(ev.contains(&(
+        "pin-partage".into(),
+        "pin_partage_retire".into(),
+        "reussite".into()
+    )));
+    assert!(ev.contains(&("inconnu".into(), "connexion".into(), "echec".into())));
+    assert!(ev.contains(&("alice".into(), "connexion".into(), "echec".into())));
+    // Jamais de PIN dans les événements ni dans l'état d'admind.
+    for d in [&etat, &c.conf.state_dir] {
+        for f in std::fs::read_dir(d).unwrap().flatten() {
+            if f.path().is_file() {
+                let o = std::fs::read(f.path()).unwrap();
+                for p in ["502817", "502818", "246813"] {
+                    assert!(
+                        !o.windows(6).any(|w| w == p.as_bytes()),
+                        "{p} dans {:?}",
+                        f.path()
+                    );
+                }
+            }
+        }
+    }
+    // Révocation de bob (nouvelle version du cache) : son PIN est refusé.
+    assert!(connexion(&c, "bob", "730194").is_ok());
+    cache_pins(&etat, 3, &[("alice", "502817")], 86400);
+    assert!(
+        connexion(&c, "bob", "730194").is_err(),
+        "PIN révoqué refusé"
+    );
+    // Cache plus ancien rejoué : ignoré, aucune connexion (le mode reste nominatif).
+    cache_pins(&etat, 2, &[("alice", "502817"), ("bob", "730194")], 86400);
+    assert!(connexion(&c, "bob", "730194").is_err());
+    assert!(connexion(&c, "alice", "502817").is_err());
+    // Cache périmé (plus de 7 jours sans liaison) : aucune connexion.
+    cache_pins(&etat, 4, &[("alice", "502817")], -10);
+    let e = connexion(&c, "alice", "502817").unwrap_err().to_string();
+    assert!(e.contains("périmés"), "{e}");
+    cache_pins(&etat, 5, &[("alice", "502817")], 86400);
+    assert!(connexion(&c, "alice", "502817").is_ok());
+}
+
+#[test]
+fn pin_nominatif_verrouillages() {
+    let t = tempfile::tempdir().unwrap();
+    let c = ctx(t.path());
+    let (etat, _) = en_ligne(&c, t.path());
+    cache_pins(&etat, 1, &[("alice", "502817"), ("bob", "730194")], 86400);
+    // Par administrateur : 5 échecs → bob verrouillé, même avec le bon PIN ; alice non.
+    for _ in 0..4 {
+        assert!(connexion(&c, "bob", "000000").is_err());
+    }
+    let e = connexion(&c, "bob", "000000").unwrap_err().to_string();
+    assert!(e.contains("identifiant verrouillé 15 min"), "{e}");
+    let e = connexion(&c, "bob", "730194").unwrap_err().to_string();
+    assert!(e.contains("verrouillé"), "{e}");
+    assert!(
+        connexion(&c, "alice", "502817").is_ok(),
+        "les autres administrateurs gardent l'accès"
+    );
+    assert!(evenements(&etat).contains(&(
+        "bob".into(),
+        "connexion_verrouillee".into(),
+        "echec".into()
+    )));
+    // Global : 10 échecs, identifiants confondus (inconnus compris) → tout est verrouillé.
+    for i in 0..9 {
+        assert!(connexion(&c, &format!("x{i}"), "000000").is_err());
+    }
+    let e = connexion(&c, "x9", "000000").unwrap_err().to_string();
+    assert!(e.contains("mode administrateur verrouillé 15 min"), "{e}");
+    let e = connexion(&c, "alice", "502817").unwrap_err().to_string();
+    assert!(e.contains("trop d'échecs"), "{e}");
+}

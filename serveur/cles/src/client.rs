@@ -147,6 +147,17 @@ impl Client {
         }
     }
 
+    /// Poivre des bornes (PIN d'administration nominatifs, v2.6.0).
+    pub fn poivre_pins_bornes(&self) -> Result<zeroize::Zeroizing<[u8; 32]>> {
+        let o = zeroize::Zeroizing::new(self.octets(&Requete::PoivrePinsBornes)?);
+        let mut p = zeroize::Zeroizing::new([0u8; 32]);
+        if o.len() != 32 {
+            bail!("service des clés : poivre des bornes de longueur inattendue");
+        }
+        p.copy_from_slice(&o);
+        Ok(p)
+    }
+
     pub fn envelopper(&self, aad: &[u8], clair: &[u8]) -> Result<Vec<u8>> {
         self.octets(&Requete::Envelopper {
             aad: hex::encode(aad),

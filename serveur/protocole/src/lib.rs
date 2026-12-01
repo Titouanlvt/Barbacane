@@ -15,6 +15,8 @@
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+/// Administration locale des bornes en ligne par PIN nominatif (ajout compatible, v2.6.0).
+pub mod administration;
 /// Mises à jour centralisées (ajout compatible, protocole §9).
 pub mod maj;
 /// Rapports minimaux de passage (ajout compatible, protocole §10, D2).

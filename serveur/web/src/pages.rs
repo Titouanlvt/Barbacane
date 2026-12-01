@@ -176,7 +176,11 @@ pub(crate) fn coque(
         .t(ctx.compte)
         .b("</b><br>")
         .b(ctx.role.libelle())
-        .b("<br><a href=\"/mot-de-passe\">Changer mon mot de passe</a></div><form class=\"b-en-ligne\" method=\"post\" action=\"/deconnexion\">");
+        .b("<br><a href=\"/mot-de-passe\">Changer mon mot de passe</a>");
+    if ctx.peut(Droit::Exploiter) {
+        h.b("<br><a href=\"/pin-borne\">Mon PIN de borne</a>");
+    }
+    h.b("</div><form class=\"b-en-ligne\" method=\"post\" action=\"/deconnexion\">");
     csrf(&mut h, ctx.csrf);
     h.b("<button class=\"b-btn\" type=\"submit\">Se déconnecter</button></form></div></nav><main class=\"b-contenu\" id=\"contenu\">");
     bandeau_test(&mut h);

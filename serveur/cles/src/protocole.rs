@@ -64,6 +64,8 @@ pub enum Requete {
         phc: Option<String>,
         pin: String,
     },
+    /// Poivre des bornes (PIN d'administration nominatifs), dérivé du poivre des PIN.
+    PoivrePinsBornes,
     /// Enveloppe une clé de fichier de quarantaine (32 octets, hex).
     Envelopper {
         aad: String,

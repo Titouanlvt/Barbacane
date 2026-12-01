@@ -5,7 +5,12 @@
 //! autorise les opérations. Verrouillage progressif après 5 échecs.
 //!
 //! `barbacane-admind --set-pin` lit un PIN sur l'entrée standard (installation).
+//!
+//! Borne EN LIGNE (v2.6.0) : PIN nominatifs des administrateurs de la Console, vérifiés contre
+//! le cache haché reçu du serveur ; chaque action est rapportée au serveur au nom de
+//! l'administrateur ([`nominatif`]). Borne hors ligne : PIN partagé, comportement v1 inchangé.
 
+mod nominatif;
 mod serveur;
 mod update;
 
@@ -67,7 +72,7 @@ impl Default for Config {
     }
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct Lock {
     failures: u32,
     /// Fin du verrouillage (horodatage Unix)
@@ -100,7 +105,8 @@ impl Default for Preferences {
 
 pub struct Ctx {
     pub conf: Config,
-    session: Mutex<Option<(String, Instant)>>,
+    /// Jeton, dernière activité, administrateur connecté (identifiant, ou `pin-partage`).
+    session: Mutex<Option<(String, Instant, String)>>,
     /// Une seule opération à la fois
     op: Mutex<()>,
 }
@@ -179,6 +185,30 @@ impl Ctx {
         self.write_json("verrou.json", &Lock::default())
     }
 
+    /// Connexion : PIN nominatif (borne en ligne qui en a reçu) ou PIN partagé (borne hors
+    /// ligne v1 ; borne en ligne avant la distribution des PIN nominatifs).
+    fn connexion(&self, identifiant: &str, pin: &str) -> Result<Value> {
+        let (mode, l, cache) = self.mode_pin()?;
+        match (mode, l) {
+            (nominatif::ModePin::Nominatif, Some(l)) => {
+                let (token, id) = self.login_nominatif(&l, cache, identifiant, pin)?;
+                Ok(json!({"token": token, "administrateur": id}))
+            }
+            (_, l) => {
+                if l.as_ref().is_some_and(|l| {
+                    l.compter("admin-").unwrap_or(usize::MAX) >= nominatif::EVENEMENTS_MAX
+                }) {
+                    bail!(
+                        "journal d'administration en attente plein : rétablissez la liaison avec le serveur"
+                    );
+                }
+                let r = self.login(pin);
+                self.evenement(l.as_ref(), nominatif::PIN_PARTAGE, "connexion", r.is_ok());
+                Ok(json!({"token": r?, "administrateur": nominatif::PIN_PARTAGE}))
+            }
+        }
+    }
+
     fn login(&self, pin: &str) -> Result<String> {
         let mut lock: Lock = self.read_json("verrou.json");
         if lock.until > now() {
@@ -191,7 +221,7 @@ impl Ctx {
         if !self.path("pin").exists() {
             self.set_pin(pin)?;
             log::info!("PIN administrateur initial défini");
-            return self.open_session();
+            return self.open_session(nominatif::PIN_PARTAGE);
         }
         let stored = std::fs::read_to_string(self.path("pin"))?;
         let ok = PasswordHash::new(stored.trim())
@@ -219,24 +249,26 @@ impl Ctx {
             bail!(msg);
         }
         self.write_json("verrou.json", &Lock::default())?;
-        self.open_session()
+        self.open_session(nominatif::PIN_PARTAGE)
     }
 
-    fn open_session(&self) -> Result<String> {
+    fn open_session(&self, administrateur: &str) -> Result<String> {
         let mut b = [0u8; 32];
         getrandom::fill(&mut b).map_err(|e| anyhow!("{e}"))?;
         let token = hex::encode(b);
-        *self.session.lock().unwrap() = Some((token.clone(), Instant::now()));
-        log::info!("connexion administrateur");
+        *self.session.lock().unwrap() =
+            Some((token.clone(), Instant::now(), administrateur.to_owned()));
+        log::info!("connexion administrateur : {administrateur}");
         Ok(token)
     }
 
-    fn check(&self, req: &Value) -> Result<()> {
+    /// Jeton valide : renvoie l'administrateur de la session.
+    fn check(&self, req: &Value) -> Result<String> {
         let mut s = self.session.lock().unwrap();
-        match (&*s, req["token"].as_str()) {
-            (Some((t, at)), Some(given)) if t == given && at.elapsed() < SESSION => {
-                *s = Some((t.clone(), Instant::now()));
-                Ok(())
+        match (&mut *s, req["token"].as_str()) {
+            (Some((t, at, admin)), Some(given)) if t == given && at.elapsed() < SESSION => {
+                *at = Instant::now();
+                Ok(admin.clone())
             }
             _ => bail!("session administrateur expirée : saisissez à nouveau le PIN"),
         }
@@ -322,6 +354,11 @@ impl Ctx {
             self.run(&["dpkg-query", "-W", "-f=${Version}", "usbsas-server"])
                 .unwrap_or_else(|_| "?".into())
         };
+        // Avant `pin_set` : le premier cache nominatif efface le PIN partagé.
+        let pin_mode = self
+            .mode_pin()
+            .map(|(m, _, _)| m.nom())
+            .unwrap_or("nominatif");
         let mut v = json!({
             "enrolled_mode": en.mode,
             "enrolled": en.keys,
@@ -334,6 +371,7 @@ impl Ctx {
             "reports": count(&self.conf.reports_dir),
             "limits": self.limits(),
             "pin_set": self.path("pin").exists(),
+            "pin_mode": pin_mode,
             "preferences": self.read_json::<Preferences>("preferences.json"),
         });
         // Borne en ligne seulement : sans configuration d'agent, l'état est celui de la v1.
@@ -501,15 +539,35 @@ impl Ctx {
         }
         let _g = self.op.lock().unwrap();
         if op == "login" {
-            return Ok(json!({"token": self.login(req["pin"].as_str().unwrap_or_default())?}));
+            let pin = match req.get_mut("pin").map(Value::take) {
+                Some(Value::String(s)) => zeroize::Zeroizing::new(s),
+                _ => zeroize::Zeroizing::new(String::new()),
+            };
+            return self.connexion(req["identifiant"].as_str().unwrap_or_default(), &pin);
         }
-        self.check(&req)?;
-        let msg = match op.as_str() {
-            "logout" => {
-                *self.session.lock().unwrap() = None;
-                "Session fermée.".to_string()
-            }
+        let admin = self.check(&req)?;
+        let r = self.operation(&op, &req);
+        // Chaque action est inscrite au journal (et rapportée au serveur, borne en ligne) au
+        // nom de l'administrateur connecté.
+        let l = serveur::Liaison::ouvrir(self).ok().flatten();
+        self.evenement(l.as_ref(), &admin, &op, r.is_ok());
+        if op == "logout" {
+            *self.session.lock().unwrap() = None;
+        }
+        r
+    }
+
+    /// Opération d'administration (jeton déjà vérifié).
+    fn operation(&self, op: &str, req: &Value) -> Result<Value> {
+        let req = req.clone();
+        let msg = match op {
+            "logout" => "Session fermée.".to_string(),
             "set_pin" => {
+                if self.mode_pin()?.0 == nominatif::ModePin::Nominatif {
+                    bail!(
+                        "PIN nominatifs : chaque administrateur change son PIN dans la Console du serveur (« Mon PIN de borne »)"
+                    );
+                }
                 self.set_pin(req["pin"].as_str().unwrap_or_default())?;
                 log::info!("PIN administrateur modifié");
                 "PIN modifié.".into()

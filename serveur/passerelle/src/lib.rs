@@ -16,6 +16,7 @@ pub mod conservation;
 pub mod maj;
 pub mod outils;
 pub mod passages;
+pub mod pins_admin;
 pub mod quarantaine;
 pub mod registre;
 pub mod syslog;
@@ -33,6 +34,9 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use barbacane_audit::{Anomalie, Evenement};
+use barbacane_protocole::administration::{
+    AccuseEvenement, DemandePins, EvenementAdministration, route as route_admin,
+};
 use barbacane_protocole::maj::{
     AccuseBattementMaj, AccuseRapportMaj, DemandeTelechargement, RapportMaj, route as route_maj,
 };
@@ -667,6 +671,12 @@ const ROUTES_SERVICE: &[(&str, &str, usize)] = &[
         route_utilisateurs::PIN,
         DemandeChangementPin::TAILLE_MAX,
     ),
+    ("POST", route_admin::PINS, DemandePins::TAILLE_MAX),
+    (
+        "POST",
+        route_admin::EVENEMENT,
+        EvenementAdministration::TAILLE_MAX,
+    ),
     (
         "POST",
         route_quarantaine::DEPOT,
@@ -983,6 +993,27 @@ impl Passerelle {
                 let d: DemandeChangementPin = decoder(&r.corps).map_err(Refus)?;
                 self.authentifier(id, t)?;
                 json(200, &self.utilisateurs()?.changer_pin(id, &d, ACTEUR, t)?)
+            }
+            route_admin::PINS => {
+                let _: DemandePins = decoder(&r.corps).map_err(Refus)?;
+                self.authentifier(id, t)?;
+                let export = pins_admin::lire_export(self.stockage.dossier())?;
+                let poivre = self.utilisateurs()?.poivre_pins_bornes()?;
+                json(200, &pins_admin::cache_pour(export.as_ref(), &poivre, t))
+            }
+            route_admin::EVENEMENT => {
+                let e: EvenementAdministration = decoder(&r.corps).map_err(Refus)?;
+                self.authentifier(id, t)?;
+                let deja_recu =
+                    pins_admin::recevoir_evenement(&self.stockage, &id.uuid, &e, ACTEUR)?;
+                json(
+                    200,
+                    &AccuseEvenement {
+                        version: VERSION,
+                        heure_serveur: t,
+                        deja_recu,
+                    },
+                )
             }
             route_quarantaine::DEPOT => {
                 let d: DepotQuarantaine = decoder(&r.corps).map_err(Refus)?;

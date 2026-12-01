@@ -26,16 +26,20 @@ pub const PREFIXE: &str = "passage-";
 /// Préfixe d'un élément mis de côté.
 pub const PREFIXE_REJET: &str = "rejet-";
 
+/// Préfixe des événements d'administration (v2.6.0), déposés par admind.
+pub const PREFIXE_ADMIN: &str = "admin-";
+
 pub struct FileLocale {
     dossier: PathBuf,
     max: usize,
+    prefixe: &'static str,
 }
 
 /// Nom d'élément bien formé : préfixe, `[0-9a-f-]`, `.json`, court.
-fn nom_valide(nom: &str) -> bool {
+fn nom_valide(prefixe: &str, nom: &str) -> bool {
     nom.len() <= 96
         && nom
-            .strip_prefix(PREFIXE)
+            .strip_prefix(prefixe)
             .and_then(|n| n.strip_suffix(".json"))
             .is_some_and(|n| {
                 !n.is_empty()
@@ -47,9 +51,15 @@ fn nom_valide(nom: &str) -> bool {
 impl FileLocale {
     /// File du dossier d'état `dossier`, de capacité `max`.
     pub fn ouvrir(dossier: &Path, max: usize) -> Result<FileLocale> {
+        FileLocale::ouvrir_prefixe(dossier, max, PREFIXE)
+    }
+
+    /// File d'éléments de préfixe `prefixe` (événements d'administration : [`PREFIXE_ADMIN`]).
+    pub fn ouvrir_prefixe(dossier: &Path, max: usize, prefixe: &'static str) -> Result<FileLocale> {
         let f = FileLocale {
             dossier: dossier.to_owned(),
             max,
+            prefixe,
         };
         f.noms()?;
         Ok(f)
@@ -61,7 +71,7 @@ impl FileLocale {
             .context("file locale")?
             .flatten()
             .filter_map(|e| e.file_name().into_string().ok())
-            .filter(|n| n.starts_with(PREFIXE))
+            .filter(|n| n.starts_with(self.prefixe))
             .collect();
         n.sort();
         Ok(n)
@@ -84,7 +94,7 @@ impl FileLocale {
     /// ordinaire ou trop gros est mis de côté.
     pub fn premier(&self) -> Result<Option<(String, Vec<u8>)>> {
         for nom in self.noms()? {
-            if !nom_valide(&nom) {
+            if !nom_valide(self.prefixe, &nom) {
                 self.ecarter(&nom)?;
                 continue;
             }
@@ -124,7 +134,12 @@ impl FileLocale {
     /// Met un élément de côté (jamais effacé) : il ne compte plus dans la file.
     pub fn ecarter(&self, nom: &str) -> Result<()> {
         eprintln!("agent : élément de file {nom:?} refusé : mis de côté");
-        let reste = nom.strip_prefix(PREFIXE).unwrap_or(nom);
+        // Rapports de passage : `rejet-<reste>` (inchangé) ; autres files : `rejet-<nom>`.
+        let reste = if self.prefixe == PREFIXE {
+            nom.strip_prefix(PREFIXE).unwrap_or(nom)
+        } else {
+            nom
+        };
         std::fs::rename(
             self.dossier.join(nom),
             self.dossier.join(format!("{PREFIXE_REJET}{reste}")),
@@ -138,7 +153,7 @@ impl FileLocale {
             return Ok(false);
         }
         ecrire_atomique(
-            &self.dossier.join(format!("{PREFIXE}{nom}.json")),
+            &self.dossier.join(format!("{}{nom}.json", self.prefixe)),
             contenu,
             0o600,
         )?;

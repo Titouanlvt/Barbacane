@@ -27,6 +27,7 @@ pub mod coffre;
 pub mod config;
 pub mod file;
 pub mod maj;
+pub mod pins;
 pub mod transport;
 pub mod utilisateurs;
 
@@ -184,6 +185,8 @@ pub struct Agent<C: Coffre> {
     coffre: C,
     client: Client,
     file: FileLocale,
+    /// Événements d'administration déposés par admind (v2.6.0).
+    evenements: FileLocale,
     /// Échecs consécutifs de liaison (espacement des essais).
     echecs: u32,
     pub etat: EtatPublic,
@@ -201,11 +204,14 @@ impl<C: Coffre> Agent<C> {
         std::fs::create_dir_all(&config.etat)
             .with_context(|| format!("dossier d'état {}", config.etat.display()))?;
         let file = FileLocale::ouvrir(&config.etat, config.file_max)?;
+        let evenements =
+            FileLocale::ouvrir_prefixe(&config.etat, pins::EVENEMENTS_MAX, file::PREFIXE_ADMIN)?;
         let mut a = Agent {
             config,
             coffre,
             client,
             file,
+            evenements,
             echecs: 0,
             etat: EtatPublic::default(),
             signatures: "/var/lib/clamav".into(),
@@ -580,6 +586,15 @@ impl<C: Coffre> Agent<C> {
                     eprintln!("agent : rapports de passage : {e:#}");
                     self.etat.message = format!("liaison établie ; rapports de passage : {e:#}");
                 }
+                if let Err(e) = self.suivre_pins() {
+                    eprintln!("agent : PIN d'administration : {e:#}");
+                    self.etat.message = format!("liaison établie ; PIN d'administration : {e:#}");
+                }
+                if let Err(e) = self.transmettre_evenements() {
+                    eprintln!("agent : événements d'administration : {e:#}");
+                    self.etat.message =
+                        format!("liaison établie ; événements d'administration : {e:#}");
+                }
                 Ok(Duration::from_secs(a.prochain_battement_s.into()))
             }
             Reponse::Erreur(CodeErreur::BorneRefusee) => self.refuser("borne_refusee"),
@@ -762,6 +777,79 @@ impl<C: Coffre> Agent<C> {
             }
             Reponse::Erreur(code) => bail!("politique refusée : {code}"),
         }
+    }
+
+    /// Cache des PIN d'administration (v2.6.0) : téléchargé, validé, gardé s'il n'est pas plus
+    /// ancien que l'enregistré (`pins`).
+    pub fn suivre_pins(&mut self) -> Result<()> {
+        use barbacane_protocole::administration::{CachePins, route as route_admin};
+        let (statut, reponse) = self
+            .client
+            .requete(
+                self.adresse_service(),
+                Some(self.identite()?),
+                "POST",
+                route_admin::PINS,
+                &pins::demande()?,
+            )
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
+        match interpreter::<CachePins>(statut, 200, &reponse)? {
+            Reponse::Ok(c) => {
+                if pins::enregistrer(&self.config.etat, &c, maintenant())? {
+                    eprintln!(
+                        "agent : cache des PIN d'administration version {} ({} entrée(s))",
+                        c.version_cache,
+                        c.entrees.len()
+                    );
+                }
+                Ok(())
+            }
+            Reponse::Erreur(code) => bail!("cache des PIN refusé : {code}"),
+        }
+    }
+
+    /// Envoie les événements d'administration en file, dans l'ordre ; chacun n'est retiré
+    /// qu'après l'accusé `200` (rejeu idempotent côté serveur).
+    pub fn transmettre_evenements(&mut self) -> Result<usize> {
+        use barbacane_protocole::administration::{
+            AccuseEvenement, EvenementAdministration, route as route_admin,
+        };
+        let mut n = 0;
+        while n < pins::EVENEMENTS_PAR_CYCLE {
+            let Some((nom, octets)) = self.evenements.premier()? else {
+                break;
+            };
+            if decoder::<EvenementAdministration>(&octets).is_err() {
+                self.evenements.ecarter(&nom)?;
+                continue;
+            }
+            let (statut, reponse) = self
+                .client
+                .requete(
+                    self.adresse_service(),
+                    Some(self.identite()?),
+                    "POST",
+                    route_admin::EVENEMENT,
+                    &octets,
+                )
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
+            match interpreter::<AccuseEvenement>(statut, 200, &reponse)? {
+                Reponse::Ok(_) => {
+                    self.evenements.retirer(&nom)?;
+                    n += 1;
+                }
+                Reponse::Erreur(
+                    CodeErreur::RequeteInvalide
+                    | CodeErreur::TropGros
+                    | CodeErreur::VersionNonGeree,
+                ) => self.evenements.ecarter(&nom)?,
+                Reponse::Erreur(code) => bail!("événement d'administration refusé : {code}"),
+            }
+        }
+        if n > 0 {
+            eprintln!("agent : {n} événement(s) d'administration transmis");
+        }
+        Ok(n)
     }
 
     /// Envoie les rapports de passage en file, dans l'ordre ; chacun n'est retiré qu'après

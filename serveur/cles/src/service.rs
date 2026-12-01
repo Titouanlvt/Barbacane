@@ -97,6 +97,7 @@ pub fn autorise(role: Role, r: &Requete) -> bool {
         Requete::Pseudonyme { .. }
         | Requete::HacherPin { .. }
         | Requete::VerifierPin { .. }
+        | Requete::PoivrePinsBornes
         | Requete::Envelopper { .. } => matches!(role, Passerelle | Console),
         Requete::Desenvelopper { .. } => role == Console,
         Requete::NouvelleCleSyslog { .. } | Requete::DemandeSyslog { .. } => role == Console,
@@ -661,6 +662,9 @@ impl Service {
                     )?,
                 }
             }
+            Requete::PoivrePinsBornes => reponse_octets(&secrets::poivre_pins_bornes(
+                &*self.magasin.secret("poivre-pin")?,
+            )),
             Requete::Envelopper { aad, clair } => {
                 let clair = zeroize::Zeroizing::new(hex::decode(clair)?);
                 if clair.len() != 32 {
@@ -800,6 +804,7 @@ fn nom_op(r: &Requete) -> &'static str {
         Requete::Pseudonyme { .. } => "pseudonyme",
         Requete::HacherPin { .. } => "hacher-pin",
         Requete::VerifierPin { .. } => "verifier-pin",
+        Requete::PoivrePinsBornes => "poivre-pins-bornes",
         Requete::Envelopper { .. } => "envelopper",
         Requete::Desenvelopper { .. } => "desenvelopper",
         Requete::NouvelleCleSyslog { .. } => "nouvelle-cle-syslog",

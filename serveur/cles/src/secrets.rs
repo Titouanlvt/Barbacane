@@ -61,6 +61,17 @@ pub fn verifier_pin(poivre: &[u8; 32], phc: Option<&str>, pin: &str) -> Result<b
     Ok(ok && phc.is_some())
 }
 
+/// Poivre des bornes (PIN d'administration nominatifs, v2.6.0) : HMAC-SHA256 du poivre des
+/// PIN sur une étiquette fixe. Distribué aux bornes en ligne avec le cache des empreintes ; le
+/// poivre des PIN lui-même ne sort jamais du service.
+pub fn poivre_pins_bornes(poivre: &[u8; 32]) -> [u8; 32] {
+    let k = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, poivre);
+    let tag = ring::hmac::sign(&k, b"barbacane/pin-administrateur-borne/v1");
+    let mut o = [0u8; 32];
+    o.copy_from_slice(tag.as_ref());
+    o
+}
+
 /// AES-256-GCM : nonce (12) ‖ chiffré ‖ étiquette.
 pub fn envelopper(cle: &[u8; 32], aad: &[u8], clair: &[u8]) -> Result<Vec<u8>> {
     let k = LessSafeKey::new(
@@ -103,6 +114,14 @@ mod tests {
         let e = envelopper(&k, b"aad", b"clair").unwrap();
         assert_eq!(desenvelopper(&k, b"aad", &e).unwrap(), b"clair");
         assert!(desenvelopper(&k, b"autre", &e).is_err());
+    }
+
+    #[test]
+    fn poivre_des_bornes_derive() {
+        let p = poivre_pins_bornes(&[1u8; 32]);
+        assert_eq!(p, poivre_pins_bornes(&[1u8; 32]));
+        assert_ne!(p, poivre_pins_bornes(&[2u8; 32]));
+        assert_ne!(p, [1u8; 32]);
     }
 
     #[test]

@@ -12,6 +12,8 @@ use serde_json::{Value, json};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Page {
+    /// Borne en ligne, PIN nominatifs (v2.6.0) : identifiant du compte de la Console
+    Identifiant,
     Pin,
     Menu,
     Etat,
@@ -36,6 +38,8 @@ pub enum AdminMsg {
     Ouvrir,
     Key(Key),
     Login,
+    /// Identifiant saisi : passer au PIN
+    IdentifiantSuivant,
     Aller(Page),
     Quitter,
     Resp(&'static str, Result<Value, String>),
@@ -65,6 +69,10 @@ pub struct AdminUi {
     token: Option<String>,
     input: Input,
     first_pin: Option<zeroize::Zeroizing<String>>,
+    /// Identifiant saisi (PIN nominatifs)
+    identifiant: String,
+    /// Administrateur connecté (identifiant, ou `pin-partage`)
+    administrateur: Option<String>,
     message: Option<(bool, String)>,
     /// Texte de l'accusé « Jeton enregistré… » : retiré dès que l'agent a quitté l'état
     /// « non enrôlée » (défaut du labo 21/11 : il restait affiché sur la borne connectée).
@@ -81,6 +89,8 @@ impl AdminUi {
             token: None,
             input: Input::digits(12),
             first_pin: None,
+            identifiant: String::new(),
+            administrateur: None,
             message: None,
             message_jeton: None,
             limits: json!({}),
@@ -110,20 +120,52 @@ impl AdminUi {
     }
 }
 
+/// PIN nominatifs (borne en ligne qui en a reçu du serveur, v2.6.0).
+pub fn nominatif(etat: &Value) -> bool {
+    etat["pin_mode"] == "nominatif"
+}
+
+/// Première page de connexion : identifiant (PIN nominatifs) ou PIN partagé.
+fn page_connexion(a: &mut AdminUi, nominatif: bool) {
+    a.administrateur = None;
+    if nominatif {
+        a.page = Page::Identifiant;
+        a.input = Input {
+            visible: true,
+            ..Input::text(32)
+        };
+    } else {
+        a.page = Page::Pin;
+        a.input = Input::digits(12);
+    }
+}
+
 pub fn update(app: &mut App, m: AdminMsg) -> Task<Msg> {
+    let nomin = app.etat.as_ref().is_some_and(nominatif);
     let a = &mut app.admin;
     match m {
         AdminMsg::Ouvrir => {
+            page_connexion(a, nomin);
+            a.identifiant.clear();
+            a.message = None;
+            app.screen = Screen::Admin;
+            return app.refresh_etat();
+        }
+        AdminMsg::Key(k) => a.input.press(k),
+        AdminMsg::IdentifiantSuivant => {
+            a.identifiant = a.input.value.trim().to_lowercase();
             a.page = Page::Pin;
             a.input = Input::digits(12);
             a.message = None;
-            app.screen = Screen::Admin;
         }
-        AdminMsg::Key(k) => a.input.press(k),
         AdminMsg::Login => {
             let pin = a.input.value.to_string();
-            a.input = Input::digits(12);
-            return a.call("login", json!({"op": "login", "pin": pin}));
+            let id = std::mem::take(&mut a.identifiant);
+            page_connexion(a, nomin);
+            return a.call(
+                "login",
+                json!({"op": "login", "identifiant": id, "pin": pin}),
+            );
         }
         AdminMsg::Aller(p) => {
             a.message = None;
@@ -161,7 +203,9 @@ pub fn update(app: &mut App, m: AdminMsg) -> Task<Msg> {
             match (tag, r) {
                 ("login", Ok(v)) => {
                     a.token = v["token"].as_str().map(str::to_string);
+                    a.administrateur = v["administrateur"].as_str().map(str::to_string);
                     a.page = Page::Menu;
+                    a.message = None;
                 }
                 ("logout", _) => (),
                 ("prepare_export", Ok(_)) => {
@@ -226,7 +270,7 @@ pub fn update(app: &mut App, m: AdminMsg) -> Task<Msg> {
                 (_, Err(e)) => {
                     if e.contains("session") {
                         a.token = None;
-                        a.page = Page::Pin;
+                        page_connexion(a, nomin);
                     }
                     a.message = Some((false, e));
                 }
@@ -375,14 +419,29 @@ pub fn view(app: &App) -> Element<'_, Msg> {
         am(AdminMsg::Aller(Page::Menu)),
         style::secondaire,
     );
+    let nomin = nominatif(&etat);
+    let consigne_pin = if nomin {
+        format!("PIN de {} (6 chiffres).", a.identifiant)
+    } else if etat["pin_set"] == false {
+        "Premier démarrage : choisissez le PIN administrateur (6 chiffres minimum).".into()
+    } else {
+        "Saisissez le PIN administrateur.".into()
+    };
     let body: Element<Msg> = match &a.page {
+        Page::Identifiant => column![
+            titre("Mode administrateur"),
+            texte("Saisissez votre identifiant (votre compte de la Console du serveur), puis votre PIN personnel."),
+            container(text(a.input.shown()).size(30).font(style::MONO)).padding(8).width(Length::Fixed(480.0)).style(style::carte),
+            a.input.view(|k| am(AdminMsg::Key(k))),
+            msg,
+            row![bouton("Annuler", am(AdminMsg::Quitter), style::secondaire), bouton("Suivant", am(AdminMsg::IdentifiantSuivant), style::primaire)].spacing(30),
+        ]
+        .spacing(12) // tient en 1280×768
+        .align_x(Alignment::Center)
+        .into(),
         Page::Pin => column![
             titre("Mode administrateur"),
-            texte(if app.etat.as_ref().is_some_and(|e| e["pin_set"] == false) {
-                "Premier démarrage : choisissez le PIN administrateur (6 chiffres minimum)."
-            } else {
-                "Saisissez le PIN administrateur."
-            }),
+            texte(&consigne_pin),
             container(text(a.input.shown()).size(30)).padding(8).width(Length::Fixed(360.0)).style(style::carte),
             a.input.view(|k| am(AdminMsg::Key(k))),
             msg,
@@ -393,12 +452,20 @@ pub fn view(app: &App) -> Element<'_, Msg> {
         .into(),
         Page::Menu => column![
             titre("Administration"),
+            texte(&match a.administrateur.as_deref() {
+                Some(id) if nomin => format!("Connecté : {id} (actions inscrites à votre nom au journal du serveur)"),
+                _ => String::new(),
+            }),
             {
                 let r = row![menu_btn("État de la borne", Page::Etat), menu_btn("Mettre à jour", Page::MiseAJour), menu_btn("Exporter les journaux", Page::Export)].spacing(20);
                 // Borne en ligne seulement (absent en profil hors ligne : menu v1 inchangé).
                 if profil_en_ligne(&etat) { r.push(menu_btn("Serveur", Page::Serveur)) } else { r }
             },
-            row![menu_btn("Clés de sortie enrôlées", Page::Enrolement), menu_btn("Limites d'analyse", Page::Limites), menu_btn("Changer le PIN", Page::NouveauPin)].spacing(20),
+            {
+                let r = row![menu_btn("Clés de sortie enrôlées", Page::Enrolement), menu_btn("Limites d'analyse", Page::Limites)].spacing(20);
+                // PIN nominatifs : changés dans la Console du serveur, jamais sur la borne.
+                if nomin { r } else { r.push(menu_btn("Changer le PIN", Page::NouveauPin)) }
+            },
             row![
                 menu_btn("Affichage", Page::Affichage),
                 menu_btn("À propos", Page::APropos),
@@ -837,6 +904,23 @@ mod tests {
             mention_station(&json!({"serveur": {"agent": {"mode": "connectee"}}})),
             "station blanche en ligne"
         );
+    }
+
+    #[test]
+    fn connexion_nominative_si_l_etat_le_dit() {
+        // v1 et transition : PIN partagé seul ; nominatif : identifiant puis PIN.
+        for (etat, attendu) in [
+            (json!({"pin_set": true}), false),
+            (json!({"pin_mode": "partage"}), false),
+            (json!({"pin_mode": "transition"}), false),
+            (json!({"pin_mode": "nominatif"}), true),
+        ] {
+            assert_eq!(nominatif(&etat), attendu, "{etat}");
+            let mut a = AdminUi::new(String::new());
+            page_connexion(&mut a, attendu);
+            assert_eq!(a.page == Page::Identifiant, attendu);
+            assert_eq!(a.input.visible, attendu, "identifiant visible, PIN masqué");
+        }
     }
 
     #[test]

@@ -430,6 +430,17 @@ impl Utilisateurs {
         }
     }
 
+    /// Poivre des bornes (PIN d'administration nominatifs, v2.6.0) : dérivé du poivre des PIN
+    /// par le service des clés (fichiers : même dérivation, essais seulement).
+    pub fn poivre_pins_bornes(&self) -> Result<zeroize::Zeroizing<[u8; 32]>> {
+        match &self.secrets {
+            Secrets::Fichiers { poivre, .. } => Ok(zeroize::Zeroizing::new(
+                barbacane_cles::secrets::poivre_pins_bornes(poivre),
+            )),
+            Secrets::Service(c) => c.poivre_pins_bornes(),
+        }
+    }
+
     fn hacher(&self, pin: &str) -> Result<String> {
         match &self.secrets {
             Secrets::Fichiers { poivre, .. } => barbacane_cles::secrets::hacher_pin(poivre, pin),

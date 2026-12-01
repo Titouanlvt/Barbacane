@@ -587,6 +587,17 @@ impl Web {
                     ))
                 })
             })(),
+            // PIN de borne (v2.6.0) : retrait = sens sûr, sans double validation ; propagé aux
+            // bornes au battement suivant (nouvelle version de la liste).
+            "/comptes/retirer-pin" => self.comptes.transaction(|b| {
+                if !b.retirer_pin_borne(id)? {
+                    bail!("{id} n'a pas de PIN de borne");
+                }
+                self.auditer_web(&a, &action("pin-borne-retire", &[id]))?;
+                Ok(format!(
+                    "PIN de borne de {id} retiré : les bornes le refusent dès leur prochain battement."
+                ))
+            }),
             "/comptes/desactiver" => self.comptes.transaction(|b| {
                 b.garder_un_administrateur(id)?;
                 let k = b.compte_mut(id).context("compte inconnu")?;
@@ -809,6 +820,99 @@ impl Web {
             },
             pages_comptes::mot_de_passe(&ctx, u.doit_changer, message),
         )
+    }
+
+    pub(crate) fn page_pin_borne(
+        &self,
+        u: &Utilisateur,
+        t: u64,
+        message: Option<(bool, &str)>,
+    ) -> Result<Reponse> {
+        let ctx: Contexte = u.contexte(t);
+        let base = self.comptes.lire()?;
+        let k = base.compte(&u.compte).context("compte inconnu")?;
+        Ok(page(
+            if message.is_some_and(|(ok, _)| !ok) {
+                400
+            } else {
+                200
+            },
+            pages_comptes::pin_borne(
+                &ctx,
+                k.pin_borne.as_ref().map(|p| p.defini_le),
+                k.administre_les_bornes(),
+                message,
+            ),
+        ))
+    }
+
+    /// `POST /pin-borne` (mot de passe de la Console exigé) et `POST /pin-borne/retirer`.
+    pub(crate) fn post_pin_borne(
+        &self,
+        chemin: &str,
+        f: &BTreeMap<String, String>,
+        u: &Utilisateur,
+        t: u64,
+    ) -> Result<Reponse> {
+        let champ = |k: &str| f.get(k).map(String::as_str).unwrap_or("");
+        let a = u.acteur();
+        if chemin == "/pin-borne/retirer" {
+            let r = self.comptes.transaction(|b| {
+                if !b.retirer_pin_borne(&u.compte)? {
+                    bail!("aucun PIN de borne défini");
+                }
+                self.auditer_web(&a, &action("pin-borne-retire", &[&u.compte]))
+            });
+            return match r {
+                Ok(()) => self.page_pin_borne(u, t, Some((true, "PIN de borne retiré."))),
+                Err(e) => self.page_pin_borne(u, t, Some((false, &format!("Refusé : {e:#}")))),
+            };
+        }
+        let cles = [format!("compte:{}", u.compte)];
+        if self.verrous.verrouille(&cles, t) {
+            self.auditer_web(&a, "pin-borne-verrouille")?;
+            return self.page_pin_borne(
+                u,
+                t,
+                Some((false, "Trop d'échecs : réessayez plus tard.")),
+            );
+        }
+        let r: Result<()> = (|| {
+            if champ("nouveau") != champ("confirmation") {
+                bail!("la confirmation ne correspond pas");
+            }
+            let poivre =
+                barbacane_passerelle::utilisateurs::Utilisateurs::ouvrir(&self.stockage()?)?
+                    .poivre_pins_bornes()?;
+            self.comptes.transaction(|b| {
+                let k = b.compte(&u.compte).context("compte inconnu")?;
+                if !k.verifier(champ("actuel")) {
+                    bail!("mot de passe actuel incorrect");
+                }
+                b.definir_pin_borne(&u.compte, champ("nouveau"), &poivre, t)?;
+                self.auditer_web(&a, "pin-borne-defini")
+            })
+        })();
+        match r {
+            Ok(()) => {
+                self.verrous.succes(&cles);
+                self.page_pin_borne(
+                    u,
+                    t,
+                    Some((
+                        true,
+                        "PIN de borne enregistré : les bornes en ligne le reçoivent à leur prochain battement.",
+                    )),
+                )
+            }
+            Err(e) => {
+                if format!("{e:#}").contains("actuel incorrect") {
+                    self.verrous.echec(&cles, t);
+                }
+                self.auditer_web(&a, "pin-borne-refuse")?;
+                self.page_pin_borne(u, t, Some((false, &format!("Refusé : {e:#}"))))
+            }
+        }
     }
 
     pub(crate) fn changer_mot_de_passe(

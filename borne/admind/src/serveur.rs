@@ -258,8 +258,26 @@ impl Liaison {
         !self.en_file().is_ok_and(|n| n < self.file_max)
     }
 
+    /// Fichier `nom` du dossier d'état de l'agent (lien refusé, 64 Kio au plus).
+    pub fn lire(&self, nom: &str) -> Result<Option<Vec<u8>>> {
+        lire_borne(&self.etat.join(nom), PETIT_MAX)
+    }
+
+    /// Éléments de préfixe `prefixe` dans le dossier de l'agent.
+    pub fn compter(&self, prefixe: &str) -> Result<usize> {
+        let mut n = 0;
+        for e in std::fs::read_dir(&self.etat)
+            .with_context(|| format!("dossier de l'agent {}", self.etat.display()))?
+        {
+            if e?.file_name().to_string_lossy().starts_with(prefixe) {
+                n += 1;
+            }
+        }
+        Ok(n)
+    }
+
     /// Dossier d'état de l'agent contrôlé (type, propriétaire) ; uid de l'agent.
-    fn controler_dossier(&self, ctx: &Ctx) -> Result<Option<u32>> {
+    pub(crate) fn controler_dossier(&self, ctx: &Ctx) -> Result<Option<u32>> {
         let uid = match uid_de(&ctx.conf.agent_compte) {
             Some(u) => Some(u),
             None if ctx.conf.dry_run => None,
@@ -274,7 +292,12 @@ impl Liaison {
     }
 
     /// Écrit atomiquement `nom` dans le dossier de l'agent (0600, propriétaire = l'agent).
-    fn deposer_fichier(&self, uid: Option<u32>, nom: &str, contenu: &[u8]) -> Result<()> {
+    pub(crate) fn deposer_fichier(
+        &self,
+        uid: Option<u32>,
+        nom: &str,
+        contenu: &[u8],
+    ) -> Result<()> {
         let tmp = self.etat.join(format!(".{nom}.admind"));
         let _ = std::fs::remove_file(&tmp);
         let mut f = OpenOptions::new()
