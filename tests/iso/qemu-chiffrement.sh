@@ -130,7 +130,8 @@ params=${params/---/console=ttyS0,115200 --- console=ttyS0,115200}
 installer() { # JOURNAL [options QEMU…]
     local j=$1; shift
     qemu-img create -q -f qcow2 "$W/disque.qcow2" 16G
-    timeout 25m qemu-system-x86_64 "${commun[@]}" "$@" -nic none -no-reboot -serial "file:$j" \
+    rm -f "$W/qemu-installation.pid"
+    timeout 25m qemu-system-x86_64 "${commun[@]}" "$@" -nic none -no-reboot -serial "file:$j" -pidfile "$W/qemu-installation.pid" \
         -kernel "$W/vmlinuz" -initrd "$W/initrd.gz" -append "$params" \
         -drive "if=none,id=cle,format=raw,readonly=on,file=$W/perso.iso" -device "usb-storage,drive=cle"
 }
@@ -144,6 +145,7 @@ if [ "${SANS_TPM:-0}" = 1 ]; then
         kill -0 "$q" 2>/dev/null || break
         sleep 6
     done
+    [ ! -s "$W/qemu-installation.pid" ] || kill "$(cat "$W/qemu-installation.pid")" 2>/dev/null || true
     kill "$q" 2>/dev/null || true; wait "$q" 2>/dev/null || true
     [ "$refus" = 1 ] && ok "installation SANS TPM refusée : « $(lisible "$W/installation-sans-tpm.log" | grep -o 'REFUS : aucun TPM 2.0[^.]*' | head -1) »" \
         || echec "installation sans TPM : refus non vu"
