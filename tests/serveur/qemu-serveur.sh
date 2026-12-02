@@ -15,6 +15,8 @@
 #            la passerelle doit être « en attente de PKI » (condition non remplie, pas d'échec).
 #     MDP_WEB fichier du mot de passe du compte web admin-01 (--mdp-web à la construction) : connexion
 #            complète à l'interface web (sinon : page de connexion seulement).
+#   v2.5.0 (avec MDP_ADMIN et AGENT=binaire barbacane-agent) : tests/serveur/qemu-secours.sh : clé
+#            de secours d'une borne de test, remise par double validation dans la Console.
 #   v2.4.0 (avec MDP_ADMIN) : tests/serveur/qemu-cles.sh : clés dans le TPM, aucune clé privée en
 #            fichier sur le disque installé, CA hors de la passerelle, PKI de TEST refusée en production.
 #   MDP_ADMIN=FICHIER (v2.3.0) : mot de passe initial du compte d'administration système (--hache-admin
@@ -329,6 +331,10 @@ if [ -n "$PKI" ]; then
             # shellcheck source=tests/serveur/qemu-cles.sh
             . "$(dirname "$0")/qemu-cles.sh"
             parcours_cles || echec "parcours clés interrompu"
+            # v2.5.0 : clé de secours d'une borne (dépôt, Console, double validation).
+            # shellcheck source=tests/serveur/qemu-secours.sh
+            . "$(dirname "$0")/qemu-secours.sh"
+            parcours_secours || echec "parcours clé de secours interrompu"
         fi
     fi
 fi
