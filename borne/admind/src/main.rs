@@ -649,7 +649,7 @@ impl Ctx {
                         "clé de secours mal formée : 8 groupes de 8 lettres séparés par des tirets"
                     );
                 }
-                let _g = self.op.lock().unwrap();
+                // Verrou des opérations déjà pris plus haut (pas de second verrou : interblocage).
                 // Hors du bac à sable d'admind (en-tête LUKS, TPM), comme apt.
                 self.run_entree(
                     &[
