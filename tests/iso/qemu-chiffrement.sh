@@ -228,7 +228,7 @@ grep -qF "$CLE" "$FICHE" "$W/registre/audit.jsonl" "$W/passerelle.log" && echec 
 qemu-nbd -c "$NBD" "$W/disque.qcow2"; sleep 2
 LUKS=$(lsblk -lnpo NAME,FSTYPE "$NBD" | awk '$2 == "crypto_LUKS" { print $1; exit }')
 cryptsetup luksDump "$LUKS" > "$W/luksdump.txt"
-grep -q '^Version: *2' "$W/luksdump.txt" && grep -q 'aes-xts-plain64' "$W/luksdump.txt" && grep -qE 'Cipher key: *512 bits' "$W/luksdump.txt" \
+grep -qE '^Version:[[:space:]]*2' "$W/luksdump.txt" && grep -q 'aes-xts-plain64' "$W/luksdump.txt" && grep -qE 'Cipher key:[[:space:]]*512 bits' "$W/luksdump.txt" \
     && ok "LUKS2, aes-xts-plain64, 512 bits" || echec "en-tête LUKS inattendu"
 idt=$(awk '/^  [0-9]+: systemd-tpm2/ { sub(":", "", $1); print $1; exit }' "$W/luksdump.txt")
 pcr=$( [ -n "$idt" ] && cryptsetup token export --token-id "$idt" "$LUKS" | grep -o '"tpm2-pcrs":\[[0-9,]*\]' || true)
@@ -336,7 +336,7 @@ grep -q '^PENDANT_SESSION_FICHIER present' "$d" && grep -q '^IMAGE_EN_CLAIR 0' "
     && ok "fichier sain de session présent dans l'espace de travail mais illisible sur son support (chiffré)" || echec "espace de travail : fichier de session lisible sur le support"
 grep -q '^APRES_SESSION_FICHIER absent' "$d" && grep -q '^DISQUE_EN_CLAIR 0' "$d" && grep -q '^SWAP_BRUTE_EN_CLAIR 0' "$d" \
     && ok "fin de session : fichier sain disparu, introuvable en clair sur le disque et la swap" || echec "fin de session : fichier de session encore présent ou en clair"
-grep -q '^SWAP_ETAT chiffrée' "$d" && grep -q 'type: *PLAIN' "$d" && grep -q 'keysize: *512 bits' "$d" \
+grep -q '^SWAP_ETAT chiffrée' "$d" && grep -qE 'type:[[:space:]]*PLAIN' "$d" && grep -qE 'keysize:[[:space:]]*512 bits' "$d" \
     && ok "swap active, dm-crypt à clé éphémère (PLAIN, 512 bits)" || echec "swap non chiffrée"
 
 echo "== 5. AUTRE TPM (carte mère remplacée) : clé de secours demandée, saisie, puis rescellement"
