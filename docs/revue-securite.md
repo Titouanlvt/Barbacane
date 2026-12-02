@@ -20,7 +20,7 @@ dangereux vers la sortie), **élevé** (compromission de la borne avec un geste 
 | S-05 | faible | Enrôlement par n° de série (copiable), contrôlé par l'interface seule | documenté |
 | S-06 | faible | Souris acceptée sur tous les ports (`ports_hid` non réglé) | documenté |
 | S-07 | faible | API locale de l'analyseur sans authentification | documenté |
-| S-08 | faible | Fichiers sains de la dernière session conservés sur disque jusqu'à la suivante | documenté |
+| S-08 | faible | Fichiers sains de la dernière session conservés sur disque jusqu'à la suivante | corrigé (v2.5.0) |
 
 Aucun constat critique. Le constat élevé est corrigé (commit et tests) ; S-01, classé élevé au départ puis
 ramené à moyen après essai (voir ci-dessous), est corrigé aussi.
@@ -90,6 +90,14 @@ ramené à moyen après essai (voir ci-dessous), est corrigé aussi.
 ### S-08 — faible — Restes de session
 - `/var/lib/barbacane/sortie` est vidé avant chaque préparation (`borne/analyzer/src/stage.rs`), mais
   les fichiers sains d'une copie restent sur le disque de la borne jusqu'à la suivante.
+- **Corrigé en v2.5.0** (`docs/suite/chiffrement-bornes.md` §5) : le dossier de préparation est dans
+  l'espace de travail chiffré dont la clé est jetée à chaque fin de session (depuis le 17/11), et
+  aussi au démarrage de l'interface (arrêt brutal), après 10 min sans action sur les écrans d'après
+  l'analyse ; si l'effacement échoue, la borne refuse toute nouvelle analyse. La swap (où des pages
+  des processus d'analyse peuvent être écrites) est chiffrée par une clé éphémère à chaque
+  démarrage, sur toutes les bornes. Preuve : `tests/iso/qemu-chiffrement.sh` (fichier de session
+  introuvable en clair sur le disque et la swap après la fin de session). Limite : pendant la
+  session, les fichiers restent lisibles par root dans le volume monté.
 
 ## Points vérifiés sans constat
 

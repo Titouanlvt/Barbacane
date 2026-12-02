@@ -167,3 +167,39 @@ Pris sans l'utilisateur, selon la consigne « sécurité d'abord » ; détail : 
   CMS signé par une clé en fichier, reste lu).
 - **Racine attendue facultative** si absente (serveurs migrés de la 2.3.0) : contrôle de la marque
   TEST seul, signalé au démarrage.
+
+## 02/12/2026 — v2.5.0 (chiffrement des bornes, clé de secours, S-08), choix de Claude à valider
+
+Pris sans l'utilisateur, selon la consigne « sécurité d'abord » ; détail : `chiffrement-bornes.md`.
+À confirmer ou corriger par une nouvelle entrée datée.
+
+- **Disque des bornes en ligne** : LUKS2 AES-XTS 512 bits → LVM, déverrouillé par le TPM 2.0 de la
+  borne, **PCR 7 seul** (état du démarrage sécurisé ; écartés : PCR 0/2, qui changent à chaque mise
+  à jour du micrologiciel, et PCR 4/8/9, qui changent à chaque mise à jour de noyau). Démarrage
+  sécurisé et mot de passe du micrologiciel exigés par le manuel sur les bornes en ligne.
+- **Sans TPM : installation refusée** (pas de mode dégradé : un disque en clair passerait inaperçu,
+  une phrase à chaque démarrage est inexploitable en libre-service).
+- **Clé de secours créée au premier enrôlement**, pas à l'installation (installation sans réseau :
+  aucune clé du serveur ne peut être vérifiée ; une borne jamais enrôlée ne contient rien et se
+  réinstalle) ; remplacée après chaque rescellement.
+- **Chiffrée par la borne pour une clé d'échange P-256 née dans le TPM du serveur** (ECIES :
+  ECDH, HKDF-SHA-256, AES-256-GCM), clé **attestée par la clé TLS du serveur** et vérifiée par un
+  processus root SANS réseau contre la CA épinglée de l'ISO (l'agent, exposé au réseau, ne voit
+  jamais la clé en clair et ne peut pas choisir la clé de chiffrement).
+- **Remise dans la Console** : double validation (mécanisme 2.2), **rôle administrateur seul**
+  pour la demande comme pour la validation, clé remise au **seul demandeur**, téléchargement
+  **unique**, **1 h**, en mémoire seulement ; ouverture par la seule socket « console » du service
+  des clés.
+- **Rescellement au TPM** après une récupération : jamais automatique ; dans l'administration de
+  la borne (PIN), avec la clé de secours ; une nouvelle clé de secours est alors créée.
+- **S-08** : espace de travail recréé aussi au démarrage de l'interface et après **10 min sans
+  action** sur les écrans d'après l'analyse ; borne **hors service** si l'effacement échoue ;
+  **swap à clé éphémère sur toutes les bornes**, hors ligne comprises (ancien contenu effacé à la
+  conversion).
+- **Borne hors ligne (v1) : disque inchangé** (D12) ; seules la swap et l'espace de travail sont à
+  clé éphémère. Chiffrement du disque hors ligne (avec clé de secours imprimée) laissé à décider.
+- **Migration 2.4.0 → 2.5.0 : réinstallation** (pas de re-chiffrement en place, jugé trop risqué
+  sans console), avec **validation en remplacement** : même identifiant, nom, site et historique,
+  ancien certificat révoqué « remplacé » ; validation par un seul exploitant, comme un enrôlement.
+- **Serveur 2.4.0 → 2.5.0** : `barbacane-cles initialiser … secours` (clé d'échange), sans autre
+  changement.
