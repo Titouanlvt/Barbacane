@@ -120,33 +120,49 @@ eteindre() { # PID
 echo "== jeton (registre) et ISO personnalisée (remaster) : aucune saisie sur la borne"
 rm -f "$W/perso.iso"
 "$R" "$W/console.conf" jeton site-chiffre | grep -E '^[0-9]+-[A-Z2-7]{26}$' | "$OUTIL" personnaliser "$ISO" "$W/perso.iso" site-chiffre >/dev/null
-xorriso -osirrox on -indev "$W/perso.iso" -extract /install.amd/vmlinuz "$W/vmlinuz" \
-    -extract /install.amd/initrd.gz "$W/initrd.gz" -extract /boot/grub/grub.cfg "$W/grub.cfg" >/dev/null 2>&1
-params=$(awk '$1 == "linux" { $1 = ""; $2 = ""; print; exit }' "$W/grub.cfg")
-params=${params/locale=fr_FR.UTF-8/locale=en_US.UTF-8}
-# Console série pour l'installateur ET pour le système installé (paramètres après « --- »,
-# recopiés par l'installateur) : la demande de clé de secours y apparaît.
-params=${params/---/console=ttyS0,115200 --- console=ttyS0,115200}
-installer() { # JOURNAL [options QEMU…]
+# Démarrage par le micrologiciel sur l'ISO (shim et GRUB de l'ISO), comme sur une vraie borne : le
+# PCR 7 mesuré pendant l'installation (scellement) est celui des démarrages suivants (le shim y
+# mesure SbatLevel ; un démarrage direct du noyau par QEMU le contourne et le TPM refuserait
+# ensuite, comme le banc du serveur l'a montré). ESSAI SEULEMENT : le menu de l'ISO reçoit la
+# console série, pour l'installateur ET le système installé (paramètres après « --- »), où la
+# demande de clé de secours apparaît.
+xorriso -osirrox on -indev "$W/perso.iso" -extract /boot/grub/grub.cfg "$W/grub.cfg" >/dev/null 2>&1
+chmod u+w "$W/grub.cfg"
+sed -i -e 's/locale=fr_FR.UTF-8/locale=en_US.UTF-8/' -e 's/ --- quiet/ console=ttyS0,115200 --- console=ttyS0,115200/' -e 's/^set timeout=.*/set timeout=1/' "$W/grub.cfg"
+grep -q -- '--- console=ttyS0' "$W/grub.cfg" || { echo "menu de l'ISO inattendu" >&2; exit 2; }
+rm -f "$W/banc.iso"
+xorriso -report_about SORRY -indev "$W/perso.iso" -outdev "$W/banc.iso" -map "$W/grub.cfg" /boot/grub/grub.cfg \
+    -boot_image any replay >/dev/null 2>&1
+shred -u "$W/perso.iso"
+installer() { # JOURNAL [options QEMU…] : installation depuis l'ISO (clé USB), arrêt au redémarrage final
     local j=$1; shift
     qemu-img create -q -f qcow2 "$W/disque.qcow2" 16G
-    rm -f "$W/qemu-installation.pid"
-    timeout 25m qemu-system-x86_64 "${commun[@]}" "$@" -nic none -no-reboot -serial "file:$j" -pidfile "$W/qemu-installation.pid" \
-        -kernel "$W/vmlinuz" -initrd "$W/initrd.gz" -append "$params" \
-        -drive "if=none,id=cle,format=raw,readonly=on,file=$W/perso.iso" -device "usb-storage,drive=cle"
+    rm -f "$W/qemu-installation.pid" "$W/mon-install.sock"
+    timeout 40m qemu-system-x86_64 "${commun[@]}" "$@" -nic none -no-reboot -serial "file:$j" -pidfile "$W/qemu-installation.pid" \
+        -drive "if=none,id=cle,format=raw,readonly=on,file=$W/banc.iso" -device "usb-storage,drive=cle,bootindex=2" \
+        -monitor "unix:$W/mon-install.sock,server,nowait" &
+    local q=$!
+    while kill -0 "$q" 2>/dev/null; do
+        sleep 20
+        # Avec le TPM émulé, QEMU ne s'arrête pas toujours seul au redémarrage final.
+        if lisible "$j" | grep -q 'Requesting system reboot'; then
+            sleep 10; echo quit | socat - "UNIX-CONNECT:$W/mon-install.sock" >/dev/null 2>&1 || true; sleep 5
+        fi
+        # Boîte « [!!] » (erreur) : l'installation attendrait sans fin.
+        if lisible "$j" | grep -q '\[!!\]'; then
+            sleep 5; [ ! -s "$W/qemu-installation.pid" ] || kill "$(cat "$W/qemu-installation.pid")" 2>/dev/null || true
+            wait "$q" 2>/dev/null || true; return 1
+        fi
+    done
+    wait "$q" 2>/dev/null || true
+    lisible "$j" | grep -q 'Requesting system reboot'
 }
 
 if [ "${SANS_TPM:-0}" = 1 ]; then
     echo "== 0. installation SANS TPM : doit être refusée"
-    installer "$W/installation-sans-tpm.log" & q=$!
+    installer "$W/installation-sans-tpm.log" && echec "installation SANS TPM menée à son terme"
     refus=0
-    for _ in $(seq 150); do
-        if lisible "$W/installation-sans-tpm.log" 2>/dev/null | grep -q 'REFUS : aucun TPM 2.0'; then refus=1; break; fi
-        kill -0 "$q" 2>/dev/null || break
-        sleep 6
-    done
-    [ ! -s "$W/qemu-installation.pid" ] || kill "$(cat "$W/qemu-installation.pid")" 2>/dev/null || true
-    kill "$q" 2>/dev/null || true; wait "$q" 2>/dev/null || true
+    lisible "$W/installation-sans-tpm.log" | grep -q 'REFUS : aucun TPM 2.0' && refus=1
     [ "$refus" = 1 ] && ok "installation SANS TPM refusée : « $(lisible "$W/installation-sans-tpm.log" | grep -o 'REFUS : aucun TPM 2.0[^.]*' | head -1) »" \
         || echec "installation sans TPM : refus non vu"
 fi
@@ -159,7 +175,7 @@ installer "$W/installation.log" "${AVEC_TPM[@]}" \
 lisible "$W/installation.log" | grep -q 'scellé au TPM (PCR 7), phrase d.installation effacée' \
     && ok "installation : disque scellé au TPM (PCR 7), phrase d'installation effacée" \
     || echec "installation : scellement au TPM non vu"
-shred -u "$W/perso.iso"
+shred -u "$W/banc.iso"
 
 echo "== 2. premier démarrage : TPM seul, enrôlement, clé de secours déposée"
 tpm "$W/tpm"

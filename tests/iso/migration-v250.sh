@@ -88,20 +88,35 @@ tpm() {
     echo "swtpm n'a pas démarré" >&2; exit 1
 }
 AVEC_TPM=(-chardev "socket,id=chrtpm,path=$W/swtpm.sock" -tpmdev emulator,id=tpm0,chardev=chrtpm -device tpm-crb,tpmdev=tpm0)
-installer() { # ISO SITE JOURNAL [options QEMU]
+lisible() { tr -d '\r' < "$1" | sed 's/\x1b\[[0-9;?]*[A-Za-z]//g'; }
+installer() { # ISO SITE JOURNAL [options QEMU] : ISO personnalisée, démarrée par le micrologiciel
+    # (shim de l'ISO : même PCR 7 qu'aux démarrages suivants), console série (ESSAI).
     local iso=$1 site=$2 j=$3; shift 3
-    rm -f "$W/perso.iso"
+    rm -f "$W/perso.iso" "$W/banc.iso" "$W/grub.cfg" "$W/mon-install.sock"
     "$R" "$W/console.conf" jeton "$site" | grep -E '^[0-9]+-[A-Z2-7]{26}$' | "$OUTIL" personnaliser "$iso" "$W/perso.iso" "$site" >/dev/null
-    xorriso -osirrox on -indev "$W/perso.iso" -extract /install.amd/vmlinuz "$W/vmlinuz" \
-        -extract /install.amd/initrd.gz "$W/initrd.gz" -extract /boot/grub/grub.cfg "$W/grub.cfg" >/dev/null 2>&1
-    local params
-    params=$(awk '$1 == "linux" { $1 = ""; $2 = ""; print; exit }' "$W/grub.cfg")
-    params=${params/locale=fr_FR.UTF-8/locale=en_US.UTF-8}
-    qemu-img create -q -f qcow2 "$W/disque.qcow2" 16G
-    timeout 25m qemu-system-x86_64 "${commun[@]}" "$@" -nic none -no-reboot -serial "file:$j" \
-        -kernel "$W/vmlinuz" -initrd "$W/initrd.gz" -append "${params/---/console=ttyS0,115200 ---}" \
-        -drive "if=none,id=cle,format=raw,readonly=on,file=$W/perso.iso" -device "usb-storage,drive=cle"
+    xorriso -osirrox on -indev "$W/perso.iso" -extract /boot/grub/grub.cfg "$W/grub.cfg" >/dev/null 2>&1
+    chmod u+w "$W/grub.cfg"
+    sed -i -e 's/locale=fr_FR.UTF-8/locale=en_US.UTF-8/' -e 's/ --- quiet/ console=ttyS0,115200 --- console=ttyS0,115200/' -e 's/^set timeout=.*/set timeout=1/' "$W/grub.cfg"
+    xorriso -report_about SORRY -indev "$W/perso.iso" -outdev "$W/banc.iso" -map "$W/grub.cfg" /boot/grub/grub.cfg \
+        -boot_image any replay >/dev/null 2>&1
     shred -u "$W/perso.iso"
+    qemu-img create -q -f qcow2 "$W/disque.qcow2" 16G
+    timeout 40m qemu-system-x86_64 "${commun[@]}" "$@" -nic none -no-reboot -serial "file:$j" \
+        -drive "if=none,id=cle,format=raw,readonly=on,file=$W/banc.iso" -device "usb-storage,drive=cle,bootindex=2" \
+        -monitor "unix:$W/mon-install.sock,server,nowait" &
+    local q=$!
+    while kill -0 "$q" 2>/dev/null; do
+        sleep 20
+        if lisible "$j" | grep -q 'Requesting system reboot'; then
+            sleep 10; echo quit | socat - "UNIX-CONNECT:$W/mon-install.sock" >/dev/null 2>&1 || true; sleep 5
+        fi
+        if lisible "$j" | grep -q '\[!!\]'; then
+            sleep 5; echo quit | socat - "UNIX-CONNECT:$W/mon-install.sock" >/dev/null 2>&1 || true; break
+        fi
+    done
+    wait "$q" 2>/dev/null || true
+    shred -u "$W/banc.iso"
+    lisible "$j" | grep -q 'Requesting system reboot'
 }
 demarrer() { # JOURNAL [options QEMU]
     local j=$1; shift
