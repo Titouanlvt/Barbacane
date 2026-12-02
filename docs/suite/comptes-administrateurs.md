@@ -146,6 +146,11 @@ quarantaine** (un seul administrateur, décision du 21/11 maintenue le 22/11 ; n
 D13), désactivation et rétrogradation d'un compte, réinitialisation d'un mot de passe, révocation d'**une** borne (nom
 retapé), modes de site, PIN, clés USB, mises à jour (les paquets restent signés hors ligne).
 
+**v2.5.0** : remise de la **clé de secours** du disque d'une borne (page « Disques des bornes ») :
+demande et validation par deux administrateurs distincts, clé déchiffrée par la socket « console »
+du service des clés à la validation et remise au **seul demandeur** (téléchargement unique, 1 h,
+mémoire seulement) ; refus et téléchargements audités (`chiffrement-bornes.md` §3).
+
 ## 6. D13 — mode Aucun et quarantaine
 
 `quarantaine_active()` lit désormais l'état réel (fail-closed : état illisible = active).

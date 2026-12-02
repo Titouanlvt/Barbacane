@@ -1,4 +1,4 @@
-# Avancement — Barbacane (état au 01/12/2026, v2.4.0 prête sur la branche `v240`)
+# Avancement — Barbacane (état au 02/12/2026, v2.5.0 sur la branche `v250`)
 
 ## Versions publiées
 - **v1.0.0** (19/11/2026) : borne hors ligne — [notes](docs/notes-de-version/v1.0.0.md),
@@ -76,6 +76,17 @@ par le TPM ; migration 2.3.0 (`barbacane-migrer-2.4`, transition signée de la c
 n° 2 traité ([notes](docs/notes-de-version/v2.4.0.md), [référence](docs/suite/cles-tpm.md)).
 Choix à valider : `docs/suite/decisions.md` (01/12, v2.4.0).
 
+## v2.5.0 (branche `v250`, non fusionnée) : chiffrement des bornes
+Borne en ligne : disque LUKS2 déverrouillé par le TPM 2.0 (PCR 7), installation refusée sans TPM ;
+clé de secours créée au premier enrôlement, chiffrée pour une clé d'échange née dans le TPM du
+serveur (attestée par la clé TLS, vérifiée par un processus root sans réseau), remise dans la
+Console (« Disques des bornes ») par double validation au seul demandeur ; rescellement au TPM par
+la clé de secours dans l'administration de la borne. S-08 corrigé (espace de travail effacé aussi
+au démarrage, après 10 min d'abandon, borne hors service si l'effacement échoue ; swap à clé
+éphémère sur toutes les bornes). Borne hors ligne : disque inchangé. Migration 2.4.0 :
+réinstallation validée en remplacement (enrôlement conservé). ([notes](docs/notes-de-version/v2.5.0.md),
+[référence](docs/suite/chiffrement-bornes.md)). Choix à valider : `docs/suite/decisions.md` (02/12, v2.5.0).
+
 ## Reporté après 2.0.2 (reprend les [notes v2.0.0](docs/notes-de-version/v2.0.0.md))
 - **PKI et passerelle** : ~~clés dans le TPM, refus des certificats TEST, service PKI séparé,
   cérémonie~~ (v2.4.0) ; restent : vérification sur TPM matériel, renouvellement de la seule CA
@@ -88,7 +99,7 @@ Choix à valider : `docs/suite/decisions.md` (01/12, v2.4.0).
 - **Interface web** : service systemd durci, pare-feu d'administration, facteur matériel
   des administrateurs, comparaison aux exports d'audit, fin du journal.
 - **Utilisateurs et clés USB** : rattachement aux rapports, synchronisation de l'annuaire, mode par borne, rôles de site ; LDAPS sur un vrai annuaire (D13 raccordée en 2.2.0).
-- **Borne en ligne** : clés dans le TPM, session jointe aux rapports, captures des nouveaux écrans.
+- **Borne en ligne** : clé de la borne dans le TPM, session jointe aux rapports, captures des nouveaux écrans ; chiffrement du disque des bornes hors ligne (à décider, `chiffrement-bornes.md` §6), re-chiffrement en place.
 - **Rapports de passage** : analyse en échec, signature par la borne, analyse
   réelle de bout en bout.
 - **Quarantaine** : chiffrement sur la borne pour une clé d'analyste hors serveur,

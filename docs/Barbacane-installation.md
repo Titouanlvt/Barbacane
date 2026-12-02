@@ -99,7 +99,8 @@ Avant l'installation :
 
 1. Mode de démarrage **UEFI**.
 2. Autoriser le démarrage sur USB (le temps de l'installation seulement).
-3. Désactiver Secure Boot seulement si le poste refuse de démarrer sur la clé.
+3. Désactiver Secure Boot seulement si le poste refuse de démarrer sur la clé (**Borne
+   connectée, v2.5.0 : Secure Boot activé et TPM 2.0 activé, obligatoires**, §12.1).
 
 Après l'installation (§5) :
 
@@ -940,7 +941,16 @@ Elle est **désactivée par défaut** ; rien n'est reçu tant qu'elle n'est pas 
 ## 12.1 Installer une Borne connectée
 
 Même poste, même BIOS et même installation que la Borne autonome (chapitres 2 à 5), avec un
-câble réseau vers le réseau des bornes. L'installation se fait **toujours sans réseau** ; ensuite
+câble réseau vers le réseau des bornes.
+
+::: v201
+**v2.5.0 : disque chiffré.** Le disque de la Borne connectée est chiffré (LUKS2) et ouvert au
+démarrage par le **TPM 2.0** du poste, sans saisie. **Avant l'installation** : activer le TPM 2.0
+(« Security Chip », « PTT », « fTPM ») et **Secure Boot** dans le BIOS, et poser le mot de passe
+BIOS. **Sans TPM, l'installation s'arrête** avec le message « REFUS : aucun TPM 2.0 » : activez-le,
+ou installez une Borne autonome. La **clé de secours** du disque est créée au premier enrôlement
+et confiée, chiffrée, au serveur (§12.7). Détails : `docs/suite/chiffrement-bornes.md`.
+::: L'installation se fait **toujours sans réseau** ; ensuite
 la borne ne peut joindre **que** le serveur (pare-feu, et seul l'agent `barbacane-agent` a le droit
 de sortir). Elle n'accepte aucune connexion entrante.
 
@@ -1001,6 +1011,39 @@ Quand le serveur diffuse une mise à jour, la page affiche « Mise à jour N re�
 (signature avec sa propre clé publique, anti-retour, manifeste) ; le serveur n'a aucune autorité
 sur la signature. Le résultat est renvoyé au serveur. Si un redémarrage est demandé, procéder
 comme au §8. Les mises à jour par clé USB restent possibles.
+
+## 12.7 Clé de secours du disque (v2.5.0)
+
+Le TPM n'ouvre plus le disque quand la carte mère ou le TPM est remplacé, le TPM effacé, ou
+Secure Boot modifié. La borne affiche alors au démarrage **« Please enter recovery key »**.
+
+1. **Console**, page **Disques des bornes** (administrateurs) : chaque borne y figure avec l'état
+   de son disque (« Chiffré », « NON chiffré » : borne installée avant la 2.5.0, à réinstaller,
+   « Inconnu ») et la date de sa clé de secours.
+2. **Demander la clé de secours** de la borne. Un **second administrateur** (autre compte) ouvre
+   la même page et **Valide** dans l'heure : vous seul (le demandeur) pouvez alors **Télécharger
+   la clé de secours**, **une fois**, dans l'heure. Tout est inscrit au journal d'audit.
+3. Brancher un clavier sur la borne et saisir la clé (8 groupes de 8 lettres). La borne démarre.
+4. Sur la borne : Administration (PIN) → **Serveur** → « Disque : démarré par la clé de secours »
+   → **Sceller au TPM** → saisir la même clé → **Sceller**. Le disque s'ouvre de nouveau par le
+   TPM ; une **nouvelle** clé de secours est créée et déposée au serveur, l'ancienne ne sert plus.
+5. Détruire le fichier téléchargé.
+
+## 12.8 Passer une borne 2.4.0 au disque chiffré (sans perdre son enrôlement)
+
+1. Appliquer la mise à jour 2.5.0 (§12.4) : la page « Disques des bornes » la montre « NON
+   chiffré ».
+2. Exporter si besoin les journaux et rapports locaux de la borne (Administration → Exporter).
+3. Préparer une **ISO personnalisée 2.5.0** pour le **même site** (§12.2) et réinstaller la borne
+   (TPM et Secure Boot activés).
+4. Console, Enrôlement → la demande → retaper l'empreinte, puis dans **« Réinstallation d'une
+   borne de ce site »**, choisir la borne → **Valider**. Elle garde son nom, son identifiant et son
+   historique ; l'ancien certificat est révoqué. En console :
+   `sudo barbacane-registre … valider ID EMPREINTE --remplace UUID`.
+5. Refaire le PIN de la borne et ses clés enrôlées localement.
+
+Serveur 2.4.0 → 2.5.0 : `sudo barbacane-cles initialiser /etc/barbacane-cles/cles.conf secours`,
+puis redémarrer le serveur (clé d'échange des clés de secours, née dans le TPM).
 
 ## 12.5 Identification sur la borne
 

@@ -2,7 +2,7 @@
 
 Borne autonome de décontamination USB (Debian 13) et suite en ligne (Serveur Barbacane, Borne connectée,
 Console, Liaison bornes, Journal, Quarantaine). Versions publiées : v1.0.0 à v2.3.0 (19–23/11/2026) ;
-en cours : v2.4.0 (clés dans le TPM, CA hors passerelle, PKI de production), feuille de route dans `AVANCEMENT.md`. Dépôt **autonome**
+en cours : v2.4.0 (clés dans le TPM, CA hors passerelle, PKI de production), v2.5.0 (chiffrement des bornes), feuille de route dans `AVANCEMENT.md`. Dépôt **autonome**
 `Titouanlvt/Barbacane` (plus de dépôt amont ni de dépendance externe au projet), géré
 par Claude. Le noyau de lecture USB provient d'usbsas (CEA) et vit dans `noyau/`.
 
@@ -85,6 +85,11 @@ Un seul workspace Cargo ; `.cargo/config.toml` fait pointer `USBSAS_BIN_PATH` su
   `mode = test` (clés en fichiers ou service « fichiers »). swtpm direct (sans gestionnaire) : vider
   les objets transitoires (`tpm2_flushcontext -t`, fait par `tpm.rs`). Bancs : `tests/serveur/tpm.sh`,
   `migration-v240.sh`, `ceremonie-qemu.sh` (live Debian 13.8 dans `/travail/serveur-cache`).
+- v2.5.0 : borne en ligne au disque LUKS2/TPM (dracut, comme le serveur) : son disque ne se monte
+  plus par nbd sans la clé de secours (bancs : `tests/iso/qemu-chiffrement.sh` la demande au service
+  des clés d'essai ; `migration-v250.sh`). Le banc de la borne en ligne exige `lvm2` sur bu. Verrou
+  `self.op` d'admind déjà pris pour les opérations authentifiées : ne jamais le reprendre dedans
+  (interblocage, test figé 17 h le 01/12).
 - Banc serveur v2.3.0 : `MDP_ADMIN=…` active `tests/serveur/qemu-journal.sh` (console série en root,
   horloge de la VM avancée, collecteur Syslog de test sur l'hôte du banc via guestfwd 10.0.3.100).
 

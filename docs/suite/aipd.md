@@ -52,6 +52,13 @@ Décisions prises par défaut : `decisions.md`.
 | Révélation d'informations sensibles par les noms de fichiers | transmission en clair | importante / significative | noms jamais transmis (D2) | négligeable |
 | Exposition de fichiers en quarantaine | serveur, analyste | importante / limitée | quarantaine désactivée par défaut, chiffrée pour une clé hors serveur, activation par double validation, jamais avec un site en mode Aucun (D13, v2.2.0) | limitée / négligeable |
 
+**v2.5.0 (chiffrement des bornes)** : aucune donnée personnelle nouvelle. La clé de secours d'une
+borne n'en est pas une ; sa remise inscrit au journal d'audit l'identifiant des deux
+administrateurs (demandeur, validateur), traité comme les autres actions d'administration
+(conservation réglée en 2.3.0). Le chiffrement du disque des bornes en ligne et la swap à clé
+éphémère de toutes les bornes **réduisent** le risque d'accès aux noms de fichiers des rapports
+locaux et aux contenus lus (vol ou réforme d'une borne).
+
 ## 4. Validation
 
 | Rôle | Nom | Avis | Date |
