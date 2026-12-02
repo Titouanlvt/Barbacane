@@ -16,10 +16,11 @@
 set -euo pipefail
 [ $# -eq 5 ] || { echo "usage : $0 ISO DOSSIER PKI PASSERELLE REGISTRE" >&2; exit 2; }
 ISO="$(realpath "$1")" W="$(realpath -m "$2")" PKI="$(realpath "$3")" P="$(realpath "$4")" R="$(realpath "$5")"
-PE=43118 PS=43117
+# Ports de l'ISO (PORT_ENROLEMENT, PORT_SERVICE : bancs en parallèle sur la même machine).
+PE=${PORT_ENROLEMENT:-43118} PS=${PORT_SERVICE:-43117}
 mkdir -p "$W"
-"$(dirname "$0")/en-ligne.sh" "$ISO" 10.0.2.2 $PE $PS
-for p in $PE $PS; do ! ss -Htln "sport = :$p" | grep -q . || { echo "port $p déjà utilisé" >&2; exit 1; }; done
+"$(dirname "$0")/en-ligne.sh" "$ISO" 10.0.2.2 "$PE" "$PS"
+for p in "$PE" "$PS"; do ! ss -Htln "sport = :$p" | grep -q . || { echo "port $p déjà utilisé" >&2; exit 1; }; done
 # Périphérique nbd libre (d'autres tests peuvent tourner en même temps)
 modprobe nbd max_part=16
 NBD=''
@@ -79,6 +80,7 @@ ExecStart=/bin/bash -c 'while :; do { date -u; systemctl is-active barbacane-age
 [Install]
 WantedBy=multi-user.target
 FIN
+sed -i "s|10.0.2.2/43117|10.0.2.2/$PS|" "$W/rw/etc/systemd/system/diag-en-ligne.service"
 ln -sf ../diag-en-ligne.service "$W/rw/etc/systemd/system/multi-user.target.wants/diag-en-ligne.service"
 # Rapport de passage (test uniquement) : une fois l'agent connecté, un rapport d'analyse
 # factice (1 EICAR, 1 sain) est placé là où l'analyseur écrit, puis l'op « serveur_passage »
@@ -255,7 +257,7 @@ if [ -n "${PINS_ESSAI:-}" ]; then
 fi
 d="$W/diag-en-ligne.txt"
 if grep -q '"mode": "connectee"' "$d"; then echo "OK : agent connecté (etat.json)"; else echo "ÉCHEC : agent non connecté" >&2; ko=1; fi
-for c in "10.0.2.2/22" "10.0.2.2/43117" "10.0.2.3/53"; do
+for c in "10.0.2.2/22" "10.0.2.2/$PS" "10.0.2.3/53"; do
     if grep -q "SORTIE root vers $c : bloquée" "$d"; then echo "OK : sortie root vers $c bloquée"
     else echo "ÉCHEC : sortie root vers $c non bloquée" >&2; ko=1; fi
 done
