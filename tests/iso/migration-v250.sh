@@ -1,5 +1,5 @@
 #!/bin/bash
-# shellcheck disable=SC2015 # « test && ok || echec » : ok ne peut pas échouer
+# shellcheck disable=SC2015,SC2054 # « test && ok || echec » : ok ne peut pas échouer ; virgules = options QEMU
 # Banc v2.5.0 : migration d'une borne EN LIGNE 2.4.0 vers la 2.5.0, SANS perte de l'enrôlement
 # (docs/suite/chiffrement-bornes.md §7), dans QEMU, face à la passerelle et au service des clés
 # d'essai de la 2.5.0 :
