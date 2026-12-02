@@ -751,6 +751,10 @@ impl Service {
         };
         if uid != attendu {
             journal(role, pid, uid, "REFUS : compte non admis sur cette socket");
+            // Requête lue (bornée, 2 s) avant le refus : l'appelant reçoit le motif au lieu d'une
+            // écriture interrompue (« Broken pipe », vu au banc QEMU v2.6.0).
+            let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
+            let _ = lire::<Requete>(&mut s);
             let _ = ecrire(
                 &mut s,
                 &Reponse::Erreur {

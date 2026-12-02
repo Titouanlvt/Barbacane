@@ -17,6 +17,11 @@ Restart=always
 RestartSec=5
 RuntimeDirectory=barbacane-cles
 RuntimeDirectoryMode=0755
+# Dossier des sockets GARDÉ au redémarrage du service (Restart=always, mise à jour) : il est monté
+# dans les conteneurs de la passerelle et de la Console ; recréé, il leur aurait été masqué jusqu'à
+# leur propre redémarrage (vu au banc QEMU v2.6.0 après le redémarrage du service). Vidé au démarrage
+# du système (/run).
+RuntimeDirectoryPreserve=yes
 StateDirectory=barbacane-cles
 StateDirectoryMode=0700
 UMask=0077
