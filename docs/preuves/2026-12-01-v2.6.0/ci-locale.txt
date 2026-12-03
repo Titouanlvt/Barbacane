@@ -1,0 +1,7 @@
+OK    audit
+OK    fmt
+OK    iso
+OK    cargo
+OK    shellcheck
+journaux : /travail/journaux-ci-v260
+FIN 0
