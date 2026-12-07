@@ -39,7 +39,7 @@ members = [
   "serveur/cles"
 ]
 # Copie externe (licence MIT), non membre : ni fmt ni clippy du projet, dépendances de test non résolues
-exclude = ["noyau/fscommon"]
+exclude = ["noyau/fscommon", "noyau/ntfs", "noyau/bootsector"]
 default-members = [
   "noyau/usbsas-utils",
   "noyau/usbsas-comm",
@@ -104,3 +104,6 @@ opt-level = 3
 # Crates corrigées (comme l'amont usbsas, [patch.crates-io]) : copies dans noyau/, sans dépendance git.
 [patch.crates-io]
 fscommon = { path = "noyau/fscommon" }
+# ntfs et bootsector : forks durcis épinglés par l'amont (705197d, ca94e13), voir leur PROVENANCE.md
+ntfs = { path = "noyau/ntfs" }
+bootsector = { path = "noyau/bootsector" }
