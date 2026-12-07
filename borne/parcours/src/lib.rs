@@ -534,7 +534,7 @@ fn rapport_usbsas(
     while !morceaux.add(comm.report(proto::usbsas::RequestReport {
         offset: morceaux.offset(),
     })?)? {}
-    Ok(morceaux.into_report()?)
+    morceaux.into_report()
 }
 
 /// Parcourt la source ouverte (après `OpenPartition`) par `ReadDir`.
