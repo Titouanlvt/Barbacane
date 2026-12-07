@@ -318,9 +318,11 @@ impl WrittenState {
                 Ok(State::End)
             }
             _ => {
+                // error already sent: wait for End without sending a second one
+                // (amont 92ccfc5)
                 error!("bad request");
                 comm.error("bad request")?;
-                Err(Error::State)
+                Ok(State::WaitEnd(WaitEndState))
             }
         }
     }
