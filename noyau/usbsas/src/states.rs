@@ -439,7 +439,7 @@ impl InitState {
                     .size;
                 usbdev.dev_size = Some(dev_size);
                 // XXX be more precise, arbitrary 95% to keep space for filesystem
-                Some(dev_size * 95 / 100)
+                Some(dev_size - dev_size / 20)
             } else {
                 // won't be needed, unlock with 0 (exit)
                 children.fs2dev.unlock_with(0)?;
@@ -795,7 +795,7 @@ impl RunState for DownloadSrcState {
         if self
             .config
             .available_space
-            .is_some_and(|size| 2 * archive_size > size)
+            .is_some_and(|size| archive_size.saturating_mul(2) > size)
         {
             bail!(
                 "Files to download ({archive_size}B) would be larger than available local space, aborting transfer"
@@ -866,7 +866,7 @@ impl RunState for FileSelectionState {
 
         if let Some(space) = self.config.available_space
             && (((self.transfer.analyze || matches!(self.transfer.dst, Device::Usb(_)))
-                && 2 * selected_size > space)
+                && selected_size.saturating_mul(2) > space)
                 || selected_size > space)
         {
             bail!("Not enough space ({space}B available for {selected_size}B selected)");
@@ -939,7 +939,7 @@ impl FileSelectionState {
             Device::LocalDir(_) => &mut children.local2files,
             _ => unimplemented!(),
         };
-        let mut files_size = 0;
+        let mut files_size: u64 = 0;
         let rules = Rules::from(self.config.filters.take().unwrap_or_default()).into_lowercase();
         // Processed and queued entries are kept under `max_entries`, so a
         // source with a huge (or looping) tree can't fill memory.
@@ -986,7 +986,7 @@ impl FileSelectionState {
                         self.transfer.files.errors.push(entry.clone());
                     } else {
                         self.transfer.files.add(&entry, FileInfo::from(&rep));
-                        files_size += rep.size;
+                        files_size = files_size.saturating_add(rep.size);
                     }
                 }
                 Ok(FileType::Directory) => {
