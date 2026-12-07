@@ -565,7 +565,11 @@ mod loopback_tests {
             ("http://localhost:8042/api", false),
             ("http://10.0.3.15/api", false),
         ] {
-            assert_eq!(check_url_scheme(url, is_loopback_http(url)).is_ok(), ok, "{url}");
+            assert_eq!(
+                check_url_scheme(url, is_loopback_http(url)).is_ok(),
+                ok,
+                "{url}"
+            );
         }
     }
 }

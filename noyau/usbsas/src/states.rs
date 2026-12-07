@@ -2537,6 +2537,8 @@ mod tests {
             destination,
             fstype,
             pin: pin.map(String::from),
+            // Barbacane (écart n° 9)
+            bootable: false,
         };
 
         // accepted, the file system is given for USB destinations only

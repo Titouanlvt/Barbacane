@@ -492,14 +492,59 @@ pub struct Inventaire {
 /// Au-delà, l'inventaire s'arrête (tailles minorées, estimation indicative).
 const INVENTAIRE_MAX: usize = 50_000;
 
+/// Liste complète d'un dossier de la source : usbsas 0.3.5 l'envoie par pages (amont 7265fda).
+/// Rend aussi `max_depth_reached` (vrai si l'une des pages l'indique).
+fn lire_dossier(
+    comm: &mut impl ProtoReqUsbsas,
+    path: &str,
+) -> io::Result<(Vec<proto::common::FileInfo>, bool)> {
+    let mut pages = proto::files::ReadDirPages::default();
+    let mut profondeur_max = false;
+    loop {
+        let r = comm.readdir(proto::usbsas::RequestReadDir {
+            path: path.into(),
+            index: pages.index(),
+        })?;
+        profondeur_max |= r.max_depth_reached;
+        if pages.add_page(r.filesinfo, r.total)? {
+            return Ok((pages.into_entries(), profondeur_max));
+        }
+    }
+}
+
+/// Sélection envoyée par pages (amont bab6289) ; la réponse à la dernière lance la copie.
+fn selectionner(
+    comm: &mut impl ProtoReqUsbsas,
+    selected: Vec<String>,
+) -> Result<proto::usbsas::ResponseSelectFiles> {
+    let mut derniere = None;
+    for page in
+        proto::usbsas::RequestSelectFiles::pages(selected, usbsas_utils::PAGE_MAX_SIZE as usize)
+    {
+        derniere = Some(comm.selectfiles(page)?);
+    }
+    derniere.ok_or_else(|| Error::User("sélection vide".into()))
+}
+
+/// Rapport d'usbsas, reçu par morceaux (amont 2786356) ; `None` si aucune opération.
+fn rapport_usbsas(
+    comm: &mut impl ProtoReqUsbsas,
+) -> io::Result<Option<proto::common::TransferReport>> {
+    let mut morceaux = proto::usbsas::ReportChunks::default();
+    while !morceaux.add(comm.report(proto::usbsas::RequestReport {
+        offset: morceaux.offset(),
+    })?)? {}
+    Ok(morceaux.into_report()?)
+}
+
 /// Parcourt la source ouverte (après `OpenPartition`) par `ReadDir`.
 pub fn inventaire(comm: &mut impl ProtoReqUsbsas) -> Result<Inventaire> {
     let mut inv = Inventaire::default();
     let mut a_voir = vec!["/".to_string()];
     let mut vus = 0usize;
     while let Some(d) = a_voir.pop() {
-        let r = comm.readdir(proto::usbsas::RequestReadDir { path: d.clone() })?;
-        for f in r.filesinfo {
+        let (entrees, profondeur_max) = lire_dossier(comm, &d)?;
+        for f in entrees {
             vus += 1;
             if vus > INVENTAIRE_MAX {
                 inv.partiel = true;
@@ -519,7 +564,7 @@ pub fn inventaire(comm: &mut impl ProtoReqUsbsas) -> Result<Inventaire> {
                 }
             }
         }
-        inv.partiel |= r.max_depth_reached;
+        inv.partiel |= profondeur_max;
     }
     Ok(inv)
 }
@@ -792,9 +837,7 @@ fn analyse_source(
         images: inv.images,
         secondes: estimation(&inv),
     });
-    comm.selectfiles(proto::usbsas::RequestSelectFiles {
-        selected: vec!["/".into()],
-    })?;
+    selectionner(comm, vec!["/".into()])?;
 
     // Suivi de l'analyseur en parallèle : usbsas reste bloqué tant qu'un mot de passe est attendu.
     let stop = Arc::new(AtomicBool::new(false));
@@ -829,10 +872,9 @@ fn analyse_source(
     stop.store(true, Ordering::Relaxed);
     let _ = watcher.join();
     let filtered = match res {
-        Ok(()) => comm
-            .report(proto::usbsas::RequestReport {})
+        Ok(()) => rapport_usbsas(comm)
             .ok()
-            .and_then(|r| r.report)
+            .flatten()
             .map(|r| r.filtered)
             .unwrap_or_default(),
         // Rien de sain parmi les fichiers de la clé : le contenu extrait des archives peut l'être.
@@ -1054,23 +1096,19 @@ fn write_mode(
         bootable: demarrable,
     })?;
     let racine: Vec<String> = if demarrable {
-        comm.readdir(proto::usbsas::RequestReadDir { path: "/".into() })?
-            .filesinfo
+        lire_dossier(comm, "/")?
+            .0
             .into_iter()
             .map(|f| f.path)
             .collect()
     } else {
         Vec::new()
     };
-    comm.selectfiles(proto::usbsas::RequestSelectFiles {
-        selected: selection(&racine, demarrable),
-    })?;
+    selectionner(comm, selection(&racine, demarrable))?;
     let res = wait_done(comm, ev);
-    let report = res.and_then(|_| comm.report(proto::usbsas::RequestReport {}));
+    let report = res.and_then(|_| rapport_usbsas(comm));
     let _ = comm.end();
-    let report = report?
-        .report
-        .ok_or_else(|| Error::User("rapport d'écriture absent".into()))?;
+    let report = report?.ok_or_else(|| Error::User("rapport d'écriture absent".into()))?;
     if !report.errors.is_empty() {
         return Err(Error::User(format!(
             "{} fichier(s) n'ont pas pu être écrits : {}",
