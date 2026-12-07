@@ -73,7 +73,9 @@ cles = $W/cles/sockets/$r/socket
 CF
 done
 "$P" "$W/passerelle.conf" > "$W/passerelle.log" 2>&1 & PIDS+=($!)
-sleep 1
+sleep 2
+# Écoutes prises par un autre essai entre-temps : arrêt net plutôt que dix minutes d'attente.
+kill -0 "${PIDS[-1]}" 2>/dev/null || { echo "passerelle de test arrêtée : $(tail -n 3 "$W/passerelle.log")" >&2; exit 1; }
 install -d -m 700 "$W/registre/maj"
 install -m 444 "$PUB" "$W/registre/maj/cle-bornes.pub"
 

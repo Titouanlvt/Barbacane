@@ -90,7 +90,9 @@ cp "$PKI/ca-bornes/crl.pem" "$W/crl-bornes.pem"
 ecrire_conf "$W/passerelle.conf" passerelle
 ecrire_conf "$W/console.conf" console
 "$P" "$W/passerelle.conf" > "$W/passerelle.log" 2>&1 & PIDS+=($!)
-sleep 1
+sleep 2
+# Écoutes prises par un autre essai entre-temps : arrêt net plutôt que dix minutes d'attente.
+kill -0 "${PIDS[-1]}" 2>/dev/null || { echo "passerelle de test arrêtée : $(tail -n 3 "$W/passerelle.log")" >&2; exit 1; }
 
 OVMF=/usr/share/ovmf/OVMF.fd
 tpm() { # ÉTAT : swtpm pour UNE exécution de QEMU (s'arrête à la déconnexion)
