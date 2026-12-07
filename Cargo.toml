@@ -100,3 +100,7 @@ debug = false
 opt-level = 3
 [profile.dev.package.blake2]
 opt-level = 3
+
+# Crates corrigées (comme l'amont usbsas, [patch.crates-io]) : copies dans noyau/, sans dépendance git.
+[patch.crates-io]
+fscommon = { path = "noyau/fscommon" }
