@@ -99,7 +99,7 @@ impl IntegrationTester {
 
         // Start usbsas
         //env::set_var("RUST_LOG", "error");
-        let usbsas = UsbsasChildSpawner::new("usbsas-usbsas")
+        let usbsas = UsbsasChildSpawner::new("usbsas")
             .args(&["-c", &conf_file])
             .spawn::<ComRqUsbsas>()
             .expect("can't spawn usbsas");
@@ -166,7 +166,7 @@ impl IntegrationTester {
         }
 
         // start new usbsas
-        self.usbsas = UsbsasChildSpawner::new("usbsas-usbsas")
+        self.usbsas = UsbsasChildSpawner::new("usbsas")
             .args(&["-c", conf_file])
             .spawn::<ComRqUsbsas>()
             .expect("can't spawn usbsas");
@@ -245,7 +245,7 @@ impl IntegrationTester {
 
         loop {
             let resp = self.usbsas.comm.recv_status()?;
-            if resp.status == Status::AllDone.into() {
+            if resp.status == i32::from(Status::AllDone) {
                 break;
             }
         }
@@ -338,7 +338,7 @@ impl IntegrationTester {
         })?;
         loop {
             let resp = self.usbsas.comm.recv_status()?;
-            if resp.status == Status::AllDone.into() {
+            if resp.status == i32::from(Status::AllDone) {
                 break;
             }
         }
@@ -501,7 +501,7 @@ impl IntegrationTester {
 
         loop {
             let resp = self.usbsas.comm.recv_status()?;
-            if resp.status == Status::AllDone.into() {
+            if resp.status == i32::from(Status::AllDone) {
                 break;
             }
         }
@@ -555,7 +555,7 @@ impl IntegrationTester {
 
         loop {
             let resp = self.usbsas.comm.recv_status()?;
-            if resp.status == Status::AllDone.into() {
+            if resp.status == i32::from(Status::AllDone) {
                 break;
             }
         }
@@ -623,7 +623,7 @@ impl IntegrationTester {
 
         loop {
             let resp = self.usbsas.comm.recv_status()?;
-            if resp.status == Status::AllDone.into() {
+            if resp.status == i32::from(Status::AllDone) {
                 break;
             }
         }
@@ -661,7 +661,7 @@ impl IntegrationTester {
 
         loop {
             let resp = self.usbsas.comm.recv_status()?;
-            if resp.status == Status::AllDone.into() {
+            if resp.status == i32::from(Status::AllDone) {
                 break;
             }
         }

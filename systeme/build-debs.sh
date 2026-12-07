@@ -46,10 +46,10 @@ fi
 # porter une révision supérieure, sinon apt considère le paquet déjà installé et ne fait rien.
 REV_ARGS=(--deb-revision "${DEB_REVISION:-1}")
 rm -f "$CARGO_TARGET_DIR"/debian/*.deb
-cargo build --release --locked -p usbsas-usbsas -p usbsas-net -p usbsas-cmdexec -p usbsas-dev2scsi \
+cargo build --release --locked -p usbsas -p usbsas-net -p usbsas-cmdexec -p usbsas-dev2scsi \
     -p usbsas-files2fs -p usbsas-files2tar -p usbsas-local2files -p usbsas-fs2dev -p usbsas-identifier \
     -p usbsas-scsi2files -p usbsas-tar2files -p usbsas-usbdev -p usbsas-hid
-cargo-deb --no-build "${REV_ARGS[@]}" -p usbsas-usbsas
+cargo-deb --no-build "${REV_ARGS[@]}" -p usbsas
 cargo-deb --no-build "${REV_ARGS[@]}" -p usbsas-hid
 cargo build --release --locked -p barbacane-client -p barbacane-analyzer -p barbacane-admind -p barbacane-optique
 # Zone de démarrage Ventoy de confiance (clés démarrables reconstruites) : empreinte vérifiée

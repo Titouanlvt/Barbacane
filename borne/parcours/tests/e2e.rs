@@ -131,7 +131,7 @@ struct Env {
 }
 
 fn setup(dir: &Path) -> Env {
-    let bin = repo().join("target/release/usbsas-usbsas");
+    let bin = repo().join("target/release/usbsas");
     assert!(
         bin.exists(),
         "{} absent : lancer tests/phase1-mock.sh d'abord",
@@ -239,7 +239,7 @@ contain = ["autorun.inf"]
 }
 
 fn session(env: &Env) -> UsbsasChild<ComRqUsbsas> {
-    UsbsasChildSpawner::new("usbsas-usbsas")
+    UsbsasChildSpawner::new("usbsas")
         .args(&["-c", env.conf.to_str().unwrap()])
         .spawn::<ComRqUsbsas>()
         .unwrap()

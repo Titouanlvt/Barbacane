@@ -8,4 +8,4 @@ cargo build --release --all --features mock,integration-tests
 # récents (build-dir séparé) : on lui donne son chemin (le test usbsas reste inchangé).
 CIBLE="${CARGO_TARGET_DIR:-$PWD/target}/release"
 env "CARGO_BIN_EXE_usbsas-analyzer-server=$CIBLE/usbsas-analyzer-server" \
-    cargo test --release -p usbsas-usbsas --features integration-tests
+    cargo test --release -p usbsas --features integration-tests
