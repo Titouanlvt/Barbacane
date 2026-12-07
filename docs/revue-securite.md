@@ -18,7 +18,7 @@ dangereux vers la sortie), **élevé** (compromission de la borne avec un geste 
 | S-03 | moyen | Le premier PIN saisi devient le PIN : borne livrée « ouverte » | documenté |
 | S-04 | moyen | Noms de sortie issus d'archives non normalisés (contrôle, longueur) | à démontrer (étape 4) |
 | S-05 | faible | Enrôlement par n° de série (copiable), contrôlé par l'interface seule | documenté |
-| S-06 | faible | Souris acceptée sur tous les ports (`ports_hid` non réglé) | documenté |
+| S-06 | faible | Souris acceptée sur tous les ports (`ports_hid` non réglé) | **réduit** (v2.5.1, usbsas 0.3.5) ; réglage des ports à faire sur chaque modèle |
 | S-07 | faible | API locale de l'analyseur sans authentification | documenté |
 | S-08 | faible | Fichiers sains de la dernière session conservés sur disque jusqu'à la suivante | corrigé (v2.5.0) |
 
@@ -81,6 +81,19 @@ ramené à moyen après essai (voir ci-dessous), est corrigé aussi.
 - Clavier : aucune frappe possible. `hid-user` ne transmet que mouvements et boutons (`uinput`
   n'active aucune touche), les pilotes HID et PS/2 du noyau sont bloqués (`noyau/usbsas-hid/assets/hid.conf`).
   Preuve sur la borne : [docs/preuves/2026-11-18-rapide](preuves/2026-11-18-rapide/README.md).
+- v2.5.1 (reprise d'usbsas 0.3.5, `ca019d5`) : risque **réduit**, pas supprimé.
+  - au plus **3 périphériques HID** servis à la fois (`dd51be1`) : un périphérique piégé qui
+    multiplie les interfaces HID ne lance plus autant de `hid-user` qu'il veut ;
+  - `hid-user` applique seccomp **avant** de lire le descripteur de rapport (`5fb92be`) ; le filtre
+    vérifie les types d'événements, boutons et axes déclarés (aucune touche de clavier possible) ;
+    une vingtaine de correctifs contre les descripteurs hostiles (collections déséquilibrées,
+    identifiants de rapport invalides, plages logiques qui débordent, descripteurs jusqu'à 4 Kio,
+    rapports invalides ignorés au lieu de quitter) et des tests sur des descripteurs aléatoires ;
+  - avertissement dans le journal à chaque démarrage tant que `ports_hid` n'est pas réglé
+    (`4922733`) : « no HID port configured … HID devices are accepted on every USB port ».
+  - Reste : une souris piégée sur un port quelconque peut toujours cliquer comme un utilisateur ;
+    la mesure complète demeure de relever le port de la souris sur chaque modèle de borne et de
+    renseigner `ports_hid` (les ports dépendent du matériel : aucune valeur par défaut sûre).
 
 ### S-07 — faible — API locale de l'analyseur
 - `127.0.0.1:8042` sans authentification (préparation, armement de l'import). Atteignable seulement

@@ -203,3 +203,23 @@ Pris sans l'utilisateur, selon la consigne « sécurité d'abord » ; détail : 
   ancien certificat révoqué « remplacé » ; validation par un seul exploitant, comme un enrôlement.
 - **Serveur 2.4.0 → 2.5.0** : `barbacane-cles initialiser … secours` (clé d'échange), sans autre
   changement.
+
+## 07/12/2026 — v2.5.1 (reprise d'usbsas 0.3.5, dependabot), choix de Claude à valider
+- **Renommage amont suivi** : crate et binaire `usbsas` (`/usr/libexec/usbsas`) au lieu de
+  `usbsas-usbsas`, pour rester au plus près de l'amont ; le paquet garde le nom `usbsas-server`.
+- **Version des paquets du noyau = version de Barbacane** (héritage `[workspace.package]`, comme
+  l'amont unifie les siennes) : `usbsas-server` 0.3.4 → 2.5.1, `usbsas-hid` 0.5.0 → 2.5.1. La version
+  amont 0.3.5 aurait fait redescendre `usbsas-hid` (refus d'apt à la mise à jour).
+- **Crates corrigées copiées** (`noyau/ntfs`, `noyau/bootsector`, en plus de `noyau/fscommon`) aux
+  révisions épinglées par l'amont, plutôt que des dépendances git (dépôt autonome).
+- **Valeurs des nouvelles options** : `max_disk_images = 0` (ajouté par le `postinst` des bornes
+  mises à jour), `max_entries` 100 000 par défaut, `write_dest = false` maintenu (D2),
+  suppression des fichiers de travail au démarrage active.
+- **Mémoire du service usbsas** : l'amont fixe `MemoryHigh=3G`/`MemoryMax=4G` ; la borne garde
+  `MemoryMax=8G` et met `MemoryHigh=7G`.
+- **S-06 « réduit » et non « corrigé »** : la limite de 3 périphériques HID et l'avertissement ne
+  remplacent pas le réglage de `ports_hid` sur chaque modèle (aucune valeur sûre par défaut).
+- **Exception RUSTSEC-2026-0253** (lru 0.16 tiré par cryoglyph d'iced, sans version corrigée) dans
+  `.cargo/audit.toml`, à réexaminer à la prochaine version d'iced.
+- Non repris : client graphique amont, TLS de l'analyseur amont, ISO live, constructions
+  reproductibles de l'amont (Docker, `cargo-deb` épinglé) ; voir `docs/noyau/ecarts.md`.

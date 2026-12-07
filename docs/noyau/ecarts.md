@@ -1,21 +1,74 @@
 # Écarts du noyau par rapport à usbsas (CEA)
 
-Base : `cea-sec/usbsas`, commit `c75c7eb` (branche `main` du 21/11/2026), depuis la v2.0.3.
-Base précédente : `69ebcf4` (usbsas-usbsas 0.3.4) ; les 151 commits amont intermédiaires ont été rejoués
-un par un sur le noyau (commits « noyau : reprise amont <commit> », v2.0.3), sauf :
-- la réécriture de `usbsas-analyzer-server` (`14dfd4c`, `fd9746f`, `82f28b8`) : la borne a son propre
-  analyseur (`borne/analyzer`) ; l'ancien serveur ne sert qu'aux tests du noyau ;
-- `usbsas-client` (`78cf7f2`, `d662267`, `790207a`, `0cc9d50`) : interface amont non utilisée ;
-- le changement du fichier de configuration livré par le paquet usbsas (`0ad9073`, partie
-  `assets/config.toml`) : conffile remplacé sur la borne, la mise à jour signée échouait (v2.0.3) ;
-- la documentation, le README, `config.example.toml`, `debian/` et `.github/` à la racine amont, et ses
-  `Cargo.lock` (le workspace Barbacane a le sien).
-Les commits `usbsas-fsrw` du 02/11 (`5d143fd`…`47da6bc`) étaient déjà présents (écart 3) : rejeu vide,
-seuls les retraits de features par défaut (`518da6d`, `272eab0`, `c9d3c65`) ont été ajoutés.
+Base : `cea-sec/usbsas`, commit `ca019d5` (branche `main` du 06/12/2026, usbsas 0.3.5), depuis la v2.5.1.
+Les 201 commits amont (hors fusions) depuis `c75c7eb` ont été rejoués un par un sur le noyau
+(151 commits « noyau : reprise amont <commit> », v2.5.1, même méthode que la v2.0.3 : différence de
+chaque commit limitée aux crates du noyau, appliquée par `git apply -3 --directory=noyau`). Les
+50 autres ne touchent que des parties non reprises :
+- `usbsas-client` (16 commits : durcissement du service, journal des actions, FAQ…) : interface amont
+  non utilisée (la borne a `borne/client`) ;
+- `usbsas-analyzer-server` (`04820e7` TLS, et sa part de `3c6fad7`, `3a9725e`, `8c1ec21`) : la borne a
+  son propre analyseur (`borne/analyzer`) ; l'ancien serveur ne sert qu'aux tests du noyau ;
+- `live-iso`, `debian/` racine, constructions reproductibles (image Docker, `cargo-deb` épinglé,
+  dates), `.github/`, `python/`, `doc/`, `Cargo.lock` et la chaîne de compilation épinglée
+  (`rust-toolchain.toml`, 1.99.1 ; Barbacane épingle 1.100.0 dans `systeme/rust/installer-rust.sh`) :
+  Barbacane construit ses paquets par `systeme/build-debs.sh` et son ISO par `systeme/iso/` ;
+- le `Cargo.toml` racine amont : ses changements sont reportés à la main dans celui du workspace
+  (renommage `usbsas-usbsas` → `usbsas`, `[workspace.package]`, `[patch.crates-io]`, voir plus bas) ;
+- `usbsas/assets/config.toml` (rapports écrits par défaut, FAQ, `max_entries`…) : fichier ajouté au
+  noyau pour le test des filtres qui le lit, mais **non installé** : le paquet garde
+  `../config.example.toml` (conffile inchangé, voir v2.0.3), la borne installe le sien
+  (`systeme/etc/config.toml`).
 
-Le code usbsas n'est modifié que par les écarts listés ci-dessous (commits dédiés). Le noyau est dans `noyau/`, le code de la borne dans `borne/`.
-Ajouts hors code : `docs/`, `.github/workflows/barbacane.yml`. `fscommon` est vendu dans `noyau/fscommon`
-(dépôt autonome : `path = "../fscommon"` au lieu de la dépendance git amont, même révision `8970625`).
+Conflits résolus à la main pendant le rejeu (note dans chaque commit) : `8e32939` (écart 2, seuls
+nos commentaires différaient), `8e026ef` et `400181c` (écart 12, réécrit), `2c22fa4` (renommage
+suivi dans Barbacane), `33f4326` (test de l'écart 14), `022e9f8` (fscommon), `cca6fa2` (écart 12).
+
+Bases précédentes : `c75c7eb` (21/11/2026, v2.0.3) ; `69ebcf4` (usbsas-usbsas 0.3.4), dont les 151
+commits amont jusqu'à `c75c7eb` ont été rejoués en v2.0.3, sauf la réécriture de
+`usbsas-analyzer-server` (`14dfd4c`, `fd9746f`, `82f28b8`), `usbsas-client` (`78cf7f2`, `d662267`,
+`790207a`, `0cc9d50`), le conffile du paquet (`0ad9073`, partie `assets/config.toml` : la mise à jour
+signée échouait), la documentation, `debian/`, `.github/` et `Cargo.lock`. Les commits
+`usbsas-fsrw` du 02/11 (`5d143fd`…`47da6bc`) étaient déjà présents (écart 3).
+
+## Différences hors code (v2.5.1)
+- **Renommage amont `usbsas-usbsas` → `usbsas`** (`2c22fa4`) suivi : crate `noyau/usbsas`, binaire
+  `/usr/libexec/usbsas` ; le paquet garde son nom `usbsas-server` (service et surcharge Barbacane
+  inchangés). `systeme/build-debs.sh`, `tests/phase1-mock.sh`, `tests/ui/env.sh`,
+  `tests/garde-fou/scripts.sh`, `borne/parcours/tests/e2e.rs` suivent.
+- **Versions unifiées** (`3c6fad7`) : les crates du noyau héritent de `[workspace.package]`, donc de
+  la version de Barbacane (2.5.1) et non de 0.3.5 ; les paquets `usbsas-server` (0.3.4) et
+  `usbsas-hid` (0.5.0) passent à 2.5.1, toujours croissants pour apt (la 0.3.5 amont aurait fait
+  redescendre `usbsas-hid`).
+- **Crates corrigées** (`705197d`, `022e9f8`, `ca94e13`) : l'amont remplace `ntfs`, `fscommon` et
+  `bootsector` de crates.io par des dépôts git (`[patch.crates-io]`) ; Barbacane, dépôt autonome,
+  en garde des copies relues : `noyau/ntfs` (losynix/ntfs `eaf00fa`), `noyau/bootsector`
+  (losynix/bootsector `e0af534`), `noyau/fscommon` (`8970625`), chacune avec son `PROVENANCE.md`,
+  hors workspace. `usbsas-fsrw` déclare `fscommon = "0.1"` comme l'amont ; `usbsas-files2fs` garde le
+  chemin `../fscommon` (l'amont y garde la dépendance git).
+- **Service `usbsas-server` durci par l'amont** (`31d292a`, `3a9725e`, `8c1ec21`, `fa7f293` :
+  `DevicePolicy=closed`, `NoExecPaths`, `SystemCallFilter`, `MemoryDenyWriteExecute`, `UMask=0077`,
+  limites de débit des journaux…) : repris tel quel ; la surcharge Barbacane
+  (`systeme/systemd/usbsas-server.service.d/barbacane.conf`) garde `UMask=0007`, `MemoryMax=8G` et
+  ajoute `MemoryHigh=7G` (amont : 3G/4G, trop peu pour une clé de plusieurs Go).
+
+## Options amont par défaut et valeurs de la borne (v2.5.1)
+| Option (commit amont) | Défaut amont | Borne | Raison |
+|---|---|---|---|
+| `[report] write_local` activé dans le fichier livré (`d0bc79e`) | fichier livré seulement | inchangé (`write_dest = false`) | le rapport usbsas porte les noms des fichiers : jamais écrit sur la clé de sortie (D2) ; `write_local` ne sert qu'au client amont, non installé ; la borne écrit ses propres rapports |
+| `max_entries` (`b806053`) | 100 000 | 100 000 (défaut) | au-delà, transfert refusé ; l'analyseur a ses propres limites |
+| `max_disk_images` (`d53eb34`) | 3 | **0** | la borne ne demande jamais d'image disque (menu Outils du client amont) : refusée ; ajouté par le `postinst` sur les bornes mises à jour |
+| suppression des fichiers de travail au démarrage (`7a89ae6`) | si `keep_tmp_files` faux | actif (`keep_tmp_files = false`) | une session tuée (seccomp, mémoire) ne laisse plus de fichiers d'utilisateur |
+| options inconnues refusées (`fadb01d`) | toujours | — | test `borne/parcours/tests/config_usbsas.rs` : le fichier de la borne, et celui d'une borne ancienne complété par le `postinst`, sont acceptés |
+| 3 périphériques HID au plus (`dd51be1`) | fixe (`MAX_HID_USERS`) | 3 | voir S-06 dans `docs/revue-securite.md` |
+| avertissement si `ports_hid` non réglé (`4922733`) | journal au démarrage | journal | ports à relever sur chaque modèle (S-06) |
+
+## Écarts devenus inutiles (v2.5.1)
+- **2** (délais USB alignés sur Linux) : notre PR cea-sec/usbsas #685, fusionnée (`8e32939`) ;
+  le code est identique, seuls nos commentaires différaient.
+- **13** (`ppoll`/`poll` dans le fil udev) : notre PR #686, fusionnée (`4fd7ad4`) ; après
+  `c804a93` (énumération dans un fil dédié), notre bloc faisait double emploi et a été retiré
+  (`usbsas-sandbox/src/usbdev.rs` identique à l'amont).
 
 ## Écarts devenus inutiles (v2.0.3)
 - **1** (seccomp masqué) : identique à l'amont `6bd82f1` (+ `b7a8406`) ; plus aucune différence de code.
@@ -25,10 +78,16 @@ Ajouts hors code : `docs/`, `.github/workflows/barbacane.yml`. `fscommon` est ve
 - **10** (étiquette FAT12/16) : identique à l'amont `893c004`, version amont reprise.
 Leurs sections ci-dessous sont gardées pour l'historique.
 
-## Écarts restants (v2.1.0)
-2 (délais USB), 4 (preinst Proxmox), 5 (dossier local analysé), 6 (allow bindgen), 7 (ISO hybride,
-réécrit sur `is_iso9660` amont), 9 (Ventoy, suit le renommage amont `scsi_write`), 11 (RewriteImage),
-12 (http de bouclage), 13 (ppoll dans usbdev), 14 (image officielle portée comme fichier, v2.1.0).
+## Écarts restants (v2.5.1)
+4 (preinst Proxmox), 5 (dossier local analysé), 6 (allow bindgen ; l'amont `2d7737e` en ajoute un
+autre, le nôtre reste nécessaire), 7 (ISO hybride), 9 (Ventoy ; champ `bootable` ajouté aux tests
+amont qui construisent `RequestInitTransfer`), 11 (RewriteImage), 12 (http de bouclage, réécrit en
+v2.5.1 : constructeur `HttpClient::for_url`), 14 (image officielle portée comme fichier ; son test
+gardé à côté du module de tests amont de `usbsas-config`).
+
+Le code usbsas n'est modifié que par les écarts listés ci-dessous (commits dédiés). Le noyau est dans `noyau/`, le code de la borne dans `borne/`.
+Ajouts hors code : `docs/`, `.github/workflows/barbacane.yml`, les copies `noyau/fscommon`,
+`noyau/ntfs` et `noyau/bootsector` (voir « Différences hors code »).
 
 ## Écarts appliqués
 
@@ -39,7 +98,7 @@ réécrit sur `is_iso9660` amont), 9 (Ventoy, suit le renommage amont `scsi_writ
 - Correctif (`usbsas-sandbox/src/*.rs`) : toutes les comparaisons de l'argument 0 (descripteur) passent en
   `Cmp::MaskedEq` avec masque `0xffffffff` (le noyau ne lit que 32 bits pour un `int`). À proposer au CEA en PR.
 
-### 2. Délais USB alignés sur Linux (`usbsas-mass-storage`, `usbsas-scsi`)
+### 2. Délais USB alignés sur Linux (`usbsas-mass-storage`, `usbsas-scsi`) — repris par l'amont (`8e32939`), retiré en v2.5.1
 - Symptômes, sur une clé lente (Phison 13fe:4200, ~1 à 4 Mo/s) pendant un blanchiment :
   1. après 27 min d'effacement : « timed out reading CSW, retrying (1/3) … (2/3) » puis
      « usb error during status stage: Operation timed out » ;
@@ -71,7 +130,7 @@ réécrit sur `is_iso9660` amont), 9 (Ventoy, suit le renommage amont `scsi_writ
 - Contexte : incident du 15/11/2026 ([../incident-proxmox.md](../incident-proxmox.md)). Ces paquets
   posent des règles udev et modprobe (`usbsas-hid` : `hid.conf`, `99-usbsas-hid.rules`) qui
   rendraient un hyperviseur inutilisable s'ils y étaient installés par erreur.
-- Correctif : `noyau/usbsas-usbsas/debian/preinst` et `noyau/usbsas-hid/debian/preinst` (nouveaux,
+- Correctif : `noyau/usbsas/debian/preinst` (ex-`usbsas-usbsas`) et `noyau/usbsas-hid/debian/preinst` (nouveaux,
   aucun code Rust touché) sortent en erreur si `/etc/pve` existe, avant la copie des fichiers.
 - Test : `tests/garde-fou/paquets.sh` (VM de test ; CI : `tests/garde-fou/ci-workflows.patch`). Spécifique à Barbacane, pas à proposer au CEA.
 
@@ -133,7 +192,7 @@ réécrit sur `is_iso9660` amont), 9 (Ventoy, suit le renommage amont `scsi_writ
     partition 1 active, partition 2 type 0xEF), `core.img` à partir du secteur 1 et
     `ventoy.disk.img` dans `VTOYEFI` — mêmes emplacements que `Ventoy2Disk.sh` en mode MBR.
 - Limite : table MBR, donc clés de 2 Tio au plus (`ventoy::part2_start` refuse au-delà).
-- Tests : `usbsas-usbsas/src/ventoy.rs` (disposition, découpage) ; `tests/proxmox/preuve.sh`,
+- Tests : `usbsas/src/ventoy.rs` (disposition, découpage) ; `tests/proxmox/preuve.sh`,
   étape `ventoy` (clé reconstruite comparée octet par octet à la version embarquée, puis démarrée
   dans une VM).
 
@@ -162,7 +221,7 @@ réécrit sur `is_iso9660` amont), 9 (Ventoy, suit le renommage amont `scsi_writ
 - Tests : `states.rs` (`image_reconnue_a_la_bonne_frontiere`, `bitvec_des_premiers_secteurs`),
   `parcours` (`liste_images_lue`).
 
-### 12. http en clair accepté vers une adresse de bouclage seulement (`usbsas-net/src/lib.rs`, v2.0.3)
+### 12. http en clair accepté vers une adresse de bouclage seulement (`usbsas-net/src/lib.rs`, v2.0.3, réécrit en v2.5.1)
 - Constat : l'amont (`de888f1`, `ea238ef`) impose https et TLS 1.3 à l'analyseur, au téléversement et
   au téléchargement, sauf construction avec la feature `allow-http`. L'analyseur de la borne écoute
   `http://127.0.0.1:8042` : usbsas-analyzer aurait refusé toute analyse.
@@ -170,10 +229,18 @@ réécrit sur `is_iso9660` amont), 9 (Ventoy, suit le renommage amont `scsi_writ
   accepte seulement `http://` vers une adresse IP de bouclage (127.0.0.0/8, `::1`, pas de nom
   `localhost`) ; pour une telle URL le client ne suit aucune redirection. Toute autre URL : https et
   TLS 1.3 comme en amont.
-- Test : `usbsas-net` `url_scheme` (cas de bouclage, `localhost`, IP privée, nom piège) ; phase 1 et e2e
-  (analyseur sur 127.0.0.1).
+- v2.5.1 : l'amont (`400181c`) sépare `check_url_scheme(url, allow_http)` et `HttpClient::with_http`
+  (http permis en tests unitaires). L'écart est réécrit dessus sans toucher à `HttpClient::new` ni aux
+  tests amont : `check_url` passe `ALLOW_HTTP || is_loopback_http(url)`, et le nouveau constructeur
+  `HttpClient::for_url` (utilisé par l'analyseur, le téléversement et le téléchargement) construit un
+  client sans https imposé ni redirection pour une URL de bouclage, sinon `new` (https, TLS 1.3).
+  Le téléchargement construit son client avec l'URL de la configuration (l'URL vient maintenant de
+  la requête, `8e026ef`) : une URL de bouclage dans la requête avec une configuration https reste
+  refusée (`https_only`).
+- Test : `usbsas-net` `loopback_tests::loopback_http` (bouclage, `localhost`, IP privée, nom piège,
+  refus sans `ALLOW_HTTP`) ; phase 1 et e2e (analyseur sur 127.0.0.1).
 
-### 13. `ppoll`/`poll` autorisés dans le fil udev d'usbdev (`usbsas-sandbox/src/usbdev.rs`, v2.0.1)
+### 13. `ppoll`/`poll` autorisés dans le fil udev d'usbdev (`usbsas-sandbox/src/usbdev.rs`, v2.0.1) — repris par l'amont (`4fd7ad4`), retiré en v2.5.1
 - Constat (v2.0.1, `874c334`) : libudev attend parfois avec `ppoll` pendant l'énumération (au
   démarrage) ; le processus était tué (SIGSYS, appel 271) par intermittence. Écart présent depuis la
   v2.0.1 mais absent de cette liste ; ajouté lors de la revue v2.0.3. Proposé au CEA (branche
