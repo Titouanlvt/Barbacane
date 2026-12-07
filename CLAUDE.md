@@ -92,6 +92,12 @@ Un seul workspace Cargo ; `.cargo/config.toml` fait pointer `USBSAS_BIN_PATH` su
   (interblocage, test figé 17 h le 01/12).
 - Banc serveur v2.3.0 : `MDP_ADMIN=…` active `tests/serveur/qemu-journal.sh` (console série en root,
   horloge de la VM avancée, collecteur Syslog de test sur l'hôte du banc via guestfwd 10.0.3.100).
+- Noyau usbsas 0.3.5 (v2.5.1, base amont `ca019d5`) : crate et binaire `usbsas` (ex-`usbsas-usbsas`),
+  paquet toujours `usbsas-server` ; **toute option inconnue de `/etc/usbsas/config.toml` empêche usbsas
+  de démarrer** (test `borne/parcours/tests/config_usbsas.rs`) ; protocole par pages (ReadDir,
+  SelectFiles, Report) ; crates corrigées copiées dans `noyau/{fscommon,ntfs,bootsector}`.
+  Reprise de l'amont : rejouer chaque commit (`git diff C^ C -- 'usbsas*'` puis
+  `git apply -3 --directory=noyau`), jamais `format-patch -1 -- chemins` (prend un autre commit).
 
 ## Travail autonome (règles de l'utilisateur, 17/11/2026)
 - Toute commande longue : `timeout`, en arrière-plan avec journal dans `/root/BARBACANE/logs/`,
