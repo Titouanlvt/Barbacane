@@ -291,6 +291,10 @@ pub fn conf_parse(conf_str: &str) -> io::Result<Config> {
 }
 
 #[cfg(test)]
+mod tests;
+
+/// Barbacane (écart n° 14)
+#[cfg(test)]
 mod tests_official_images {
     use super::parse_official_images;
 
