@@ -1,0 +1,9 @@
+barbacane-cles : rôle=console pid=1307 uid=999 CRL Administrateurs n°2 : 1 révocation(s) dont 0 nouvelle(s)
+barbacane-cles : rôle=passerelle pid=1279 uid=999 signatures TLS : 1
+barbacane-cles : rôle=passerelle pid=1279 uid=999 signatures TLS : 2
+barbacane-cles : rôle=console pid=1307 uid=999 signatures TLS : 4
+barbacane-cles : rôle=console pid=1307 uid=999 signatures TLS : 8
+barbacane-cles : rôle=console pid=1307 uid=999 signatures TLS : 16
+barbacane-cles : rôle=console pid=1307 uid=999 signatures TLS : 32
+barbacane-cles : rôle=console pid=1307 uid=999 émission borne série=6dd00015d76464ccfc46ea9fa56cec85 site=labo uuid=cc262091-7f94-4a4d-bede-7b1b33dd9a58 nom=borne-banc demande_sha256=973e91b9f6a7d384abc5d782f448e4032924fc492986a0869c27ec55bf67fd6a
+barbacane-cles : rôle=passerelle pid=1279 uid=999 signatures TLS : 64

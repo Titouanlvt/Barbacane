@@ -1,0 +1,16 @@
+86
+validation-refusee:auto-validation:ceddbc6b9e0a5ea36fdc1c1d91afd238
+validation-refusee:auto-validation:2dd7ee7f4c2d3e93c72f447326bbfef0
+secours-deposee:cc262091-7f94-4a4d-bede-7b1b33dd9a58
+cle-secours-refusee
+demande:cle-secours:cc262091-7f94-4a4d-bede-7b1b33dd9a58:2c3356ad49b2c5a626e1db9801f95a85
+validation-refusee:auto-validation:2c3356ad49b2c5a626e1db9801f95a85
+cle-secours:cc262091-7f94-4a4d-bede-7b1b33dd9a58:2c3356ad49b2c5a626e1db9801f95a85
+cle-secours-ouverte:cc262091-7f94-4a4d-bede-7b1b33dd9a58:admin-01
+cle-secours-refusee
+cle-secours-telechargee:cc262091-7f94-4a4d-bede-7b1b33dd9a58
+cle-secours-refusee
+validation-refusee:auto-validation:5e3fa7d1987befa4f732285ca1727762
+/var/lib/barbacane-serveur/svc/etat/registre/audit.jsonl:0
+/var/lib/barbacane-serveur/svc/etat/registre/secours/cc262091-7f94-4a4d-bede-7b1b33dd9a58.json:0
+barbacane-cles : rôle=console pid=1307 uid=999 ouverture d'une clé de secours de borne luks=0b4a3d6e-1f2a-4c5d-8e9f-a0b1c2d3e4f5 chiffre_sha256=100d1cf642b7ca1801c55c5dedcc58a6e44ee87b98b2650cca6adc47ebb52ef7

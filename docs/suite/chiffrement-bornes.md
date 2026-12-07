@@ -109,8 +109,9 @@ du parc, au niveau de l'export de la quarantaine.
 2. La clé est obtenue dans la Console (§3) puis saisie : la borne démarre.
 3. Dans l'administration de la borne (PIN), page **Serveur** : « Disque : démarré par la clé de
    secours » → **Sceller au TPM**, saisir la même clé : le disque est scellé au TPM dans l'état de
-   démarrage actuel (`barbacane-disque resceller`, nouveau jeton TPM2 sur le PCR 7, anciens jetons
-   effacés).
+   démarrage actuel (`barbacane-disque resceller` : anciens jetons TPM2 effacés D'ABORD, puis
+   nouveau jeton sur le PCR 7, contrôlé ; `systemd-cryptenroll` ne réinscrit pas un jeton dont les
+   PCR sont identiques, même scellé par un autre TPM, constaté au banc).
 4. La clé saisie a été vue : une **nouvelle** clé de secours est aussitôt créée, déposée au
    serveur, et l'ancienne effacée du disque.
 
