@@ -64,7 +64,7 @@ parcours_secours() {
 # Contrôles du journal (console série en root : après connexion_console du parcours journal).
 parcours_secours_audit() {
     local cle; cle=$(cat "$W/secours-cle-banc.txt" 2>/dev/null) || { echec "secours : parcours non fait"; return 1; }
-    racine "grep -c . /var/lib/barbacane-serveur/svc/etat/registre/audit.jsonl; grep -o 'cle-secours[a-z-]*:[^\"]*\\|secours-deposee:[^\"]*\\|validation-refusee:auto-validation:[^\"]*\\|demande:cle-secours:[^\"]*' /var/lib/barbacane-serveur/svc/etat/registre/audit.jsonl | tail -n 12; grep -c '$cle' /var/lib/barbacane-serveur/svc/etat/registre/audit.jsonl /var/lib/barbacane-serveur/svc/etat/registre/secours/*.json; journalctl -q -o cat -u barbacane-cles | grep 'clé de secours' | tail -n 2"
+    racine "grep -c . /var/lib/barbacane-serveur/svc/etat/registre/audit.jsonl; grep -o 'cle-secours[a-z-]*[^\"]*\\|secours-deposee:[^\"]*\\|validation-refusee:auto-validation:[^\"]*\\|demande:cle-secours:[^\"]*' /var/lib/barbacane-serveur/svc/etat/registre/audit.jsonl | tail -n 12; grep -c '$cle' /var/lib/barbacane-serveur/svc/etat/registre/audit.jsonl /var/lib/barbacane-serveur/svc/etat/registre/secours/*.json; journalctl -q -o cat -u barbacane-cles | grep 'clé de secours' | tail -n 2"
     cp "$SORTIE" "$W/audit-secours.txt"
     for a in "secours-deposee:" "demande:cle-secours:" "validation-refusee:auto-validation:" "cle-secours-ouverte:" "cle-secours-telechargee:" "cle-secours-refusee"; do
         grep -q "$a" "$SORTIE" || { echec "audit : « $a » absent"; return 1; }
