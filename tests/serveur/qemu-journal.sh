@@ -225,6 +225,11 @@ parcours_journal() {
         || echec "conservation : demande $code, auto-validation $code2, validation $code3"
     # 7. Console série : sauvegarde, horloge avancée, purges.
     connexion_console || return
+    # v2.5.0 : journal de la clé de secours, avant les changements d'horloge (rotation et purge des
+    # segments d'audit).
+    if declare -F parcours_secours_audit >/dev/null; then
+        parcours_secours_audit || echec "contrôle du journal de la clé de secours interrompu"
+    fi
     J=/var/lib/barbacane-serveur/svc/etat/registre
     PUB=/etc/barbacane-serveur/audit/cle-audit.pub
     racine "mkdir -p /mnt/support && mount /dev/vdb /mnt/support && barbacane-sauvegarde cles-destinataire /root/coffre --sans-phrase >/dev/null && cp /root/coffre/destinataire.pem /etc/barbacane-serveur/sauvegarde/ && barbacane-sauvegarde creer --destination /mnt/support" 180

@@ -334,7 +334,6 @@ if [ -n "$PKI" ]; then
             # shellcheck source=tests/serveur/qemu-cles.sh
             . "$(dirname "$0")/qemu-cles.sh"
             parcours_cles || echec "parcours clés interrompu"
-            parcours_secours_audit || echec "contrôle du journal de la clé de secours interrompu"
         fi
     fi
 fi

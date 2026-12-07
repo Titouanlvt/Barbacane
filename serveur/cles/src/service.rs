@@ -768,6 +768,10 @@ impl Service {
         };
         if uid != attendu {
             journal(role, pid, uid, "REFUS : compte non admis sur cette socket");
+            // Requête lue (bornée, 1 s) avant la réponse : sinon l'appelant, encore en train
+            // d'écrire, reçoit « Broken pipe » au lieu du refus (course vue au banc du 07/12).
+            let _ = s.set_read_timeout(Some(Duration::from_secs(1)));
+            let _ = lire::<serde_json::Value>(&mut s);
             let _ = ecrire(
                 &mut s,
                 &Reponse::Erreur {
