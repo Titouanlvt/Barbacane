@@ -37,9 +37,8 @@ signée échouait), la documentation, `debian/`, `.github/` et `Cargo.lock`. Les
   inchangés). `systeme/build-debs.sh`, `tests/phase1-mock.sh`, `tests/ui/env.sh`,
   `tests/garde-fou/scripts.sh`, `borne/parcours/tests/e2e.rs` suivent.
 - **Versions unifiées** (`3c6fad7`) : les crates du noyau héritent de `[workspace.package]`, donc de
-  la version de Barbacane (2.5.1) et non de 0.3.5 ; les paquets `usbsas-server` (0.3.4) et
-  `usbsas-hid` (0.5.0) passent à 2.5.1, toujours croissants pour apt (la 0.3.5 amont aurait fait
-  redescendre `usbsas-hid`).
+  la version de Barbacane (2.5.1) et non de 0.3.5 ; le paquet `usbsas-server` passe de 0.3.4 à 2.5.1
+  (croissant pour apt). `usbsas-hid` garde sa version propre comme en amont : 0.5.0 → 0.5.1.
 - **Crates corrigées** (`705197d`, `022e9f8`, `ca94e13`) : l'amont remplace `ntfs`, `fscommon` et
   `bootsector` de crates.io par des dépôts git (`[patch.crates-io]`) ; Barbacane, dépôt autonome,
   en garde des copies relues : `noyau/ntfs` (losynix/ntfs `eaf00fa`), `noyau/bootsector`
