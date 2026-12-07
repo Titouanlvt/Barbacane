@@ -76,7 +76,7 @@ par le TPM ; migration 2.3.0 (`barbacane-migrer-2.4`, transition signée de la c
 n° 2 traité ([notes](docs/notes-de-version/v2.4.0.md), [référence](docs/suite/cles-tpm.md)).
 Choix à valider : `docs/suite/decisions.md` (01/12, v2.4.0).
 
-## v2.5.0 (branche `v250`, non fusionnée) : chiffrement des bornes
+## v2.5.0 (branche `v250`, poussée, non fusionnée) : chiffrement des bornes
 Borne en ligne : disque LUKS2 déverrouillé par le TPM 2.0 (PCR 7), installation refusée sans TPM ;
 clé de secours créée au premier enrôlement, chiffrée pour une clé d'échange née dans le TPM du
 serveur (attestée par la clé TLS, vérifiée par un processus root sans réseau), remise dans la
@@ -85,7 +85,9 @@ la clé de secours dans l'administration de la borne. S-08 corrigé (espace de t
 au démarrage, après 10 min d'abandon, borne hors service si l'effacement échoue ; swap à clé
 éphémère sur toutes les bornes). Borne hors ligne : disque inchangé. Migration 2.4.0 :
 réinstallation validée en remplacement (enrôlement conservé). ([notes](docs/notes-de-version/v2.5.0.md),
-[référence](docs/suite/chiffrement-bornes.md)). Choix à valider : `docs/suite/decisions.md` (02/12, v2.5.0).
+[référence](docs/suite/chiffrement-bornes.md)). Preuves ([dossier](docs/preuves/2026-12-07-v2.5.0/)) :
+CI locale FIN 0, banc borne en ligne (swtpm) 3/3, banc serveur 122 OK, campagne 950 57 OK, migration
+2.4.0 → 2.5.0 (voir les notes). Choix à valider : `docs/suite/decisions.md` (02/12, v2.5.0).
 
 ## Reporté après 2.0.2 (reprend les [notes v2.0.0](docs/notes-de-version/v2.0.0.md))
 - **PKI et passerelle** : ~~clés dans le TPM, refus des certificats TEST, service PKI séparé,
