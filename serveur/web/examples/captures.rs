@@ -383,6 +383,7 @@ fn main() {
                     "empreinte différente de celle de la demande : NE PAS valider, vérifier la borne",
                 ),
                 "b-s2-03",
+                &[(borne.uuid.clone(), borne.nom.clone())],
             ),
         ),
         ("revocation", pages::revocation(&ctx, &borne, None)),
