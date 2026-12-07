@@ -223,3 +223,9 @@ Pris sans l'utilisateur, selon la consigne « sécurité d'abord » ; détail : 
   `.cargo/audit.toml`, à réexaminer à la prochaine version d'iced.
 - Non repris : client graphique amont, TLS de l'analyseur amont, ISO live, constructions
   reproductibles de l'amont (Docker, `cargo-deb` épinglé) ; voir `docs/noyau/ecarts.md`.
+
+## 07/12/2026 — décisions de l'utilisateur sur les choix v2.5.1
+
+- **Validés** : renommage `usbsas-usbsas` → `usbsas` ; version des crates du noyau = version de Barbacane ; copie dans le dépôt des crates durcies `ntfs` et `bootsector` ; `max_disk_images = 0` ; mémoire du service usbsas `MemoryHigh=7G` / `MemoryMax=8G`.
+- **S-06** : classé « réduit » ; `ports_hid` à régler quand un modèle de borne matériel sera choisi.
+- **RUSTSEC-2026-0253** (lru, via iced) : exception gardée, **revue à chaque version** et retirée dès qu'un correctif existe.
