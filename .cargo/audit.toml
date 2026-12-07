@@ -3,4 +3,9 @@
 # (module PE, vérification de signatures Authenticode avec des clés PUBLIQUES).
 # L'attaque vise le déchiffrement / la signature avec une clé privée : non
 # applicable. Aucune version corrigée publiée ; à réexaminer à chaque mise à jour de yara-x.
-ignore = ["RUSTSEC-2023-0071"]
+# RUSTSEC-2026-0253 (lru < 0.18.2, utilisation après libération si un hachage ou un Drop panique
+# pendant LruCache::pop) : lru 0.16.4 n'est tiré que par cryoglyph 0.1.0 (cache de glyphes de
+# l'interface iced de la borne, dernière version publiée) ; clés et valeurs sont des glyphes
+# (hachage et Drop standard, sans panique). À réexaminer à la prochaine version d'iced (v2.5.1,
+# choix de Claude à valider).
+ignore = ["RUSTSEC-2023-0071", "RUSTSEC-2026-0253"]
