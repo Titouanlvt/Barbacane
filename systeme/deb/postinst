@@ -52,6 +52,11 @@ if [ "$1" = "configure" ] || [ "$1" = "reconfigure" ]; then
         sed -i '1i official_images = "/var/lib/barbacane/listes/images-officielles.sha256"' "$C"
     fi
 
+    # v2.5.1 (usbsas 0.3.5) : images disque refusées (jamais demandées par la borne)
+    if [ -f "$C" ] && ! grep -q '^max_disk_images' "$C"; then
+        sed -i '1i max_disk_images = 0' "$C"
+    fi
+
     # v2.5.0 (S-08) : swap en clair → swap chiffrée par une clé éphémère à chaque démarrage
     # (installation comme mise à jour). L'initramfs ne doit plus attendre l'ancienne swap
     # (reprise après hibernation) : régénéré si la conversion a eu lieu.
