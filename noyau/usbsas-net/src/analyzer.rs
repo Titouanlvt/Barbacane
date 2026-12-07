@@ -94,7 +94,7 @@ impl InitState {
             ]),
         )?;
         let file = File::open(&self.tarpath)?;
-        let http_client = HttpClient::new(
+        let http_client = HttpClient::for_url(
             &conf.url,
             #[cfg(feature = "authkrb")]
             conf.krb_service_name,
@@ -305,3 +305,6 @@ impl Analyzer {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;

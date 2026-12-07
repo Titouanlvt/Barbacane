@@ -188,6 +188,10 @@ fn transfer_timeout(size: u64) -> Duration {
     BASE_TIMEOUT + Duration::from_secs(size / MIN_THROUGHPUT)
 }
 
+/// Whether plain http is accepted: only when built with the `allow-http`
+/// feature, and in unit tests (which use local http servers).
+const ALLOW_HTTP: bool = cfg!(any(test, feature = "allow-http"));
+
 /// Barbacane (écart n° 12) : plain http to a loopback IP address (127.0.0.0/8,
 /// ::1). The kiosk's analyzer listens on 127.0.0.1 only; nothing leaves the
 /// machine, so TLS brings nothing there. Host names (`localhost`) don't count.
@@ -202,13 +206,14 @@ pub(crate) fn is_loopback_http(url: &str) -> bool {
     }
 }
 
-/// Check that a configured URL uses https. Plain http is only accepted when
-/// built with the `allow-http` feature, or to a loopback address (écart n° 12).
+/// Check that a configured URL uses https (see `ALLOW_HTTP`), or plain http to
+/// a loopback address (Barbacane, écart n° 12).
 pub(crate) fn check_url(url: &str) -> Result<()> {
-    if url::Url::parse(url)?.scheme() == "https"
-        || cfg!(feature = "allow-http")
-        || is_loopback_http(url)
-    {
+    check_url_scheme(url, ALLOW_HTTP || is_loopback_http(url))
+}
+
+fn check_url_scheme(url: &str, allow_http: bool) -> Result<()> {
+    if url::Url::parse(url)?.scheme() == "https" || allow_http {
         Ok(())
     } else {
         Err(Error::InsecureUrl(url.to_string()))
@@ -263,24 +268,59 @@ pub(crate) struct HttpClient {
 }
 
 impl HttpClient {
-    /// Client for `url`. Barbacane (écart n° 12) : for a loopback http URL,
+    /// Client accepting only https with TLS 1.3 (see `ALLOW_HTTP`).
+    fn new(#[cfg(feature = "authkrb")] krb_service_name: Option<String>) -> Result<Self> {
+        Self::with_http(
+            ALLOW_HTTP,
+            #[cfg(feature = "authkrb")]
+            krb_service_name,
+        )
+    }
+
+    /// Barbacane (écart n° 12) : client for `url`. For a loopback http URL,
     /// https isn't enforced but no redirect is followed (nothing can send the
-    /// client elsewhere in clear text).
-    fn new(
+    /// client elsewhere in clear text); otherwise the same as [`Self::new`].
+    fn for_url(
         url: &str,
         #[cfg(feature = "authkrb")] krb_service_name: Option<String>,
     ) -> Result<Self> {
-        let loopback = is_loopback_http(url);
+        if is_loopback_http(url) {
+            Self::build(
+                true,
+                reqwest::redirect::Policy::none(),
+                #[cfg(feature = "authkrb")]
+                krb_service_name,
+            )
+        } else {
+            Self::new(
+                #[cfg(feature = "authkrb")]
+                krb_service_name,
+            )
+        }
+    }
+
+    fn with_http(
+        allow_http: bool,
+        #[cfg(feature = "authkrb")] krb_service_name: Option<String>,
+    ) -> Result<Self> {
+        Self::build(
+            allow_http,
+            reqwest::redirect::Policy::limited(MAX_REDIRECTS),
+            #[cfg(feature = "authkrb")]
+            krb_service_name,
+        )
+    }
+
+    fn build(
+        allow_http: bool,
+        redirect: reqwest::redirect::Policy,
+        #[cfg(feature = "authkrb")] krb_service_name: Option<String>,
+    ) -> Result<Self> {
         let builder = Client::builder()
             .connect_timeout(BASE_TIMEOUT)
             .tcp_user_timeout(BASE_TIMEOUT)
-            .redirect(if loopback {
-                reqwest::redirect::Policy::none()
-            } else {
-                reqwest::redirect::Policy::limited(MAX_REDIRECTS)
-            });
-        #[cfg(not(feature = "allow-http"))]
-        let builder = if loopback {
+            .redirect(redirect);
+        let builder = if allow_http {
             builder
         } else {
             builder
@@ -477,94 +517,30 @@ impl HttpClient {
 }
 
 #[cfg(test)]
-mod tests {
+mod test_utils;
+#[cfg(test)]
+mod tests;
+
+/// Barbacane (écart n° 12)
+#[cfg(test)]
+mod loopback_tests {
     use super::*;
 
-    /// Serve one HTTP response with a body of `size` bytes, chunked (no
-    /// Content-Length) or not.
-    fn serve(size: usize, chunked: bool) -> String {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let addr = listener.local_addr().unwrap();
-        std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            let mut buf = [0u8; 1024];
-            let _ = stream.read(&mut buf);
-            let body = vec![b'a'; size];
-            if chunked {
-                let _ = stream.write_all(
-                    b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n",
-                );
-                for chunk in body.chunks(1024 * 1024) {
-                    let _ = stream.write_all(format!("{:x}\r\n", chunk.len()).as_bytes());
-                    let _ = stream.write_all(chunk);
-                    let _ = stream.write_all(b"\r\n");
-                }
-                let _ = stream.write_all(b"0\r\n\r\n");
-            } else {
-                let _ = stream.write_all(
-                    format!(
-                        "HTTP/1.1 200 OK\r\nContent-Length: {size}\r\nConnection: close\r\n\r\n"
-                    )
-                    .as_bytes(),
-                );
-                let _ = stream.write_all(&body);
-            }
-        });
-        format!("http://{addr}/")
-    }
-
     #[test]
-    fn body_limit() {
-        let max = MAX_RESP_BODY_SIZE as usize;
-        let get = |url: String| Client::new().get(url).send().unwrap();
-        // Exactly at the limit
-        let body = read_body_limited(get(serve(max, false))).unwrap();
-        assert_eq!(body.len(), max);
-        // Announced too large
-        assert!(matches!(
-            read_body_limited(get(serve(max + 1, false))),
-            Err(Error::ResponseTooLarge(_))
-        ));
-        // Not announced, too large once read
-        assert!(matches!(
-            read_body_limited(get(serve(max + 1, true))),
-            Err(Error::ResponseTooLarge(_))
-        ));
-    }
-
-    #[test]
-    fn url_scheme() {
-        assert!(check_url("https://example.org/api").is_ok());
-        assert!(check_url("not an url").is_err());
-        let http = check_url("http://example.org/api");
-        if cfg!(feature = "allow-http") {
-            assert!(http.is_ok());
-        } else {
-            assert!(matches!(http, Err(Error::InsecureUrl(_))));
-        }
-        // Barbacane (écart n° 12) : loopback IP only
-        assert!(check_url("http://127.0.0.1:8042/api/scanbundle").is_ok());
-        assert!(check_url("http://[::1]:8042/api").is_ok());
-        assert!(is_loopback_http("http://127.0.0.1:8042/api"));
+    fn loopback_http() {
+        assert!(is_loopback_http("http://127.0.0.1:8042/api/scanbundle"));
+        assert!(is_loopback_http("http://[::1]:8042/api"));
         assert!(!is_loopback_http("http://localhost:8042/api"));
         assert!(!is_loopback_http("http://10.0.3.15/api"));
         assert!(!is_loopback_http("https://127.0.0.1/api"));
         assert!(!is_loopback_http("http://127.0.0.1.example.org/api"));
-    }
-
-    #[test]
-    fn url_segment() {
-        for ok in ["user", "User-01", "a.b_c~d", "...", "user@REALM", "a+b"] {
-            assert!(check_url_segment(ok).is_ok(), "{ok}");
-        }
-        for bad in [
-            "", ".", "..", "a/b", "../admin", "a?b=c", "a#b", "a%2fb", "a b", "a\\b", "a\nb",
-            "a\0", "é", "a;b", "http://x",
+        // without ALLOW_HTTP (production build): only loopback http passes
+        for (url, ok) in [
+            ("http://127.0.0.1:8042/api", true),
+            ("http://localhost:8042/api", false),
+            ("http://10.0.3.15/api", false),
         ] {
-            assert!(
-                matches!(check_url_segment(bad), Err(Error::InvalidPathSegment(_))),
-                "{bad:?}"
-            );
+            assert_eq!(check_url_scheme(url, is_loopback_http(url)).is_ok(), ok, "{url}");
         }
     }
 }
