@@ -323,6 +323,9 @@ if [ -n "$PKI" ]; then
         else echec "interface web : connexion admin-01 (POST $code, tableau $code2)"; fi
         parcours_comptes
         if [ -n "${MDP_ADMIN:-}" ]; then
+            # v2.5.0 : parcours de la clé de secours, lancé par le parcours journal (borne de test).
+            # shellcheck source=tests/serveur/qemu-secours.sh
+            . "$(dirname "$0")/qemu-secours.sh"
             # shellcheck source=tests/serveur/qemu-journal.sh
             . "$(dirname "$0")/qemu-journal.sh"
             # Hors « set -e » (contexte « || ») : un contrôle en échec n'interrompt jamais le banc.
@@ -331,10 +334,7 @@ if [ -n "$PKI" ]; then
             # shellcheck source=tests/serveur/qemu-cles.sh
             . "$(dirname "$0")/qemu-cles.sh"
             parcours_cles || echec "parcours clés interrompu"
-            # v2.5.0 : clé de secours d'une borne (dépôt, Console, double validation).
-            # shellcheck source=tests/serveur/qemu-secours.sh
-            . "$(dirname "$0")/qemu-secours.sh"
-            parcours_secours || echec "parcours clé de secours interrompu"
+            parcours_secours_audit || echec "contrôle du journal de la clé de secours interrompu"
         fi
     fi
 fi

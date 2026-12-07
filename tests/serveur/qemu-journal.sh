@@ -189,6 +189,11 @@ parcours_journal() {
     else echec "collecteur TLS : rien reçu en 90 s ($(cat "$COL/recus-tls.txt.erreurs" 2>/dev/null | tail -2))"; fi
     # 4. Rapports de passage au format structuré (sans nom de fichier, pseudonymes seulement).
     borne_de_test
+    # v2.5.0 : clé de secours de la borne de test, AVANT les changements d'horloge (certificat de
+    # 90 jours, CRL de 7 jours : la passerelle refuserait ensuite la poignée de main).
+    if declare -F parcours_secours >/dev/null; then
+        parcours_secours || echec "parcours clé de secours interrompu"
+    fi
     attendre_fichier "$COL/recus-tls.txt" '"type":"rapport_passage"' 60 \
         && grep '"type":"rapport_passage"' "$COL/recus-tls.txt" | grep -q '"gravite":"avertissement"' \
         && ok "rapports de passage exportés au format structuré (gravité « avertissement » pour la menace)" \

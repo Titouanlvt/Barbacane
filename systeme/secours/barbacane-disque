@@ -61,10 +61,20 @@ resceller() {
     (umask 077; printf '%s' "$cle" > "$k")
     unset cle
     local r=0
-    # Nouveau jeton TPM2 (PCR 7, état actuel) ; les anciens jetons TPM2 sont effacés ensuite.
-    systemd-cryptenroll --unlock-key-file="$k" --wipe-slot=tpm2 --tpm2-device=auto --tpm2-pcrs=7 "$dev" >/dev/null 2>&1 || r=$?
+    # Anciens jetons TPM2 effacés D'ABORD : systemd-cryptenroll ne réinscrit pas un jeton dont les
+    # PCR et la politique sont identiques (« This PCR set is already enrolled »), même scellé sous
+    # la clé racine d'un AUTRE TPM (carte mère remplacée, même micrologiciel : même PCR 7) ; un
+    # « --wipe-slot=tpm2 » combiné ne ferait alors rien (constaté au banc du 02/12). La clé de
+    # secours reste dans son emplacement entre les deux commandes.
+    systemd-cryptenroll --unlock-key-file="$k" --wipe-slot=tpm2 "$dev" >/dev/null 2>&1 || r=$?
+    if [ "$r" = 0 ]; then
+        systemd-cryptenroll --unlock-key-file="$k" --tpm2-device=auto --tpm2-pcrs=7 "$dev" >/dev/null 2>&1 || r=$?
+    fi
     shred -u "$k" 2>/dev/null || rm -f "$k"
     if [ "$r" != 0 ]; then journal "ÉCHEC : rescellement refusé (clé de secours fausse ?)"; exit 1; fi
+    # Contrôle : le nouveau jeton ouvre le disque dans l'état actuel.
+    cryptsetup open --test-passphrase --token-only --token-type systemd-tpm2 "$dev" >/dev/null 2>&1 \
+        || { journal "ÉCHEC : le nouveau jeton TPM2 n'ouvre pas le disque"; exit 1; }
     journal "disque $(cryptsetup luksUUID "$dev") de nouveau scellé au TPM (PCR 7) ; nouvelle clé de secours demandée"
     # La clé saisie a été vue : nouvelle clé de secours au prochain battement (l'agent redemande la
     # clé d'échange, barbacane-secours crée la nouvelle clé et efface l'ancienne).

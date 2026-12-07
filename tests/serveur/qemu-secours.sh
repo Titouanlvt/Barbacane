@@ -16,14 +16,14 @@ parcours_secours() {
     [ -s "$B/cert.pem" ] || { echec "secours : borne de test non enrôlée"; return 1; }
     cle=$(head -c 32 /dev/urandom | od -An -v -tx1 | tr -d ' \n' | tr '0-9a-f' 'cbdefghijklnrtuv' | sed 's/.\{8\}/&-/g;s/-$//')
     for p in 47001 47005; do
-        r=$(curl --silent --max-time 30 --cacert "$PKI/racine/cert.pem" --cert "$B/cert.pem" --key "$B/cle.pem" \
+        r=$(curl --silent --show-error --max-time 30 --cacert "$PKI/racine/cert.pem" --cert "$B/cert.pem" --key "$B/cle.pem" \
             --resolve "$hote:$p:127.0.0.1" -H 'Content-Type: application/json' --data '{"version":1}' \
-            "https://$hote:$p/secours/cle" 2>/dev/null || true)
+            "https://$hote:$p/secours/cle" 2>>"$W/secours-curl.err" || true)
         grep -q '"attestation"' <<<"$r" && break
     done
     spki=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["spki"])' "$r" 2>/dev/null || true)
     [ -n "$spki" ] && ok "clé d'échange du serveur (née dans le TPM) remise à la borne avec son attestation" \
-        || { echec "secours : clé d'échange non obtenue : $(head -c 300 <<<"$r")"; return 1; }
+        || { echec "secours : clé d'échange non obtenue : $(head -c 300 <<<"$r") ; curl : $(tail -n 2 "$W/secours-curl.err" | tr '\n' ' ')"; return 1; }
     printf '%s\n' "$r" > "$B/secours-demande.json"
     depot=$(printf '%s\n' "$cle" | "$AGENT" sceller-secours "$spki" 0b4a3d6e-1f2a-4c5d-8e9f-a0b1c2d3e4f5)
     r=$(curl --silent --max-time 30 --cacert "$PKI/racine/cert.pem" --cert "$B/cert.pem" --key "$B/cle.pem" \
@@ -58,6 +58,12 @@ parcours_secours() {
         || echec "téléchargement par le demandeur : HTTP $code"
     code=$(requete "${A1[@]}" "$W/tele-3.txt" /disques/telecharger "csrf=$S1" "jeton=$jeton")
     [ "$code" = 404 ] && ok "remise unique : second téléchargement refusé (404)" || echec "second téléchargement : HTTP $code"
+    printf '%s\n' "$cle" > "$W/secours-cle-banc.txt"
+}
+
+# Contrôles du journal (console série en root : après connexion_console du parcours journal).
+parcours_secours_audit() {
+    local cle; cle=$(cat "$W/secours-cle-banc.txt" 2>/dev/null) || { echec "secours : parcours non fait"; return 1; }
     racine "grep -c . /var/lib/barbacane-serveur/svc/etat/registre/audit.jsonl; grep -o 'cle-secours[a-z-]*:[^\"]*\\|secours-deposee:[^\"]*\\|validation-refusee:auto-validation:[^\"]*\\|demande:cle-secours:[^\"]*' /var/lib/barbacane-serveur/svc/etat/registre/audit.jsonl | tail -n 12; grep -c '$cle' /var/lib/barbacane-serveur/svc/etat/registre/audit.jsonl /var/lib/barbacane-serveur/svc/etat/registre/secours/*.json; journalctl -q -o cat -u barbacane-cles | grep 'clé de secours' | tail -n 2"
     cp "$SORTIE" "$W/audit-secours.txt"
     for a in "secours-deposee:" "demande:cle-secours:" "validation-refusee:auto-validation:" "cle-secours-ouverte:" "cle-secours-telechargee:" "cle-secours-refusee"; do
