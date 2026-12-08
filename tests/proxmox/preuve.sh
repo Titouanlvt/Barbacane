@@ -451,8 +451,9 @@ if test_actif captures; then
         cliquer "Copier vers une clé connue"
         brancher usb2 "$SERIE_AUTRE"; voir "pas enrôlée" 60 && c 07-cle-non-enrolee; debrancher usb2
         brancher usb2 "$SERIE_SORTIE"; attendre "Clé de destination" 60 "$D/08-cle-destination.png"
-        # Thème Nuit : texte foncé sur rouge vif, mal lu par l'OCR ; même mise en page qu'en Jour.
-        cliquer "Effacer cette clé" || "${B[@]}" xy 755 638
+        # Thème Nuit : texte foncé sur rouge vif, mal lu par l'OCR ; même mise en page qu'en Jour (bouton à
+        # y = 684 depuis la ligne « Format de la clé » de la v2.1.0 ; 638 tombait entre deux blocs).
+        cliquer "Effacer cette clé" || "${B[@]}" xy 755 684
         sleep 4; c 09-ecriture
         attendre "Vous pouvez retirer les clés" 3600 "$D/10-termine.png"
         debrancher usb2; debrancher usb1; attendre "à analyser" 120
