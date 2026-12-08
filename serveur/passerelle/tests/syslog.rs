@@ -295,10 +295,16 @@ fn tls_avec_mtls_puis_coupure_et_reprise_sans_perte() {
         (1..=d - 1).all(|n| vus.contains_key(&n)),
         "trou dans les numéros reçus : {vus:?} (dernier {d})"
     );
-    assert!(
-        vus.values().all(|c| *c == 1),
-        "aucun doublon ici (aucune écriture sur la connexion coupée)"
-    );
+    // v2.5.1 : au premier échec de l'épisode, le dernier lot confirmé repart (remise au moins
+    // une fois) ; ses doublons sont tous marqués reprise="1".
+    for (n, r) in &v {
+        if vus[n] > 1 {
+            assert!(
+                v.iter().filter(|x| x.0 == *n).filter(|x| x.1).count() == vus[n] - 1,
+                "doublon non marqué : n° {n} ({r}) {v:?}"
+            );
+        }
+    }
     let audit = String::from_utf8(b.s.journal_audit().lire().unwrap()).unwrap();
     assert!(audit.contains("\"action\":\"reprise\""), "{audit}");
     // Mauvais nom attendu : certificat du collecteur refusé.
@@ -309,6 +315,82 @@ fn tls_avec_mtls_puis_coupure_et_reprise_sans_perte() {
         Passe::Echec(m) => assert!(m.contains("TLS"), "{m}"),
         p => panic!("{p:?}"),
     }
+    col.arreter();
+}
+
+/// Collecteur qui lit UNE connexion jusqu'au bout, ferme, puis s'arrête sans rien avoir
+/// enregistré (arrêté juste après avoir lu) ; son port refuse ensuite toute connexion.
+fn collecteur_qui_meurt_apres_lecture(
+    port: u16,
+    tls: Arc<rustls::ServerConfig>,
+) -> std::thread::JoinHandle<()> {
+    let l = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).unwrap();
+    std::thread::spawn(move || {
+        let (c, _) = l.accept().unwrap();
+        c.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+        let conn = rustls::ServerConnection::new(tls).unwrap();
+        let mut s = rustls::StreamOwned::new(conn, c);
+        let mut o = Vec::new();
+        let _ = s.read_to_end(&mut o);
+        assert!(!o.is_empty());
+        // lu, jamais enregistré ; l'écoute est fermée en sortant
+        drop(s);
+        drop(l);
+    })
+}
+
+/// Banc du serveur du 08/12/2026 (v2.5.0 et v2.5.1) : collecteur coupé juste après avoir lu un
+/// lot ; l'exportateur, qui a vu la fermeture, tenait le lot pour remis et l'événement (la remise
+/// d'une clé de secours) n'arrivait jamais. Désormais il repart au premier échec, marqué reprise.
+#[test]
+fn collecteur_arrete_apres_lecture_lot_renvoye_marque() {
+    let b = banc();
+    let ac = ac();
+    let h_ac = deposer_pem(&b.s, "ac", ac.pem.as_bytes()).unwrap();
+    let tls = config_serveur(&ac, "collecteur.barbacane.invalid", false);
+    let recus: Recus = Default::default();
+    // 1. Tout le journal remis à un collecteur normal.
+    let col = Collecteur::lancer(0, Some(tls.clone()), false, recus.clone());
+    let c = ConfigSyslog {
+        mode: Mode::Tls,
+        adresse: Ipv4Addr::LOCALHOST,
+        port: col.port,
+        nom: Some("collecteur.barbacane.invalid".into()),
+        ac: Some(h_ac),
+        certificat_client: None,
+    };
+    ecrire_actif(&b.s, &c);
+    assert_eq!(passes(&b.e), Passe::AJour);
+    col.arreter();
+    let avant = dernier(&b.s);
+    // 2. Un événement sensible, lu par un collecteur qui s'arrête aussitôt : « remis » à tort.
+    evenement(&b.s, 71);
+    let sensible = dernier(&b.s);
+    let mort = collecteur_qui_meurt_apres_lecture(c.port, tls.clone());
+    assert_eq!(b.e.passe(10).unwrap(), Passe::Remis(1));
+    mort.join().unwrap();
+    // 3. Événement suivant : collecteur absent, premier échec de l'épisode.
+    evenement(&b.s, 72);
+    assert!(matches!(b.e.passe(11).unwrap(), Passe::Echec(_)));
+    // 4. Collecteur rétabli : l'événement sensible arrive, marqué reprise="1".
+    recus.lock().unwrap().clear();
+    let col = Collecteur::lancer(c.port, Some(tls), false, recus.clone());
+    assert_eq!(passes(&b.e), Passe::AJour);
+    let v = analyser(&recus);
+    assert!(
+        v.contains(&(sensible, true)),
+        "n° {sensible} (lu puis perdu par le collecteur) renvoyé marqué reprise : {v:?}"
+    );
+    assert!(
+        v.iter().all(|x| x.0 > avant),
+        "rien d'antérieur au lot perdu : {v:?}"
+    );
+    let n: Vec<u64> = v.iter().map(|x| x.0).collect();
+    assert_eq!(
+        n,
+        (sensible..=dernier(&b.s)).collect::<Vec<_>>(),
+        "sans trou ni doublon"
+    );
     col.arreter();
 }
 

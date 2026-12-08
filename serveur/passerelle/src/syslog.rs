@@ -463,6 +463,11 @@ pub struct Curseur {
     /// Plus grand numéro déjà écrit vers le collecteur sans confirmation : renvoyé avec
     /// `reprise="1"`.
     pub ecrit: u64,
+    /// Premier numéro du dernier lot confirmé (0 : aucun). Un collecteur qui s'arrête juste après
+    /// avoir LU un lot ferme la connexion comme s'il l'avait enregistré : ce lot est renvoyé
+    /// (`reprise="1"`) au premier échec de l'épisode suivant (v2.5.1).
+    #[serde(default)]
+    pub lot: u64,
 }
 
 // ───────────────────────────── Lecture du journal (file) ──────────────────────────────────────
@@ -711,6 +716,7 @@ impl Exportateur {
                     cible: cible.clone(),
                     remis: premier.saturating_sub(1),
                     ecrit: premier.saturating_sub(1),
+                    lot: 0,
                 }
             }
         };
@@ -774,6 +780,7 @@ impl Exportateur {
             Ok(()) => {
                 let dernier = messages.last().map(|m| m.0).unwrap_or(curseur.remis);
                 curseur.remis = dernier;
+                curseur.lot = messages.first().map(|m| m.0).unwrap_or(0);
                 if etat.etat == "injoignable" {
                     self.auditer("reprise", &format!("{}", dernier))?;
                 }
@@ -790,6 +797,16 @@ impl Exportateur {
                 if etat.etat != "injoignable" {
                     self.auditer("injoignable", &cible)?;
                     etat.depuis = t;
+                    // Remise au moins une fois : la fermeture qui a confirmé le lot précédent ne
+                    // prouve pas qu'il a été enregistré (collecteur arrêté juste après l'avoir lu,
+                    // banc du serveur du 08/12/2026 : événement perdu). Il repart, marqué reprise.
+                    // Jamais en deçà du journal conservé (une purge n'est pas une perte ici).
+                    if curseur.lot > 0 {
+                        let premier = journal.lire_depuis(u64::MAX - 1, 0)?.premier;
+                        let debut = (curseur.lot - 1).max(premier.saturating_sub(1));
+                        curseur.remis = curseur.remis.min(debut);
+                        curseur.lot = 0;
+                    }
                 }
                 etat.etat = "injoignable".into();
                 etat.derniere_erreur = Some(m.chars().take(300).collect());

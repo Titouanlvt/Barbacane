@@ -49,6 +49,13 @@ Le serveur n'a toujours aucune route par défaut : rien ne peut sortir vers Inte
   collecteur ne ferme qu'après avoir lu tout ce qui précède notre FIN (rsyslog, syslog-ng ; c'est
   une **exigence** pour le collecteur). Sinon le lot est renvoyé plus tard : les messages déjà écrits
   sont marqués **`reprise="1"`** et portent le même `id` (doublon possible, jamais silencieux).
+- **Remise au moins une fois** (v2.5.1) : une fermeture ne prouve que la LECTURE du lot, pas son
+  enregistrement. Un collecteur arrêté (ou un relais coupé) juste après avoir lu un lot ferme la
+  connexion comme s'il l'avait enregistré : banc du serveur du 08/12/2026, la remise d'une clé de
+  secours lue par un collecteur coupé à cet instant n'est jamais arrivée. Désormais, au premier
+  échec d'un épisode, le **dernier lot confirmé est renvoyé** (`reprise="1"`, même `id`) ; au pire
+  un lot de doublons marqués par coupure, jamais une perte silencieuse
+  (test `collecteur_arrete_apres_lecture_lot_renvoye_marque`).
 - **Collecteur injoignable** : nouvelles tentatives de 1 s à 60 s ; `syslog {action: injoignable}`
   au premier échec de l'épisode, `reprise` au retour ; la Console et le tableau de bord affichent
   l'état, le nombre d'événements en attente et la dernière erreur.
