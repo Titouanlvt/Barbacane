@@ -639,6 +639,21 @@ if test_actif reel; then
             debrancher usb1; voir "à analyser" 60 || true; continue
         fi
         cliquer "Analyser"
+        # CONTENU/NOM.refus (facultatif) : refus ATTENDU, avant toute copie (motif lu à l'écran). Ex. clé
+        # Rufus de Windows (install.wim + boot.wim = 4,4 Go) : plafond de 4 Go d'images disque
+        # analysées intégralement depuis la v2.1.0 ; seule une image officielle déclarée passe au-delà.
+        if [ -s "$CONTENU/$nom.refus" ]; then
+            motif=$(head -1 "$CONTENU/$nom.refus")
+            if [ "$(premier "Une erreur est survenue" "Résultat de l'analyse" 7200)" = 1 ]; then
+                capture 02-refus; lire 02-refus >/dev/null
+                si grep -qF "$motif" "$D/02-refus.txt" -- "refus attendu affiché avant toute copie : « $motif »" "refus sans le motif attendu « $motif »"
+                si ! grep -qF ".." "$D/02-refus.txt" -- "message de refus sans « .. »" "message de refus avec « .. »"
+            else
+                capture 02-resultat; ko "refus attendu (« $motif ») absent : analyse menée"
+            fi
+            cliquer "Recommencer depuis le début" || true; debrancher usb1; voir "à analyser" 120 || true
+            continue
+        fi
         # Ces clés ne contiennent pas d'archive chiffrée : aucune demande de mot de passe attendue.
         if [ "$(premier "Une erreur est survenue" "Résultat de l'analyse" 7200)" != 2 ]; then
             capture 02-erreur
