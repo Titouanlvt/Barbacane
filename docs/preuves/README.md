@@ -4,6 +4,14 @@
 
 | Version | Preuves |
 |---|---|
+| **Non-régression du 08/12/2026** (branche `menage`, sur la v2.5.1) | [2026-12-08-regression/](2026-12-08-regression/README.md) : CI locale, bancs QEMU borne et serveur, TPM, cérémonie, migration 2.5.0 → tête, campagne complète sur la 950, borne v1 hors ligne |
+| **v2.5.1** (08/12/2026, tag `v2.5.1`) | [2026-12-08-v2.5.1/](2026-12-08-v2.5.1/), notes : [../notes-de-version/v2.5.1.md](../notes-de-version/v2.5.1.md) |
+| **v2.5.0** (08/12/2026, tag `v2.5.0`) | [2026-12-07-v2.5.0/](2026-12-07-v2.5.0/), notes : [../notes-de-version/v2.5.0.md](../notes-de-version/v2.5.0.md) |
+| **v2.4.0** (01/12/2026, tag `v2.4.0`) | [2026-12-01-v2.4.0/](2026-12-01-v2.4.0/), notes : [../notes-de-version/v2.4.0.md](../notes-de-version/v2.4.0.md) |
+| **v2.3.0** (23/11/2026, tag `v2.3.0`) | [2026-11-23-v2.3.0/](2026-11-23-v2.3.0/), notes : [../notes-de-version/v2.3.0.md](../notes-de-version/v2.3.0.md) |
+| **v2.2.0** (22/11/2026, tag `v2.2.0`) | [2026-11-22-v2.2.0/](2026-11-22-v2.2.0/README.md), notes : [../notes-de-version/v2.2.0.md](../notes-de-version/v2.2.0.md) |
+| **v2.1.0** (22/11/2026, tag `v2.1.0`) | [2026-11-22-v2.1.0/](2026-11-22-v2.1.0/README.md), notes : [../notes-de-version/v2.1.0.md](../notes-de-version/v2.1.0.md) |
+| **v2.0.2**, **v2.0.3** (21–22/11/2026) | notes : [v2.0.2](../notes-de-version/v2.0.2.md), [v2.0.3](../notes-de-version/v2.0.3.md) (preuves dans les notes) |
 | **v2.0.1** (21/11/2026, tag `v2.0.1`) | [2026-11-21-labo-proxmox/](2026-11-21-labo-proxmox/) (Serveur Barbacane et Borne connectée sur Proxmox), notes : [../notes-de-version/v2.0.1.md](../notes-de-version/v2.0.1.md) |
 | **v2.0.0** (21/11/2026, tag `v2.0.0`) | [2026-11-21-v2.0.0/](2026-11-21-v2.0.0/) (empreintes des ISO, non-régression v1, QEMU serveur et bornes), [2026-11-21-qemu-en-ligne/](2026-11-21-qemu-en-ligne/), [2026-11-21-borne-utilisateurs/](2026-11-21-borne-utilisateurs/), [2026-11-20-serveur-iso/](2026-11-20-serveur-iso/), [2026-11-20-profil-en-ligne/](2026-11-20-profil-en-ligne/), [2026-11-20-borne-en-ligne-2/](2026-11-20-borne-en-ligne-2/), [2026-11-20-rapports-passage/](2026-11-20-rapports-passage/), [serveur-web/](serveur-web/) |
 | **v1.0.0** (19/11/2026, tag `v1.0.0`) | [2026-11-19-v1.0.0/](2026-11-19-v1.0.0/), [2026-11-19-profil-hors-ligne/](2026-11-19-profil-hors-ligne/), campagne sur vraies clés du 18/11 ci-dessous |

@@ -1,6 +1,6 @@
 # Tests
 
-Tous les tests automatisés tournent en CI (`.github/workflows/barbacane.yml`) :
+Tous les tests automatisés tournent en CI (`.github/workflows/ci.yml`, ISO : `iso.yml` ; même chose en local sur bu : `tests/ci-locale.sh`) :
 shellcheck, phase 1 (usbsas mock), `cargo fmt`, `clippy -D warnings`, `cargo test`,
 scénarios de mise à jour, `cargo audit`.
 

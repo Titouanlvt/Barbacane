@@ -1,4 +1,4 @@
-# Avancement — Barbacane (état au 08/12/2026, v2.5.0 terminée, v2.5.1 sur la branche `v251`)
+# Avancement — Barbacane (état au 08/12/2026 : v1.0.0 à v2.5.1 publiées, v2.6.0 en pause)
 
 ## Versions publiées
 - **v1.0.0** (19/11/2026) : borne hors ligne — [notes](docs/notes-de-version/v1.0.0.md),
@@ -8,7 +8,17 @@
 - **v2.0.1** (21/11/2026, étiquette `v2.0.1` sur 455c385) : ISO serveur complète (Console,
   registre, audit), seccomp `ppoll` d'usbsas-usbdev (test ISO intermittent), certificat de la
   Console — [notes](docs/notes-de-version/v2.0.1.md), [labo Proxmox](docs/preuves/2026-11-21-labo-proxmox/README.md).
-  Vue d'ensemble FAIT/PRÉVU : [docs/suite/README.md](docs/suite/README.md).
+- **v2.0.2** (21/11), **v2.0.3** (22/11), **v2.1.0** (22/11), **v2.2.0** (22/11), **v2.3.0** (23/11),
+  **v2.4.0** (01/12), **v2.5.0** (08/12, sur 3a1d2bd), **v2.5.1** (08/12, sur 1c76adb) : détail
+  ci-dessous, notes dans [docs/notes-de-version/](docs/notes-de-version/).
+- Vue d'ensemble FAIT/PRÉVU : [docs/suite/README.md](docs/suite/README.md).
+
+## En cours
+- **v2.6.0 PIN par administrateur** (branche `v260`) : **en pause** depuis le 08/12 (priorité au
+  ménage et à la non-régression de la v2.5.1).
+- **Ménage** (branche `menage`, 08/12) : dependabot actix-web 4.21.0 et cc 1.13.0, documentation
+  remise à jour, captures de la Console, non-régression complète
+  ([preuves](docs/preuves/2026-12-08-regression/README.md)).
 
 ## Chantiers clos
 Socle serveur et PKI de test, Liaison bornes (mTLS, enrôlement, battement), ISO serveur (LUKS2/TPM,
@@ -28,14 +38,14 @@ Une version = une seule famille de fonctions ; tests + non-régression 950 si la
 
 Sécurité d'abord ; porte de sortie de chaque version : revue de sécurité, CI, QEMU, 950, labo Proxmox, mise à jour depuis la précédente, retour arrière, doc. 2.0.1 fiabilité (USB ppoll, ISO serveur complète, banc QEMU, HTTPS, version) · 2.0.2 défauts du labo + noms · E1 étude de conformité (en parallèle, avant 2.4) · 2.1.0 grandes images ISO (Debian 13, Windows 11 : liste officielle ou analyse complète, sortie FAT32/exFAT/NTFS au choix) · 2.2.0 comptes administrateurs + D13 · 2.3.0 journal structuré + Syslog · 2.4.0 TPM serveur, AC hors passerelle, PKI de production · 2.5.0 chiffrement des bornes · 2.6.0 PIN par administrateur · 2.7.0 mises à jour signées du serveur + retour arrière · 2.8.0 installation modulaire + rôles séparés · 2.9.0 utilisateurs hybride · 2.10.0 liste blanche · 2.11.0 quarantaine par la borne · 2.12.0 dépôt vers le SI · 2.13.0 ergonomie et statistiques · 3.0.0 contrôle postes · ensuite module SOC/SIEM.
 
-## E1 — étude de conformité (branche `etude-e1`, documentaire)
+## E1 — étude de conformité (documentaire, fusionnée)
 [docs/suite/etude-conformite-e1.md](docs/suite/etude-conformite-e1.md) : tableaux exigence → état → écart → version ; bloquants avant 2.4 (purge non implémentée, secrets en fichiers, export du journal) ; questions sur le niveau visé.
 
 ## v2.0.2 (publiée le 21/11/2026)
 Défauts du labo du 21/11 : page 500 ponctuelle (admin-02), message de jeton, écran « Clé détectée »,
 noms de site libres, doc barbadmin, noms fonctionnels ([labo](docs/preuves/2026-11-21-labo-proxmox/README.md)).
 
-## v2.0.3 (branche `v203`, preuves faites, non fusionnée) : reprise des correctifs usbsas du CEA
+## v2.0.3 (publiée le 22/11/2026) : reprise des correctifs usbsas du CEA
 Fait : base `c75c7eb`, écarts 1/3/8/10 retirés, 12 et 13 ajoutés, jiff 1.0, nix 0.32 ([notes](docs/notes-de-version/v2.0.3.md)).
 151 commits amont depuis notre base `69ebcf4`, surtout du durcissement : `fsrw/ntfs3g` et `ff`
 (fermetures, noms, NUL), `dev2scsi` (lectures hors périphérique, isolement, secteurs 4K, ISO9660),
@@ -44,11 +54,11 @@ Fait : base `c75c7eb`, écarts 1/3/8/10 retirés, 12 et 13 ajoutés, jiff 1.0, n
 (fork `Titouanlvt/usbsas`) : `usbdev-allow-ppoll`, `usb-transfer-timeouts`. Avec : dépendances
 `nix` 0.32 et `jiff` 1.0 (dependabot).
 
-## v2.1.0 (branche `v210`, preuves faites, non fusionnée) : grandes images ISO
+## v2.1.0 (publiée le 22/11/2026) : grandes images ISO
 Image officielle vérifiée puis copiée en flux (écart 14), analyse complète avec plafond et
 estimation, format de sortie au choix ([notes](docs/notes-de-version/v2.1.0.md)).
 
-## v2.2.0 (branche `v220`, preuves faites, non fusionnée) : comptes administrateurs + D13
+## v2.2.0 (publiée le 22/11/2026) : comptes administrateurs + D13
 Comptes gérés dans la Console (4 rôles, `.p12`, politique, dernier accès), double validation
 généralisée (comptes, certificats, révocation d'un site, activation et export de la quarantaine ; sa désactivation reste à un seul administrateur),
 séparation des remises, D13 raccordée, migration des comptes 2.1.0
@@ -66,7 +76,7 @@ signée) et purge, purge des sauvegardes ; consultations journalisées ; migrati
 ([notes](docs/notes-de-version/v2.3.0.md), références `docs/suite/journal-*.md`). Écarts E1 n° 1 et
 n° 3 traités. Choix à valider : `docs/suite/decisions.md` (23/11, v2.3.0).
 
-## v2.4.0 (branche `v240`, preuves faites, non fusionnée) : clés dans le TPM, CA hors de la passerelle, PKI de production
+## v2.4.0 (publiée le 01/12/2026) : clés dans le TPM, CA hors de la passerelle, PKI de production
 Service des clés `barbacane-cles` (TPM 2.0 générique par tpm2-tools, compte dédié, sockets par rôle) :
 toutes les clés et secrets du serveur dans le TPM, aucune clé privée en fichier ; CA bornes et
 administrateurs hors de la passerelle (profils fixés, CRL qui ne fait que grossir) ; mode production
@@ -76,7 +86,7 @@ par le TPM ; migration 2.3.0 (`barbacane-migrer-2.4`, transition signée de la c
 n° 2 traité ([notes](docs/notes-de-version/v2.4.0.md), [référence](docs/suite/cles-tpm.md)).
 Choix à valider : `docs/suite/decisions.md` (01/12, v2.4.0).
 
-## v2.5.0 (branche `v250`, poussée, non fusionnée) : chiffrement des bornes
+## v2.5.0 (publiée le 08/12/2026) : chiffrement des bornes
 Borne en ligne : disque LUKS2 déverrouillé par le TPM 2.0 (PCR 7), installation refusée sans TPM ;
 clé de secours créée au premier enrôlement, chiffrée pour une clé d'échange née dans le TPM du
 serveur (attestée par la clé TLS, vérifiée par un processus root sans réseau), remise dans la
@@ -89,7 +99,7 @@ réinstallation validée en remplacement (enrôlement conservé). ([notes](docs/
 CI locale FIN 0, banc borne en ligne (swtpm) 3/3, banc serveur 122 OK, campagne 950 57 OK, migration
 2.4.0 → 2.5.0 11 OK. Choix à valider : `docs/suite/decisions.md` (02/12, v2.5.0).
 
-## v2.5.1 (branche `v251`, preuves faites, non fusionnée) : reprise des correctifs usbsas du CEA, dependabot
+## v2.5.1 (publiée le 08/12/2026) : reprise des correctifs usbsas du CEA, dependabot
 Base amont `ca019d5` (06/12, usbsas 0.3.5) : 201 commits rejoués (151 sur le noyau) ; écarts 2 et 13
 retirés (nos PR #685 et #686 fusionnées par le CEA), 12 réécrit ; bac à sable (PROT_EXEC, Landlock,
 forbid unsafe), lecture limitée à la partition, HID durci (S-06 réduit), options inconnues refusées,
@@ -120,7 +130,7 @@ serveur 122 OK après correction d'un défaut de la 2.5.0 (export Syslog : remis
 
 ## Ouvert, à la décision de l'utilisateur
 - Écran de confirmation avant l'effacement de la clé de destination (demandé par la charte).
-- PR Dependabot ouvertes (nix 0.32, actix-web, jiff) : non fusionnées.
+- PR Dependabot : nix 0.32 et jiff 1.0 reprises en 2.0.3, actix-web 4.21.0 et cc 1.13.0 reprises sur `menage` (08/12) ; les PR #12 et #13 sont à fermer après la fusion.
 - `.github/workflows/iso.yml` garde `curl | sh` (décision du 18/11) ; jeton sans droit `workflow`.
 - Signature d'une vraie mise à jour avec la clé de production (phrase de passe de l'utilisateur seul).
 

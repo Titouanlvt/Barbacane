@@ -85,7 +85,7 @@ v2.5.1 : constructeur `HttpClient::for_url`), 14 (image officielle portée comme
 gardé à côté du module de tests amont de `usbsas-config`).
 
 Le code usbsas n'est modifié que par les écarts listés ci-dessous (commits dédiés). Le noyau est dans `noyau/`, le code de la borne dans `borne/`.
-Ajouts hors code : `docs/`, `.github/workflows/barbacane.yml`, les copies `noyau/fscommon`,
+Ajouts hors code : `docs/`, `.github/workflows/ci.yml` et `iso.yml`, les copies `noyau/fscommon`,
 `noyau/ntfs` et `noyau/bootsector` (voir « Différences hors code »).
 
 ## Écarts appliqués

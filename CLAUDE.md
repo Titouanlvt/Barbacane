@@ -1,8 +1,9 @@
 # Notes pour Claude Code — projet BARBACANE
 
 Borne autonome de décontamination USB (Debian 13) et suite en ligne (Serveur Barbacane, Borne connectée,
-Console, Liaison bornes, Journal, Quarantaine). Versions publiées : v1.0.0 à v2.3.0 (19–23/11/2026) ;
-en cours : v2.4.0 (clés dans le TPM, CA hors passerelle, PKI de production), v2.5.0 (chiffrement des bornes), v2.5.1 (noyau usbsas 0.3.5), feuille de route dans `AVANCEMENT.md`. Dépôt **autonome**
+Console, Liaison bornes, Journal, Quarantaine). Versions publiées : v1.0.0 à v2.5.1 (19/11 – 08/12/2026 ;
+v2.4.0 clés dans le TPM, v2.5.0 chiffrement des bornes, v2.5.1 noyau usbsas 0.3.5) ; v2.6.0 (PIN par
+administrateur, branche `v260`) en pause ; feuille de route dans `AVANCEMENT.md`. Dépôt **autonome**
 `Titouanlvt/Barbacane` (plus de dépôt amont ni de dépendance externe au projet), géré
 par Claude. Le noyau de lecture USB provient d'usbsas (CEA) et vit dans `noyau/`.
 
@@ -53,7 +54,8 @@ Un seul workspace Cargo ; `.cargo/config.toml` fait pointer `USBSAS_BIN_PATH` su
   `vmbr10` (administration), sans port physique ni adresse hôte (`/etc/network/interfaces.d/barbacane-labo`).
 - `tests/proxmox/preuve.sh` : installation de l'ISO dans une VM sans réseau, PIN, enrôlement,
   transfert, blanchiment, journal ; `REPRISE=1` / `REPRISE=propre`, `PROPRE=1`, `RETOUR=0`.
-  Lanceur rapide : `tests/proxmox/campagne-rapide.sh` ; parallèle : `tests/proxmox/parallele.sh`.
+  Lanceur rapide : `tests/proxmox/campagne-rapide.sh` ; parallèle : `tests/proxmox/parallele.sh` ;
+  campagne complète (tous les scénarios, ISO de TEST de la tête) : `lab/rapide-menage.sh` (08/12).
 - `tests/proxmox/borne.py` : clics via QMP (tablette absolue ; `mouse_move` HMP est relatif) et OCR
   (tesseract fra, 3 seuils). Libellés sur deux lignes : cliquer sur la 1re.
 - Correctifs sans ISO sur la 950 : `tests/proxmox/correctif.sh` (`DEB_REVISION`, ~3 min).
@@ -109,7 +111,8 @@ Un seul workspace Cargo ; `.cargo/config.toml` fait pointer `USBSAS_BIN_PATH` su
 - Suivi : `/root/BARBACANE/AVANCEMENT.md` ; commit + push au moins toutes les heures.
 - Choix faits sans l'utilisateur : preuve de la liste blanche avec une clé de signature de TEST du lab
   (la phrase de passe de production n'est connue que de l'utilisateur).
-- Chantiers en parallèle dans des worktrees `../wt-<chantier>` ; CI locale avant tout push
+- Chantiers en parallèle dans des worktrees `../wt-<chantier>` (dépôt principal : `/root/BARBACANE/usbsas`,
+  sur `main` ; anciens dossiers de travail archivés le 08/12 dans `/nvme/contenu/archives-20261208`) ; CI locale avant tout push
   (`timeout 3500 lab/ci-locale-bu.sh BRANCHE`, journal `logs/ci-locale-BRANCHE.log` fini par « FIN 0 ») ;
   ne jamais attendre la CI GitHub.
 

@@ -16,7 +16,7 @@ archives) puis :
 - **copie** les seuls fichiers sains vers une clé de destination ;
 - ou **blanchit** le support : effacement complet, puis réécriture des seuls fichiers sains.
 
-Aucune connaissance du projet n'est nécessaire. Ce manuel correspond à **Barbacane v2.2.0**.
+Aucune connaissance du projet n'est nécessaire. Ce manuel correspond à **Barbacane v2.5.1**.
 
 ## Les noms utilisés
 
@@ -67,8 +67,9 @@ Les bornes ne transmettent **jamais de nom de fichier** au serveur : seulement l
 SHA-256, l'extension, la taille et le verdict.
 
 > **Niveau visé : Diffusion Restreinte.** Barbacane n'est pas homologué : la décision revient à
-> l'autorité d'homologation de votre organisme. Les ISO v2.0.0 publiées contiennent une
-> **PKI de TEST** : elles servent à l'essai, pas à un site réel (chapitre 14).
+> l'autorité d'homologation de votre organisme. Une ISO construite avec `--pki-test` contient une
+> **PKI de TEST** : elle sert à l'essai, pas à un site réel ; un site réel passe par la cérémonie
+> de la racine (§10.5, chapitre 14).
 
 Les captures d'écran de ce manuel viennent d'une vraie borne testée avec de vraies clés USB, et du
 vrai code de rendu de la Console (dossier `docs/preuves` du dépôt).
@@ -751,7 +752,10 @@ Page **Journal → Conservation et export** (administrateur ; l'auditeur la cons
    consultation journalisée).
 
 Le collecteur doit fermer la connexion quand le serveur ferme la sienne (rsyslog et syslog-ng le
-font) : c'est ce qui confirme la remise. Référence : `docs/suite/journal-syslog.md`,
+font) : c'est ce qui confirme la remise. **Remise « au moins une fois »** (v2.5.1) : après une
+coupure, le dernier lot déjà confirmé est renvoyé avec la marque `reprise="1"` et le même `id` ;
+le collecteur peut donc recevoir des doublons marqués (à dédoublonner sur `id`), jamais une perte
+silencieuse. Référence : `docs/suite/journal-syslog.md`,
 `journal-conservation.md`, `journal-structure.md`.
 
 ### Mise à jour d'un serveur 2.2.0 en 2.3.0
@@ -1012,6 +1016,21 @@ Quand le serveur diffuse une mise à jour, la page affiche « Mise à jour N re�
 sur la signature. Le résultat est renvoyé au serveur. Si un redémarrage est demandé, procéder
 comme au §8. Les mises à jour par clé USB restent possibles.
 
+## 12.5 Identification sur la borne
+
+Selon le mode du site (§11.5), la borne demande l'identifiant, puis le PIN, avant l'analyse.
+Messages : « Identifiant ou PIN refusé. » ; « Borne bloquée … réessayez dans N min. ». Si le
+serveur est injoignable, l'identification est impossible. Le PIN n'est jamais enregistré sur la
+borne.
+
+## 12.6 Ce qui change par rapport à la Borne autonome
+
+- bouton **Serveur** dans le menu d'administration, pied de page « station blanche en ligne » ;
+- rapports de passage envoyés au serveur (§11.4) ;
+- politique de site : identification (§11.5) et clés USB (§11.6), qui **remplacent** la liste
+  locale du §6 dès qu'une politique est reçue ;
+- sans politique reçue, la Borne connectée se comporte comme la Borne autonome.
+
 ## 12.7 Clé de secours du disque (v2.5.0)
 
 Le TPM n'ouvre plus le disque quand la carte mère ou le TPM est remplacé, le TPM effacé, ou
@@ -1020,6 +1039,9 @@ Secure Boot modifié. La borne affiche alors au démarrage **« Please enter rec
 1. **Console**, page **Disques des bornes** (administrateurs) : chaque borne y figure avec l'état
    de son disque (« Chiffré », « NON chiffré » : borne installée avant la 2.5.0, à réinstaller,
    « Inconnu ») et la date de sa clé de secours.
+
+   ![Disques des bornes : borne chiffrée avec demande en attente, borne non chiffrée, borne sans dépôt](preuves/serveur-web/captures/disques-jour.png)
+
 2. **Demander la clé de secours** de la borne. Un **second administrateur** (autre compte) ouvre
    la même page et **Valide** dans l'heure : vous seul (le demandeur) pouvez alors **Télécharger
    la clé de secours**, **une fois**, dans l'heure. Tout est inscrit au journal d'audit.
@@ -1044,21 +1066,6 @@ Secure Boot modifié. La borne affiche alors au démarrage **« Please enter rec
 
 Serveur 2.4.0 → 2.5.0 : `sudo barbacane-cles initialiser /etc/barbacane-cles/cles.conf secours`,
 puis redémarrer le serveur (clé d'échange des clés de secours, née dans le TPM).
-
-## 12.5 Identification sur la borne
-
-Selon le mode du site (§11.5), la borne demande l'identifiant, puis le PIN, avant l'analyse.
-Messages : « Identifiant ou PIN refusé. » ; « Borne bloquée … réessayez dans N min. ». Si le
-serveur est injoignable, l'identification est impossible. Le PIN n'est jamais enregistré sur la
-borne.
-
-## 12.6 Ce qui change par rapport à la Borne autonome
-
-- bouton **Serveur** dans le menu d'administration, pied de page « station blanche en ligne » ;
-- rapports de passage envoyés au serveur (§11.4) ;
-- politique de site : identification (§11.5) et clés USB (§11.6), qui **remplacent** la liste
-  locale du §6 dès qu'une politique est reçue ;
-- sans politique reçue, la Borne connectée se comporte comme la Borne autonome.
 
 # 13. Dépannage du serveur et des Bornes connectées
 
@@ -1092,7 +1099,7 @@ la racine et la CA serveur restent hors ligne (deux clés USB chiffrées au coff
 certificats sont déposés sur le serveur après la cérémonie (§10.5, v2.4.0). Un serveur de production
 refuse tout certificat de la PKI de TEST.
 
-## 14.2 Mesures en place (v2.4.0)
+## 14.2 Mesures en place (v2.5.1)
 
 - Serveur : disque chiffré LUKS2 scellé au TPM, pare-feu en liste blanche, aucune route par
   défaut, aucun accès distant, services en conteneurs sans root, journal persistant 1 an.
@@ -1104,6 +1111,11 @@ refuse tout certificat de la PKI de TEST.
 - Clés du serveur (TLS, CA des bornes et des administrateurs, audit, sauvegardes, Syslog) et secrets
   (poivre des PIN, pseudonymes, quarantaine) dans le **TPM 2.0**, utilisés par un service dédié ; la
   Liaison bornes ne détient aucune clé de CA ; aucune clé privée en fichier.
+- Borne connectée (v2.5.0) : disque chiffré LUKS2 ouvert par son TPM 2.0 (PCR 7) ; clé de secours
+  déposée chiffrée pour une clé du TPM du serveur, remise par double validation au seul demandeur ;
+  espace de travail effacé au démarrage et après abandon, swap à clé éphémère sur toutes les bornes.
+- Noyau de lecture USB : usbsas 0.3.5 du CEA (v2.5.1 : bac à sable renforcé, lecture limitée à la
+  partition, options inconnues refusées).
 
 ## 14.3 Limites connues
 
@@ -1117,7 +1129,7 @@ refuse tout certificat de la PKI de TEST.
 - Pas encore de facteur matériel (carte à puce, FIDO2) pour les administrateurs (version à part).
 - Limites de la borne v1 toujours valables.
 
-## 14.4 Prévu (feuille de route 2.3 à 3.0)
+## 14.4 Prévu (feuille de route 2.6 à 3.0)
 
 - **Autorité** : renouvellement de la seule CA serveur à la cérémonie, changement de clé d'une CA du
   serveur sans réinstallation.
@@ -1131,9 +1143,10 @@ refuse tout certificat de la PKI de TEST.
   du journal.
 - **Utilisateurs et clés USB** : rattachement aux rapports, synchronisation périodique de
   l'annuaire, mode par borne, rôles de site ; LDAPS sur un vrai annuaire.
-- **Borne connectée** : clés dans le TPM, session jointe aux rapports, captures des nouveaux écrans.
-- **Rapports de passage** : rapport d'analyse en échec, signature par la borne, rétention/purge,
-  analyse réelle de bout en bout.
+- **Borne connectée** : clé de la borne dans le TPM, session jointe aux rapports, captures des
+  nouveaux écrans ; chiffrement du disque des bornes hors ligne (à décider).
+- **Rapports de passage** : rapport d'analyse en échec, signature par la borne, analyse réelle de
+  bout en bout.
 - **Quarantaine** : chiffrement sur la borne pour une clé d'analyste hors
   serveur, envoi par l'agent, fichiers > 4 Mio.
 - **Homologation** (hors logiciel) : décision de l'AH, produits agréés (chiffreur IP, disque,
