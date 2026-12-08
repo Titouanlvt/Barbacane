@@ -1,0 +1,38 @@
+== serveur d'essai 2.5.1 (service des clés « fichiers », passerelle, dépôt des mises à jour)
+== A. borne 2.5.0 installée (disque chiffré, TPM), enrôlée, clé de secours déposée
+OK : borne 2.5.0 enrôlée (875dae9c-7724-4bde-83d8-36719b0d59ef), disque chiffré, clé de secours déposée
+== B. mise à jour signée 2.5.1 diffusée par le serveur et appliquée
+OK : mise à jour 202612080800 acceptée par le serveur (signature des bornes vérifiée)
+OK : redémarrages après la mise à jour par le TPM seul (aucune saisie)
+  │ == démarrage 10:12:08 version 2.5.0-1
+  │ PIN enregistré.
+  │ AVANT usbsas-server 0.3.4-1 usbsas-hid 0.5.0-1
+  │ MAJ_PRETE 1
+  │ {"report":"Paquet de mise à jour version 202612080800 du 2026-12-08 08:00 UTC\n- paquets Debian : 4 installé(s)\nRedémarrage nécessaire pour terminer la mise à jour.\n","reboot":true,"version":202612080800}
+  │ == démarrage 10:13:31 version 2.5.1-1
+  │ APRES usbsas-server 2.5.1-1 usbsas-hid 0.5.1-1
+  │ BINAIRE usbsas=oui usbsas-usbsas=absent
+  │ SERVICE active redemarrages=0
+  │ MEMOIRE MemoryHigh=7516192768 MemoryMax=8589934592 
+  │ DURCI DevicePolicy=closed MemoryDenyWriteExecute=yes 
+  │ CONFIG max_disk_images = 0
+  │ REFUS 0
+  │ DISQUE {"chiffre":true,"tpm":true,"secours":true,"luks":"4567b9ee-7060-44c9-8e02-e53c1e2c6aa0","le":1796724842} 
+  │ AGENT "mode": "connectee"
+  │ Dec 08 11:12:54 barbacane usbsas[1225]: [2026-12-08T10:12:54Z INFO  usbsas_tar2files] start (1225): /var/lib/barbacane/travail/usbsas/usbsas_a0db5966e5e0413fa8a6bd2628f67b3a.tar
+  │ Dec 08 11:12:54 barbacane usbsas[1227]: [2026-12-08T10:12:54Z INFO  usbsas_analyzer] start (1227): /var/lib/barbacane/travail/usbsas/usbsas_a0db5966e5e0413fa8a6bd2628f67b3a.tar
+  │ Dec 08 11:12:54 barbacane usbsas[1228]: [2026-12-08T10:12:54Z INFO  usbsas_jsonparser] start (1228)
+  │ Dec 08 11:12:54 barbacane usbsas[1198]: [2026-12-08T10:12:54Z WARN  usbsas] official images list /var/lib/barbacane/listes/images-officielles.sha256: No such file or directory (os error 2)
+  │ Dec 08 11:12:55 barbacane usbsas[1198]: [2026-12-08T10:12:55Z INFO  usbsas] client connected
+OK : état de départ : barbacane 2.5.0, usbsas-server 0.3.4
+OK : version 2.5.1 installée par la mise à jour signée
+OK : paquets du noyau : usbsas-server 2.5.1, usbsas-hid 0.5.1
+OK : binaire renommé : /usr/libexec/usbsas présent, usbsas-usbsas retiré
+OK : usbsas-server actif, sans redémarrage (configuration acceptée)
+OK : aucune option refusée par usbsas 0.3.5
+OK : max_disk_images = 0 ajouté par le postinst à la configuration locale
+OK : surcharge Barbacane : MemoryHigh 7 Gio, MemoryMax 8 Gio
+OK : service amont durci conservé (DevicePolicy=closed, MemoryDenyWriteExecute)
+OK : borne toujours enrôlée et connectée après la mise à jour
+OK : disque toujours chiffré, ouvert par le TPM, clé de secours présente
+MIGRATION FIN 0 (14 OK)

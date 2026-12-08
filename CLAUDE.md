@@ -2,7 +2,7 @@
 
 Borne autonome de décontamination USB (Debian 13) et suite en ligne (Serveur Barbacane, Borne connectée,
 Console, Liaison bornes, Journal, Quarantaine). Versions publiées : v1.0.0 à v2.3.0 (19–23/11/2026) ;
-en cours : v2.4.0 (clés dans le TPM, CA hors passerelle, PKI de production), v2.5.0 (chiffrement des bornes), feuille de route dans `AVANCEMENT.md`. Dépôt **autonome**
+en cours : v2.4.0 (clés dans le TPM, CA hors passerelle, PKI de production), v2.5.0 (chiffrement des bornes), v2.5.1 (noyau usbsas 0.3.5), feuille de route dans `AVANCEMENT.md`. Dépôt **autonome**
 `Titouanlvt/Barbacane` (plus de dépôt amont ni de dépendance externe au projet), géré
 par Claude. Le noyau de lecture USB provient d'usbsas (CEA) et vit dans `noyau/`.
 
@@ -98,6 +98,8 @@ Un seul workspace Cargo ; `.cargo/config.toml` fait pointer `USBSAS_BIN_PATH` su
   SelectFiles, Report) ; crates corrigées copiées dans `noyau/{fscommon,ntfs,bootsector}`.
   Reprise de l'amont : rejouer chaque commit (`git diff C^ C -- 'usbsas*'` puis
   `git apply -3 --directory=noyau`), jamais `format-patch -1 -- chemins` (prend un autre commit).
+  Bancs v2.5.1 : `lab/{iso,qemu,migration}-v251*.sh`, `tests/iso/migration-v251.sh` ; l'ISO de départ
+  d'un banc de migration doit porter la clé de mise à jour de TEST (`--cle-publique`).
 
 ## Travail autonome (règles de l'utilisateur, 17/11/2026)
 - Toute commande longue : `timeout`, en arrière-plan avec journal dans `/root/BARBACANE/logs/`,

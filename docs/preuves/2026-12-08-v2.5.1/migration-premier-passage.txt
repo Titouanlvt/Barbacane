@@ -1,0 +1,41 @@
+code 1 ; 4 OK
+OK : borne 2.5.0 enrôlée (4b3e2592-0bf0-4f57-917f-796db727da97), disque chiffré, clé de secours déposée
+OK : mise à jour 202612080800 acceptée par le serveur (signature des bornes vérifiée)
+OK : redémarrages après la mise à jour par le TPM seul (aucune saisie)
+OK : état de départ : barbacane 2.5.0, usbsas-server 0.3.4
+ÉCHEC : version 2.5.1 non installée
+ÉCHEC : versions des paquets du noyau
+ÉCHEC : binaire usbsas
+ÉCHEC : usbsas-server : 
+ÉCHEC : configuration refusée : 
+ÉCHEC : max_disk_images absent
+ÉCHEC : mémoire : 
+ÉCHEC : durcissement : 
+ÉCHEC : borne déconnectée après la mise à jour
+ÉCHEC : état du disque : 
+FIN
+== serveur d'essai 2.5.1 (service des clés « fichiers », passerelle, dépôt des mises à jour)
+== A. borne 2.5.0 installée (disque chiffré, TPM), enrôlée, clé de secours déposée
+OK : borne 2.5.0 enrôlée (4b3e2592-0bf0-4f57-917f-796db727da97), disque chiffré, clé de secours déposée
+== B. mise à jour signée 2.5.1 diffusée par le serveur et appliquée
+OK : mise à jour 202612080800 acceptée par le serveur (signature des bornes vérifiée)
+OK : redémarrages après la mise à jour par le TPM seul (aucune saisie)
+  │ == démarrage 09:32:49 version 2.5.0-1
+  │ PIN enregistré.
+  │ AVANT usbsas-server 0.3.4-1 usbsas-hid 0.5.0-1
+  │ MAJ_PRETE 1
+  │ {"error":"clé publique : I/O error: No such file or directory (os error 2)"}
+  │ == démarrage 09:33:49 version 2.5.0-1
+  │ AVANT usbsas-server 0.3.4-1 usbsas-hid 0.5.0-1
+OK : état de départ : barbacane 2.5.0, usbsas-server 0.3.4
+ÉCHEC : version 2.5.1 non installée
+ÉCHEC : versions des paquets du noyau
+ÉCHEC : binaire usbsas
+ÉCHEC : usbsas-server : 
+ÉCHEC : configuration refusée : 
+ÉCHEC : max_disk_images absent
+ÉCHEC : mémoire : 
+ÉCHEC : durcissement : 
+ÉCHEC : borne déconnectée après la mise à jour
+ÉCHEC : état du disque : 
+MIGRATION FIN 1 (4 OK)

@@ -1,4 +1,4 @@
-# Avancement — Barbacane (état au 02/12/2026, v2.5.0 sur la branche `v250`)
+# Avancement — Barbacane (état au 08/12/2026, v2.5.0 terminée, v2.5.1 sur la branche `v251`)
 
 ## Versions publiées
 - **v1.0.0** (19/11/2026) : borne hors ligne — [notes](docs/notes-de-version/v1.0.0.md),
@@ -89,13 +89,16 @@ réinstallation validée en remplacement (enrôlement conservé). ([notes](docs/
 CI locale FIN 0, banc borne en ligne (swtpm) 3/3, banc serveur 122 OK, campagne 950 57 OK, migration
 2.4.0 → 2.5.0 11 OK. Choix à valider : `docs/suite/decisions.md` (02/12, v2.5.0).
 
-## v2.5.1 (branche `v251`) : reprise des correctifs usbsas du CEA, dependabot
+## v2.5.1 (branche `v251`, preuves faites, non fusionnée) : reprise des correctifs usbsas du CEA, dependabot
 Base amont `ca019d5` (06/12, usbsas 0.3.5) : 201 commits rejoués (151 sur le noyau) ; écarts 2 et 13
 retirés (nos PR #685 et #686 fusionnées par le CEA), 12 réécrit ; bac à sable (PROT_EXEC, Landlock,
 forbid unsafe), lecture limitée à la partition, HID durci (S-06 réduit), options inconnues refusées,
 protocole par pages ; dependabot (actix-web, cc, bitfield, jiff, futures-lite) et avis RUSTSEC
-([notes](docs/notes-de-version/v2.5.1.md), choix à valider dans `docs/suite/decisions.md`, 07/12).
-À rebaser sur la v2.5.0 une fois fusionnée, puis preuves finales.
+([notes](docs/notes-de-version/v2.5.1.md), choix validés le 07/12). Rebasée sur la v2.5.0 (`3a1d2bd`).
+Preuves ([dossier](docs/preuves/2026-12-08-v2.5.1/)) : CI locale `--iso` FIN 0 (borne hors ligne
+construite), banc borne en ligne 3/3, migration 2.5.0 → 2.5.1 14 OK, campagne 950 57 OK, banc
+serveur 121 OK + 1 échec antérieur (événement Syslog perdu à la coupure du collecteur, déjà vu en
+2.5.0 : à traiter côté serveur).
 
 ## Reporté après 2.0.2 (reprend les [notes v2.0.0](docs/notes-de-version/v2.0.0.md))
 - **PKI et passerelle** : ~~clés dans le TPM, refus des certificats TEST, service PKI séparé,
