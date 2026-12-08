@@ -12,7 +12,8 @@
 #      (« remplacé »), disque chiffré, clé de secours déposée.
 # Usage : migration-v250.sh ISO_240 ISO_250 BCU DOSSIER PKI CIBLE CLE_MAJ.pub
 #   ISO_240 : ISO en ligne 2.4.0 (même PKI, --cle-publique CLE_MAJ.pub) ; BCU : mise à jour 2.5.0
-#   signée par la clé de TEST ; CIBLE : binaires 2.5.0 (passerelle, registre, cles).
+#   signée par la clé de TEST ; CIBLE : binaires 2.5.0 (passerelle, registre, cles) ;
+#   PLANCHER=plancher.json (+ .minisig) signé par la même clé (barbacane-plancher-prepare).
 set -euo pipefail
 [ $# -eq 7 ] || { echo "usage : $0 ISO_240 ISO_250 BCU DOSSIER PKI CIBLE CLE_MAJ.pub" >&2; exit 2; }
 I240=$(realpath "$1") I250=$(realpath "$2") BCU=$(realpath "$3") W=$(realpath -m "$4") PKI=$(realpath "$5") CIBLE=$(realpath "$6") PUB=$(realpath "$7")
@@ -188,6 +189,9 @@ UUID=$(enroler borne-migr) || true
 [ -n "$UUID" ] && ok "borne 2.4.0 enrôlée ($UUID)" || { echec "borne 2.4.0 non enrôlée"; exit 1; }
 
 echo "== B. mise à jour signée 2.5.0 diffusée par le serveur et appliquée"
+# Plancher de version signé (exigé par le serveur avant tout dépôt), préparé hors ligne avec la
+# même clé de TEST : PLANCHER=…/plancher.json (barbacane-plancher-prepare).
+"$R" "$W/console.conf" maj-plancher "${PLANCHER:?PLANCHER=plancher.json signé exigé}" > "$W/plancher.txt"
 "$R" "$W/console.conf" maj-deposer "$BCU" > "$W/depot-maj.txt"
 V=$(sed -n 's/^Paquet \([0-9]*\) accepté.*/\1/p' "$W/depot-maj.txt")
 [ -n "$V" ] && ok "mise à jour $V acceptée par le serveur (signature des bornes vérifiée)" || echec "dépôt de la mise à jour : $(cat "$W/depot-maj.txt")"
