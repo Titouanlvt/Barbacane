@@ -87,7 +87,7 @@ au démarrage, après 10 min d'abandon, borne hors service si l'effacement écho
 réinstallation validée en remplacement (enrôlement conservé). ([notes](docs/notes-de-version/v2.5.0.md),
 [référence](docs/suite/chiffrement-bornes.md)). Preuves ([dossier](docs/preuves/2026-12-07-v2.5.0/)) :
 CI locale FIN 0, banc borne en ligne (swtpm) 3/3, banc serveur 122 OK, campagne 950 57 OK, migration
-2.4.0 → 2.5.0 (voir les notes). Choix à valider : `docs/suite/decisions.md` (02/12, v2.5.0).
+2.4.0 → 2.5.0 11 OK. Choix à valider : `docs/suite/decisions.md` (02/12, v2.5.0).
 
 ## Reporté après 2.0.2 (reprend les [notes v2.0.0](docs/notes-de-version/v2.0.0.md))
 - **PKI et passerelle** : ~~clés dans le TPM, refus des certificats TEST, service PKI séparé,
