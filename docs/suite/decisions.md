@@ -238,7 +238,7 @@ Pris sans l'utilisateur, selon la consigne « sécurité d'abord » ; détail : 
   disque inchangé, migration 2.4.0 → 2.5.0 par réinstallation validée en remplacement, serveur
   2.4.0 → 2.5.0).
 
-## 08/12/2026 — ménage et non-régression (branche `menage`), choix de Claude à valider
+## 08/12/2026 — ménage et non-régression (branche `menage`), choix de Claude (décidés par l'utilisateur le 08/12 au soir)
 
 - **Cargo.lock minimal** pour les PR dependabot #12 (actix-web 4.21.0) et #13 (cc 1.13.0) : `cargo
   update -p … --precise` réécrivait aussi des arêtes sans rapport (syn 3 → 2, windows-sys 0.61 →
@@ -254,3 +254,13 @@ Pris sans l'utilisateur, selon la consigne « sécurité d'abord » ; détail : 
   Choix de Claude à valider.
 - **Captures de la borne** (`docs/captures/v1`) remplacées par celles de la campagne 950 du 08/12
   (borne 2.5.1, charte v1). Choix de Claude à valider.
+
+## 08/12/2026 (soir) — décisions de l'utilisateur
+
+- **Syslog « au moins une fois »** (correctif v2.5.1, `fcae742`) : **validé**. Après une coupure, au
+  plus un lot (500 messages) peut arriver en double, toujours marqué `reprise="1"` avec le même `id`.
+- **Clé d'installation Windows (Rufus) > 4 Go d'images** : **refus gardé** (plafond de la v2.1.0),
+  sauf image officielle déclarée dans la liste signée.
+- **« Failed to activate swap … Swap Partition »** au démarrage des bornes en ligne : **à masquer**
+  (désactiver l'unité générée par systemd pour la partition GPT de swap) dans la prochaine version.
+- **Captures de la borne** remplacées par celles de la campagne du 08/12 : acquis.
