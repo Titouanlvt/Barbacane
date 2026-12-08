@@ -1113,10 +1113,7 @@ impl App {
             }
             Ev::Analysed(Err(e)) => {
                 self.screen = Screen::Erreur {
-                    message: format!(
-                        "L'analyse n'a pas pu aboutir : {}. Aucun fichier n'a été copié, rien n'a été effacé.",
-                        explique_erreur(&e)
-                    ),
+                    message: message_echec_analyse(&e),
                     retry: false,
                 }
             }
@@ -2263,7 +2260,7 @@ fn explique_erreur(e: &str) -> String {
     if e.contains("Not enough space") {
         format!(
             "l'espace de travail de la borne est insuffisant pour analyser ce contenu. \
-             Rien n'a été copié. Une image d'installation officielle (Windows, Debian…) \
+             Une image d'installation officielle (Windows, Debian…) \
              peut passer si l'administrateur l'a déclarée dans la liste signée ({e})"
         )
     } else if e.contains("Remote server error") {
@@ -2274,6 +2271,22 @@ fn explique_erreur(e: &str) -> String {
         )
     } else {
         e.to_string()
+    }
+}
+
+/// Écran d'erreur d'une analyse : explication, puis une seule fois « rien copié, rien effacé »
+/// (les refus du parcours finissent déjà par « Rien n'a été copié. » : ni « copié.. » ni
+/// phrase redite, campagne 950 du 08/12).
+fn message_echec_analyse(e: &str) -> String {
+    let x = explique_erreur(e);
+    let x = x.trim_end().trim_end_matches('.');
+    match x.strip_suffix("Rien n'a été copié") {
+        Some(debut) => format!(
+            "L'analyse n'a pas pu aboutir : {debut}Aucun fichier n'a été copié, rien n'a été effacé."
+        ),
+        None => format!(
+            "L'analyse n'a pas pu aboutir : {x}. Aucun fichier n'a été copié, rien n'a été effacé."
+        ),
     }
 }
 
@@ -2492,6 +2505,43 @@ mod tests_retour_accueil {
         // Disque optique : suivi par disque_ecarte, pas par cle_ecartee.
         let o = barbacane_parcours::optique("CD");
         assert!(cle_a_ecarter(Some(&o), &d).is_none());
+    }
+}
+
+#[cfg(test)]
+mod tests_message_analyse {
+    use super::*;
+
+    #[test]
+    fn refus_sans_point_double_ni_phrase_redite() {
+        let refus = barbacane_parcours::verifier_analyse(
+            &barbacane_parcours::Inventaire {
+                images: 4_400_000_000,
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap_err()
+        .to_string();
+        let m = message_echec_analyse(&refus);
+        assert!(!m.contains(".."), "{m}");
+        assert_eq!(m.matches("copié").count(), 1, "{m}");
+        assert!(
+            m.starts_with("L'analyse n'a pas pu aboutir : image disque trop volumineuse")
+                && m.contains("4,4 Go d'images (plafond 4,0 Go")
+                && m.ends_with(
+                    "peut passer au-delà. Aucun fichier n'a été copié, rien n'a été effacé."
+                ),
+            "{m}"
+        );
+        // Erreur brute d'usbsas : traduite, puis la même fin, une seule fois
+        let m = message_echec_analyse("Not enough space");
+        assert!(!m.contains("..") && m.matches("copié").count() == 1, "{m}");
+        let m = message_echec_analyse("erreur inconnue");
+        assert_eq!(
+            m,
+            "L'analyse n'a pas pu aboutir : erreur inconnue. Aucun fichier n'a été copié, rien n'a été effacé."
+        );
     }
 }
 

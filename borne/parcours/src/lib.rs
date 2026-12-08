@@ -434,18 +434,38 @@ pub fn espace(chemin: &str) -> Option<(u64, u64)> {
 
 /// Go lisibles (1 décimale)
 pub fn go(octets: u64) -> String {
-    format!("{:.1} Go", octets as f64 / 1e9).replace('.', ",")
+    go_precis(octets, 1)
+}
+
+/// Go lisibles avec `decimales` décimales (virgule française, Go = 10⁹ octets).
+fn go_precis(octets: u64, decimales: usize) -> String {
+    format!("{:.*} Go", decimales, octets as f64 / 1e9).replace('.', ",")
+}
+
+/// Deux tailles comparées dans un refus (« a dépasse b ») : 1 décimale, ou davantage (jusqu'à 3)
+/// si l'arrondi les rendait identiques (4,04 Go d'images contre un plafond de 4,0 Go ne doit
+/// pas s'afficher « 4,0 Go (plafond 4,0 Go) »). Encore égales à 3 décimales : « plus de … ».
+pub fn go_compares(a: u64, b: u64) -> (String, String) {
+    let mut d = 1;
+    while d < 3 && go_precis(a, d) == go_precis(b, d) {
+        d += 1;
+    }
+    let (ga, gb) = (go_precis(a, d), go_precis(b, d));
+    if ga == gb && a > b {
+        (format!("plus de {ga}"), gb)
+    } else {
+        (ga, gb)
+    }
 }
 
 /// Refus clair, avant toute copie, d'un contenu que l'espace de travail ne peut pas contenir.
 pub fn verifier_espace(contenu: u64, libre: u64) -> Result<()> {
     if contenu.saturating_mul(FACTEUR_ESPACE) > libre {
+        let (besoin, libre) = go_compares(contenu.saturating_mul(FACTEUR_ESPACE), libre);
         return Err(Error::User(format!(
-            "contenu trop volumineux pour cette borne : {} à analyser, il faut environ {} \
-             d'espace de travail et {} sont disponibles. Rien n'a été copié.",
+            "contenu trop volumineux pour cette borne : {} à analyser, il faut environ {besoin} \
+             d'espace de travail et {libre} sont disponibles. Rien n'a été copié.",
             go(contenu),
-            go(contenu.saturating_mul(FACTEUR_ESPACE)),
-            go(libre)
         )));
     }
     Ok(())
@@ -594,12 +614,11 @@ pub fn duree_lisible(s: u64) -> String {
 /// images disque, puis espace de travail (images × 16, autres × 3).
 pub fn verifier_analyse(inv: &Inventaire, libre: Option<u64>) -> Result<()> {
     if inv.images > PLAFOND_IMAGES {
+        let (images, plafond) = go_compares(inv.images, PLAFOND_IMAGES);
         return Err(Error::User(format!(
-            "image disque trop volumineuse pour une analyse complète : {} d'images (plafond {}, \
-             analyse estimée à {}). Seule une image officielle déclarée par l'administrateur \
-             (liste signée) peut passer au-delà. Rien n'a été copié.",
-            go(inv.images),
-            go(PLAFOND_IMAGES),
+            "image disque trop volumineuse pour une analyse complète : {images} d'images (plafond \
+             {plafond}, analyse estimée à {}). Seule une image officielle déclarée par \
+             l'administrateur (liste signée) peut passer au-delà. Rien n'a été copié.",
             duree_lisible(estimation(inv))
         )));
     }
@@ -610,13 +629,12 @@ pub fn verifier_analyse(inv: &Inventaire, libre: Option<u64>) -> Result<()> {
     if let Some(libre) = libre
         && besoin > libre
     {
+        let (besoin, libre) = go_compares(besoin, libre);
         return Err(Error::User(format!(
             "contenu trop volumineux pour cette borne : {} à analyser (dont {} d'images disque), \
-             il faut environ {} d'espace de travail et {} sont disponibles. Rien n'a été copié.",
+             il faut environ {besoin} d'espace de travail et {libre} sont disponibles. Rien n'a été copié.",
             go(inv.images + inv.autres),
             go(inv.images),
-            go(besoin),
-            go(libre)
         )));
     }
     Ok(())
@@ -1238,6 +1256,54 @@ mod tests {
         assert_eq!(duree_lisible(3 * 3600 + 17 * 60), "environ 3 h 15");
         assert_eq!(duree_lisible(7200), "environ 2 h");
         assert!(est_image_disque("/A/Win11.ISO") && !est_image_disque("/notes.txt"));
+    }
+
+    #[test]
+    fn refus_du_plafond_lisible() {
+        // Clé Rufus de Windows (campagne 950 du 08/12) : install.wim + boot.wim = 4,4 Go d'images
+        let rufus = Inventaire {
+            images: 4_400_000_000,
+            ..Default::default()
+        };
+        let m = verifier_analyse(&rufus, None).unwrap_err().to_string();
+        assert!(m.contains("4,4 Go d'images (plafond 4,0 Go"), "{m}");
+        // Juste au-dessus du plafond : les deux valeurs restent distinctes à l'écran
+        let juste = Inventaire {
+            images: 4_040_000_000,
+            ..Default::default()
+        };
+        let m = verifier_analyse(&juste, None).unwrap_err().to_string();
+        assert!(m.contains("4,04 Go d'images (plafond 4,00 Go"), "{m}");
+        let m = verifier_analyse(
+            &Inventaire {
+                images: PLAFOND_IMAGES + 1,
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(
+            m.contains("plus de 4,000 Go d'images (plafond 4,000 Go"),
+            "{m}"
+        );
+        // Au plafond exactement : accepté (refus seulement au-delà)
+        assert!(
+            verifier_analyse(
+                &Inventaire {
+                    images: PLAFOND_IMAGES,
+                    ..Default::default()
+                },
+                None
+            )
+            .is_ok()
+        );
+        // Espace : besoin et disponible distincts aussi
+        let m = verifier_espace(15_010_000_000, 45_000_000_000)
+            .unwrap_err()
+            .to_string();
+        assert!(m.contains("45,03 Go") && m.contains("45,00 Go"), "{m}");
+        assert_eq!(go_compares(1, 2), ("0,000 Go".into(), "0,000 Go".into()));
     }
 
     #[test]
