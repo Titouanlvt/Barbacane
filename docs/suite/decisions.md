@@ -168,7 +168,7 @@ Pris sans l'utilisateur, selon la consigne « sécurité d'abord » ; détail : 
 - **Racine attendue facultative** si absente (serveurs migrés de la 2.3.0) : contrôle de la marque
   TEST seul, signalé au démarrage.
 
-## 02/12/2026 — v2.5.0 (chiffrement des bornes, clé de secours, S-08), choix de Claude à valider
+## 02/12/2026 — v2.5.0 (chiffrement des bornes, clé de secours, S-08), choix de Claude (validés par l'utilisateur le 08/12)
 
 Pris sans l'utilisateur, selon la consigne « sécurité d'abord » ; détail : `chiffrement-bornes.md`.
 À confirmer ou corriger par une nouvelle entrée datée.
@@ -229,3 +229,11 @@ Pris sans l'utilisateur, selon la consigne « sécurité d'abord » ; détail : 
 - **Validés** : renommage `usbsas-usbsas` → `usbsas` ; version des crates du noyau = version de Barbacane ; copie dans le dépôt des crates durcies `ntfs` et `bootsector` ; `max_disk_images = 0` ; mémoire du service usbsas `MemoryHigh=7G` / `MemoryMax=8G`.
 - **S-06** : classé « réduit » ; `ports_hid` à régler quand un modèle de borne matériel sera choisi.
 - **RUSTSEC-2026-0253** (lru, via iced) : exception gardée, **revue à chaque version** et retirée dès qu'un correctif existe.
+
+## 08/12/2026 — décisions de l'utilisateur : choix v2.5.0 (entrée du 02/12) validés
+
+- **Validés** : tous les choix de la v2.5.0 consignés le 02/12 (chiffrement des bornes en ligne,
+  refus sans TPM, clé de secours créée au premier enrôlement et chiffrée pour une clé d'échange née
+  dans le TPM du serveur, remise dans la Console, rescellement manuel, S-08, borne hors ligne au
+  disque inchangé, migration 2.4.0 → 2.5.0 par réinstallation validée en remplacement, serveur
+  2.4.0 → 2.5.0).
