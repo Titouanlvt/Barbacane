@@ -8,7 +8,7 @@ OK : installation terminée (fin-installation-serveur.sh jusqu'au bout)
 == premier démarrage (déverrouillage par le TPM)
 OK : démarré sans phrase de passe (TPM) : état du serveur lu sur la console
 OK : ports de la passerelle tirés à l'installation : 43117 et 43118 (D4)
-OK : passerelle joignable depuis le réseau des bornes, borne mTLS acceptée, chaîne vérifiée contre la racine : {"version":1,"etat":"ok","borne":"borne borne-01","heure_serveur":1796726341}
+OK : passerelle joignable depuis le réseau des bornes, borne mTLS acceptée, chaîne vérifiée contre la racine : {"version":1,"etat":"ok","borne":"borne borne-01","heure_serveur":1796727837}
 OK : passerelle : client sans certificat refusé
 OK : passerelle injoignable depuis le réseau d'administration
 OK : interface web servie sur 10.0.3.15:443 (administration) au certificat admin-01 de TEST : page de connexion, HTTP 200
@@ -50,14 +50,14 @@ OK : clé de secours remise au demandeur, identique à la clé chiffrée par la 
 OK : remise unique : second téléchargement refusé (404)
 OK : rapports de passage exportés au format structuré (gravité « avertissement » pour la menace)
 OK : collecteur coupé : « injoignable » et événements en attente affichés dans la Console
-ÉCHEC : reprise : intervalle «  », dernier avant 70, doublons non marqués 0
+OK : collecteur rétabli : reprise sans perte (n° 1 80 contigus, dernier avant coupure 70), 0 doublon(s), tous marqués reprise="1"
 OK : Console : export de nouveau à jour
 OK : conservation : 200 jours demandés par admin-01, auto-validation refusée, validés par admin-02 (préavis de 7 jours)
 OK : console série : compte d'administration système barbadmin connecté (mot de passe initial changé), root par sudo
 OK : journal d'audit : dépôt, demande, auto-validation refusée, ouverture, téléchargement, refus
 OK : ouverture journalisée par le service des clés (socket « console »)
 OK : aucune copie en clair de la clé de secours dans l'audit ni le registre du serveur
-OK : sauvegarde chiffrée créée sur le disque « support » (créée : /mnt/support/barbacane-sauvegarde-barbacane-serveur-20261208T104220Z.cms)
+OK : sauvegarde chiffrée créée sur le disque « support » (créée : /mnt/support/barbacane-sauvegarde-barbacane-serveur-20261208T110714Z.cms)
 OK : pare-feu : seule la cible Syslog validée est ouverte (10.0.3.100 . tcp . 6514)
 OK : horloge +100 j : segment du jour rangé et scellé, 2 passages conservés (200 j pas encore atteints)
 OK : horloge +250 j : 2 rapports de passage PURGÉS (fichiers et index ; trace « purge » au journal)
@@ -77,17 +77,17 @@ OK : 10 clés dans le TPM : 6 de signature (TLS, CA bornes et administrateurs re
 OK : clé d'audit née dans le TPM (non exportable)
 OK : service des clés exécuté par le compte dédié barbacane-cles
 OK : poignées de main TLS signées par le service des clés : signatures TLS : 64
-OK : enrôlement de la borne de test signé par la CA émettrice du service des clés, journalisé : rôle=console pid=1364 uid=999 émission borne série=6c45460e216db7222b91d768a734c002 site=labo uuid=cc8cc9ca-4de5-48e1-ab86-e83ff8b379bb nom=borne-banc demande_sha256=8167ecef047fe9fc07eef99ab7189171ba7c47185b0a43db459f113be3ee400f
+OK : enrôlement de la borne de test signé par la CA émettrice du service des clés, journalisé : rôle=console pid=1293 uid=999 émission borne série=73d26c6744b6357f0b4350a113ccf909 site=labo uuid=16cf7b9e-b05b-4ee9-86b5-f0498cf01187 nom=borne-banc demande_sha256=f85a7ebd5cd008438ebf4ca556cdbce754c530abccb47f59a7efe9c42582ef4a
 OK : journal d'audit vérifié avec la clé publique du TPM : Journal intègre : 19 enregistrements (n° 88 à 106) dans 2 fichier(s), 3 points de contrôle, 11 postérieurs au dernier point.
 OK : conteneur de la passerelle : seule la socket « passerelle » du service des clés est montée
 OK : socket « passerelle » : émission d'un certificat de borne REFUSÉE (la passerelle n'a pas accès à la CA)
 OK : aucune signature brute par une clé de CA ; socket « racine » refusée au compte des services
 OK : mode production : service des clés refusé avec la CA de la PKI de TEST (barbacane-cles : ÉCHEC : CA bornes : certificat de la PKI de TEST (« CN=CA bornes Barbacane TEST, O=Barbacane TEST —) ; mode test rétabli
-OK : sauvegarde signée par la clé du TPM (format 2), vérifiée avec signature.pub : sauvegarde : archive authentique et intègre : 2027-03-18T10:40:29Z, 61 fichiers
+OK : sauvegarde signée par la clé du TPM (format 2), vérifiée avec signature.pub : sauvegarde : archive authentique et intègre : 2027-03-18T11:05:24Z, 61 fichiers
 OK : port redirigé 47003 (443/22 sur l'interface bornes) : aucune réponse
 OK : port redirigé 47004 (443/22 sur l'interface bornes) : aucune réponse
 == état du serveur (console)
-=== BARBACANE-ETAT DEBUT 2026-12-08T11:38:52+01:00
+=== BARBACANE-ETAT DEBUT 2026-12-08T12:03:48+01:00
 --- version
 suite-20261208
 --- mode
@@ -170,22 +170,22 @@ utilisateur:barbacane-passerelle active condition=yes
 utilisateur:barbacane-web active condition=yes
 --- passerelle-pki
 drwx------ barbacane-svc pki
--r--r--r-- barbacane-svc ca-bornes.pem
--r--r--r-- barbacane-svc chaine.pem
--r--r--r-- barbacane-svc racine.pem
 -r-------- barbacane-svc passerelle.conf
-     Active: active (running) since Tue 2026-12-08 11:38:51 CET; 1s ago
- Invocation: 54812b058bd64055bbb8a165d2e50672
-   Main PID: 1334 (conmon)
+-r--r--r-- barbacane-svc chaine.pem
+-r--r--r-- barbacane-svc ca-bornes.pem
+-r--r--r-- barbacane-svc racine.pem
+     Active: active (running) since Tue 2026-12-08 12:03:48 CET; 1s ago
+ Invocation: 39da9efa461b4cd6ba192c3e6147ab66
+   Main PID: 1344 (conmon)
       Tasks: 4 (limit: 4614)
-     Memory: 27.3M (peak: 40.4M)
-        CPU: 151ms
+     Memory: 28.3M (peak: 43M)
+        CPU: 141ms
      CGroup: /user.slice/user-999.slice/user@999.service/app.slice/barbacane-passerelle.service
-             ├─libpod-payload-8a7e4e2219a6540a2cd205fcb229888cd993cfede3a4a85e0045eb5a3fe8d3b6
-             │ └─1336 /barbacane-passerelle /pki/passerelle.conf
+             ├─libpod-payload-a88ec58e553a899b06facfaa360b96fc3a6b1ae9151daad3f1bc9ae640b82bb3
+             │ └─1346 /barbacane-passerelle /pki/passerelle.conf
              └─runtime
-               ├─1331 /usr/bin/pasta --config-net -t 10.0.2.15/43117-43118:43117-43118 --dns-forward 169.254.1.1 -u none -T none -U none --no-map-gw --quiet --netns /run/user/999/netns/netns-0b4ef798-a5bb-db93-4d6a-9573d3790e0c --map-guest-addr 169.254.1.2
-               └─1334 /usr/bin/conmon --api-version 1 -c 8a7e4e2219a6540a2cd205fcb229888cd993cfede3a4a85e0045eb5a3fe8d3b6 -u 8a7e4e2219a6540a2cd205fcb229888cd993cfede3a4a85e0045eb5a3fe8d3b6 -r /usr/bin/crun -b /var/lib/barbacane-serveur/svc/.local/share/containers/storage/overlay-containers/8a7e4e2219a6540a2cd205fcb229888cd993cfede3a4a85e0045eb5a3fe8d3b6/userdata -p /run/user/999/containers/overlay-containers/8a7e4e2219a6540a2cd205fcb229888cd993cfede3a4a85e0045eb5a3fe8d3b6/userdata/pidfile -n barbacane-passerelle --exit-dir /run/user/999/libpod/tmp/exits --persist-dir /run/user/999/libpod/tmp/persist/8a7e4e2219a6540a2cd205fcb229888cd993cfede3a4a85e0045eb5a3fe8d3b6 --full-attach -l journald --log-level warning --syslog --runtime-arg --log-format=json --runtime-arg --log --runtime-arg=/run/user/999/containers/overlay-containers/8a7e4e2219a6540a2cd205fcb229888cd993cfede3a4a85e0045eb5a3fe8d3b6/userdata/oci-log --conmon-pidfile /run/user/999/containers/overlay-containers/8a7e4e2219a6540a2cd205fcb229888cd993cfede3a4a85e0045eb5a3fe8d3b6/userdata/conmon.pid --exit-command /usr/bin/podman --exit-command-arg --root --exit-command-arg /var/lib/barbacane-serveur/svc/.local/share/containers/storage --exit-command-arg --runroot --exit-command-arg /run/user/999/containers --exit-command-arg --log-level --exit-command-arg warning --exit-command-arg --cgroup-manager --exit-command-arg systemd --exit-command-arg --tmpdir --exit-command-arg /run/user/999/libpod/tmp --exit-command-arg --network-config-dir --exit-command-arg "" --exit-command-arg --network-backend --exit-command-arg netavark --exit-command-arg --volumepath --exit-command-arg /var/lib/barbacane-serveur/svc/.local/share/containers/storage/volumes --exit-command-arg --db-backend --exit-command-arg sqlite --exit-command-arg --transient-store=false --exit-command-arg --runtime --exit-command-arg crun --exit-command-arg --storage-driver --exit-command-arg overlay --exit-command-arg --events-backend --exit-command-arg journald --exit-command-arg container --exit-command-arg cleanup --exit-command-arg --stopped-only --exit-command-arg --rm --exit-command-arg 8a7e4e2219a6540a2cd205fcb229888cd993cfede3a4a85e0045eb5a3fe8d3b6
+               ├─1341 /usr/bin/pasta --config-net -t 10.0.2.15/43117-43118:43117-43118 --dns-forward 169.254.1.1 -u none -T none -U none --no-map-gw --quiet --netns /run/user/999/netns/netns-ea94e0cb-baf4-6e57-944e-6aebc2c8ea5f --map-guest-addr 169.254.1.2
+               └─1344 /usr/bin/conmon --api-version 1 -c a88ec58e553a899b06facfaa360b96fc3a6b1ae9151daad3f1bc9ae640b82bb3 -u a88ec58e553a899b06facfaa360b96fc3a6b1ae9151daad3f1bc9ae640b82bb3 -r /usr/bin/crun -b /var/lib/barbacane-serveur/svc/.local/share/containers/storage/overlay-containers/a88ec58e553a899b06facfaa360b96fc3a6b1ae9151daad3f1bc9ae640b82bb3/userdata -p /run/user/999/containers/overlay-containers/a88ec58e553a899b06facfaa360b96fc3a6b1ae9151daad3f1bc9ae640b82bb3/userdata/pidfile -n barbacane-passerelle --exit-dir /run/user/999/libpod/tmp/exits --persist-dir /run/user/999/libpod/tmp/persist/a88ec58e553a899b06facfaa360b96fc3a6b1ae9151daad3f1bc9ae640b82bb3 --full-attach -l journald --log-level warning --syslog --runtime-arg --log-format=json --runtime-arg --log --runtime-arg=/run/user/999/containers/overlay-containers/a88ec58e553a899b06facfaa360b96fc3a6b1ae9151daad3f1bc9ae640b82bb3/userdata/oci-log --conmon-pidfile /run/user/999/containers/overlay-containers/a88ec58e553a899b06facfaa360b96fc3a6b1ae9151daad3f1bc9ae640b82bb3/userdata/conmon.pid --exit-command /usr/bin/podman --exit-command-arg --root --exit-command-arg /var/lib/barbacane-serveur/svc/.local/share/containers/storage --exit-command-arg --runroot --exit-command-arg /run/user/999/containers --exit-command-arg --log-level --exit-command-arg warning --exit-command-arg --cgroup-manager --exit-command-arg systemd --exit-command-arg --tmpdir --exit-command-arg /run/user/999/libpod/tmp --exit-command-arg --network-config-dir --exit-command-arg "" --exit-command-arg --network-backend --exit-command-arg netavark --exit-command-arg --volumepath --exit-command-arg /var/lib/barbacane-serveur/svc/.local/share/containers/storage/volumes --exit-command-arg --db-backend --exit-command-arg sqlite --exit-command-arg --transient-store=false --exit-command-arg --runtime --exit-command-arg crun --exit-command-arg --storage-driver --exit-command-arg overlay --exit-command-arg --events-backend --exit-command-arg journald --exit-command-arg container --exit-command-arg cleanup --exit-command-arg --stopped-only --exit-command-arg --rm --exit-command-arg a88ec58e553a899b06facfaa360b96fc3a6b1ae9151daad3f1bc9ae640b82bb3
 No jobs running.
 --- web
 drwx------ barbacane-svc web
@@ -194,58 +194,54 @@ drwx------ barbacane-svc web
 -r-------- barbacane-svc web.conf
 -r--r--r-- barbacane-svc cle-audit.pub
 -rw------- barbacane-svc comptes
-     Active: active (running) since Tue 2026-12-08 11:38:51 CET; 1s ago
- Invocation: fbd6ba3ec1a84d488b2bbb18ea36111d
-   Main PID: 1362 (conmon)
+     Active: active (running) since Tue 2026-12-08 12:03:37 CET; 11s ago
+ Invocation: e3ac87dc03804b17954ab3373b21311f
+   Main PID: 1291 (conmon)
       Tasks: 3 (limit: 4614)
-     Memory: 28.7M (peak: 41M)
-        CPU: 137ms
+     Memory: 31.8M (peak: 47M)
+        CPU: 150ms
      CGroup: /user.slice/user-999.slice/user@999.service/app.slice/barbacane-web.service
-             ├─libpod-payload-6f76883411d15720eb6d4441335d99dc762005b11c84525f58da827774d26bfb
-             │ └─1364 /barbacane-web /web/web.conf
+             ├─libpod-payload-5624a4aaa1c4e8834839287407d3c8a355675117e2983f023a2687c8cbaa27ae
+             │ └─1293 /barbacane-web /web/web.conf
              └─runtime
-               ├─1359 /usr/bin/pasta --config-net -i ens9 -t 10.0.3.15/443-443:8443-8443 --dns-forward 169.254.1.1 -u none -T none -U none --no-map-gw --quiet --netns /run/user/999/netns/netns-cf14c060-765d-ee12-efa0-d19f2455243c --map-guest-addr 169.254.1.2
-               └─1362 /usr/bin/conmon --api-version 1 -c 6f76883411d15720eb6d4441335d99dc762005b11c84525f58da827774d26bfb -u 6f76883411d15720eb6d4441335d99dc762005b11c84525f58da827774d26bfb -r /usr/bin/crun -b /var/lib/barbacane-serveur/svc/.local/share/containers/storage/overlay-containers/6f76883411d15720eb6d4441335d99dc762005b11c84525f58da827774d26bfb/userdata -p /run/user/999/containers/overlay-containers/6f76883411d15720eb6d4441335d99dc762005b11c84525f58da827774d26bfb/userdata/pidfile -n barbacane-web --exit-dir /run/user/999/libpod/tmp/exits --persist-dir /run/user/999/libpod/tmp/persist/6f76883411d15720eb6d4441335d99dc762005b11c84525f58da827774d26bfb --full-attach -l journald --log-level warning --syslog --runtime-arg --log-format=json --runtime-arg --log --runtime-arg=/run/user/999/containers/overlay-containers/6f76883411d15720eb6d4441335d99dc762005b11c84525f58da827774d26bfb/userdata/oci-log --conmon-pidfile /run/user/999/containers/overlay-containers/6f76883411d15720eb6d4441335d99dc762005b11c84525f58da827774d26bfb/userdata/conmon.pid --exit-command /usr/bin/podman --exit-command-arg --root --exit-command-arg /var/lib/barbacane-serveur/svc/.local/share/containers/storage --exit-command-arg --runroot --exit-command-arg /run/user/999/containers --exit-command-arg --log-level --exit-command-arg warning --exit-command-arg --cgroup-manager --exit-command-arg systemd --exit-command-arg --tmpdir --exit-command-arg /run/user/999/libpod/tmp --exit-command-arg --network-config-dir --exit-command-arg "" --exit-command-arg --network-backend --exit-command-arg netavark --exit-command-arg --volumepath --exit-command-arg /var/lib/barbacane-serveur/svc/.local/share/containers/storage/volumes --exit-command-arg --db-backend --exit-command-arg sqlite --exit-command-arg --transient-store=false --exit-command-arg --runtime --exit-command-arg crun --exit-command-arg --storage-driver --exit-command-arg overlay --exit-command-arg --events-backend --exit-command-arg journald --exit-command-arg container --exit-command-arg cleanup --exit-command-arg --stopped-only --exit-command-arg --rm --exit-command-arg 6f76883411d15720eb6d4441335d99dc762005b11c84525f58da827774d26bfb
+               ├─1288 /usr/bin/pasta --config-net -i ens9 -t 10.0.3.15/443-443:8443-8443 --dns-forward 169.254.1.1 -u none -T none -U none --no-map-gw --quiet --netns /run/user/999/netns/netns-7139ecba-6b60-19fe-11f0-fadadb7b542b --map-guest-addr 169.254.1.2
+               └─1291 /usr/bin/conmon --api-version 1 -c 5624a4aaa1c4e8834839287407d3c8a355675117e2983f023a2687c8cbaa27ae -u 5624a4aaa1c4e8834839287407d3c8a355675117e2983f023a2687c8cbaa27ae -r /usr/bin/crun -b /var/lib/barbacane-serveur/svc/.local/share/containers/storage/overlay-containers/5624a4aaa1c4e8834839287407d3c8a355675117e2983f023a2687c8cbaa27ae/userdata -p /run/user/999/containers/overlay-containers/5624a4aaa1c4e8834839287407d3c8a355675117e2983f023a2687c8cbaa27ae/userdata/pidfile -n barbacane-web --exit-dir /run/user/999/libpod/tmp/exits --persist-dir /run/user/999/libpod/tmp/persist/5624a4aaa1c4e8834839287407d3c8a355675117e2983f023a2687c8cbaa27ae --full-attach -l journald --log-level warning --syslog --runtime-arg --log-format=json --runtime-arg --log --runtime-arg=/run/user/999/containers/overlay-containers/5624a4aaa1c4e8834839287407d3c8a355675117e2983f023a2687c8cbaa27ae/userdata/oci-log --conmon-pidfile /run/user/999/containers/overlay-containers/5624a4aaa1c4e8834839287407d3c8a355675117e2983f023a2687c8cbaa27ae/userdata/conmon.pid --exit-command /usr/bin/podman --exit-command-arg --root --exit-command-arg /var/lib/barbacane-serveur/svc/.local/share/containers/storage --exit-command-arg --runroot --exit-command-arg /run/user/999/containers --exit-command-arg --log-level --exit-command-arg warning --exit-command-arg --cgroup-manager --exit-command-arg systemd --exit-command-arg --tmpdir --exit-command-arg /run/user/999/libpod/tmp --exit-command-arg --network-config-dir --exit-command-arg "" --exit-command-arg --network-backend --exit-command-arg netavark --exit-command-arg --volumepath --exit-command-arg /var/lib/barbacane-serveur/svc/.local/share/containers/storage/volumes --exit-command-arg --db-backend --exit-command-arg sqlite --exit-command-arg --transient-store=false --exit-command-arg --runtime --exit-command-arg crun --exit-command-arg --storage-driver --exit-command-arg overlay --exit-command-arg --events-backend --exit-command-arg journald --exit-command-arg container --exit-command-arg cleanup --exit-command-arg --stopped-only --exit-command-arg --rm --exit-command-arg 5624a4aaa1c4e8834839287407d3c8a355675117e2983f023a2687c8cbaa27ae
 sonde 10.0.3.15:443 : connexion TCP refusée ou sans réponse
-Dec 08 11:38:51 barbacane-serveur pasta[1352]: Couldn't get any nameserver address
-Dec 08 11:38:51 barbacane-serveur podman[1338]: 2026-12-08 11:38:51.400788787 +0100 CET m=+0.023594629 image pull 5af1ede9f0e2538abef3de0bbe099bc9c0739df46e00dcf1b797cf36b0955bf7 localhost/barbacane-web:suite-20261208
-Dec 08 11:38:51 barbacane-serveur podman[1338]: 2026-12-08 11:38:51.515017322 +0100 CET m=+0.137823133 container init 6f76883411d15720eb6d4441335d99dc762005b11c84525f58da827774d26bfb (image=localhost/barbacane-web:suite-20261208, name=barbacane-web, PODMAN_SYSTEMD_UNIT=barbacane-web.service)
-Dec 08 11:38:51 barbacane-serveur podman[1338]: 2026-12-08 11:38:51.521855539 +0100 CET m=+0.144661188 container start 6f76883411d15720eb6d4441335d99dc762005b11c84525f58da827774d26bfb (image=localhost/barbacane-web:suite-20261208, name=barbacane-web, PODMAN_SYSTEMD_UNIT=barbacane-web.service)
-Dec 08 11:38:51 barbacane-serveur systemd[1131]: Started barbacane-web.service - Interface web d'administration Barbacane (Podman sans root).
-Dec 08 11:38:51 barbacane-serveur barbacane-web[1362]: barbacane-web : Console sur 0.0.0.0:8443 (TLS 1.3, certificat d'administrateur exigé)
-Dec 08 11:38:51 barbacane-serveur barbacane-web[1338]: 6f76883411d15720eb6d4441335d99dc762005b11c84525f58da827774d26bfb
-Dec 08 11:38:51 barbacane-serveur barbacane-web[1362]: barbacane-web : 1 compte(s) importé(s) de /web/comptes (format v2.1.0) dans /etat/registre/administrateurs/comptes.json ; ce fichier n'est plus lu
+Dec 08 12:03:37 barbacane-serveur barbacane-web[1291]: barbacane-web : Console sur 0.0.0.0:8443 (TLS 1.3, certificat d'administrateur exigé)
+Dec 08 12:03:37 barbacane-serveur barbacane-web[1262]: 5624a4aaa1c4e8834839287407d3c8a355675117e2983f023a2687c8cbaa27ae
+Dec 08 12:03:37 barbacane-serveur barbacane-web[1291]: barbacane-web : 1 compte(s) importé(s) de /web/comptes (format v2.1.0) dans /etat/registre/administrateurs/comptes.json ; ce fichier n'est plus lu
+Dec 08 12:03:47 barbacane-serveur pasta[1334]: Couldn't get any nameserver address
 --- registre
 Aucune demande en attente.
 Comparer l'empreinte à celle affichée par la borne AVANT de valider.
 --- conteneurs
+barbacane-web localhost/barbacane-web:suite-20261208 Up 16 seconds
 barbacane-passerelle localhost/barbacane-passerelle:suite-20261208 Up 5 seconds
-barbacane-web localhost/barbacane-web:suite-20261208 Up 5 seconds
 barbacane-passerelle readonly=true privileged=false caps=[]
 barbacane-web readonly=true privileged=false caps=[]
 --- processus-passerelle
-barbaca+    1336 /barbacane-passerelle /pki/passerelle.conf
+barbaca+    1346 /barbacane-passerelle /pki/passerelle.conf
 --- processus-web
-barbaca+    1364 /barbacane-web /web/web.conf
+barbaca+    1293 /barbacane-web /web/web.conf
 --- cles
 barbacane-cles active
 barbacane-cles       /usr/local/sbin/barbacane-cles servir /etc/barbacane-cles/cles.conf
 mode test ; moteur tpm
-serveur	Tpm	Importee	a0e9fb2eac9c905a3ee1ceb00de025b535f6b6345d1905db374c134588ab7779
-ca-bornes	Tpm	Importee	02169f87a8cce4235b4dc8b4b043702a78a726abc58f2a0df76455b4051b1ef1
-ca-administrateurs	Tpm	Importee	2c857c46d8c6bd2d2315453dcb306d23db5831748b80117b7502ab5482987c90
-audit	Tpm	NeeDansLeTpm	7c40463dba8b5de1262019faa29900582c89d921c312a3dafe5fc9b004f39299
-sauvegarde	Tpm	NeeDansLeTpm	79f39926196cfa11b9cfe7d1ffba6da34baa08cb20a7c121af4e774d0d844167
-syslog-client	Tpm	NeeDansLeTpm	d0bc8915234ef645c903fbc09b16f2b075444fc2df36d9bd102ec5640e7e7793
+serveur	Tpm	Importee	14462d007cbc102d17b3cf70c409fc0715bed4ea8e0bd9de67e49a5d1bcfac53
+ca-bornes	Tpm	Importee	7eaab06fa35855e5e183b29bcb3ce6eaec07ea5588eb45776ef8a48ad088280b
+ca-administrateurs	Tpm	Importee	5b8e170adf41334905cba98715814ded0412efb57882b2965364dc0e1192697d
+audit	Tpm	NeeDansLeTpm	0816a84335737bee89f6b7836cf57941aa5bb030a412808b91a88f8f1984db80
+sauvegarde	Tpm	NeeDansLeTpm	ccd6c3c32d65addf1b8fd504511fa8697be0304069d2ec3bbad4229f10c257d8
+syslog-client	Tpm	NeeDansLeTpm	f42a7168ebf80b76ca2acc364dc3c7055804985562aa989170a37db97a5cfd16
 pseudonyme	Scellee	TireeParLeService	(secret)
 poivre-pin	Scellee	TireeParLeService	(secret)
 quarantaine	Scellee	TireeParLeService	(secret)
-secours	Tpm	NeeDansLeTpm	db7ab55db76b410086b1e984714beccf2e28243b2bf2de3915c177fc8cf7d30f
+secours	Tpm	NeeDansLeTpm	901b67c6e47e797d9ec40f91b6e2923b30d624b5438a4085bd3e5ea170441a97
 aucune clé privée ni secret en fichier
 --- paquets
 installés : 288
 --- conservation
-conservation : 365 jours, effective le 2026-12-15 10:38:51 UTC, appliquée aujourd'hui : aucune purge (préavis)
+conservation : 365 jours, effective le 2026-12-15 11:03:37 UTC, appliquée aujourd'hui : aucune purge (préavis)
 passages : 0
 minuterie enabled active
 segments du journal d'audit : 0
@@ -255,10 +251,10 @@ Attention : sans export (empreintes conservées hors du serveur), une réécritu
 service enabled active ; surveillance du réglage active
 réglage : aucun
 		type ipv4_addr . inet_proto . inet_service
-{"etat":"desactive","cible":null,"curseur":0,"dernier":0,"en_attente":0,"debordement":false,"derniere_erreur":null,"depuis":1796726318,"maj_le":1796726318,"remis_le":null,"pertes":0}
+{"etat":"desactive","cible":null,"curseur":0,"dernier":0,"en_attente":0,"debordement":false,"derniere_erreur":null,"depuis":1796727815,"maj_le":1796727815,"remis_le":null,"pertes":0}
 --- journal
-File path: /var/log/journal/0dd48a2e671c4cc0b6c15b9ea2592cd7/system.journal
-/var/log/journal/0dd48a2e671c4cc0b6c15b9ea2592cd7/
+File path: /var/log/journal/3302e8d424874e5989ff02ccce183278/system.journal
+/var/log/journal/3302e8d424874e5989ff02ccce183278/
 --- cle-de-secours
 À FAIRE : clé de secours du disque encore dans /root/cle-de-secours-luks.txt : la transcrire (coffre) puis « shred -u » ce fichier
 === BARBACANE-ETAT FIN alertes=0
@@ -294,7 +290,7 @@ OK : journal persistant (/var/log/journal)
 OK : état : aucune alerte
 == démarrage SANS TPM (doit s'arrêter sur la demande de clé)
 OK : sans TPM : démarrage bloqué à la demande de clé
-qemu-system-x86_64: terminating on signal 15 from pid 596798 (bash)
+qemu-system-x86_64: terminating on signal 15 from pid 646560 (bash)
 == en-tête LUKS du disque (sans clé)
 OK : en-tête LUKS2
 OK : AES-XTS, clé de 512 bits
@@ -304,3 +300,4 @@ OK : 2 emplacements de clé (TPM + secours)
 OK : phrase de passe d'installation effacée du disque
 OK : une seule partition en clair (/boot)
 TPM : logiciel (swtpm Corp.), banc de test uniquement
+SERVEUR QEMU : OK

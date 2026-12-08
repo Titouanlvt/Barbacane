@@ -97,8 +97,7 @@ protocole par pages ; dependabot (actix-web, cc, bitfield, jiff, futures-lite) e
 ([notes](docs/notes-de-version/v2.5.1.md), choix validés le 07/12). Rebasée sur la v2.5.0 (`3a1d2bd`).
 Preuves ([dossier](docs/preuves/2026-12-08-v2.5.1/)) : CI locale `--iso` FIN 0 (borne hors ligne
 construite), banc borne en ligne 3/3, migration 2.5.0 → 2.5.1 14 OK, campagne 950 57 OK, banc
-serveur 121 OK + 1 échec antérieur (événement Syslog perdu à la coupure du collecteur, déjà vu en
-2.5.0 : à traiter côté serveur).
+serveur 122 OK après correction d'un défaut de la 2.5.0 (export Syslog : remise au moins une fois).
 
 ## Reporté après 2.0.2 (reprend les [notes v2.0.0](docs/notes-de-version/v2.0.0.md))
 - **PKI et passerelle** : ~~clés dans le TPM, refus des certificats TEST, service PKI séparé,
