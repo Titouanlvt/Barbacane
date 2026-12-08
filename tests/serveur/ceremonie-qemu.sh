@@ -60,7 +60,11 @@ cp "$REPO/serveur/pki/ceremonie-racine.sh" "$X/"
 for c in serveur ca-bornes ca-administrateurs; do
     echo "$c $("$N/barbacane-cles" publique "$K/cles.conf" "$c" | openssl pkey -pubin -outform DER | sha256sum | cut -d' ' -f1)" >> "$X/demandes/empreintes-cles.txt"
 done
-grep -c 'NeeDansLeTpm' "$W/init.txt" | grep -qx 6 && ok "serveur simulé (production) : 6 clés de signature nées dans le TPM, 3 demandes de certificat signées par le TPM" \
+# 6 clés de signature et, depuis la v2.5.0, la clé d'échange des clés de secours des bornes : chacune
+# nommément « NeeDansLeTpm », aucune autre.
+nees=$(grep 'NeeDansLeTpm' "$W/init.txt" | cut -d' ' -f1 | LC_ALL=C sort | tr '\n' ' ')
+[ "$nees" = "audit ca-administrateurs ca-bornes sauvegarde secours serveur syslog-client " ] \
+    && ok "serveur simulé (production) : 6 clés de signature et la clé d'échange des clés de secours nées dans le TPM, 3 demandes de certificat signées par le TPM" \
     || echec "clés du serveur simulé : $(cat "$W/init.txt")"
 
 echo "== 2. Cérémonie dans une VM SANS carte réseau (live Debian 13, clés USB virtuelles)"
