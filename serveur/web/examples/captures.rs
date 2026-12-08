@@ -16,12 +16,15 @@ use barbacane_passerelle::maj::{EtatMaj, EtatMajBorne, Paquet, SuiviBorne};
 use barbacane_passerelle::registre::{
     Alerte, Borne, Demande, LigneSupervision, StatutBorne, StatutDemande,
 };
+use barbacane_passerelle::secours::FicheSecours;
 use barbacane_passerelle::utilisateurs::{
     BaseUtilisateurs, CleUsb, EchecsBorne, Import, ReglageSite, Utilisateur,
 };
 use barbacane_protocole::EtatBorne;
+use barbacane_protocole::secours::{CleSecoursChiffree, DepotSecours};
 use barbacane_protocole::utilisateurs::{EntreeNonEnrolees, ModeUtilisateurs};
 use barbacane_web::comptes::Role;
+use barbacane_web::disques::{self, LigneDisque};
 use barbacane_web::pages::{self, Contexte, JetonAffiche};
 use barbacane_web::pages_utilisateurs::{self as pu, LigneSite, VueUtilisateurs};
 
@@ -358,6 +361,58 @@ fn main() {
         },
     ];
     let trouve = base.utilisateur("j.dupont").cloned();
+    // Disques des bornes (v2.5.0) : une borne chiffrée avec sa clé de secours déposée (valeurs
+    // d'EXEMPLE, aucune vraie clé), une borne installée avant la 2.5.0, une borne sans dépôt.
+    let fiche = |uuid: &str, chiffre: bool| FicheSecours {
+        version: 1,
+        borne: uuid.into(),
+        recu_le: T - 86400 * 2,
+        depot: DepotSecours {
+            version: 1,
+            disque_chiffre: chiffre,
+            luks_uuid: chiffre.then(|| "5b0e3c1a-9d2f-4e7b-8a61-0c4f2e9d7b13".into()),
+            cle: chiffre.then(|| CleSecoursChiffree {
+                cle_serveur: "3c".repeat(32),
+                ephemere: format!("04{}", "a5".repeat(64)),
+                nonce: "0f".repeat(12),
+                chiffre: "d1".repeat(64),
+            }),
+            cree_le: T - 86400 * 2,
+        },
+    };
+    let disques_lignes = [
+        LigneDisque {
+            uuid: "0000bf2a-7c1e-4f0a-9b2d-5e8f0a1b2c3d".into(),
+            nom: "b-s1-01".into(),
+            site: "site-1".into(),
+            active: true,
+            fiche: Some(fiche("0000bf2a-7c1e-4f0a-9b2d-5e8f0a1b2c3d", true)),
+        },
+        LigneDisque {
+            uuid: "0000c3d4-7c1e-4f0a-9b2d-5e8f0a1b2c3d".into(),
+            nom: "b-s1-02".into(),
+            site: "site-1".into(),
+            active: true,
+            fiche: Some(fiche("0000c3d4-7c1e-4f0a-9b2d-5e8f0a1b2c3d", false)),
+        },
+        LigneDisque {
+            uuid: "0000e9a1-7c1e-4f0a-9b2d-5e8f0a1b2c3d".into(),
+            nom: "b-s2-03".into(),
+            site: "site-2".into(),
+            active: true,
+            fiche: None,
+        },
+    ];
+    let disques_demandes = [barbacane_web::validations::Demande {
+        id: "d-7f3a91c2".into(),
+        operation: barbacane_web::validations::Operation::RemettreCleSecours {
+            borne: "0000bf2a-7c1e-4f0a-9b2d-5e8f0a1b2c3d".into(),
+            nom: "b-s1-01".into(),
+        },
+        par: "admin.site-2".into(),
+        par_numero: 2,
+        le: T - 300,
+    }];
     let pages_rendues = [
         ("connexion", pages::connexion("exemple", None)),
         ("tableau", pages::tableau(&ctx, &lignes, 1, &[])),
@@ -431,6 +486,10 @@ fn main() {
         ),
         ("sites", pu::sites(&ctx, &sites, None)),
         ("cles-usb", pu::cles_usb(&ctx, &base, None)),
+        (
+            "disques",
+            disques::page(&ctx, &disques_lignes, &[], &disques_demandes, None),
+        ),
     ];
     for (nom, html) in pages_rendues {
         let html = html.replace("\"/statique/", "\"statique/");
