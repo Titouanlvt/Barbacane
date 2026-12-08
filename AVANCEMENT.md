@@ -16,9 +16,11 @@
 ## En cours
 - **v2.6.0 PIN par administrateur** (branche `v260`) : **en pause** depuis le 08/12 (priorité au
   ménage et à la non-régression de la v2.5.1).
-- **Ménage** (branche `menage`, 08/12) : dependabot actix-web 4.21.0 et cc 1.13.0, documentation
-  remise à jour, captures de la Console, non-régression complète
-  ([preuves](docs/preuves/2026-12-08-regression/README.md)).
+- **Ménage** (branche `menage`, 08/12, poussée, non fusionnée) : dependabot actix-web 4.21.0 et cc
+  1.13.0, documentation remise à jour, captures de la Console et de la borne, messages de refus
+  d'analyse corrigés ; non-régression complète faite ([preuves](docs/preuves/2026-12-08-regression/README.md) :
+  CI FIN 0, borne en ligne 3/3, serveur 122 OK, TPM 34 OK, cérémonie 19 OK, migration 14 OK,
+  950 108 + 30 + 7 OK). Choix à valider : `docs/suite/decisions.md` (08/12).
 
 ## Chantiers clos
 Socle serveur et PKI de test, Liaison bornes (mTLS, enrôlement, battement), ISO serveur (LUKS2/TPM,
