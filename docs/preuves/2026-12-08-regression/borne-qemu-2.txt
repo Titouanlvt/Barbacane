@@ -1,0 +1,124 @@
+== service des clés d'essai (moteur « fichiers », mode test) et passerelle de test
+== jeton (registre) et ISO personnalisée (remaster) : aucune saisie sur la borne
+== 1. installation (sans carte réseau), TPM logiciel swtpm
+OK : installation : disque scellé au TPM (PCR 7), phrase d'installation effacée
+== 2. premier démarrage : TPM seul, enrôlement, clé de secours déposée
+OK : borne enrôlée (a38fdf22-cc00-4728-a569-8d561a06bb2f), disque déverrouillé par le TPM (elle a démarré sans saisie)
+OK : clé de secours déposée, chiffrée pour le serveur (LUKS e5cb351c-a4b5-499e-9867-50376a80641d clé serveur b5206fe3c6225427)
+OK : aucune demande de phrase au démarrage : déverrouillage par le TPM seul
+OK : dépôt inscrit au journal d'audit du serveur
+== 3. clé de secours remise par le service des clés (socket « console ») ; disque inspecté
+OK : clé de secours déchiffrée par le service des clés (format systemd)
+OK : aucune copie en clair de la clé de secours dans le registre, l'audit ni le journal de la passerelle
+OK : LUKS2, aes-xts-plain64, 512 bits
+OK : jeton systemd-tpm2 lié au PCR 7 ("tpm2-pcrs":[7])
+OK : jeton de clé de secours (systemd-recovery)
+OK : 2 emplacements de clé seulement (TPM + secours) : phrase d'installation effacée
+OK : la clé de secours ouvre le disque
+OK : aucune copie en clair de la clé de secours sur le disque de la borne
+OK : crypttab : déverrouillage par le TPM
+OK : swap à clé éphémère configurée (PERIPHERIQUE=/dev/mapper/barbacane-swap)
+== 4. démarrage par le TPM : refus après modification du PCR 7, espace de travail (S-08)
+  │ DEMARRAGE 1
+  │ LUKS /dev/vda3
+  │ TPM_AVANT ouvre
+  │ ETAT_DISQUE {"chiffre":true,"tpm":true,"secours":true,"luks":"e5cb351c-a4b5-499e-9867-50376a80641d","le":1796735799}
+  │ PCR7 modifié
+  │ TPM_PCR7_MODIFIE refuse
+  │ PENDANT_SESSION_FICHIER present
+  │ IMAGE_EN_CLAIR 0
+  │ FIN_SESSION {"ok":true,"message":"Espace de travail recréé."}
+  │ APRES_SESSION_FICHIER absent
+  │ DISQUE_EN_CLAIR 0
+  │ SWAP_BRUTE_EN_CLAIR 0
+  │ SWAP /dev/dm-3   type: PLAIN  cipher: aes-xts-plain64  keysize: 512 bits 
+  │ SWAP_ETAT chiffrée
+  │ AGENT chaine.pem cle.pem politique.json secours-depose secours.json 
+  │ Dec 08 14:16:39 barbacane systemd[1]: Starting barbacane-disque.service - Barbacane : état du disque chiffré (TPM, clé de secours) pour l'administration...
+  │ Dec 08 14:16:39 barbacane barbacane-disque[1065]: {"chiffre":true,"tpm":true,"secours":true,"luks":"e5cb351c-a4b5-499e-9867-50376a80641d","le":1796735799}
+  │ Dec 08 14:16:39 barbacane systemd[1]: Finished barbacane-disque.service - Barbacane : état du disque chiffré (TPM, clé de secours) pour l'administration.
+OK : le TPM ouvre le disque dans l'état de démarrage attendu
+OK : PCR 7 modifié : le TPM REFUSE d'ouvrir le disque
+OK : état du disque pour l'administration : chiffré, TPM, clé de secours
+OK : fichier sain de session présent dans l'espace de travail mais illisible sur son support (chiffré)
+OK : fin de session : fichier sain disparu, introuvable en clair sur le disque et la swap
+OK : swap active, dm-crypt à clé éphémère (PLAIN, 512 bits)
+== 5. AUTRE TPM (carte mère remplacée) : clé de secours demandée, saisie, puis rescellement
+tests/iso/qemu-chiffrement.sh: line 115: /travail/menageb-banc/c2/demarrage-3.log: No such file or directory
+OK : autre TPM : disque NON déverrouillé, clé de secours demandée sur la console
+  │ DEMARRAGE 2
+  │ LUKS /dev/vda3
+  │ TPM_AVANT refuse
+  │ ETAT_DISQUE {"chiffre":true,"tpm":false,"secours":true,"luks":"e5cb351c-a4b5-499e-9867-50376a80641d","le":1796736015}
+  │ PCR7 modifié
+  │ TPM_PCR7_MODIFIE refuse
+  │ PENDANT_SESSION_FICHIER present
+  │ IMAGE_EN_CLAIR 0
+  │ FIN_SESSION {"ok":true,"message":"Espace de travail recréé."}
+  │ APRES_SESSION_FICHIER absent
+  │ DISQUE_EN_CLAIR 0
+  │ SWAP_BRUTE_EN_CLAIR 0
+  │ SWAP /dev/dm-3   type: PLAIN  cipher: aes-xts-plain64  keysize: 512 bits 
+  │ SWAP_ETAT chiffrée
+  │ AGENT chaine.pem cle.pem politique.json secours-depose secours.json 
+  │ Dec 08 14:20:15 barbacane systemd[1]: Starting barbacane-disque.service - Barbacane : état du disque chiffré (TPM, clé de secours) pour l'administration...
+  │ Dec 08 14:20:15 barbacane barbacane-disque[1113]: ATTENTION : le TPM n'ouvre plus le disque dans l'état de démarrage actuel (démarré par la clé de secours ?) : re-sceller au TPM
+  │ Dec 08 14:20:15 barbacane barbacane-disque[1033]: barbacane-disque : ATTENTION : le TPM n'ouvre plus le disque dans l'état de démarrage actuel (démarré par la clé de secours ?) : re-sceller au TPM
+  │ Dec 08 14:20:15 barbacane barbacane-disque[1117]: {"chiffre":true,"tpm":false,"secours":true,"luks":"e5cb351c-a4b5-499e-9867-50376a80641d","le":1796736015}
+  │ Dec 08 14:20:15 barbacane systemd[1]: Finished barbacane-disque.service - Barbacane : état du disque chiffré (TPM, clé de secours) pour l'administration.
+OK : démarrée avec la clé de secours
+OK : état du disque : le TPM n'ouvre plus le disque (rescellement demandé à l'administration)
+tests/iso/qemu-chiffrement.sh: line 115: /travail/menageb-banc/c2/demarrage-4.log: No such file or directory
+OK : l'ancienne clé de secours (saisie) n'ouvre plus le disque
+OK : la nouvelle clé de secours (remise par le serveur) ouvre le disque
+  │ DEMARRAGE 3
+  │ LUKS /dev/vda3
+  │ TPM_AVANT refuse
+  │ ETAT_DISQUE {"chiffre":true,"tpm":false,"secours":true,"luks":"e5cb351c-a4b5-499e-9867-50376a80641d","le":1796736232}
+  │ barbacane-disque : disque e5cb351c-a4b5-499e-9867-50376a80641d de nouveau scellé au TPM (PCR 7) ; nouvelle clé de secours demandée
+  │ RESCELLE oui
+  │ TPM_APRES_RESCELLEMENT ouvre
+  │ NOUVEAU_DEPOT oui
+  │ PCR7 modifié
+  │ TPM_PCR7_MODIFIE refuse
+  │ PENDANT_SESSION_FICHIER present
+  │ IMAGE_EN_CLAIR 0
+  │ FIN_SESSION {"ok":true,"message":"Espace de travail recréé."}
+  │ APRES_SESSION_FICHIER absent
+  │ DISQUE_EN_CLAIR 0
+  │ SWAP_BRUTE_EN_CLAIR 0
+  │ SWAP /dev/dm-3   type: PLAIN  cipher: aes-xts-plain64  keysize: 512 bits 
+  │ SWAP_ETAT chiffrée
+  │ AGENT chaine.pem cle.pem politique.json secours-depose secours.json 
+  │ Dec 08 14:23:52 barbacane barbacane-disque[1004]: barbacane-disque : ATTENTION : le TPM n'ouvre plus le disque dans l'état de démarrage actuel (démarré par la clé de secours ?) : re-sceller au TPM
+  │ Dec 08 14:23:52 barbacane barbacane-disque[1093]: {"chiffre":true,"tpm":false,"secours":true,"luks":"e5cb351c-a4b5-499e-9867-50376a80641d","le":1796736232}
+  │ Dec 08 14:23:52 barbacane systemd[1]: Finished barbacane-disque.service - Barbacane : état du disque chiffré (TPM, clé de secours) pour l'administration.
+  │ Dec 08 14:24:52 barbacane systemd[1]: Starting barbacane-secours.service - Barbacane : création et chiffrement de la clé de secours du disque (root, sans réseau)...
+  │ Dec 08 14:24:53 barbacane barbacane-secours[1461]: clé de secours créée pour le disque e5cb351c-a4b5-499e-9867-50376a80641d, chiffrée pour le serveur, remise à l'agent
+  │ Dec 08 14:24:53 barbacane barbacane-secours[1439]: barbacane-secours : clé de secours créée pour le disque e5cb351c-a4b5-499e-9867-50376a80641d, chiffrée pour le serveur, remise à l'agent
+  │ Dec 08 14:24:53 barbacane systemd[1]: barbacane-secours.service: Deactivated successfully.
+  │ Dec 08 14:24:53 barbacane systemd[1]: Finished barbacane-secours.service - Barbacane : création et chiffrement de la clé de secours du disque (root, sans réseau).
+OK : rescellement avec la clé de secours : le nouveau TPM ouvre le disque
+OK : nouvelle clé de secours créée et déposée après le rescellement (la clé saisie a été vue)
+OK : après rescellement : démarrage par le TPM seul
+  │ DEMARRAGE 4
+  │ LUKS /dev/vda3
+  │ TPM_AVANT ouvre
+  │ ETAT_DISQUE {"chiffre":true,"tpm":true,"secours":true,"luks":"e5cb351c-a4b5-499e-9867-50376a80641d","le":1796736416}
+  │ PCR7 modifié
+  │ TPM_PCR7_MODIFIE refuse
+  │ PENDANT_SESSION_FICHIER present
+  │ IMAGE_EN_CLAIR 0
+  │ FIN_SESSION {"ok":true,"message":"Espace de travail recréé."}
+  │ APRES_SESSION_FICHIER absent
+  │ DISQUE_EN_CLAIR 0
+  │ SWAP_BRUTE_EN_CLAIR 0
+  │ SWAP /dev/dm-3   type: PLAIN  cipher: aes-xts-plain64  keysize: 512 bits 
+  │ SWAP_ETAT chiffrée
+  │ AGENT chaine.pem cle.pem politique.json secours-depose secours.json 
+  │ Dec 08 14:26:55 barbacane systemd[1]: Starting barbacane-disque.service - Barbacane : état du disque chiffré (TPM, clé de secours) pour l'administration...
+  │ Dec 08 14:26:56 barbacane barbacane-disque[1065]: {"chiffre":true,"tpm":true,"secours":true,"luks":"e5cb351c-a4b5-499e-9867-50376a80641d","le":1796736416}
+  │ Dec 08 14:26:56 barbacane systemd[1]: Finished barbacane-disque.service - Barbacane : état du disque chiffré (TPM, clé de secours) pour l'administration.
+OK : après rescellement : le TPM ouvre le disque
+TPM : logiciel (swtpm Corp.), banc de test uniquement
+CHIFFREMENT FIN 0 (30 OK)

@@ -1,0 +1,12 @@
+ISO=0
+  fichier  : /travail/menaget/barbacane-TEST-menage.iso (1.1G)
+  sha256   : 70c6679e3ddc406694bca61316b876e3d9b6b55de6f6329e3343556f89ab5f3a   (à noter avec la date)
+  journal  : /travail/menaget/barbacane-TEST-menage.log
+Étape suivante : copier l'ISO sur une clé USB (guide, étape 2).
+HORS_LIGNE=0
+paquets installés par Barbacane : 272
+OK : ISO hors ligne sans agent, sans paquet réseau, sortie bloquée (boucle locale seule)
+70c6679e3ddc406694bca61316b876e3d9b6b55de6f6329e3343556f89ab5f3a  /travail/menaget/barbacane-TEST-menage.iso
+70c6679e3ddc406694bca61316b876e3d9b6b55de6f6329e3343556f89ab5f3a  /nvme/contenu/iso-test-menage/barbacane-TEST-menage.iso
+REV=1715ae9
+FIN

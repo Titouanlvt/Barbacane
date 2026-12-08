@@ -237,3 +237,20 @@ Pris sans l'utilisateur, selon la consigne « sécurité d'abord » ; détail : 
   dans le TPM du serveur, remise dans la Console, rescellement manuel, S-08, borne hors ligne au
   disque inchangé, migration 2.4.0 → 2.5.0 par réinstallation validée en remplacement, serveur
   2.4.0 → 2.5.0).
+
+## 08/12/2026 — ménage et non-régression (branche `menage`), choix de Claude à valider
+
+- **Cargo.lock minimal** pour les PR dependabot #12 (actix-web 4.21.0) et #13 (cc 1.13.0) : `cargo
+  update -p … --precise` réécrivait aussi des arêtes sans rapport (syn 3 → 2, windows-sys 0.61 →
+  0.52) ; seuls les blocs des paquets mis à jour ont été gardés (`cargo metadata --locked` accepté).
+  Choix de Claude à valider.
+- **Clé d'installation Windows (Rufus, NTFS) refusée** : comportement de la v2.1.0 gardé (plafond de
+  4 Go d'images disque analysées intégralement, `install.wim` compris) ; message de refus corrigé.
+  Laisser passer une telle clé demanderait d'étendre la liste signée aux fichiers d'une clé
+  (empreinte de `install.wim`) : non fait, à décider. Choix de Claude à valider.
+- **Unité swap générée par systemd** (« Failed to activate swap … Swap Partition » au démarrage
+  de la borne, depuis la v2.5.0) : laissée telle quelle (sans effet : la partition n'a plus de
+  signature en clair) ; la masquer est un changement de la borne à faire dans une version.
+  Choix de Claude à valider.
+- **Captures de la borne** (`docs/captures/v1`) remplacées par celles de la campagne 950 du 08/12
+  (borne 2.5.1, charte v1). Choix de Claude à valider.

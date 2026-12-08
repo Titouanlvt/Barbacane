@@ -1,0 +1,7 @@
+OK    audit
+OK    fmt
+OK    iso
+OK    cargo
+OK    shellcheck
+journaux : /travail/journaux-ci-menage
+FIN 0

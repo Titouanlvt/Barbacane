@@ -1,0 +1,34 @@
+== 1. Serveur simulé : clés nées dans le TPM (production), demandes de certificat
+ÉCHEC : clés du serveur simulé : serveur : créée (Tpm, NeeDansLeTpm), empreinte ceb34f05b6165f17df11923db42cd08b0364e352da4065b77838340ade257a17
+ca-bornes : créée (Tpm, NeeDansLeTpm), empreinte cf403c4b42c2aa1bb94c301faf470226d183a1f98c6559638d20a5858c3254cb
+ca-administrateurs : créée (Tpm, NeeDansLeTpm), empreinte 306a5c8734d5e4eff2b63d55fbdf397b1435c090fbe663a2be24237d8c3d0498
+audit : créée (Tpm, NeeDansLeTpm), empreinte 9922833f2c5b00b725f216d4767c94b1b15e21553bc5822f871991c2fc8dca81
+sauvegarde : créée (Tpm, NeeDansLeTpm), empreinte 594754f6b0645a4e0fd0af7423875836cb6a0be61c77a464ab26729ee3421b39
+syslog-client : créée (Tpm, NeeDansLeTpm), empreinte f0e47d521e3b7ae41616e280b919a9c2fb229ba31460dcf53e218747e338a5d5
+pseudonyme : créée (Scellee, TireeParLeService)
+poivre-pin : créée (Scellee, TireeParLeService)
+quarantaine : créée (Scellee, TireeParLeService)
+secours : créée (Tpm, NeeDansLeTpm), empreinte f23eac24b6a8aaa7f7f5f55316d197a992f0754061cbc2b6aa5e2653024c0cfb
+== 2. Cérémonie dans une VM SANS carte réseau (live Debian 13, clés USB virtuelles)
+sed: can't read /travail/menage-ceremonie/console.log: No such file or directory
+OK : poste de cérémonie : aucune interface réseau hors « lo », aucune route ; 3 clés USB montées
+OK : cérémonie : racine P-384 et CA serveur générées, clés chiffrées sur les 2 coffres et relues (RACINE (à lire à voix haute, à publier hors bande) : FA:65:39:67:3A:CA:C9:CC:36:92:4D:03:4A:C7:73:1E:70:99:CF:46:50:2)
+OK : cérémonie : signature refusée avec une mauvaise moitié de phrase
+OK : cérémonie : CA bornes, CA administrateurs (racine) et serveur (CA serveur) signés depuis les demandes
+OK : cérémonie : base recopiée sur le second coffre, CRL de la racine et de la CA serveur republiées depuis ce coffre
+== 3. Contrôles des supports (hors VM)
+OK : aucune clé en clair sur les coffres ni sur la clé de transfert
+OK : coffres identiques : racine et CA serveur chiffrées (PKCS#8 scrypt, AES-256), mêmes certificats émis dans la base des CA (le second coffre porte en plus la dernière CRL)
+OK : clé racine du second coffre : déchiffrée par la phrase complète (deux moitiés), refusée sinon
+OK : chaînes vérifiées : racine → CA bornes, CA administrateurs ; racine → CA serveur → serveur
+OK : certificats signés = clés nées dans le TPM du serveur (aucune clé sortie du serveur)
+OK : aucune marque TEST dans la PKI de la cérémonie
+OK : 4 procès-verbaux (initialisation, tentative interrompue par la mauvaise phrase, signature, CRL), empreinte de la racine, signatures des détenteurs
+OK : CRL de la racine signée (nextUpdate=Dec  8 13:55:46 2027 GMT)
+== 4. Production avec la PKI de la cérémonie
+OK : service des clés en PRODUCTION avec les CA de la cérémonie (rattachées à la racine attendue)
+OK : production : borne enrôlée (TLS de la passerelle vérifié contre la racine de la cérémonie), certificat émis par la CA bornes du TPM
+OK : production : borne acceptée en mTLS : {"version":1,"etat":"ok","borne":"borne borne-prod","heure_serveur":1796738154}
+OK : production : certificat de borne de la PKI de TEST refusé à la poignée de main
+OK : production : passerelle configurée avec la PKI de TEST refusée au démarrage (Error: chaîne du serveur : certificat de la PKI de TEST (« CN=serveur passerelle.barbacane.invalid, OU=site-)
+BILAN : 18 OK

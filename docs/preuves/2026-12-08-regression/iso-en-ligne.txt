@@ -1,0 +1,5 @@
+paquets installés par Barbacane : 305
+OK : ISO en ligne avec l'agent durci ; rien en entrée ; sortie vers 10.0.2.2:{43118,43117} seulement (agent)
+6dfad90c985468327fcc175fc54dee403d87639237a672ae87eee230f9aa0274  /travail/menageb-banc/en-ligne.iso
+b6bcdabf0710df458a1861dd22841b6e54571323a1d3449d828d5380c5210b71  /travail/menagem/en-ligne-250.iso
+cead61d29e9ff348f6a117b5881af4b205c69bca38106ca717eade42daf4cb46  /travail/menage-banc/serveur-banc.iso

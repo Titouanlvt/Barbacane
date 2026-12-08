@@ -1,0 +1,7 @@
+OK [installation] : borne remise à l'état « propre » (installée, PIN, clé enrôlée)
+OK [correctif] : correctif appliqué (paquets Debian installés)
+OK [correctif] : rapport : « Redémarrage nécessaire »
+OK [correctif] : borne redémarrée sur les nouveaux binaires
+OK [correctif] : instantané « propre » repris sur la borne corrigée
+OK [reel-rufus-ntfs] : refus attendu affiché avant toute copie : « image disque trop volumineuse »
+OK [reel-rufus-ntfs] : message de refus sans « .. »
