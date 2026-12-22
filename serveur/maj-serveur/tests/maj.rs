@@ -3,11 +3,17 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{Mutex, MutexGuard};
 
 use barbacane_maj_serveur::{Issue, Serveur};
 use sha2::{Digest, Sha256};
 
+/// Un essai à la fois : un programme lancé par un autre fil garde un instant (entre fork et exec) le
+/// verrou de celui-ci, qui paraîtrait alors déjà pris.
+static UN_SEUL: Mutex<()> = Mutex::new(());
+
 struct Banc {
+    _seul: MutexGuard<'static, ()>,
     _t: tempfile::TempDir,
     d: PathBuf,
 }
@@ -63,7 +69,11 @@ impl Banc {
     fn new() -> Banc {
         let t = tempfile::tempdir().unwrap();
         let d = t.path().to_path_buf();
-        let b = Banc { _t: t, d };
+        let b = Banc {
+            _seul: UN_SEUL.lock().unwrap_or_else(|e| e.into_inner()),
+            _t: t,
+            d,
+        };
         for k in ["serveur", "autre", "bornes"] {
             let s = Command::new("minisign")
                 .args(["-G", "-W", "-p"])
@@ -377,6 +387,11 @@ fn echec_a_chaque_etape_version_precedente_restauree() {
             let e = b.serveur().appliquer(&p).unwrap_err().to_string();
             assert!(e.contains("version 2.7.0 restaurée"), "{etape} : {e}");
             b.version_2_7_0_intacte();
+            let travail = b.racine().join("var/lib/barbacane-serveur/maj-serveur");
+            assert!(
+                !travail.join("avant-10").exists(),
+                "sauvegarde consommée retirée"
+            );
             assert!(
                 b.appels()
                     .ends_with("demarrer 2.7.0\ncontroler 2.7.0\nconsigner 2.7.0\n")
@@ -408,11 +423,10 @@ fn coupure_reprise_au_demarrage() {
     let r = b.racine();
     // « Coupure » : le script tue le programme qui l'appelle.
     let couper = |action: &str| {
-        let s = SCRIPT.replace(
+        SCRIPT.replace(
             "exit 0",
             &format!("[ \"$1\" = {action} ] && [ -e \"$RACINE/couper\" ] && kill -9 $PPID\nexit 0"),
-        );
-        s
+        )
     };
     let p = b.paquet(
         10,

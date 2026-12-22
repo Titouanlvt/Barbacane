@@ -661,6 +661,7 @@ impl Serveur {
         self.action(&["demarrer"])?;
         self.action(&["controler"])?;
         self.valider(&e.avant)?;
+        retirer(&sauve)?; // sauvegarde consommée
         retirer(&self.travail().join("travail"))
     }
 
@@ -717,7 +718,6 @@ impl Serveur {
         self.restaurer(&e)
             .context("retour arrière interrompu : relancer « reprendre »")?;
         self.consigner("retour-demande", &prec.logiciel, prec.version);
-        retirer(&self.travail().join(&prec.dossier))?;
         Ok(prec.logiciel)
     }
 }
