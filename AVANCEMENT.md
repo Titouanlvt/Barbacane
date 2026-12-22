@@ -1,4 +1,4 @@
-# Avancement — Barbacane (état au 22/12/2026 : v1.0.0 à v2.5.1 publiées, v2.6.0 et v2.7.0 en préparation)
+# Avancement — Barbacane (état au 22/12/2026 : v1.0.0 à v2.6.0 publiées, v2.7.0 en préparation)
 
 ## Versions publiées
 - **v1.0.0** (19/11/2026) : borne hors ligne — [notes](docs/notes-de-version/v1.0.0.md),
@@ -9,15 +9,15 @@
   registre, audit), seccomp `ppoll` d'usbsas-usbdev (test ISO intermittent), certificat de la
   Console — [notes](docs/notes-de-version/v2.0.1.md), [labo Proxmox](docs/preuves/2026-11-21-labo-proxmox/README.md).
 - **v2.0.2** (21/11), **v2.0.3** (22/11), **v2.1.0** (22/11), **v2.2.0** (22/11), **v2.3.0** (23/11),
-  **v2.4.0** (01/12), **v2.5.0** (08/12, sur 3a1d2bd), **v2.5.1** (08/12, sur 1c76adb) : détail
+  **v2.4.0** (01/12), **v2.5.0** (08/12, sur 3a1d2bd), **v2.5.1** (08/12, sur 1c76adb),
+  **v2.6.0** (22/12) : détail
   ci-dessous, notes dans [docs/notes-de-version/](docs/notes-de-version/).
 - Vue d'ensemble FAIT/PRÉVU : [docs/suite/README.md](docs/suite/README.md).
 
 ## En cours
-- **v2.6.0 PIN par administrateur** (branche `v260`) : reprise le 22/12, 11 défauts de charte corrigés,
-  swap de la borne en ligne, bancs finaux en cours ; puis publication (accord de l'utilisateur).
-- **v2.7.0 mises à jour signées du serveur** (branche `v270`, partie de `v260`) : moteur et
-  documentation faits, bancs en cours.
+- **v2.7.0 mises à jour signées du serveur** (branche `v270`) : moteur, documentation et banc de mise à
+  jour faits ; reste la publication.
+- **Clé de signature de production** : à régler avant la première borne en service (aucune au 22/12).
 - **Ménage** (08/12, fusionné) : dependabot actix-web 4.21.0 et cc
   1.13.0, documentation remise à jour, captures de la Console et de la borne, messages de refus
   d'analyse corrigés ; non-régression complète faite ([preuves](docs/preuves/2026-12-08-regression/README.md) :

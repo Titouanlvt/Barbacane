@@ -1,12 +1,12 @@
 # Barbacane v2 — la suite en ligne (Serveur Barbacane + Borne connectée)
 
-État au 08/12/2026 (v1.0.0 à v2.5.1 publiées, v2.6.0 en pause). Ce document est la porte d'entrée : il ne décide rien
+État au 22/12/2026 (v1.0.0 à v2.6.0 publiées). Ce document est la porte d'entrée : il ne décide rien
 (les décisions sont dans [decisions.md](decisions.md)) et ne fait que reprendre les sections
 FAIT / PRÉVU des documents ci-dessous et de [AVANCEMENT.md](../../AVANCEMENT.md).
 
 ## À retenir
 
-- **Version** : la **v2.5.1** contient ce qui est FAIT (v2.0.0 à v2.5.1, une famille de fonctions par
+- **Version** : la **v2.6.0** contient ce qui est FAIT (v2.0.0 à v2.6.0, une famille de fonctions par
   version, [notes](../notes-de-version/)) ; les points PRÉVU suivent la feuille de route de
   [AVANCEMENT.md](../../AVANCEMENT.md) (2.6.0 PIN par administrateur, 2.7.0 mises à jour signées du
   serveur…).

@@ -47,8 +47,9 @@ La Borne autonome de la v2 est identique à celle de la v1.0.0.
 | `v2.4.0` | 01/12/2026 | clés du serveur dans le TPM, CA hors de la passerelle, PKI de production | [notes](docs/notes-de-version/v2.4.0.md) · [preuves](docs/preuves/2026-12-01-v2.4.0/) |
 | `v2.5.0` | 08/12/2026 | chiffrement des bornes en ligne (LUKS2/TPM), clé de secours, S-08 | [notes](docs/notes-de-version/v2.5.0.md) · [preuves](docs/preuves/2026-12-07-v2.5.0/) |
 | `v2.5.1` | 08/12/2026 | noyau usbsas 0.3.5 (CEA), Syslog « au moins une fois », dependabot | [notes](docs/notes-de-version/v2.5.1.md) · [preuves](docs/preuves/2026-12-08-v2.5.1/) |
+| `v2.6.0` | 22/12/2026 | PIN d'administration par personne (bornes en ligne), sécurité de la borne, noyau usbsas `f5046b0` | [notes](docs/notes-de-version/v2.6.0.md) · [preuves](docs/preuves/2026-12-22-v2.6.0/) |
 
-Suite : **v2.6.0** (PIN par administrateur, en pause), puis la [feuille de route](AVANCEMENT.md).
+Suite : **v2.7.0** (mises à jour signées du serveur), puis la [feuille de route](AVANCEMENT.md).
 
 ## Construire les ISO
 
