@@ -361,6 +361,8 @@ elif [ "${REPRISE:-0}" = propre ]; then
 elif [ "${REPRISE:-0}" = 1 ]; then
     COURANT=installation
     qm stop "$VMID" >/dev/null 2>&1 || true; qm rollback "$VMID" installee; qm start "$VMID"
+    # Clé d'installation émulée encore dans les « args » de l'instantané (voir revenir) : la débrancher.
+    for _ in $(seq 10); do sleep 3; qmp device_del '{"id": "cvusb0dev"}' >/dev/null 2>&1 && break; done
     attendre "à analyser" 600
     ok "borne remise à l'état « installée » (instantané, REPRISE=1)"
 fi

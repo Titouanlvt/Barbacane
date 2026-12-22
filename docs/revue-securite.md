@@ -118,8 +118,9 @@ ramené à moyen après essai (voir ci-dessous), est corrigé aussi.
 - 7-Zip signale par une même famille d'erreurs les liens symboliques qu'il ignore (sans danger) et le
   contenu qu'il ne sait pas lire. L'analyseur les distinguait par un texte que l'auteur de l'archive
   pouvait imiter : une archive contenant un fichier illisible, donc non analysé, pouvait être copiée.
-- **Corrigé** (`interpreter`, `borne/analyzer/src/extract.rs`) : seule la forme exacte du message de
-  7-Zip est admise. Tests : `illisible*.zip` (`borne/analyzer/tests/archives.rs`), cible de fuzzing
+- **Corrigé** (`interpreter`, `borne/analyzer/src/extract.rs`) : seules les deux formes exactes des
+  messages de 7-Zip sur les liens sont admises, et des messages trop longs pour être lus en entier
+  font refuser l'archive. Tests : `illisible*.zip` (`borne/analyzer/tests/archives.rs`), cible de fuzzing
   `analyseur`.
 
 ### S-10 — faible — Clé conçue pour bloquer la borne ou tromper le rapport (corrigé)

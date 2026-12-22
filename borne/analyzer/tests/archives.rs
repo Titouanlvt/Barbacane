@@ -251,6 +251,7 @@ fn archives() {
         "propre.zip",
         "chiffre-bon.zip",
         "chiffre-entetes.7z",
+        "liens.tar",
     ] {
         assert_eq!(st(f), "CLEAN", "{f}");
     }
@@ -274,6 +275,7 @@ fn archives() {
         "noms-pieges.zip",
         "illisible.zip",
         "illisible-nom.zip",
+        "fichier-via-lien.tar",
     ] {
         assert_eq!(st(f), "DIRTY", "{f}");
     }
