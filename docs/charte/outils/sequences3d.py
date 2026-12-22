@@ -5,7 +5,7 @@ Petit moteur volontairement simple et reproductible (numpy + Pillow, aucun logic
   - géométrie = prismes (un contour 2D extrudé en profondeur) ;
   - projection orthographique, caméra légèrement au-dessus (tangage) ;
   - une seule lumière, en haut à gauche et un peu devant (la même que celle des ombres CSS) ;
-  - ombrage plat par face (ambiante + diffuse), tri du peintre, suréchantillonnage x4 ;
+  - ombrage plat par face (ambiante + diffuse), tampon de profondeur, suréchantillonnage x4 ;
   - ombre de contact floue cuite dans l'image.
 Les couleurs viennent de tokens.json : relancer ce script après tout changement de palette.
 
@@ -43,8 +43,8 @@ def matieres(theme):
     """Matières de l'emblème et des objets, tirées de la palette."""
     nuit = theme == "nuit"
     return {
-        # pierre : sombre en Jour (comme le logo plat en encre), claire en Nuit
-        "pierre": coul("encre", theme) * (1.0 if nuit else 1.0) + (0 if nuit else 52),
+        # pierre : grise en Jour (trop sombre, le relief et la porte ne se lisaient plus), claire en Nuit
+        "pierre": coul("encre", theme) if nuit else coul("encre-douce", theme) * 1.5,
         "laiton": coul("laiton-clair", theme) * (0.92 if nuit else 0.95),
         "porte": coul("surface-creuse", "nuit") * 0.9,
         "socle": coul("trait-fort", theme) * (0.85 if nuit else 1.05),
@@ -143,31 +143,39 @@ def rendre(prismes, mats, lacet, tangage, echelle, centre=(0, 0), ombre=True, so
         # ombre de contact : ellipse floue sous l'objet, décalée vers la droite (lumière à gauche)
         calque = Image.new("L", (n, n), 0)
         xs = [x for p in prismes for x, _ in p.c]
-        l = (max(xs) - min(xs)) * k * 0.62
-        (ox, oy), _ = proj((0.08 * (max(xs) - min(xs)), sol_y, -2))
+        l = (max(xs) - min(xs)) * k * 0.52
+        (ox, oy), _ = proj((0.03 * (max(xs) - min(xs)), sol_y, -2))
         ImageDraw.Draw(calque).ellipse([ox - l, oy - l * 0.14, ox + l, oy + l * 0.14], fill=110)
         calque = calque.filter(ImageFilter.GaussianBlur(5 * SS))
         noir = Image.new("RGBA", (n, n), (20, 16, 10, 255))
         img.paste(noir, (0, 0), calque)
 
-    faces = []
+    # Tampon de profondeur : chaque face est un plan, sa profondeur est exacte en tout pixel. Le tri du
+    # peintre (profondeur moyenne) laissait passer des éclats de la herse à travers la courtine.
+    pixels = np.array(img)
+    fond = np.full((n, n), -np.inf)
     for p in prismes:
         for pts, nrm, mat in p.faces():
-            P = np.array(pts, dtype=float)
-            Q = (R @ P.T).T
+            Q = (R @ np.array(pts, dtype=float).T).T
             nrm = R @ np.array(nrm, dtype=float)
             if nrm[2] <= 1e-4:  # face cachée
                 continue
-            d = max(0.0, float(nrm @ LUMIERE))
-            base = mats[mat]
-            c = np.clip(base * (0.42 + 0.68 * d), 0, 255)
             ecran = [(cx + q[0] * k, cy - q[1] * k) for q in Q]
-            faces.append((Q[:, 2].mean(), ecran, tuple(int(v) for v in c) + (255,)))
-    faces.sort(key=lambda f: f[0])
-    dr = ImageDraw.Draw(img)
-    for _, ecran, c in faces:
-        dr.polygon(ecran, fill=c)
-    return img.resize((COTE, COTE), Image.LANCZOS)
+            x0, y0 = (max(0, int(min(e[i] for e in ecran)) - 1) for i in (0, 1))
+            x1, y1 = (min(n, int(max(e[i] for e in ecran)) + 2) for i in (0, 1))
+            if x1 <= x0 or y1 <= y0:
+                continue
+            masque = Image.new("L", (x1 - x0, y1 - y0), 0)
+            ImageDraw.Draw(masque).polygon([(x - x0, y - y0) for x, y in ecran], fill=1)
+            gx = (np.arange(x0, x1) - cx) / k
+            gy = (cy - np.arange(y0, y1)[:, None]) / k
+            z = (float(nrm @ Q[0]) - nrm[0] * gx - nrm[1] * gy) / nrm[2]
+            visible = (np.array(masque) > 0) & (z > fond[y0:y1, x0:x1])
+            d = max(0.0, float(nrm @ LUMIERE))
+            c = np.clip(mats[mat] * (0.42 + 0.68 * d), 0, 255).astype(np.uint8)
+            fond[y0:y1, x0:x1][visible] = np.broadcast_to(z, visible.shape)[visible]
+            pixels[y0:y1, x0:x1][visible] = (*c, 255)
+    return Image.fromarray(pixels, "RGBA").resize((COTE, COTE), Image.LANCZOS)
 
 
 # ------------------------------------------------------------------ objets
@@ -187,7 +195,8 @@ def embleme(herse=1.0, montee=(1.0, 1.0, 1.0)):
     if m > 0.99:
         lev = herse * 22  # course de la herse
         for x in (-4.5, 0, 4.5):
-            p.append(Prisme(rect(x - 0.9, 0, x + 0.9, 24), -8.2, -6.6, "laiton", dy=lev))
+            # levée, elle reste sous les créneaux (sommet du mur à 45) : pas d'éclat de laiton au-dessus
+            p.append(Prisme(rect(x - 0.9, 0, x + 0.9, min(24, 44 - lev)), -8.2, -6.6, "laiton", dy=lev))
         for y in (5, 11, 17):
             p.append(Prisme(rect(-7.4, y - 0.9, 7.4, y + 0.9), -8.6, -6.4, "laiton", dy=lev))
     return p
@@ -303,6 +312,9 @@ if __name__ == "__main__":
         for nom, (images, ips, note) in sequences(theme).items():
             bande = Image.new("RGBA", (COTE * len(images), COTE), (0, 0, 0, 0))
             for i, im in enumerate(images):
+                a = np.array(im)[:, :, 3]
+                bord = max(a[0].max(), a[-1].max(), a[:, 0].max(), a[:, -1].max())
+                assert bord <= 8, f"{nom}-{theme} image {i} : objet ou ombre coupé au bord (alpha {bord})"
                 bande.paste(im, (i * COTE, 0))
             # palette de 160 couleurs avec alpha : divise le poids par ~3 sans bandes visibles
             q = bande.quantize(colors=160, method=Image.Quantize.FASTOCTREE)

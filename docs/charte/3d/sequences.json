@@ -6,8 +6,8 @@
    "ips": 15,
    "note": "Veille : l'emblème pivote de -22° à +22° puis revient (lecture aller-retour).",
    "poids": {
-    "jour": 49450,
-    "nuit": 57186
+    "jour": 50215,
+    "nuit": 55984
    }
   },
   "embleme-herse": {
@@ -15,8 +15,8 @@
    "ips": 30,
    "note": "Verdict bloqué : la herse tombe (courbe lourde).",
    "poids": {
-    "jour": 11139,
-    "nuit": 11624
+    "jour": 10700,
+    "nuit": 11323
    }
   },
   "embleme-construction": {
@@ -24,8 +24,8 @@
    "ips": 15,
    "note": "Démarrage : les tours puis la courtine montent du sol, la herse se lève.",
    "poids": {
-    "jour": 23887,
-    "nuit": 27646
+    "jour": 24636,
+    "nuit": 28181
    }
   },
   "cle": {
@@ -33,8 +33,8 @@
    "ips": 30,
    "note": "Insertion : la clé à analyser pivote de 62° vers la porte.",
    "poids": {
-    "jour": 19362,
-    "nuit": 21984
+    "jour": 19289,
+    "nuit": 21936
    }
   },
   "cle-destination": {
@@ -42,8 +42,8 @@
    "ips": 30,
    "note": "Clé de destination (laiton) : pivote de -62° à 0°.",
    "poids": {
-    "jour": 19496,
-    "nuit": 20101
+    "jour": 20738,
+    "nuit": 21964
    }
   },
   "cle-blanche": {
@@ -51,8 +51,8 @@
    "ips": 1,
    "note": "Blanchiment : la clé une fois blanchie (une seule image), révélée par une fenêtre qui descend.",
    "poids": {
-    "jour": 1530,
-    "nuit": 1411
+    "jour": 1606,
+    "nuit": 1486
    }
   },
   "bouclier": {
@@ -60,8 +60,8 @@
    "ips": 30,
    "note": "Verdict sain : le bouclier pivote de la tranche vers la face.",
    "poids": {
-    "jour": 22588,
-    "nuit": 23097
+    "jour": 22598,
+    "nuit": 23293
    }
   },
   "disque": {
@@ -69,8 +69,8 @@
    "ips": 30,
    "note": "Disque : 18 images = un demi-tour (reflets symétriques). Boucle 0,6 s.",
    "poids": {
-    "jour": 13215,
-    "nuit": 12693
+    "jour": 13424,
+    "nuit": 12909
    }
   }
  }
