@@ -22,6 +22,45 @@ fn config_de_la_borne_acceptee() {
 }
 
 #[test]
+fn filtres_sans_separateur() {
+    // Amont 56c52f6 : un filtre est comparé à chaque nom, un « / » ne correspondrait à rien.
+    let c = usbsas_config::conf_parse(&config_borne()).unwrap();
+    let filtres = c.filters.unwrap();
+    for f in &filtres {
+        let motifs = f.contain.iter().flatten();
+        for m in motifs.chain(&f.start).chain(&f.end).chain(&f.exact) {
+            assert!(!m.contains('/'), "filtre sans effet : {m}");
+        }
+    }
+    assert!(
+        filtres
+            .iter()
+            .any(|f| f.exact.as_deref() == Some("$recycle.bin"))
+    );
+}
+
+/// Le postinst corrige le filtre de la corbeille des bornes mises à jour (sa commande sed exacte).
+#[test]
+fn postinst_corrige_le_filtre_de_la_corbeille() {
+    let racine = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let postinst = std::fs::read_to_string(racine.join("systeme/deb/postinst")).unwrap();
+    let ligne = postinst.lines().find(|l| l.contains("recycle")).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let conf = dir.path().join("config.toml");
+    let ancien =
+        config_borne().replace("exact = \"$recycle.bin\"", "contain = [\"/$recycle.bin/\"]");
+    assert_ne!(ancien, config_borne());
+    std::fs::write(&conf, ancien).unwrap();
+    let ok = std::process::Command::new("sh")
+        .args(["-ec", ligne])
+        .env("C", &conf)
+        .status()
+        .unwrap();
+    assert!(ok.success());
+    assert_eq!(std::fs::read_to_string(&conf).unwrap(), config_borne());
+}
+
+#[test]
 fn config_ancienne_borne_completee_par_postinst() {
     // Borne d'avant la v2.1.0 : ni official_images ni max_disk_images (ajoutés par le postinst
     // en tête de fichier) ; le fichier complété doit rester accepté.

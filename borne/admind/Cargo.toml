@@ -23,7 +23,8 @@ sha2 = "0.11.1"
 tar = "0.4.46"
 tempfile = "3.27.0"
 toml = "1.2.0"
-ureq = { version = "3.5.0", features = ["json"] }
+# http vers 127.0.0.1 seulement : sans TLS ni gzip
+ureq = { version = "3.6.0", default-features = false, features = ["json"] }
 zstd = "0.14.3"
 # Effacement des PIN d'utilisateurs relayés (déjà dans Cargo.lock : client).
 zeroize = "1.9.1"

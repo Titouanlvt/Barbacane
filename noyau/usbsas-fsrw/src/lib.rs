@@ -59,6 +59,58 @@ fn check_read_offset(path: &str, offset: u64, size: u64) -> Result<()> {
     Ok(())
 }
 
+/// Whether `name`, read from a device's file system, can be the name of a
+/// directory entry: a single, non empty path component, without NUL. Other
+/// names would be taken as paths (`a/b`, `..`) by the readers and by usbsas.
+fn is_valid_name(name: &str) -> bool {
+    !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\0'])
+}
+
+/// Path of the entry `name` of the directory `dir`, or `None` (logged) if
+/// `name` isn't valid (see [`is_valid_name`]): the entry is skipped.
+fn child_path(dir: &str, name: &str) -> Option<String> {
+    if is_valid_name(name) {
+        Some(format!("{}/{name}", dir.trim_end_matches('/')))
+    } else {
+        log::warn!("skipping invalid name in '{dir}': {name:?}");
+        None
+    }
+}
+
+/// How the lookups of a reader compare names.
+#[derive(Clone, Copy)]
+enum NameMatch {
+    Exact,
+    /// fatfs and hadris-iso lookups
+    IgnoreAsciiCase,
+    /// FatFs (exFAT) lookups, with its up-case table
+    IgnoreCase,
+}
+
+/// Remove (logged) the entries of the listing of `dir` whose path matches
+/// another one, compared as the reader's lookups do. A lookup finds only one
+/// of them, which would be read in place of the others. Names can match if
+/// the reader converted them lossily (a `�` in place of invalid UTF-16 or
+/// UTF-8), or if the file system has them twice.
+fn drop_ambiguous(dir: &str, entries: &mut Vec<FileInfo>, matching: NameMatch) {
+    let key = |path: &str| match matching {
+        NameMatch::Exact => path.to_owned(),
+        NameMatch::IgnoreAsciiCase => path.to_ascii_uppercase(),
+        NameMatch::IgnoreCase => path.to_uppercase(),
+    };
+    let mut count = std::collections::HashMap::new();
+    for entry in entries.iter() {
+        *count.entry(key(&entry.path)).or_insert(0usize) += 1;
+    }
+    entries.retain(|entry| {
+        let unique = count[&key(&entry.path)] == 1;
+        if !unique {
+            log::warn!("skipping ambiguous name in '{dir}': {:?}", entry.path);
+        }
+        unique
+    });
+}
+
 /// `Write + Seek`, for the files returned by [`FSWrite::newfile`].
 pub trait WriteSeek: Write + Seek {}
 impl<T: Write + Seek> WriteSeek for T {}
@@ -117,6 +169,26 @@ pub trait FSWrite<T> {
 
 /// Helpers shared by the unit tests.
 #[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names() {
+        for name in ["a", "a.txt", ".hidden", "...", "a b", "é", "a\\b", "a:b"] {
+            assert!(is_valid_name(name), "{name:?}");
+        }
+        for name in ["", ".", "..", "a/b", "/", "../x", "a/", "a\0b"] {
+            assert!(!is_valid_name(name), "{name:?}");
+        }
+        assert_eq!(child_path("", "a").as_deref(), Some("/a"));
+        assert_eq!(child_path("/", "a").as_deref(), Some("/a"));
+        assert_eq!(child_path("/dir/", "a").as_deref(), Some("/dir/a"));
+        assert_eq!(child_path("/dir", "a/b"), None);
+        assert_eq!(child_path("/dir", ".."), None);
+    }
+}
+
+#[cfg(test)]
 pub(crate) mod test_utils {
     use std::io::{Cursor, Read};
 
@@ -129,6 +201,71 @@ pub(crate) mod test_utils {
             .read_to_end(&mut data)
             .unwrap();
         Cursor::new(data)
+    }
+
+    /// UTF-16 bytes of `s`, as stored by FAT and NTFS (little endian) or
+    /// Joliet (big endian).
+    pub(crate) fn utf16(s: &str, big_endian: bool) -> Vec<u8> {
+        s.encode_utf16()
+            .flat_map(|c| {
+                if big_endian {
+                    c.to_be_bytes()
+                } else {
+                    c.to_le_bytes()
+                }
+            })
+            .collect()
+    }
+
+    /// UTF-16 (little endian) bytes of `units`, which can be invalid.
+    pub(crate) fn utf16_units(units: &[u16]) -> Vec<u8> {
+        units.iter().flat_map(|u| u.to_le_bytes()).collect()
+    }
+
+    /// UTF-16 (little endian) of `prefix` then the unit `last`.
+    pub(crate) fn utf16_with(prefix: &str, last: u16) -> Vec<u8> {
+        let mut units: Vec<u16> = prefix.encode_utf16().collect();
+        units.push(last);
+        utf16_units(&units)
+    }
+
+    /// Replace each `from` by `to` (same length) in `data`, as a device could
+    /// have it. Returns the number of replacements.
+    pub(crate) fn patch(data: &mut [u8], from: &[u8], to: &[u8]) -> usize {
+        assert_eq!(from.len(), to.len());
+        let mut count = 0;
+        let mut i = 0;
+        while i + from.len() <= data.len() {
+            if data[i..i + from.len()] == *from {
+                data[i..i + from.len()].copy_from_slice(to);
+                count += 1;
+                i += from.len();
+            } else {
+                i += 1;
+            }
+        }
+        count
+    }
+
+    /// Paths listed by `read_dir`, sorted.
+    pub(crate) fn listed<T>(reader: &mut impl crate::FSRead<T>, dir: &str) -> Vec<String> {
+        let mut paths: Vec<String> = reader
+            .read_dir(dir)
+            .unwrap()
+            .into_iter()
+            .map(|f| f.path)
+            .collect();
+        paths.sort();
+        paths
+    }
+
+    /// Content of the file `path`.
+    pub(crate) fn content<T>(reader: &mut impl crate::FSRead<T>, path: &str) -> Vec<u8> {
+        let size = reader.get_attr(path).unwrap().1;
+        let mut buf = vec![0; size as usize];
+        let len = reader.read_file(path, &mut buf, 0, size).unwrap();
+        buf.truncate(len as usize);
+        buf
     }
 
     /// Content of `/dir/big.bin` in the test images.

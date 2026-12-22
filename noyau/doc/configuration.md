@@ -48,7 +48,10 @@ $ sudo update-initramfs -u
 ```
 
 The same goes for the kernel HID drivers if the user space HID driver
-(`usbsas-hid`) is used.
+(`usbsas-hid`) is used. The package's `usbsas.conf` (`usbsas/assets/usbsas.conf`
+in the repository) also blocks the drivers of other USB devices a station
+doesn't need (network adapters, serial adapters, audio, video, printers...),
+Wi-Fi and Bluetooth: see [Kernel modules](./kiosk.md#modules).
 
 ### <a name="usbpermissions">USB permissions</a>
 
@@ -66,6 +69,25 @@ transport (`50`) and the SCSI (`06`) or MMC-2 (`02`, optical disk readers)
 command set.
 
 Running usbsas as root isn't needed and isn't recommended.
+
+### USB allow-list
+
+`/etc/udev/rules.d/70-usbsas-authorize.rules` runs
+`/usr/libexec/usbsas-usb-authorize` (`usbsas/assets/` in the repository) for
+each USB device added. When the kernel is started with
+`usbcore.authorized_default=0`, the script only authorizes the devices having a
+USB mass storage, HID or hub interface, and only these interfaces. Otherwise it
+does nothing. See [USB allow-list](./kiosk.md#usbauth).
+
+### Kernel hardening sysctls
+
+`/etc/sysctl.d/90-usbsas.conf` sets kernel hardening sysctls, the ones the
+`kernel_sysctl` check of the [Security indicator](#graphicalinterface)
+verifies: `kernel.kptr_restrict = 2`, `kernel.dmesg_restrict = 1`,
+`kernel.unprivileged_bpf_disabled = 1`, `kernel.yama.ptrace_scope = 2`,
+`kernel.kexec_load_disabled = 1` and `kernel.sysrq = 0` (see
+[Kernel](./kiosk.md#kernel)). They're read at boot, the package doesn't apply
+them when it's installed.
 
 ### Working directory
 
@@ -223,17 +245,18 @@ write_local = "/var/lib/usbsas/reports"
 
 ### <a name="filters">Filters</a>
 
-Files can be excluded from transfers based on their path. A file is filtered
+Files can be excluded from transfers based on their name. A file is filtered
 if it matches at least one filter. A filter matches if all of its directives
 match:
 
-* `exact`: the path is exactly the value,
-* `start`: the path starts with the value,
-* `end`: the path ends with the value,
-* `contain`: the path contains all the values.
+* `exact`: the name is exactly the value,
+* `start`: the name starts with the value,
+* `end`: the name ends with the value,
+* `contain`: the name contains all the values.
 
-Filters are case insensitive (write them in lower case) and tested on the full
-path from the root of the source (not the base name). A filter without any
+Filters are case insensitive (write them in lower case) and tested on the base
+name of the file and of each of its parent directories (not the full path):
+the content of a filtered directory is filtered too. A filter without any
 directive would match every file, it's an error. Filtered files are listed
 in the report.
 
@@ -365,6 +388,57 @@ lang = "fr"
 `lang` (`en` or `fr`) is optional: without it, the question is displayed in
 every language.
 
+The **Security** indicator, next to the version at the bottom of the interface,
+sums up security checks of the station. It is:
+
+- green when every check passes,
+- orange when only checks of `warning` fail: recommended hardening is missing,
+- red when a check of `danger` fails: the station isn't protected as it should
+  be.
+
+Clicking it shows the result of each check and, for the checks covering several
+points (mount points, sysctls...), which ones failed. It is only displayed if
+the `[health]` section is set:
+
+```toml
+[health]
+danger = ["secure_boot", "setup_mode", "lockdown", "hid_ports", "disk_encryption"]
+warning = ["tmp_mounts", "net/eth0"]
+```
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `danger` | the checks marked *danger* below | Checks whose failure makes the indicator red, displayed first |
+| `warning` | the checks marked *warning* below | Checks whose failure makes the indicator orange |
+
+A check can't be in both lists, and checks in neither aren't done. If the
+section is present and both lists are unset, the defaults apply.
+
+| Check | Default list | Passes if |
+|-------|--------------|-----------|
+| `secure_boot` | danger | The station booted with Secure Boot enabled (see [Secure boot](./kiosk.md#secureboot)) |
+| `setup_mode` | danger | Secure Boot isn't in setup mode: a platform key is enrolled, so keys can't be replaced from the operating system |
+| `custom_keys` | warning | The Secure Boot databases (`db` and `KEK`) don't contain any Microsoft certificate: the administrator enrolled their own keys and removed the default ones |
+| `uki` | warning | The station booted a unified kernel image with systemd-stub (`StubInfo` EFI variable). Stations locking the command line with a bootloader password instead can't be checked: leave this check out |
+| `lockdown` | danger | The kernel lockdown is in `integrity` or `confidentiality` mode |
+| `landlock` | danger | The kernel supports landlock ABI version 4 or later (Linux 6.7), which the sandbox of usbsas needs to restrict file system and TCP access (see [landlock](./architecture.md#landlock)). Otherwise the processes of usbsas fail, or only apply their sandbox in best effort if usbsas is built with the `landlock-best-effort` feature. landlock must be enabled in the kernel (`CONFIG_SECURITY_LANDLOCK`) and listed in the `lsm=` boot parameter if the kernel's default list doesn't include it |
+| `kernel_modules` | danger | No kernel module handles the devices usbsas handles itself: `usb_storage` and `uas` (blocked by `usbsas-server`), `hid`, `usbhid`, `hid_generic`, `hid_multitouch`, `usbmouse`, `mousedev`, `psmouse`, `atkbd` and `i8042` (blocked by `usbsas-hid`) aren't loaded (`/proc/modules`) nor built in the kernel (their driver in `/sys/bus`, the `hid` bus itself, `/sys/class/input/mice` for `mousedev`). Without `usbsas-hid`, the HID drivers are needed: leave this check out (see [Kernel modules](./kiosk.md#modules)) |
+| `usb_authorization` | warning | The kernel only configures the USB devices allowed by usbsas: `usbcore.authorized_default` is `0` (`/sys/module/usbcore/parameters/authorized_default`) and every root hub denies interfaces by default (`interface_authorized_default` of `/sys/bus/usb/devices/usb*` is `0`, set by `usbsas-usb-authorize`). See [USB allow-list](./kiosk.md#usbauth) |
+| `hid_ports` | danger | `ports_hid` is set in [`[usb_port_accesses]`](#usbport), an empty list included |
+| `usb_ports` | warning | `ports_src` and `ports_dst` are set in [`[usb_port_accesses]`](#usbport), empty lists included |
+| `disk_encryption` | danger | The root file system is on a dm-crypt device, possibly through other device mapper devices (LVM on LUKS...). A live system (root on `overlay`) fails it: leave this check out |
+| `tmp_mounts` | warning | `/tmp`, `/var/tmp` and `/dev/shm` are mounted `nodev,nosuid,noexec` (the mount containing them if they aren't mount points, see [File systems](./kiosk.md#filesystems)) |
+| `readonly_root` | warning | The root file system is mounted read only (see [File systems](./kiosk.md#filesystems)) |
+| `kernel_sysctl` | warning | `kernel.kptr_restrict = 2`, `kernel.dmesg_restrict = 1`, `kernel.unprivileged_bpf_disabled = 1` or `2`, `kernel.yama.ptrace_scope = 2` or `3`, `kernel.kexec_load_disabled = 1`, `kernel.sysrq = 0` (see [Kernel](./kiosk.md#kernel)). The BPF, kexec and SysRq ones may be missing if the kernel is built without these features |
+| `dma` | warning | An IOMMU is enabled (`/sys/class/iommu` isn't empty) and no Thunderbolt domain has the `none` security level. An IOMMU in passthrough mode (`iommu=pt`) isn't detected (see [DMA protection](./kiosk.md#dma)) |
+| `wireless` | warning | The station has no Wi-Fi interface and no Bluetooth adapter (see [Wi-Fi and Bluetooth](./kiosk.md#wireless)) |
+| `free_space` | warning | At least 20 % of the file system of `out_directory` (see [General](#general)) is available to unprivileged users, the space reserved for root aside. Transfers need about twice the size of the transferred files there (see [Working directory](#system)) |
+| `net/<interface>` | none | The network interface (`net/eth0` for `eth0`) is up and has an IP address, link-local ones aside: network destinations, the network source and the analyzer can be reached through it. An interface without link state (`operstate` `unknown`) is up if it is administratively up |
+
+The checks are done when the interface starts. `free_space` and
+`net/<interface>`, whose result can change while the station runs, are done
+again each time a session ends.
+
 ### <a name="postcopy">Post copy command</a>
 
 Execute a command after each transfer, for instance to archive transferred
@@ -489,7 +563,7 @@ ReadWritePaths=/path/to/out_directory /usbsas_archive
 
 | Configuration | Service | Setting |
 |---------------|---------|---------|
-| `out_directory`, or a directory written by `[command]` or `[post_copy]`, outside of `/var/lib/usbsas` and `/usbsas_data` | `usbsas-server` | `ReadWritePaths=` |
+| `out_directory`, or a directory written by `[command]` or `[post_copy]`, outside of `/var/lib/usbsas` | `usbsas-server` | `ReadWritePaths=` |
 | `out_directory` on a tmpfs: its content counts as memory of the service | `usbsas-server` | `MemoryHigh=` and `MemoryMax=` above twice the size of the largest transfer |
 | `src_local_dirs` or a program of `[command]` or `[post_copy]` in `/home` or `/root` | `usbsas-server` | `ProtectHome=read-only` |
 | Program of `[command]` or `[post_copy]` outside of `/usr` | `usbsas-server` | `ExecPaths=` |
@@ -574,8 +648,12 @@ Examples:
 
 ```shell
 $ usbsas-imager -o /tmp/device.img 1 12
+$ usbsas-fswriter /tmp/fs.img 1 12
 $ usbsas-fuse-mount -n 1 1 12 /mnt
 ```
+
+`usbsas-fswriter` shows the device (manufacturer, product, serial and size)
+and asks for confirmation before erasing it, unless `--yes` is given.
 
 Disk images made from the interface (Tools menu) are saved in `out_directory`
 as `usbsas_imgdisk_<session id>.img`. The image is as large as the whole

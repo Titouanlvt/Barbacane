@@ -99,10 +99,10 @@ Un seul workspace Cargo ; `.cargo/config.toml` fait pointer `USBSAS_BIN_PATH` su
   `qemu-pins.sh` (banc serveur), `tests/iso/qemu-chiffrement.sh` avec `PINS_ESSAI` (exemple `pins-essai`).
 - Banc serveur v2.3.0 : `MDP_ADMIN=…` active `tests/serveur/qemu-journal.sh` (console série en root,
   horloge de la VM avancée, collecteur Syslog de test sur l'hôte du banc via guestfwd 10.0.3.100).
-- Noyau usbsas 0.3.5 (v2.5.1, base amont `ca019d5`) : crate et binaire `usbsas` (ex-`usbsas-usbsas`),
+- Noyau usbsas 0.3.5 (base amont `f5046b0` du 22/12) : crate et binaire `usbsas` (ex-`usbsas-usbsas`),
   paquet toujours `usbsas-server` ; **toute option inconnue de `/etc/usbsas/config.toml` empêche usbsas
   de démarrer** (test `borne/parcours/tests/config_usbsas.rs`) ; protocole par pages (ReadDir,
-  SelectFiles, Report) ; crates corrigées copiées dans `noyau/{fscommon,ntfs,bootsector}`.
+  SelectFiles, Report) ; crates corrigées copiées dans `noyau/{fscommon,ntfs,ext4-view,fatfs,rusb}`.
   Reprise de l'amont : rejouer chaque commit (`git diff C^ C -- 'usbsas*'` puis
   `git apply -3 --directory=noyau`), jamais `format-patch -1 -- chemins` (prend un autre commit).
   Bancs v2.5.1 : `lab/{iso,qemu,migration}-v251*.sh`, `tests/iso/migration-v251.sh` ; l'ISO de départ

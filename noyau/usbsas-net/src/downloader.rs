@@ -66,7 +66,6 @@ impl InitState {
                     crate::NET_PATHS_RO,
                     #[cfg(feature = "authkrb")]
                     crate::KRB5_PATHS_RO,
-                    &[&self.config_path],
                 ]
                 .concat(),
             ),
@@ -172,6 +171,7 @@ impl RunningState {
     fn download(mut self, comm: &mut ComRpDownloader, filesize: u64) -> Result<()> {
         trace!("download");
         comm.download(proto::downloader::ResponseDownload {})?;
+        comm.status(0, filesize, false, Status::DlSrc)?;
         let comm_progress =
             ComRpDownloader::new(comm.input().try_clone()?, comm.output().try_clone()?);
         // The archive may be gzipped, `filesize` is its uncompressed size

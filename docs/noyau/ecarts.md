@@ -1,6 +1,42 @@
 # Écarts du noyau par rapport à usbsas (CEA)
 
-Base : `cea-sec/usbsas`, commit `ca019d5` (branche `main` du 06/12/2026, usbsas 0.3.5), depuis la v2.5.1.
+Base : `cea-sec/usbsas`, commit `f5046b0` (branche `main` du 22/12/2026, version toujours 0.3.5).
+
+## Reprise du 22/12/2026 (`ca019d5` → `f5046b0`)
+136 commits amont hors fusions, 119 rejoués (« noyau : reprise amont <commit> », même méthode que la
+v2.5.1). Les 17 autres ne touchent que des parties non reprises (`usbsas-client`,
+`usbsas-analyzer-server`, `doc/`, `README.md`, `Cargo.lock`). Conflits résolus à la main : `4d03059`
+(fscommon) et `38326c7` (écart 7 déplacé tel quel dans `usbsas-dev2scsi/src/partitions.rs`).
+
+Ce que cela apporte à la borne :
+- **libusb 1.0.30** (`77741b9`) : CVE-2026-23679, descripteurs USB tronqués ; libusb est compilée dans
+  les processus qui ouvrent la clé inconnue ;
+- **clés piégées** : boucles de clusters FAT/exFAT, dossiers contenant eux-mêmes (ISO 9660, exFAT, FAT),
+  lectures bornées, noms invalides ou ambigus ignorés (`11b7629`, `1e728c4`, `9f9d865`, `3793345`),
+  initialisation SCSI limitée dans le temps (`de0eef5`) ; cibles de fuzzing `*/fuzz` (gardées comme en
+  amont, hors workspace, non construites ici ; leurs `Cargo.toml` pointent sur les dépôts git amont) ;
+- périphériques de plus de 2 Tio (`f20957a`), ntfs-3g 2026.12.17 (`b020180`), fatfs 0.4 (`a04d1a4`).
+
+Changements de comportement :
+- **Filtres** (`56c52f6`) : comparés au nom du fichier et de chacun de ses dossiers, plus au chemin.
+  L'ancien filtre `contain = ["/$recycle.bin/"]` n'aurait plus rien trouvé : `exact = "$recycle.bin"`
+  dans `systeme/etc/config.toml`, et corrigé par le `postinst` sur les bornes mises à jour.
+- **Landlock obligatoire** (`d09668e`) : un processus refuse de démarrer si le noyau Linux n'applique
+  pas toutes ses règles (ABI 4, Linux 6.7 ; Debian 13 : 6.12).
+- **Destination** à secteurs autres que 512 octets refusée (`644832f`).
+- **`usbsas-server`** installe `/etc/sysctl.d/90-usbsas.conf` (`e961e0f`, mêmes valeurs que
+  `90-barbacane.conf`) et bloque plus de pilotes dans `/etc/modprobe.d/usbsas.conf` (`0723c19`) : réseau,
+  série, audio et vidéo USB. **Une borne en ligne reliée par un adaptateur ou une station d'accueil
+  Ethernet USB perdrait le réseau.**
+- **Liste d'autorisation USB** (`7534e87`) : règle udev et script installés mais sans effet tant que le
+  noyau n'est pas démarré avec `usbcore.authorized_default=0` (non activé ici ; réduirait S-06).
+- Indicateur de sécurité (`fb6150c` et suivants) : client amont seulement, non utilisé ; seules ses
+  options de configuration sont reprises.
+
+Copies de crates : `noyau/ext4-view`, `noyau/fatfs` et `noyau/rusb` (avec libusb) ajoutées, chacune avec
+son `PROVENANCE.md` ; `noyau/bootsector` retirée (0.3.0 publiée sur crates.io, même code).
+
+## Reprise de la v2.5.1 (base `ca019d5`, 06/12/2026, usbsas 0.3.5)
 Les 201 commits amont (hors fusions) depuis `c75c7eb` ont été rejoués un par un sur le noyau
 (151 commits « noyau : reprise amont <commit> », v2.5.1, même méthode que la v2.0.3 : différence de
 chaque commit limitée aux crates du noyau, appliquée par `git apply -3 --directory=noyau`). Les
@@ -86,7 +122,7 @@ gardé à côté du module de tests amont de `usbsas-config`).
 
 Le code usbsas n'est modifié que par les écarts listés ci-dessous (commits dédiés). Le noyau est dans `noyau/`, le code de la borne dans `borne/`.
 Ajouts hors code : `docs/`, `.github/workflows/ci.yml` et `iso.yml`, les copies `noyau/fscommon`,
-`noyau/ntfs` et `noyau/bootsector` (voir « Différences hors code »).
+`noyau/ntfs`, `noyau/ext4-view`, `noyau/fatfs` et `noyau/rusb`.
 
 ## Écarts appliqués
 
@@ -152,7 +188,7 @@ Ajouts hors code : `docs/`, `.github/workflows/ci.yml` et `iso.yml`, les copies 
 - Correctif : `#![allow(unsafe_op_in_unsafe_fn)]` dans le module qui inclut les liaisons, comme les
   autres `allow` déjà présents pour ce code généré. Aucun changement de comportement.
 
-### 7. ISO hybride copiée sur une clé (Etcher, Rufus « mode DD ») : système ISO 9660 ignoré (`usbsas-dev2scsi/src/lib.rs`)
+### 7. ISO hybride copiée sur une clé (Etcher, Rufus « mode DD ») : système ISO 9660 ignoré (`usbsas-dev2scsi/src/partitions.rs`)
 - Constat (campagne du 16/11/2026, image d'une ISO Debian netinst copiée telle quelle sur une vraie
   clé) : la table de partitions de l'ISO hybride ne déclare qu'une partition EFI (FAT), reconnue ; le
   système ISO 9660 n'était cherché que si **aucune** partition n'était reconnue. Seuls les 3 fichiers

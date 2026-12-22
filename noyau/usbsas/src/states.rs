@@ -951,9 +951,7 @@ impl FileSelectionState {
         let mut processed = 0;
 
         while let Some(entry) = self.selected.pop_front() {
-            if (matches!(self.transfer.src, Device::Network(_)) && entry == "/config.json")
-                || self.transfer.files.contains(&entry)
-            {
+            if self.transfer.files.contains(&entry) {
                 continue;
             }
             processed += 1;
@@ -968,7 +966,7 @@ impl FileSelectionState {
                 continue;
             }
 
-            if rules.match_all(entry.trim_start_matches('/')) {
+            if rules.match_path(&entry) {
                 info!("'{entry}' excluded by filter rules");
                 self.transfer.files.filtered.push(entry.clone());
                 continue;
@@ -1093,6 +1091,7 @@ impl FileSelectionState {
         total_size: u64,
     ) -> Result<()> {
         info!("reading {total_size}B from {}", self.transfer.src);
+        comm.status(0, total_size, false, Status::ReadSrc)?;
         let mut current: u64 = 0;
 
         // Directory tree first
@@ -1380,6 +1379,17 @@ pub struct WriteDstFileState {
 
 impl RunState for WriteDstFileState {
     fn run(mut self, comm: &mut impl ProtoRespUsbsas, children: &mut Children) -> Result<State> {
+        let status = match &self.transfer.dst {
+            Device::Network(_) | Device::Command(_) => Status::MkArchive,
+            Device::Usb(_) => Status::MkFs,
+            Device::LocalDir(_) => unimplemented!(),
+        };
+        comm.status(
+            0,
+            self.transfer.selected_size.unwrap_or_default(),
+            false,
+            status,
+        )?;
         if let Device::Usb(ref usbdev) = self.transfer.dst {
             if let (Some(dev_size), Some(fstype)) = (usbdev.dev_size, self.transfer.outfstype) {
                 // Barbacane (écart n° 9) : la partition de données s'arrête avant VTOYEFI
@@ -1472,21 +1482,15 @@ impl RunState for WriteDstFileState {
             };
             self.write_report(dst_writer, &report, report_path)?;
         }
-        let status = match &self.transfer.dst {
-            Device::Network(_) | Device::Command(_) => {
-                children
-                    .files2cleantar
-                    .comm
-                    .close(proto::writedst::RequestClose {})?;
-                Status::MkArchive
-            }
-            Device::Usb(_) => {
-                children
-                    .files2fs
-                    .comm
-                    .close(proto::writedst::RequestClose {})?;
-                Status::MkFs
-            }
+        match &self.transfer.dst {
+            Device::Network(_) | Device::Command(_) => children
+                .files2cleantar
+                .comm
+                .close(proto::writedst::RequestClose {})?,
+            Device::Usb(_) => children
+                .files2fs
+                .comm
+                .close(proto::writedst::RequestClose {})?,
             Device::LocalDir(_) => unimplemented!(),
         };
         comm.done(status)?;
@@ -1724,6 +1728,7 @@ impl TransferDstState {
 
     fn exec_cmd(&self, comm: &mut impl ProtoRespUsbsas, children: &mut Children) -> Result<()> {
         debug!("exec cmd");
+        comm.status(0, 0, false, Status::ExecCmd)?;
         children.cmdexec.comm.exec(proto::cmdexec::RequestExec {})?;
         comm.done(Status::ExecCmd)?;
         Ok(())
