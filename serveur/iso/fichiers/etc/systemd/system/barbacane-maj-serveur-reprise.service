@@ -1,0 +1,15 @@
+# Serveur Barbacane : après une coupure pendant une mise à jour, retour à la version précédente
+# (v2.7.0, docs/suite/maj-serveur.md). Sans opération interrompue, l'unité ne fait rien.
+[Unit]
+Description=Reprise d'une mise à jour interrompue du serveur Barbacane
+ConditionPathExists=/var/lib/barbacane-serveur/maj-serveur/en-cours.json
+After=multi-user.target barbacane-cles.service nftables.service systemd-networkd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/barbacane-maj-serveur reprendre
+StandardOutput=journal+console
+TimeoutStartSec=1h
+
+[Install]
+WantedBy=multi-user.target

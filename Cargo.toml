@@ -36,7 +36,8 @@ members = [
   "serveur/passerelle",
   "serveur/audit",
   "serveur/web",
-  "serveur/cles"
+  "serveur/cles",
+  "serveur/maj-serveur"
 ]
 # Copie externe (licence MIT), non membre : ni fmt ni clippy du projet, dépendances de test non résolues
 exclude = ["noyau/fscommon", "noyau/ntfs", "noyau/bootsector"]
@@ -72,12 +73,13 @@ default-members = [
   "serveur/passerelle",
   "serveur/audit",
   "serveur/web",
-  "serveur/cles"
+  "serveur/cles",
+  "serveur/maj-serveur"
 ]
 resolver = "3"
 
 [workspace.package]
-version = "2.6.0"
+version = "2.7.0"
 edition = "2024"
 license = "GPL-3.0"
 

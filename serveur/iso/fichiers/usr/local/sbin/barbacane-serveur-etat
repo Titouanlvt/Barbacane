@@ -34,6 +34,10 @@ section() { printf -- '--- %s\n' "$1"; }
 echo "=== BARBACANE-ETAT DEBUT $(date -Is)"
 section version
 cat "$C/version" 2>/dev/null || echo inconnue
+section mise-a-jour
+/usr/local/sbin/barbacane-maj-serveur etat 2>&1
+[ ! -e /var/lib/barbacane-serveur/maj-serveur/en-cours.json ] || alerte "mise à jour interrompue : sudo barbacane-maj-serveur reprendre"
+[ -f "$C/cle-maj-serveur.pub" ] || echo "À FAIRE : clé publique des mises à jour du serveur : sudo barbacane-maj-serveur cle FICHIER.pub"
 section mode
 MODE=$(cat "$C/mode" 2>/dev/null || echo production)
 if [ "$MODE" = test ]; then

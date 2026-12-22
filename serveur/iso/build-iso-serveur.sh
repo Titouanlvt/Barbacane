@@ -33,6 +33,7 @@
 #     --sortie FICHIER     ISO produite (défaut : ./barbacane-serveur.iso)
 #     --console-serie      BANC DE TEST : installateur et système installé aussi sur la console série
 #                          (ttyS0, installateur en anglais : seules les langues ASCII y sont proposées)
+#     --cle-maj-serveur FICHIER  clé PUBLIQUE minisign des mises à jour du serveur (docs/suite/maj-serveur.md)
 #     --verbeux            détail à l'écran (sinon dans le journal, à côté de l'ISO)
 #     --iso-borne-en-ligne ISO  --iso-borne-hors-ligne ISO   ISO des bornes de la MÊME version
 #                          (docs/suite/serveur-iso-bornes.md) : embarquées avec leur SHA-256 et l'outil
@@ -45,7 +46,7 @@ REPO="$(cd "$ICI/../.." && pwd)"
 IF_BORNES=enp0s8 IP_BORNES=10.20.0.1/24 IF_ADMIN=enp0s9 IP_ADMIN=10.99.0.1/24 PORT_ADMIN=443 PORT='' PORT_ENROLEMENT=''
 SOURCE_HEURE='' COMPTE_ADMIN=barbadmin HACHE_ADMIN_F='' PKI_TEST='' PASSERELLE='' PAQUETS='' NETINST=''
 SORTIE="$PWD/barbacane-serveur.iso" VERBEUX=0 CONSOLE_SERIE=0
-ISO_EL='' ISO_HL='' SHA_BORNES='' MDP_WEB_F='' CLE_MAJ=''
+ISO_EL='' ISO_HL='' SHA_BORNES='' MDP_WEB_F='' CLE_MAJ='' CLE_MAJ_SRV=''
 while [ $# -gt 0 ]; do
     case "$1" in
         --if-bornes) IF_BORNES="$2"; shift 2 ;;
@@ -70,7 +71,8 @@ while [ $# -gt 0 ]; do
         --sha256-bornes) SHA_BORNES="$(realpath "$2")"; shift 2 ;;
         --mdp-web) MDP_WEB_F="$(realpath "$2")"; shift 2 ;;
         --cle-maj-bornes) CLE_MAJ="$(realpath "$2")"; shift 2 ;;
-        -h|--help) sed -n '2,37p' "$0"; exit 0 ;;
+        --cle-maj-serveur) CLE_MAJ_SRV="$(realpath "$2")"; shift 2 ;;
+        -h|--help) sed -n '2,38p' "$0"; exit 0 ;;
         *) echo "option inconnue : $1 (voir --help)" >&2; exit 1 ;;
     esac
 done
@@ -99,6 +101,12 @@ if [ "$PORT_ADMIN" -ge 1024 ]; then PORT_WEB=$PORT_ADMIN; else PORT_WEB=8443; fi
 for p in "$PORT" "$PORT_ENROLEMENT"; do [ "$p" != "$PORT_WEB" ] || refus "port $p : réservé à l'interface web ($PORT_WEB)"; done
 [ -z "$MDP_WEB_F" ] || [ -n "$PKI_TEST" ] || refus "--mdp-web : ISO de TEST seulement (avec --pki-test)"
 [ -z "$CLE_MAJ" ] || grep -q '^untrusted comment: minisign public key' "$CLE_MAJ" || refus "--cle-maj-bornes : clé publique minisign attendue"
+if [ -n "$CLE_MAJ_SRV" ]; then
+    grep -q '^untrusted comment: minisign public key' "$CLE_MAJ_SRV" || refus "--cle-maj-serveur : clé publique minisign attendue"
+    if [ -n "$CLE_MAJ" ] && [ "$(sed -n 2p "$CLE_MAJ")" = "$(sed -n 2p "$CLE_MAJ_SRV")" ]; then
+        refus "--cle-maj-serveur : une clé distincte de celle des bornes est exigée"
+    fi
+fi
 [ -z "$SOURCE_HEURE" ] || ip_ok "$SOURCE_HEURE" || refus "--source-heure $SOURCE_HEURE (adresse IPv4 attendue)"
 if [ -n "$ISO_EL$ISO_HL" ]; then
     command -v xorriso >/dev/null || refus "xorriso requis pour contrôler les ISO des bornes (apt install xorriso)"
@@ -198,11 +206,11 @@ if [ -z "$PASSERELLE" ]; then
     # shellcheck disable=SC1091
     [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
     command -v cargo >/dev/null || { echo "cargo absent : fournir --passerelle BINAIRE" >> "$JOURNAL"; false; }
-    (cd "$REPO" && journal cargo build --release --locked -p barbacane-passerelle -p barbacane-web -p barbacane-audit -p barbacane-cles)
+    (cd "$REPO" && journal cargo build --release --locked -p barbacane-passerelle -p barbacane-web -p barbacane-audit -p barbacane-cles -p barbacane-maj-serveur)
     PASSERELLE="${CARGO_TARGET_DIR:-$REPO/target}/release/barbacane-passerelle"
 fi
 BINS="$(dirname "$PASSERELLE")"
-for b in barbacane-passerelle barbacane-registre barbacane-syslog barbacane-web barbacane-audit barbacane-cles; do
+for b in barbacane-passerelle barbacane-registre barbacane-syslog barbacane-web barbacane-audit barbacane-cles barbacane-maj-serveur; do
     [ -x "$BINS/$b" ] || { echo "binaire introuvable : $BINS/$b" >> "$JOURNAL"; false; }
 done
 # Racine minimale : les binaires et leurs seules bibliothèques (ni gestionnaire de paquets ni
@@ -285,6 +293,17 @@ install -D -m 755 "$BINS/barbacane-cles" "$F/usr/local/sbin/barbacane-cles"
 install -D -m 755 "$REPO/serveur/pki/barbacane-pki" "$F/usr/local/sbin/barbacane-pki"
 install -D -m 755 "$REPO/serveur/maj/barbacane-migrer-2.4" "$F/usr/local/sbin/barbacane-migrer-2.4"
 install -D -m 755 "$REPO/serveur/iso-bornes/barbacane-iso-borne" "$F/usr/local/sbin/barbacane-iso-borne"
+# Mises à jour signées du serveur (v2.7.0) : outil, version du logiciel, liste des fichiers posés.
+install -D -m 755 "$BINS/barbacane-maj-serveur" "$F/usr/local/sbin/barbacane-maj-serveur"
+sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$REPO/Cargo.toml" > "$F/usr/share/barbacane-serveur/logiciel"
+echo "$VERSION" > "$F/usr/share/barbacane-serveur/identifiant"
+touch "$F/usr/share/barbacane-serveur/fichiers.liste"
+(cd "$F" && find . -type f -printf '%P\n' | sort) > "$T/fichiers.liste"
+cp "$T/fichiers.liste" "$F/usr/share/barbacane-serveur/fichiers.liste"
+# Droits indépendants de l'umask du poste de construction (refusés sinon à la mise à jour).
+find "$F" -type d -exec chmod 755 {} +
+find "$F" -type f -perm /111 -exec chmod 755 {} +
+find "$F" -type f ! -perm /111 -exec chmod 644 {} +
 tar --sort=name --owner=0 --group=0 --numeric-owner -cf "$B/fichiers.tar" -C "$F" .
 if [ -n "$ISO_EL" ]; then
     # Hors de fichiers.tar (1 Go chacune) : copiées par fin-installation-serveur.sh.
@@ -352,6 +371,7 @@ if [ -n "$PKI_TEST" ]; then
     attention "ISO de TEST : PKI de test embarquée (jamais en production)"
 fi
 [ -z "$CLE_MAJ" ] || cp "$CLE_MAJ" "$B/cle-maj-bornes.pub"
+[ -z "$CLE_MAJ_SRV" ] || cp "$CLE_MAJ_SRV" "$B/cle-maj-serveur.pub"
 # Mot de passe root de l'installateur et phrase de passe TEMPORAIRE du disque : aléatoires,
 # jamais conservés ; la phrase est effacée du disque en fin d'installation (TPM + clé de secours).
 PHRASE=$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9')

@@ -139,16 +139,10 @@ echo "$PORT" > "$C/port-passerelle"
 echo "$PORT_ENROLEMENT" > "$C/port-enrolement"
 ip_bornes=${IP_BORNES%/*}
 ip_admin=${IP_ADMIN%/*}
-if [ -n "${SOURCE_HEURE:-}" ]; then
-    sortie_heure="oifname \"$IF_ADMIN\" ip daddr $SOURCE_HEURE udp dport 123 accept"
-else
-    sortie_heure="# aucune source d'heure réseau (horloge locale de référence)"
-fi
-sed -e "s|@IF_BORNES@|$IF_BORNES|g" -e "s|@IF_ADMIN@|$IF_ADMIN|g" -e "s|@IP_BORNES@|$ip_bornes|g" \
-    -e "s|@PORT@|$PORT|g" -e "s|@PORT_ENROLEMENT@|$PORT_ENROLEMENT|g" -e "s|@PORT_ADMIN@|$PORT_ADMIN|g" \
-    -e "s|@IP_ADMIN@|$ip_admin|g" -e "s|@SORTIE_HEURE@|$sortie_heure|" \
-    /usr/share/barbacane-serveur/nftables.conf.modele > /etc/nftables.conf
-chmod 600 /etc/nftables.conf
+# Modèles rendus par les mêmes fonctions à l'installation et à chaque mise à jour (maj-services.sh).
+# shellcheck source=/dev/null
+. /usr/share/barbacane-serveur/rendu.sh
+ecrire_pare_feu
 # Contrôle de syntaxe : impossible dans l'installateur si nf_tables n'y est pas chargé (Netlink) ;
 # toute autre erreur arrête l'installation. Le banc QEMU vérifie les règles réellement chargées.
 if ! sortie=$(nft -c -f /etc/nftables.conf 2>&1); then
@@ -229,13 +223,7 @@ install -d -o "$SVC" -g "$SVC" -m 700 "$H/.config" "$H/.config/containers" "$H/.
     "$H/web" "$H/tmp-web"
 # ISO des bornes (lecture seule, montées dans barbacane-web) : dossier présent même vide.
 install -d -m 755 "$DONNEES/iso-bornes"
-sed -e "s|@VERSION@|$VERSION|g" -e "s|@IP_BORNES@|$ip_bornes|g" -e "s|@PORT@|$PORT|g" \
-    -e "s|@PORT_ENROLEMENT@|$PORT_ENROLEMENT|g" /usr/share/barbacane-serveur/barbacane-passerelle.container > "$H/.config/containers/systemd/barbacane-passerelle.container"
-sed -e "s|@VERSION@|$VERSION|g" -e "s|@IP_ADMIN@|$ip_admin|g" -e "s|@PORT_WEB@|$PORT_WEB|g" -e "s|@IF_ADMIN@|$IF_ADMIN|g" \
-    -e "s|@PORT_ADMIN@|$PORT_ADMIN|g" \
-    /usr/share/barbacane-serveur/barbacane-web.container > "$H/.config/containers/systemd/barbacane-web.container"
-sed -e "s|@VERSION@|$VERSION|g" /usr/share/barbacane-serveur/barbacane-images.service \
-    > "$H/.config/systemd/user/barbacane-images.service"
+ecrire_unites "$H" "$VERSION"
 # Racine en lecture seule et sans réseau sortant : storage.conf par défaut (overlay natif).
 
 # ------------------------------------------------------------------ 5 bis. clés dans le TPM (v2.4.0)
@@ -313,6 +301,11 @@ if [ -f "$C/cle-maj-bornes.pub" ]; then
     install -d -o "$SVC" -g "$SVC" -m 700 "$H/etat/registre/maj"
     install -o "$SVC" -g "$SVC" -m 444 "$C/cle-maj-bornes.pub" "$H/etat/registre/maj/cle-bornes.pub"
 fi
+
+# Clé des mises à jour du SERVEUR (v2.7.0, docs/suite/maj-serveur.md), distincte de celle des bornes :
+# fournie à la construction (--cle-maj-serveur) ou posée ensuite (barbacane-maj-serveur cle).
+[ ! -f "$C/cle-maj-serveur.pub" ] || chmod 644 "$C/cle-maj-serveur.pub"
+systemctl enable barbacane-maj-serveur-reprise.service
 
 # Interface web (barbacane-web, serveur-web.md) : web.conf toujours écrit. Clé d'audit P-384 dans
 # le TPM (v2.4.0) : signée par le service des clés pour root seul ; la passerelle et l'interface

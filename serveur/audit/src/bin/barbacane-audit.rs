@@ -11,6 +11,7 @@
 //! barbacane-audit conservation JOURNAL CLE_PRIVEE REGISTRE  rotation, purge des segments hors durée, scellement
 //! barbacane-audit conservation-jours REGISTRE              durée appliquée aujourd'hui (jours) ou « aucune »
 //! barbacane-audit consigner-purge-sauvegardes JOURNAL NOMBRE AVANT   trace d'une purge de sauvegardes
+//! barbacane-audit consigner-maj-serveur JOURNAL RESULTAT LOGICIEL VERSION   trace d'une mise à jour du serveur
 //! barbacane-audit structurer JOURNAL [SERVEUR]              journal complet au format structuré (JSON par ligne)
 //! ```
 //! `verifier` et `exporter` lisent TOUS les fichiers (segments rangés puis journal actif).
@@ -31,7 +32,7 @@ use barbacane_audit::{
     structure, texte_export,
 };
 
-const USAGE: &str = "usage : barbacane-audit (cle DOSSIER | publique CLE_PRIVEE | changer-cle JOURNAL ANCIENNE NOUVELLE | sceller JOURNAL CLE_PRIVEE | verifier JOURNAL CLE_PUBLIQUE [EXPORT…] | exporter JOURNAL CLE_PUBLIQUE DOSSIER | tourner JOURNAL CLE_PRIVEE [--forcer] | conservation JOURNAL CLE_PRIVEE REGISTRE | conservation-jours REGISTRE | consigner-purge-sauvegardes JOURNAL NOMBRE AVANT | structurer JOURNAL [SERVEUR])";
+const USAGE: &str = "usage : barbacane-audit (cle DOSSIER | publique CLE_PRIVEE | changer-cle JOURNAL ANCIENNE NOUVELLE | sceller JOURNAL CLE_PRIVEE | verifier JOURNAL CLE_PUBLIQUE [EXPORT…] | exporter JOURNAL CLE_PUBLIQUE DOSSIER | tourner JOURNAL CLE_PRIVEE [--forcer] | conservation JOURNAL CLE_PRIVEE REGISTRE | conservation-jours REGISTRE | consigner-purge-sauvegardes JOURNAL NOMBRE AVANT | consigner-maj-serveur JOURNAL RESULTAT LOGICIEL VERSION | structurer JOURNAL [SERVEUR])";
 
 /// Clé privée d'audit : `tpm:CONFIG` (service des clés) ou fichier PKCS#8.
 fn cle_privee(spec: &str) -> Result<CleAudit> {
@@ -236,6 +237,19 @@ fn executer(args: &[String]) -> Result<ExitCode> {
                 },
             )?;
             println!("Purge de {nombre} sauvegarde(s) consignée (enregistrement n° {n}).");
+        }
+        // Événement existant (`administration`, schéma 1) : le journal reste lisible par la version
+        // précédente après un retour arrière.
+        [c, journal, resultat, logiciel, version] if c == "consigner-maj-serveur" => {
+            let version: u64 = version.parse().context("VERSION : entier attendu")?;
+            let n = Journal::new(journal).ajouter(
+                maintenant(),
+                "maj-serveur",
+                Evenement::Administration {
+                    action: format!("maj-serveur:{resultat}:{logiciel}:{version}"),
+                },
+            )?;
+            println!("Mise à jour du serveur consignée (enregistrement n° {n}).");
         }
         [c, journal, serveur @ ..] if c == "structurer" && serveur.len() <= 1 => {
             let nom = serveur.first().cloned().unwrap_or_else(serveur_local);

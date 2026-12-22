@@ -1,0 +1,83 @@
+#!/bin/bash
+# Prépare une mise à jour signée du SERVEUR Barbacane (docs/suite/maj-serveur.md) à partir de l'ISO
+# d'installation de la nouvelle version : mêmes fichiers et mêmes paquets Debian que l'ISO.
+# À lancer sur le poste HORS LIGNE qui détient la clé de signature des mises à jour du serveur
+# (distincte de celle des bornes : minisign -G -p maj-serveur.pub -s maj-serveur.key).
+#
+#   barbacane-maj-serveur-prepare --cle maj-serveur.key --iso barbacane-serveur.iso --sortie DOSSIER [options]
+#     --version N              numéro (défaut : AAAAMMJJHHMM, croissant)
+#     --depuis A.B.C           plus ancienne version acceptée au départ      (défaut : 2.6.0)
+#     --donnees-lisibles A.B.C plus ancienne version capable de lire les données écrites par celle-ci
+#                              (défaut : la version du paquet ; un retour en deçà restaure les données)
+#     --sans-paquets           sans les paquets Debian
+#     --avec-iso-bornes        avec les ISO des bornes embarquées dans l'ISO du serveur
+#     --nouvelle-cle FICHIER   clé publique remplaçant l'actuelle après la mise à jour
+#
+# Produit barbacane-serveur-N.bms et barbacane-serveur-N.bms.minisig. La clé secrète ne va jamais
+# sur le serveur.
+set -euo pipefail
+export LC_ALL=C.UTF-8
+
+die() { echo "ERREUR : $*" >&2; exit 1; }
+CLE='' ISO='' SORTIE='' VERSION='' DEPUIS=2.6.0 LISIBLES='' PAQUETS=1 BORNES=0 NOUVELLE_CLE=''
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --cle) CLE="$2"; shift 2 ;;
+        --iso) ISO="$2"; shift 2 ;;
+        --sortie) SORTIE="$2"; shift 2 ;;
+        --version) VERSION="$2"; shift 2 ;;
+        --depuis) DEPUIS="$2"; shift 2 ;;
+        --donnees-lisibles) LISIBLES="$2"; shift 2 ;;
+        --sans-paquets) PAQUETS=0; shift ;;
+        --avec-iso-bornes) BORNES=1; shift ;;
+        --nouvelle-cle) NOUVELLE_CLE="$2"; shift 2 ;;
+        -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
+        *) die "option inconnue : $1 (voir --help)" ;;
+    esac
+done
+[ -f "$CLE" ] || die "--cle : clé secrète minisign introuvable"
+[ -f "$ISO" ] || die "--iso : ISO du serveur introuvable"
+[ -n "$SORTIE" ] || die "--sortie obligatoire"
+VERSION="${VERSION:-$(date -u +%Y%m%d%H%M)}"
+[[ "$VERSION" =~ ^[1-9][0-9]{0,17}$ ]] || die "--version : entier attendu"
+for o in minisign tar zstd xorriso python3 sha256sum; do command -v "$o" >/dev/null || die "outil manquant : $o"; done
+
+T=$(mktemp -d -p "${TMPDIR:-/var/tmp}" barbacane-maj-serveur.XXXXXX)
+trap 'chmod -R u+w "$T"; rm -rf "$T"' EXIT
+P="$T/paquet"; mkdir -p "$P" "$SORTIE"
+extraire() { xorriso -osirrox on -indev "$ISO" -extract "$1" "$2" >/dev/null 2>&1; }
+extraire /barbacane/fichiers.tar "$P/fichiers.tar" || die "$ISO : pas une ISO du serveur Barbacane"
+lire() { tar -xOf "$P/fichiers.tar" "./usr/share/barbacane-serveur/$1" 2>/dev/null | head -n 1; }
+LOGICIEL=$(lire logiciel) IDENTIFIANT=$(lire identifiant)
+[ -n "$LOGICIEL" ] && [ -n "$IDENTIFIANT" ] || die "$ISO : serveur antérieur à la 2.7.0"
+LISIBLES=${LISIBLES:-$LOGICIEL}
+for v in "$LOGICIEL" "$DEPUIS" "$LISIBLES"; do [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "version « $v » (A.B.C attendu)"; done
+if [ "$PAQUETS" = 1 ]; then extraire /barbacane/debs "$P/debs" || die "paquets Debian absents de l'ISO"; fi
+if [ "$BORNES" = 1 ]; then extraire /barbacane/iso-bornes "$P/iso-bornes" || die "aucune ISO de borne dans $ISO"; fi
+if [ -n "$NOUVELLE_CLE" ]; then
+    grep -q '^untrusted comment: minisign public key' "$NOUVELLE_CLE" || die "--nouvelle-cle : clé publique minisign attendue"
+    mkdir -p "$P/cles"; cp "$NOUVELLE_CLE" "$P/cles/maj-serveur.pub"
+fi
+chmod -R u+w "$P"
+python3 -I - "$P" "$VERSION" "$LOGICIEL" "$IDENTIFIANT" "$DEPUIS" "$LISIBLES" <<'PY'
+import datetime, hashlib, json, pathlib, sys
+p = pathlib.Path(sys.argv[1])
+def empreinte(f):
+    with open(f, "rb") as d:
+        return hashlib.file_digest(d, "sha256").hexdigest()
+fichiers = {str(f.relative_to(p)): empreinte(f) for f in sorted(p.rglob("*")) if f.is_file()}
+(p / "manifest.json").write_text(json.dumps({
+    "format": 1, "usage": "barbacane-maj-serveur", "version": int(sys.argv[2]), "logiciel": sys.argv[3],
+    "identifiant": sys.argv[4], "depuis_min": sys.argv[5], "donnees_lisibles_depuis": sys.argv[6],
+    "date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+    "fichiers": fichiers}, indent=1))
+PY
+NOM="barbacane-serveur-$VERSION.bms"
+[ ! -e "$SORTIE/$NOM" ] || die "$SORTIE/$NOM existe déjà"
+tar -C "$P" --owner=0 --group=0 --numeric-owner --sort=name -cf - . | zstd -q -10 -T0 -o "$SORTIE/$NOM"
+minisign -S -s "$CLE" -m "$SORTIE/$NOM" -t "barbacane-maj-serveur version $VERSION" || die "signature échouée"
+PUB="${CLE%.key}.pub"
+if [ -f "$PUB" ]; then minisign -V -p "$PUB" -m "$SORTIE/$NOM" >/dev/null || die "la signature ne se vérifie pas avec $PUB"; fi
+echo "Mise à jour du serveur $LOGICIEL ($IDENTIFIANT), version $VERSION :"
+ls -lh "$SORTIE/$NOM" "$SORTIE/$NOM.minisig"
+echo "Sur le serveur : sudo barbacane-maj-serveur verifier FICHIER, puis « appliquer »."

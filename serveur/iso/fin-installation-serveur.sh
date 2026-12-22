@@ -33,6 +33,7 @@ if [ -d $X/web-test ]; then
     mkdir -p /target/etc/barbacane-serveur/web-test
     cp $X/web-test/* /target/etc/barbacane-serveur/web-test/
 fi
+[ ! -f $X/cle-maj-serveur.pub ] || cp $X/cle-maj-serveur.pub /target/etc/barbacane-serveur/cle-maj-serveur.pub
 [ ! -f $X/cle-maj-bornes.pub ] || cp $X/cle-maj-bornes.pub /target/etc/barbacane-serveur/cle-maj-bornes.pub
 # Phrase de passe temporaire du disque : transmise à configurer-serveur.sh par un fichier
 # en mémoire (tmpfs monté dans la cible hors de /run, que in-target remonte), jamais écrit sur disque.
