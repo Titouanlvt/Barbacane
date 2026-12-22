@@ -1848,7 +1848,7 @@ impl App {
             } else {
                 360.0
             }))
-            .style(style::carte),
+            .style(style::champ),
         )
         .push(self.input.view(Msg::Key))
         .push(msg)
@@ -1883,7 +1883,7 @@ impl App {
             )
             .padding([6, 14])
             .width(Length::Fixed(700.0))
-            .style(style::carte),
+            .style(style::champ),
             self.input.view(Msg::Key),
             row![
                 bouton("Ignorer cette archive", Msg::Ignorer, style::secondaire),
@@ -1915,8 +1915,12 @@ impl App {
             && !barbacane_parcours::images_officielles(barbacane_parcours::LISTE_IMAGES).is_empty();
         let deux_lignes = !optique_src && (a.ventoy || image_possible);
         let avertissement = !optique_src && a.demarrable_autre;
-        let hauteur_liste: f32 =
-            130.0 - if deux_lignes { 74.0 } else { 0.0 } - if avertissement { 46.0 } else { 0.0 };
+        // Ligne « archive(s) contenant des fichiers refusés » (sinon les boutons sont rognés).
+        let extraites = a.report.files.iter().any(|f| a.report.is_unpacked(f));
+        let hauteur_liste: f32 = 130.0
+            - if deux_lignes { 74.0 } else { 0.0 }
+            - if avertissement { 46.0 } else { 0.0 }
+            - if extraites { 40.0 } else { 0.0 };
         let mut list = Column::new().spacing(8);
         let est_menace = |r: &str| r.contains("menace");
         let menaces = refused.iter().filter(|f| est_menace(&f.reason)).count();
@@ -2046,19 +2050,8 @@ impl App {
         let reinscriptible = self.optique.as_ref().is_some_and(|e| e.reinscriptible);
         // Une ligne (libellés courts, tient en 1280 px) ; le blanchiment démarrable d'une clé
         // Ventoy, 5e choix, passe sur une seconde ligne.
-        let mut actions = row![bouton("Arrêter ici", Msg::Terminer, style::secondaire)].spacing(24);
-        actions = actions.push(bouton(
-            "Copier vers une clé connue",
-            Msg::Action(Mode::Copier),
-            style::primaire,
-        ));
-        if self.optique.is_some() {
-            actions = actions.push(bouton(
-                "Graver un disque",
-                Msg::Action(Mode::Graver),
-                style::secondaire,
-            ));
-        }
+        // Charte : l'action principale (Copier) en bas à droite ; l'effacement, le plus loin d'elle.
+        let mut actions = row![].spacing(24);
         if (!disque || reinscriptible) && a.officielle.is_none() {
             actions = actions.push(bouton(
                 if disque {
@@ -2070,6 +2063,20 @@ impl App {
                 style::danger,
             ));
         }
+        if self.optique.is_some() {
+            actions = actions.push(bouton(
+                "Graver un disque",
+                Msg::Action(Mode::Graver),
+                style::secondaire,
+            ));
+        }
+        actions = actions
+            .push(bouton("Arrêter ici", Msg::Terminer, style::secondaire))
+            .push(bouton(
+                "Copier vers une clé connue",
+                Msg::Action(Mode::Copier),
+                style::primaire,
+            ));
         if avertissement {
             c = c.push(petit(
                 "Clé démarrable (image Rufus ou Etcher) : sa partie démarrage ne peut pas être \

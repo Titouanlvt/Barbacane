@@ -164,7 +164,7 @@ pub(crate) fn coque(
     tete(&mut h, titre);
     h.b("<body class=\"b-page\"><a class=\"b-lien-masque\" href=\"#contenu\">Aller au contenu</a><div class=\"b-coque\"><nav class=\"b-nav\" aria-label=\"Navigation\"><div class=\"b-nav__marque\">")
         .b(SYMBOLE)
-        .b(" Barbacane <span class=\"b-douce\">Console</span></div>");
+        .b("<span>Barbacane<span class=\"b-nav__produit\">Console</span></span></div>");
     for (r, lien, nom, icone) in NAV {
         // Liens montrés selon le rôle (la route est de toute façon contrôlée côté serveur).
         if !ctx.role.peut(crate::droit_route("GET", lien)) {
@@ -737,12 +737,12 @@ pub fn maj(
             m,
         );
     }
-    c.b("<div class=\"b-tuiles\"><div class=\"b-tuile\"><div class=\"b-tuile__chiffre\">");
+    c.b("<div class=\"b-tuiles\"><div class=\"b-tuile\"><div class=\"b-tuile__numero\">");
     match e.plancher {
         Some(p) => c.n(p),
         None => c.b("—"),
     };
-    c.b("</div><div class=\"b-tuile__nom\">Plancher signé</div></div><div class=\"b-tuile\"><div class=\"b-tuile__chiffre\">");
+    c.b("</div><div class=\"b-tuile__nom\">Plancher signé</div></div><div class=\"b-tuile\"><div class=\"b-tuile__numero\">");
     match e.diffusee {
         Some(p) => c.n(p),
         None => c.b("—"),

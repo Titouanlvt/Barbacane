@@ -210,7 +210,7 @@ fn chateau() -> svg::Handle {
     )
 }
 
-/// Herse (barreaux) dans un viewBox limité à la porte ; `couleur` : laiton ou menace.
+/// Herse (barreaux) dans un viewBox limité à la porte ; `couleur` : laiton.
 fn herse(couleur: &str) -> svg::Handle {
     calque(
         "55 60 40 72",
@@ -395,11 +395,12 @@ pub fn sain<'a>(p: f32, taille: f32) -> Element<'a, Msg> {
 /// Menace : la herse tombe, la porte se ferme, léger tremblement (700 ms, une fois).
 pub fn menace<'a>(p: f32, taille: f32) -> Element<'a, Msg> {
     let (chute, dx) = anim::herse(p);
-    let m = hx(style::c().menace);
+    // Herse toujours en laiton (charte) : le panneau de verdict porte déjà le rouge.
+    let l = hx(style::c().laiton);
     scene(
         vec![
             pose(chateau(), dx, 0.0, 150.0, 150.0),
-            herse_dans_porte(&m, dx, -40.0 * (1.0 - chute), (55.0, 60.0, 40.0, 70.0)),
+            herse_dans_porte(&l, dx, -40.0 * (1.0 - chute), (55.0, 60.0, 40.0, 70.0)),
         ],
         taille,
     )

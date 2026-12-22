@@ -290,7 +290,7 @@ pub fn sites(ctx: &Contexte, lignes: &[LigneSite], m: Option<(bool, &str)>) -> S
             .n(l.bornes)
             .b("</td><td>");
         if ctx.admin() {
-            c.b("<form class=\"b-en-ligne\" method=\"post\" action=\"/sites/mode\">");
+            c.b("<form class=\"b-en-ligne b-en-ligne--choix\" method=\"post\" action=\"/sites/mode\">");
             csrf(&mut c, ctx.csrf);
             c.b("<input type=\"hidden\" name=\"site\" value=\"")
                 .t(&l.site)
@@ -313,7 +313,7 @@ pub fn sites(ctx: &Contexte, lignes: &[LigneSite], m: Option<(bool, &str)>) -> S
         c.b("</td><td>");
         let interdite = l.reglage.entree_non_enrolees == EntreeNonEnrolees::Interdite;
         if ctx.admin() {
-            c.b("<form class=\"b-en-ligne\" method=\"post\" action=\"/sites/entree\">");
+            c.b("<form class=\"b-en-ligne b-en-ligne--choix\" method=\"post\" action=\"/sites/entree\">");
             csrf(&mut c, ctx.csrf);
             c.b("<input type=\"hidden\" name=\"site\" value=\"")
                 .t(&l.site)

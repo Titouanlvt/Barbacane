@@ -18,6 +18,8 @@ pub struct Palette {
     pub surface: Color,
     pub surface_haute: Color,
     pub trait_: Color,
+    /// Bord des champs, des touches et des boutons discrets (contraste ≥ 3 sur les fonds)
+    pub trait_fort: Color,
     pub encre: Color,
     pub encre_douce: Color,
     pub sur_encre: Color,
@@ -41,6 +43,7 @@ pub const PIERRE: Palette = Palette {
     surface: hex(0xEEEBE4),
     surface_haute: hex(0xF8F6F2),
     trait_: hex(0xCFC9BD),
+    trait_fort: hex(0x7D7566),
     encre: hex(0x1C1F22),
     encre_douce: hex(0x565B5F),
     sur_encre: hex(0xF8F6F2),
@@ -63,6 +66,7 @@ pub const NUIT: Palette = Palette {
     surface: hex(0x15181B),
     surface_haute: hex(0x1F2327),
     trait_: hex(0x343A40),
+    trait_fort: hex(0x6B737B),
     encre: hex(0xECE8E0),
     encre_douce: hex(0xA9ABA7),
     sur_encre: hex(0x15181B),
@@ -227,7 +231,16 @@ pub fn danger(_: &Theme, s: button::Status) -> button::Style {
 }
 
 pub fn discret(_: &Theme, s: button::Status) -> button::Style {
-    base(Color::TRANSPARENT, c().encre_douce, s)
+    // Bord seulement quand le bouton est actif : bordé une fois désactivé, il semblait cliquable.
+    let mut st = base(Color::TRANSPARENT, c().encre_douce, s);
+    st.background = matches!(s, button::Status::Hovered | button::Status::Pressed)
+        .then(|| Background::Color(c().laiton_pale));
+    st.border = Border::default().rounded(Radius::new(8));
+    if !matches!(s, button::Status::Disabled) {
+        st.text_color = c().encre;
+        st.border = st.border.width(1).color(c().trait_fort);
+    }
+    st
 }
 
 pub fn key(_: &Theme, s: button::Status) -> button::Style {
@@ -243,7 +256,7 @@ pub fn key(_: &Theme, s: button::Status) -> button::Style {
     st.border = Border::default()
         .rounded(Radius::new(4))
         .width(1)
-        .color(c().trait_);
+        .color(c().trait_fort);
     st
 }
 
@@ -266,6 +279,13 @@ pub fn carte(_: &Theme) -> container::Style {
         text_color: Some(c().encre),
         ..Default::default()
     }
+}
+
+/// Champ de saisie : comme une carte, avec un bord bien visible (contraste ≥ 3).
+pub fn champ(t: &Theme) -> container::Style {
+    let mut st = carte(t);
+    st.border = st.border.rounded(Radius::new(8)).color(c().trait_fort);
+    st
 }
 
 /// Bandeau de verdict : fond et bordure de la couleur d'état.
