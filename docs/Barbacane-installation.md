@@ -120,16 +120,37 @@ Toutes les commandes se tapent **en root** sur le poste administrateur connecté
 ## 3.1 Récupérer Barbacane
 
 ```sh
-apt-get update && apt-get install -y git minisign
+apt-get update && apt-get install -y git
 git clone https://github.com/Titouanlvt/Barbacane.git barbacane
 cd barbacane
+systeme/atelier.sh
 ```
+
+La dernière commande ouvre le **menu de l'Atelier**, dans le terminal. On s'y déplace avec les flèches,
+Tab et Entrée, ou à la souris si le terminal le permet :
+
+| Entrée du menu | Ce qu'elle fait |
+|---|---|
+| Créer une ISO | borne autonome, serveur et ses bornes, ou borne connectée de plus |
+| Copier une ISO sur une clé USB | ne propose que les clés USB, copie puis relit la clé |
+| Préparer une mise à jour des bornes | antivirus, nouvelle version, règles YARA, images officielles ; signe et copie |
+| Clé de signature | la crée, puis la copie sur une clé USB pour le coffre |
+| Préparer la clé pour un poste sans Internet | §3.5 |
+
+La création continue si le terminal se ferme : relancer `systeme/atelier.sh` pour la retrouver. Les ISO
+sont dans `~/iso-barbacane`, les clés dans `~/cles-barbacane`.
+
+Les §3.2 à 3.4 expliquent chaque étape et donnent la commande équivalente ; avec le menu, il n'y a
+rien d'autre à taper.
 
 ## 3.2 Créer la clé de signature des mises à jour
 
 Une seule fois pour tout le parc. Choisissez une phrase de passe solide (demandée deux fois).
 
+Menu : **Clé de signature**. Sans le menu :
+
 ```sh
+apt-get install -y minisign
 borne/update/barbacane-update-keygen ~/cles-barbacane
 ```
 
@@ -142,6 +163,8 @@ Deux fichiers sont créés :
 
 ## 3.3 Construire l'ISO
 
+Menu : **Créer une ISO**, puis **Une borne autonome**. Sans le menu :
+
 ```sh
 cp ~/cles-barbacane/barbacane-maj.pub systeme/iso/maj.pub
 systeme/iso/build-iso.sh --sortie barbacane.iso      # 30 à 40 minutes
@@ -152,6 +175,8 @@ L'ISO contient tout : Debian 13, Barbacane, la base antivirale du jour. **L'inst
 demande aucun réseau.** Sans `maj.pub`, aucune mise à jour ne pourra jamais être appliquée.
 
 ## 3.4 Copier l'ISO sur une clé USB
+
+Menu : **Copier une ISO sur une clé USB**. Sans le menu :
 
 Une erreur de cible efface un disque du poste : identifiez la clé **avant** de copier.
 
@@ -168,6 +193,28 @@ cmp -n "$(stat -c %s barbacane.iso)" barbacane.iso /dev/sdX && echo "copie véri
 ```
 
 Sous Windows : Rufus en mode **« image DD »**.
+
+## 3.5 Créer les ISO sur un poste sans Internet
+
+**1. Sur le poste connecté** (Debian 13) : menu **Préparer la clé pour un poste sans Internet**. L'Atelier
+réunit les programmes, Debian 13 et l'antivirus du jour (1 h à 2 h), puis les copie sur une clé USB de 4 Go
+au moins, dont le contenu est conservé. La clé de signature n'est **pas** copiée.
+
+**2. Sur le poste sans Internet** (Debian 13, 64 bits, 30 Go libres) : brancher la clé, ouvrir son dossier
+dans un terminal, en root, et taper :
+
+```sh
+bash installer.sh
+```
+
+La clé est vérifiée, tout est installé sans réseau, et le menu s'ouvre. Ensuite, la commande `barbacane`
+le rouvre. Les ISO s'y créent en quelques minutes, sans rien télécharger ni compiler.
+
+- L'antivirus est celui du jour où la clé a été préparée (date affichée en haut du menu). Pour le
+  rafraîchir : refaire l'étape 1, puis `bash installer.sh`. Les ISO et les clés du poste sont conservées.
+- L'empreinte détecte une clé USB abîmée, pas une clé échangée : ne la laissez pas sans surveillance.
+- Ce poste est le meilleur endroit pour la clé de signature : créez-la ici, ou recopiez le dossier
+  `~/cles-barbacane` de l'autre poste.
 
 # 4. Installation de la borne
 
@@ -352,7 +399,8 @@ Les signatures antivirales vieillissent : l'en-tête de la borne affiche leur â
 alerte apparaît au-delà de 7 jours. Une mise à jour apporte les signatures ClamAV, les règles
 YARA et, si besoin, les paquets Debian.
 
-Sur le poste administrateur :
+Sur le poste administrateur, menu **Préparer une mise à jour des bornes** (il signe et copie sur la clé
+USB). Sans le menu :
 
 ```sh
 borne/update/barbacane-update-prepare --cle ~/cles-barbacane/barbacane-maj.key --sortie ./maj
@@ -499,6 +547,11 @@ démarrer à sa place.
 L'ISO du serveur **embarque les ISO des bornes** de la même version : le serveur peut ensuite
 produire lui-même une ISO personnalisée par site (§12.2). On construit donc d'abord les deux ISO
 de borne, sur le poste de construction, puis celle du serveur.
+
+Menu de l'Atelier (§3.1) : **Créer une ISO**, puis **Un serveur et ses bornes connectées**. Il demande les
+réglages sur un seul écran, contrôle le certificat de l'autorité (`ca-serveur.pem`, §10.5) et construit
+les trois ISO à la suite. **Notez le mot de passe initial** affiché à la fin : il n'est montré qu'une fois.
+Sans le menu :
 
 **1. ISO des bornes.** L'ISO en ligne connaît l'adresse du serveur et ses deux ports ; ils sont
 figés dans l'ISO.
