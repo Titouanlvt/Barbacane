@@ -13,7 +13,7 @@
 #      passerelle → journal d'audit (schéma 4) nominatif, rejeu sans doublon, journal vérifiable ;
 #   4. PIN retiré dans la Console : nouvelle version du cache, PIN refusé par la borne ;
 #   5. retour arrière : la Console 2.4.0 refuse la base des comptes 2.6.0 (jamais en silence).
-#   tests/serveur/migration-v260.sh BINS_2_4_0 BINS_2_6_0 DOSSIER
+#   [DEPART=2.5.1] tests/serveur/migration-v260.sh BINS_DÉPART BINS_2_6_0 DOSSIER
 # BINS_* : barbacane-passerelle, barbacane-registre, barbacane-web, barbacane-audit, barbacane-admind.
 # Prérequis : openssl, curl, python3.
 set -euo pipefail
@@ -33,7 +33,8 @@ cp "$P/ca-administrateurs/cert.pem" "$H/web/ca-administrateurs.pem"; cp "$P/ca-a
 ( umask 077; cp "$P/serveur/cle.pem" "$H/pki/cle.pem"; cp "$P/ca-bornes/cle.pem" "$H/pki/cle-ca-bornes.pem"
   cp "$P/ca-administrateurs/cle.pem" "$H/web/cle-ca-administrateurs.pem" )
 chmod 400 "$H/web/cle-ca-administrateurs.pem"
-MDP="Banc de migration 2.4.0 vers 2.6.0"
+DEPART=${DEPART:-2.4.0} # version des binaires de départ (libellés)
+MDP="Banc de migration $DEPART vers 2.6.0"
 PIN=502817 PIN_PARTAGE=246813
 ( umask 077; printf '%s\n' "$MDP" | "$A/barbacane-web" compte admin-01 administrateur "$P/administrateurs/admin-01.cert.pem" > "$H/web/comptes" )
 "$A/barbacane-audit" cle "$ETC/audit" >/dev/null
@@ -109,7 +110,7 @@ enroler() { # BINS NOM → $W/NOM.pem, $W/NOM.cle
     openssl req -new -key "$W/$2.cle" -sha256 -subj "/CN=borne" -out "$W/$2.csr"
     csr=$(sed ':a;N;$!ba;s/\n/\\n/g' "$W/$2.csr")
     r=$(curl "${CP[@]}" --resolve "$H_P:$PE:127.0.0.1" -H 'Content-Type: application/json' \
-        --data "{\"version\":1,\"jeton\":\"${j#*-}\",\"csr_pem\":\"$csr\\n\",\"version_logiciel\":\"2.4.0\"}" "https://$H_P:$PE/enrolement/demande" || true)
+        --data "{\"version\":1,\"jeton\":\"${j#*-}\",\"csr_pem\":\"$csr\\n\",\"version_logiciel\":\"$DEPART\"}" "https://$H_P:$PE/enrolement/demande" || true)
     id=$(sed -n 's/.*"demande_id":"\([0-9a-f]*\)".*/\1/p' <<<"$r"); emp=$(sed -n 's/.*"empreinte":"\([0-9a-f]*\)".*/\1/p' <<<"$r")
     "$1/barbacane-registre" "$H/registre.conf" valider "$id" "$emp" "$2" > "$W/$2.uuid" 2>&1 || true
     r=$(curl "${CP[@]}" --resolve "$H_P:$PE:127.0.0.1" -H 'Content-Type: application/json' --data "{\"version\":1,\"demande_id\":\"$id\"}" "https://$H_P:$PE/enrolement/retrait" || true)
@@ -146,18 +147,18 @@ print(s.makefile().readline().strip())' "$B/admin.sock" "$1"
 }
 jeton() { sed -n 's/.*"token":"\([0-9a-f]*\)".*/\1/p' <<<"$1"; }
 
-echo "== 1. Serveur et borne 2.4.0"
+echo "== 1. Serveur et borne $DEPART"
 lancer_passerelle "$A"
 enroler "$A" borne-24
-[ -s "$W/borne-24.pem" ] && ok "2.4.0 : borne enrôlée par le protocole réel" || echec "2.4.0 : enrôlement"
+[ -s "$W/borne-24.pem" ] && ok "$DEPART : borne enrôlée par le protocole réel" || echec "$DEPART : enrôlement"
 lancer_web "$A"
-[ "$(connexion)" = 200 ] && ok "2.4.0 : Console, admin-01 connecté" || echec "2.4.0 : connexion"
+[ "$(connexion)" = 200 ] && ok "$DEPART : Console, admin-01 connecté" || echec "$DEPART : connexion"
 arreter
 "$A/barbacane-audit" sceller "$R/audit.jsonl" "$ETC/audit/cle-audit.pem" >/dev/null
 printf '%s\n' "$PIN_PARTAGE" | "$A/barbacane-admind" -c "$B/admind.toml" --set-pin >/dev/null
 admind "$A"
 t=$(jeton "$(op "{\"op\":\"login\",\"pin\":\"$PIN_PARTAGE\"}")")
-[ -n "$t" ] && ok "borne 2.4.0 : PIN partagé posé à l'installation, connexion" || echec "borne 2.4.0 : PIN partagé"
+[ -n "$t" ] && ok "borne $DEPART : PIN partagé posé à l'installation, connexion" || echec "borne $DEPART : PIN partagé"
 
 echo "== 2. Serveur 2.6.0 sur les mêmes données ; borne 2.6.0 en transition"
 lancer_passerelle "$N"
@@ -168,7 +169,7 @@ L=$R/administrateurs/pins-bornes.json
     && ok "2.6.0 : liste des PIN de borne publiée au démarrage, vide, 0600" || echec "liste des PIN : $(cat "$L" 2>&1)"
 c0=$(borne /administration/pins '{"version":1}')
 v0=$(sed -n 's/.*"version_cache":\([0-9]*\).*/\1/p' <<<"$c0")
-grep -q '"entrees":\[\]' <<<"$c0" && [ -n "$v0" ] && ok "la borne de la 2.4.0 reçoit le cache (vide, version $v0)" || echec "cache vide : $c0"
+grep -q '"entrees":\[\]' <<<"$c0" && [ -n "$v0" ] && ok "la borne de la $DEPART reçoit le cache (vide, version $v0)" || echec "cache vide : $c0"
 cat > "$B/agent.toml" <<FIN
 adresse = "127.0.0.1"
 port_enrolement = $PE
@@ -182,7 +183,7 @@ printf '%s' "$c0" > "$B/agent/pins-administrateurs.json"
 admind "$N"
 grep -q '"pin_mode":"transition"' <<<"$(op '{"op":"status"}')" && ok "borne 2.6.0 en ligne, cache vide : mode transition" || echec "mode transition"
 r=$(op "{\"op\":\"login\",\"pin\":\"$PIN_PARTAGE\"}")
-grep -q '"administrateur":"pin-partage"' <<<"$r" && ok "transition : PIN partagé de la 2.4.0 toujours accepté" || echec "transition : $r"
+grep -q '"administrateur":"pin-partage"' <<<"$r" && ok "transition : PIN partagé de la $DEPART toujours accepté" || echec "transition : $r"
 ls "$B/agent"/admin-*.json >/dev/null 2>&1 && grep -q '"administrateur":"pin-partage"' "$B"/agent/admin-*.json \
     && ok "transition : connexion rapportée au serveur au nom « pin-partage »" || echec "événement pin-partage"
 
@@ -224,7 +225,7 @@ grep -q '"administrateur":"pin-partage","action":"connexion","resultat":"reussit
     && grep -q '"administrateur":"pin-partage","action":"pin_partage_retire"' "$R/audit.jsonl" \
     && ok "journal d'audit nominatif : actions d'admin-01 sur la borne $uuid, transition « pin-partage »" || echec "journal d'audit nominatif"
 [ "$(grep -c '"administration_borne"' "$R/audit.jsonl")" = "$n" ] && ok "aucun doublon au journal ($n)" || echec "doublons au journal"
-grep -q '"v":4,' "$R/audit.jsonl" && grep -q '"v":3,' "$R/audit.jsonl" && ok "journal : lignes de schéma 3 (2.4.0) suivies de lignes de schéma 4" || echec "schémas"
+grep -q '"v":4,' "$R/audit.jsonl" && grep -q '"v":3,' "$R/audit.jsonl" && ok "journal : lignes de schéma 3 ($DEPART) suivies de lignes de schéma 4" || echec "schémas"
 "$N/barbacane-audit" sceller "$R/audit.jsonl" "$ETC/audit/cle-audit.pem" >/dev/null && "$N/barbacane-audit" verifier "$R/audit.jsonl" "$ETC/audit/cle-audit.pub" >/dev/null \
     && ok "journal scellé et vérifié de bout en bout par la 2.6.0" || echec "vérification du journal"
 grep -q "$PIN" "$R/audit.jsonl" && echec "PIN dans le journal" || ok "aucun PIN dans le journal d'audit"
@@ -243,8 +244,8 @@ arreter
 
 echo "== 5. Retour arrière"
 set +e; "$A/barbacane-web" --verifier-config "$H/web/web.conf" > "$W/retour.txt" 2>&1; c=$?; set -e
-[ "$c" != 0 ] && ok "retour arrière : la Console 2.4.0 refuse la base des comptes 2.6.0 (code $c : $(head -c 120 "$W/retour.txt")) — restauration de la sauvegarde nécessaire" \
-    || echec "retour arrière : la 2.4.0 accepte la base 2.6.0"
+[ "$c" != 0 ] && ok "retour arrière : la Console $DEPART refuse la base des comptes 2.6.0 (code $c : $(head -c 120 "$W/retour.txt")) — restauration de la sauvegarde nécessaire" \
+    || echec "retour arrière : la $DEPART accepte la base 2.6.0"
 echo "BILAN : $nok OK"
-[ "$ko" = 0 ] && echo "MIGRATION 2.4.0 → 2.6.0 : OK"
+[ "$ko" = 0 ] && echo "MIGRATION $DEPART → 2.6.0 : OK"
 exit "$ko"
