@@ -85,11 +85,11 @@ pub struct Listing {
     pub dangerous_names: bool,
 }
 
-/// Lignes « ERROR: Dangerous link path was ignored : CHEMIN : CIBLE » de 7-Zip.
+/// Lignes « ERROR: Dangerous link … was ignored : CHEMIN : CIBLE » de 7-Zip ([`LIENS_IGNORES`]).
 fn liens_ignores(sortie: &str) -> Vec<(String, String)> {
     sortie
         .lines()
-        .filter_map(|l| l.strip_prefix(LIEN_IGNORE))
+        .filter_map(|l| LIENS_IGNORES.iter().find_map(|d| l.strip_prefix(d)))
         .filter_map(|reste| reste.rsplit_once(" : "))
         .map(|(p, t)| (p.trim().to_string(), t.trim().to_string()))
         .collect()
@@ -274,18 +274,10 @@ impl Extractor {
             .stderr(Stdio::piped())
             .spawn()?;
         // Lecture des sorties dans des fils dédiés pour ne pas bloquer 7-Zip.
-        let mut so = child.stdout.take().unwrap();
-        let mut se = child.stderr.take().unwrap();
-        let t_out = std::thread::spawn(move || {
-            let mut s = Vec::new();
-            let _ = so.by_ref().take(16 << 20).read_to_end(&mut s);
-            s
-        });
-        let t_err = std::thread::spawn(move || {
-            let mut s = Vec::new();
-            let _ = se.by_ref().take(1 << 20).read_to_end(&mut s);
-            s
-        });
+        let so = child.stdout.take().unwrap();
+        let se = child.stderr.take().unwrap();
+        let t_out = std::thread::spawn(move || lire_borne(so, MESSAGES_MAX));
+        let t_err = std::thread::spawn(move || lire_borne(se, MESSAGES_MAX));
         let start = Instant::now();
         let status = loop {
             if let Some(st) = child.try_wait()? {
@@ -298,8 +290,14 @@ impl Extractor {
             }
             std::thread::sleep(Duration::from_millis(20));
         };
-        let stdout = String::from_utf8_lossy(&t_out.join().unwrap_or_default()).into_owned();
-        let stderr = String::from_utf8_lossy(&t_err.join().unwrap_or_default()).into_owned();
+        // Fil de lecture en échec : sortie inconnue, comme une sortie coupée.
+        let inconnue = |_| (String::new(), true);
+        let (stdout, coupe_out) = t_out.join().unwrap_or_else(inconnue);
+        let (stderr, coupe_err) = t_err.join().unwrap_or_else(inconnue);
+        // Une erreur noyée derrière des milliers de messages sans danger ne doit pas passer inaperçue.
+        if coupe_out || coupe_err {
+            bail!("trop de messages à l'extraction");
+        }
         let all = format!("{stdout}\n{stderr}");
         use std::os::unix::process::ExitStatusExt;
         if let Some(sig) = status.signal() {
@@ -317,9 +315,25 @@ impl Extractor {
     }
 }
 
-/// Début des seules lignes d'erreur sans danger (voir [`interpreter`]). Toujours comparé au DÉBUT
-/// de la ligne : la suite contient des noms choisis par l'auteur de l'archive.
-const LIEN_IGNORE: &str = "ERROR: Dangerous link path was ignored : ";
+/// Débuts des seules lignes d'erreur sans danger (voir [`interpreter`]). Toujours comparés au DÉBUT
+/// de la ligne : la suite contient des noms choisis par l'auteur de l'archive. Le second concerne un
+/// lien vers un autre lien, courant dans les paquets Debian. Un vrai fichier placé derrière un lien
+/// donne « Cannot open output file » : refusé.
+const LIENS_IGNORES: [&str; 2] = [
+    "ERROR: Dangerous link path was ignored : ",
+    "ERROR: Dangerous link via another link was ignored : ",
+];
+
+/// Taille maximale des messages de 7-Zip.
+const MESSAGES_MAX: u64 = 16 << 20;
+
+/// Lit au plus `max` octets ; vrai si la sortie a été coupée (la suite est inconnue).
+fn lire_borne(r: impl Read, max: u64) -> (String, bool) {
+    let mut v = Vec::new();
+    let _ = r.take(max + 1).read_to_end(&mut v);
+    let coupe = v.len() as u64 > max;
+    (String::from_utf8_lossy(&v).into_owned(), coupe)
+}
 
 /// Verdict de 7-Zip d'après son code de sortie et ses messages.
 ///
@@ -330,8 +344,9 @@ const LIEN_IGNORE: &str = "ERROR: Dangerous link path was ignored : ";
 /// tels quels. Toute autre erreur : une partie de l'archive n'a pas été lue, elle est refusée.
 pub fn interpreter(code: Option<i32>, all: &str) -> Result<Outcome> {
     let mut erreurs = all.lines().filter(|l| l.contains("ERROR")).peekable();
-    let seulement_liens =
-        code == Some(2) && erreurs.peek().is_some() && erreurs.all(|l| l.starts_with(LIEN_IGNORE));
+    let seulement_liens = code == Some(2)
+        && erreurs.peek().is_some()
+        && erreurs.all(|l| LIENS_IGNORES.iter().any(|d| l.starts_with(d)));
     if seulement_liens {
         let liens = liens_ignores(all);
         let sortants = liens.iter().filter(|(p, t)| !lien_interne(p, t)).count();
@@ -418,15 +433,23 @@ mod tests {
     }
 
     #[test]
+    fn messages_coupes_signales() {
+        assert_eq!(lire_borne(&b"abcd"[..], 4), ("abcd".into(), false));
+        assert!(lire_borne(&b"abcde"[..], 4).1);
+    }
+
+    #[test]
     fn seules_les_erreurs_de_lien_sont_tolerees() {
         let ok = |s: &str| matches!(interpreter(Some(2), s), Ok(Outcome::Ok));
         let lien = "ERROR: Dangerous link path was ignored : a/b : ../c\n";
-        assert!(ok(lien));
+        let vers_lien = "ERROR: Dangerous link via another link was ignored : ./c.gz : b.gz\n";
+        assert!(ok(lien) && ok(vers_lien) && ok(&format!("{lien}{vers_lien}")));
         assert!(!ok(""));
         for erreur in [
             "ERROR: Unsupported Method : x",
             "ERROR: Unsupported Method : Dangerous link",
             "ERROR: CRC Failed : Dangerous link path was ignored : a : b",
+            "ERROR: Cannot open output file : errno=20 : Not a directory : l/f.txt",
         ] {
             assert!(!ok(erreur) && !ok(&format!("{lien}{erreur}\n")), "{erreur}");
         }

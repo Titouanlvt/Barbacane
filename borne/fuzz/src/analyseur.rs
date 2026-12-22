@@ -17,12 +17,16 @@ use std::time::Duration;
 
 pub const GRAINES: &[&[u8]] = &[
     b"\x02a.txt\0ERROR: Dangerous link path was ignored : a/b : ../c\n\xffdir/B.txt\0Vx\xffdir/b.TXT\0ok",
+    b"\x02a\0ERROR: Dangerous link via another link was ignored : c : b\n\xffb\0x",
     b"\x02a\0ERROR: Unsupported Method : x\n\xff../b\0x",
     b"\x00A/x\0PK\x03\x04zip\xffa/X\0y\xffa\0z\xffx (2)\0E",
     b"\x02x\n  [OK] y\0V\xff\xe2\x80\xae.exe\0MZ",
 ];
 
-const LIEN: &str = "ERROR: Dangerous link path was ignored : ";
+const LIENS: [&str; 2] = [
+    "ERROR: Dangerous link path was ignored : ",
+    "ERROR: Dangerous link via another link was ignored : ",
+];
 
 pub fn run(data: &[u8]) {
     let Some((&code, reste)) = data.split_first() else {
@@ -51,7 +55,7 @@ fn sept_zip(code: i32, messages: &str) {
         assert!(
             messages
                 .lines()
-                .all(|l| !l.contains("ERROR") || l.starts_with(LIEN)),
+                .all(|l| !l.contains("ERROR") || LIENS.iter().any(|d| l.starts_with(d))),
             "erreur de 7-Zip acceptée"
         );
     }

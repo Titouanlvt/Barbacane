@@ -83,3 +83,20 @@ for sortie, nom in (("illisible.zip", "a.bin"), ("illisible-nom.zip", "Dangerous
     struct.pack_into("<H", b, b.find(b"PK\x01\x02") + 10, 77)
     open(sortie, "wb").write(b)
 PY
+
+# Liens symboliques comme dans les paquets Debian (vers un autre dossier, vers un autre lien) : acceptés.
+# Fichier rangé « derrière » un lien : 7-Zip ne l'extrait pas, donc non analysé : refusé.
+python3 -I - <<'PY'
+import io, tarfile
+def archive(sortie, *elements):
+    with tarfile.open(sortie, "w") as z:
+        for nom, contenu, cible in elements:
+            i = tarfile.TarInfo(nom)
+            if cible:
+                i.type, i.linkname = tarfile.SYMTYPE, cible
+            i.size = len(contenu)
+            z.addfile(i, io.BytesIO(contenu))
+archive("liens.tar", ("man/a.gz.txt", b"sain", ""), ("man/b", b"", "a.gz.txt"), ("man/c", b"", "b"),
+        ("autre/d", b"", "../man/a.gz.txt"))
+archive("fichier-via-lien.tar", ("reel/sain.txt", b"sain", ""), ("l", b"", "reel"), ("l/cache.txt", b"cache", ""))
+PY
