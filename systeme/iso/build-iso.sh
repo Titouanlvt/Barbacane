@@ -224,10 +224,7 @@ mkdir -p "$T/donnees/var/lib/clamav" "$T/donnees/var/lib/barbacane/yara"
 if [ -n "$CLAMAV" ]; then
     cp "$CLAMAV"/*.c[lv]d "$T/donnees/var/lib/clamav/"
 else
-    printf 'DatabaseMirror database.clamav.net\nDatabaseDirectory %s\nDatabaseOwner root\n' \
-        "$T/donnees/var/lib/clamav" > "$T/freshclam.conf"
-    # --no-dns : version lue directement sur le miroir (pas d'avertissement « DNS Update Info »).
-    journal freshclam --config-file="$T/freshclam.conf" --foreground --stdout --no-dns \
+    journal "$ICI/base-clamav.sh" "$T/donnees/var/lib/clamav" \
         || attention "base ClamAV non téléchargée : la borne refusera tout jusqu'à une mise à jour"
 fi
 note "base ClamAV : $(find "$T/donnees/var/lib/clamav" -name '*.c[lv]d' | wc -l) fichier(s)"

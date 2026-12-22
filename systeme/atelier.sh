@@ -64,10 +64,7 @@ if [ "${1:-}" = --travail ]; then
             (cd "$W" && grep " $NOM\$" SHA256SUMS | sha256sum -c -)
             mv "$W/$NOM" "$K/netinst.iso"
             # Antivirus d'abord, une seule fois : un échec se voit avant la compilation, pas après.
-            mkdir "$K/clamav"
-            printf 'DatabaseMirror database.clamav.net\nDatabaseDirectory %s\nDatabaseOwner root\n' "$K/clamav" > "$W/freshclam.conf"
-            freshclam --config-file="$W/freshclam.conf" --foreground --stdout --no-dns
-            rm -f "$K/clamav/freshclam.dat"
+            "$REPO/systeme/iso/base-clamav.sh" "$K/clamav"
             debootstrap --variant=minbase trixie "$W/chroot" http://deb.debian.org/debian > /dev/null
             chroot "$W/chroot" apt-get install -y -qq --download-only --no-install-recommends \
                 dialog python3 openssl xorriso minisign zstd > /dev/null

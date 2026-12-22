@@ -37,10 +37,6 @@ printf '#!/bin/bash\necho "install ok installed"\n' > "$W/bin/dpkg-query"
 printf '#!/bin/bash\nmkdir -p "$3/var/cache/apt/archives"; echo x > "$3/var/cache/apt/archives/dialog_1_amd64.deb"\n' > "$W/bin/debootstrap"
 printf '#!/bin/bash\nexit 0\n' > "$W/bin/chroot"
 printf '#!/bin/bash\necho "Package: dialog"\n' > "$W/bin/dpkg-scanpackages"
-cat > "$W/bin/freshclam" <<'FIN'
-#!/bin/bash
-echo base > "$(sed -n 's/^DatabaseDirectory //p' "${1#*=}")/main.cvd"
-FIN
 cat > "$W/bin/wget" <<'FIN'
 #!/bin/bash
 case "$3" in
@@ -64,6 +60,8 @@ xorriso -as mkisofs -quiet -R -o "\$S" -graft-points /barbacane="\$t/barbacane" 
 echo "ISO simulée prête"; echo "  fichier  : \$S"
 FIN
 cp "$W/depot/systeme/iso/build-iso.sh" "$W/depot/serveur/iso/build-iso-serveur.sh"
+# shellcheck disable=SC2016  # développé par le script simulé
+printf '#!/bin/bash\nmkdir -p "$1"; echo base > "$1/main.cvd"\n' > "$W/depot/systeme/iso/base-clamav.sh"
 echo 'echo "  compte   : barbadmin, mot de passe initial SECRET-TEST"' >> "$W/depot/serveur/iso/build-iso-serveur.sh"
 echo 0 > "$W/lenteur"
 chmod +x "$W"/bin/* "$W"/depot/{systeme,serveur}/iso/*.sh
