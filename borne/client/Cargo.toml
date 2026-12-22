@@ -10,7 +10,7 @@ barbacane-parcours = { path = "../parcours" }
 # Borne en ligne : politique du site et contrôles de forme (même code que le serveur).
 barbacane-protocole = { path = "../../serveur/protocole" }
 usbsas-comm = { path = "../../noyau/usbsas-comm" }
-iced = { version = "0.14", default-features = false, features = ["wgpu", "tiny-skia", "crisp", "thread-pool", "advanced", "svg", "smol", "wayland"] }
+iced = { version = "0.14", default-features = false, features = ["wgpu", "tiny-skia", "crisp", "thread-pool", "advanced", "svg", "image-without-codecs", "smol", "wayland"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 toml = "1.2.0"
@@ -18,6 +18,8 @@ log = "0.4.34"
 env_logger = "0.11.11"
 zeroize = "1.9.1"
 smol = "2.0.2"
+# Séquences 3D de la charte (bandes PNG embarquées) : décodeur PNG seul, aucun autre format.
+image = { version = "0.25", default-features = false, features = ["png"] }
 
 [features]
 # Développement : fenêtre X11 (Xvfb) pour les tests d'interface automatisés

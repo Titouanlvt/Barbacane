@@ -1,4 +1,4 @@
-//! Charte graphique Barbacane, thèmes « Pierre » et « Nuit » (docs/charte/tokens.json).
+//! Charte graphique Barbacane v2, thèmes « Jour » et « Nuit » (docs/charte/jetons.toml, via build.rs).
 //!
 //! Lisible à un mètre, souris en main : contrastes ≥ 4,5:1, grandes cibles.
 //! Le laiton est la couleur d'identité (logo, focus) ; les couleurs d'état
@@ -8,81 +8,12 @@ use iced::widget::{button, container};
 use iced::{Background, Border, Color, Font, Shadow, Theme, border::Radius, font};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-const fn hex(c: u32) -> Color {
-    Color::from_rgb8((c >> 16) as u8, (c >> 8) as u8, c as u8)
+const fn hexa(c: u32, a: u8) -> Color {
+    Color::from_rgba8((c >> 16) as u8, (c >> 8) as u8, c as u8, a as f32 / 255.0)
 }
 
-/// Jetons de couleur de la charte, pour un thème.
-#[derive(Debug, Clone, Copy)]
-pub struct Palette {
-    pub surface: Color,
-    pub surface_haute: Color,
-    pub trait_: Color,
-    /// Bord des champs, des touches et des boutons discrets (contraste ≥ 3 sur les fonds)
-    pub trait_fort: Color,
-    pub encre: Color,
-    pub encre_douce: Color,
-    pub sur_encre: Color,
-    pub laiton: Color,
-    pub laiton_pale: Color,
-    pub sain: Color,
-    pub sain_fond: Color,
-    pub alerte: Color,
-    pub alerte_fond: Color,
-    pub menace: Color,
-    pub menace_fond: Color,
-    pub analyse: Color,
-    pub analyse_fond: Color,
-    /// Bandeau supérieur (encre en Pierre, granite surélevé en Nuit)
-    pub bandeau: Color,
-    pub sur_bandeau: Color,
-}
-
-/// Thème « Pierre » (clair, par défaut).
-pub const PIERRE: Palette = Palette {
-    surface: hex(0xEEEBE4),
-    surface_haute: hex(0xF8F6F2),
-    trait_: hex(0xCFC9BD),
-    trait_fort: hex(0x7D7566),
-    encre: hex(0x1C1F22),
-    encre_douce: hex(0x565B5F),
-    sur_encre: hex(0xF8F6F2),
-    laiton: hex(0x8A6420),
-    laiton_pale: hex(0xE9DCC0),
-    sain: hex(0x1E6B45),
-    sain_fond: hex(0xDDEFE3),
-    alerte: hex(0x8F5300),
-    alerte_fond: hex(0xF7E6C8),
-    menace: hex(0xA8231B),
-    menace_fond: hex(0xF6D9D5),
-    analyse: hex(0x285A86),
-    analyse_fond: hex(0xDCE7F2),
-    bandeau: hex(0x1C1F22),
-    sur_bandeau: hex(0xF8F6F2),
-};
-
-/// Thème « Nuit » (sombre, salles peu éclairées) : mêmes rôles, contrastes ≥ 4,5:1.
-pub const NUIT: Palette = Palette {
-    surface: hex(0x15181B),
-    surface_haute: hex(0x1F2327),
-    trait_: hex(0x343A40),
-    trait_fort: hex(0x6B737B),
-    encre: hex(0xECE8E0),
-    encre_douce: hex(0xA9ABA7),
-    sur_encre: hex(0x15181B),
-    laiton: hex(0xD4A64A),
-    laiton_pale: hex(0x3A3020),
-    sain: hex(0x5CC48F),
-    sain_fond: hex(0x15301F),
-    alerte: hex(0xF0A93C),
-    alerte_fond: hex(0x372812),
-    menace: hex(0xFF7B6E),
-    menace_fond: hex(0x3D1A17),
-    analyse: hex(0x7FB2E0),
-    analyse_fond: hex(0x172838),
-    bandeau: hex(0x0E1012),
-    sur_bandeau: hex(0xECE8E0),
-};
+// Palette, JOUR et NUIT : générés par build.rs depuis docs/charte/jetons.toml (charte v2).
+include!(concat!(env!("OUT_DIR"), "/jetons.rs"));
 
 static THEME_NUIT: AtomicBool = AtomicBool::new(false);
 static ANIMATIONS_REDUITES: AtomicBool = AtomicBool::new(false);
@@ -92,7 +23,7 @@ pub fn c() -> &'static Palette {
     if THEME_NUIT.load(Ordering::Relaxed) {
         &NUIT
     } else {
-        &PIERRE
+        &JOUR
     }
 }
 
@@ -117,7 +48,7 @@ pub fn animations_reduites() -> bool {
 pub fn theme_iced() -> Theme {
     let p = c();
     Theme::custom(
-        if est_nuit() { "Nuit" } else { "Pierre" }.to_string(),
+        if est_nuit() { "Nuit" } else { "Jour" }.to_string(),
         iced::theme::Palette {
             background: p.surface,
             text: p.encre,
@@ -147,79 +78,92 @@ pub const TEXTE_TAILLE: f32 = 22.0;
 pub const PETIT: f32 = 18.0;
 
 fn base(bg: Color, fg: Color, status: button::Status) -> button::Style {
-    relief(bg, fg, None, status)
+    let mut st = relief(bg, bg, fg, Color::TRANSPARENT, status);
+    st.border = Border::default().rounded(Radius::new(8));
+    st
 }
 
-/// Bouton (charte, composant Bouton) : aplat, la tranche du relief est posée derrière par
-/// `app::bouton` (rectangle plein décalé, comme le logo). L'appui assombrit le bouton.
-fn relief(bg: Color, fg: Color, _tranche: Option<Color>, status: button::Status) -> button::Style {
-    let (fond, texte) = match status {
-        // Désactivé : bouton PLAT et clair, bordure grise, texte gris foncé lisible (convention
-        // « indisponible »). Ni encre transparente (tranche laiton visible : paraissait actif), ni
-        // aplat beige (18/11 : terne, texte peu lisible).
-        button::Status::Disabled => (c().surface_haute, c().encre_douce),
-        button::Status::Pressed => (Color { a: 0.82, ..bg }, fg),
-        _ => (bg, fg),
-    };
-    // Désactivé (ex. « Effacer cette clé… » avant le branchement) : bordure grise pour que le
-    // bouton reste visible sur la page.
-    let border = if matches!(status, button::Status::Disabled) {
-        Border::default()
-            .rounded(Radius::new(8))
-            .width(2)
-            .color(c().trait_)
-    } else {
-        Border::default().rounded(Radius::new(8))
+/// Dégradé vertical du relief (charte v2, relief.md) : `haut` → `bas`, avec l'arête de lumière de
+/// la face supérieure dans le premier arrêt (une seule lumière, en haut à gauche).
+pub fn degrade(haut: Color, bas: Color) -> Background {
+    use iced::gradient::{Gradient, Linear};
+    let arete = melange_alpha(c().lumiere, haut);
+    Background::Gradient(Gradient::Linear(
+        Linear::new(iced::Radians(std::f32::consts::PI))
+            .add_stop(0.0, arete)
+            .add_stop(0.03, haut)
+            .add_stop(1.0, bas),
+    ))
+}
+
+/// Bloc (niveau 2) : dégradé, bord de 1 px ; la tranche nette (4 px dessous) et l'ombre diffuse
+/// sont posées derrière par `app::en_relief`. Appui : face assombrie. Désactivé : À PLAT (charte v2 :
+/// ce qui ne s'enfonce pas n'a ni tranche ni ombre), fond clair, texte `encre-douce`, bord `trait`.
+fn relief(
+    haut: Color,
+    bas: Color,
+    fg: Color,
+    bord: Color,
+    status: button::Status,
+) -> button::Style {
+    let (fond, texte, bord) = match status {
+        button::Status::Disabled => (
+            Background::Color(c().surface_haute),
+            c().encre_douce,
+            c().trait_,
+        ),
+        button::Status::Pressed => (Background::Color(melange(bas, c().encre, 0.9)), fg, bord),
+        button::Status::Hovered => (degrade(melange(haut, Color::WHITE, 0.92), bas), fg, bord),
+        _ => (degrade(haut, bas), fg, bord),
     };
     button::Style {
-        background: Some(Background::Color(fond)),
+        background: Some(fond),
         text_color: texte,
-        border,
+        border: Border::default()
+            .rounded(Radius::new(8))
+            .width(1)
+            .color(bord),
         shadow: Shadow::default(),
         snap: true,
     }
 }
 
-/// Couleur de la tranche du relief selon la variante (principal : laiton, secondaire : trait,
-/// destructif : encre) ; `None` : bouton plat.
+/// Couleur de la tranche du relief selon la variante (charte v2, « Variantes de tranche ») :
+/// principal `laiton-fonce`, secondaire `trait-fort`, destructif `menace-fonce` ; `None` : plat.
 pub fn tranche(s: fn(&Theme, button::Status) -> button::Style) -> Option<Color> {
     use std::ptr::fn_addr_eq;
     type F = fn(&Theme, button::Status) -> button::Style;
     if fn_addr_eq(s, primaire as F) {
-        Some(c().laiton)
+        Some(c().laiton_fonce)
     } else if fn_addr_eq(s, secondaire as F) {
-        Some(c().trait_)
+        Some(c().trait_fort)
     } else if fn_addr_eq(s, danger as F) {
-        Some(c().encre)
+        Some(c().menace_fonce)
     } else {
         None
     }
 }
 
-/// Bouton principal : un seul par écran, en bas à droite.
+/// Bouton principal : un seul par écran, en bas à droite (fond `encre` en dégradé).
 pub fn primaire(_: &Theme, s: button::Status) -> button::Style {
-    relief(c().encre, c().sur_encre, Some(c().laiton), s)
+    relief(
+        c().encre_haut,
+        c().encre_bas,
+        c().sur_encre,
+        c().encre_bas,
+        s,
+    )
 }
 
-/// Annuler, Retour.
+/// Annuler, Retour (bloc clair, bord `trait-fort`).
 pub fn secondaire(_: &Theme, s: button::Status) -> button::Style {
-    let mut st = relief(c().surface_haute, c().encre, Some(c().trait_), s);
-    st.border = Border::default().rounded(Radius::new(8)).width(2).color(
-        if matches!(s, button::Status::Disabled) {
-            c().trait_
-        } else {
-            c().encre
-        },
-    );
-    st
+    relief(c().bloc_haut, c().bloc_bas, c().encre, c().trait_fort, s)
 }
 
-/// Effacement : toujours suivi d'une confirmation.
+/// Effacement : toujours suivi d'une confirmation (fond `menace`). Désactivé : rouge pâle à plat.
 pub fn danger(_: &Theme, s: button::Status) -> button::Style {
     if matches!(s, button::Status::Disabled) {
-        // Indisponible (pas encore de destination) : même bouton rouge, pâli ; le relief (tranche) reste posé par app.rs
         return button::Style {
-            // Opaque (mélange menace/surface) : une transparence laissait voir la tranche à travers
             background: Some(Background::Color(melange(c().menace, c().surface, 0.4))),
             text_color: c().sur_encre,
             border: Border::default().rounded(Radius::new(8)),
@@ -227,7 +171,13 @@ pub fn danger(_: &Theme, s: button::Status) -> button::Style {
             snap: true,
         };
     }
-    relief(c().menace, c().sur_encre, Some(c().encre), s)
+    relief(
+        melange(c().menace, Color::WHITE, 0.9),
+        c().menace,
+        c().sur_encre,
+        c().menace_fonce,
+        s,
+    )
 }
 
 pub fn discret(_: &Theme, s: button::Status) -> button::Style {
@@ -269,13 +219,19 @@ pub fn bandeau(_: &Theme) -> container::Style {
     }
 }
 
+/// Dalle (niveau 1, charte v2) : dégradé `dalle-haut` → `dalle-bas`, arête, bord `trait`, ombre courte.
 pub fn carte(_: &Theme) -> container::Style {
     container::Style {
-        background: Some(Background::Color(c().surface_haute)),
+        background: Some(degrade(c().dalle_haut, c().dalle_bas)),
         border: Border::default()
             .rounded(Radius::new(16))
             .width(1)
             .color(c().trait_),
+        shadow: Shadow {
+            color: c().ombre_diffuse,
+            offset: iced::Vector::new(0.0, 2.0),
+            blur_radius: 6.0,
+        },
         text_color: Some(c().encre),
         ..Default::default()
     }
@@ -288,10 +244,12 @@ pub fn champ(t: &Theme) -> container::Style {
     st
 }
 
-/// Bandeau de verdict : fond et bordure de la couleur d'état.
+/// Panneau de verdict = rempart (niveau 3, charte v2) : `*-fond` éclairci → `*-fond`, bord 2 px de la
+/// couleur d'état, tranche NETTE de 6 px de sa teinte foncée (ombre sans flou, décalée vers le bas).
+/// Un seul niveau 3 par écran.
 pub fn verdict(fond: Color, bord: Color) -> impl Fn(&Theme) -> container::Style {
     move |_| container::Style {
-        background: Some(Background::Color(fond)),
+        background: Some(degrade(melange(fond, Color::WHITE, 0.6), fond)),
         border: Border::default()
             .rounded(Radius::new(16))
             .width(2)
@@ -301,24 +259,49 @@ pub fn verdict(fond: Color, bord: Color) -> impl Fn(&Theme) -> container::Style 
     }
 }
 
+/// Teinte foncée d'une couleur d'état (tranche des aplats d'état, charte v2).
+pub fn fonce(etat: Color) -> Color {
+    let p = c();
+    [
+        (p.sain, p.sain_fonce),
+        (p.menace, p.menace_fonce),
+        (p.alerte, p.alerte_fonce),
+        (p.analyse, p.analyse_fonce),
+    ]
+    .into_iter()
+    .find(|(e, _)| *e == etat)
+    .map_or(p.trait_fort, |(_, f)| f)
+}
+
 pub fn alerte(t: &Theme) -> container::Style {
     verdict(c().alerte_fond, c().alerte)(t)
 }
 
+/// Sol (niveau 0, charte v2) : dégradé vertical léger `sol-haut` → `sol-bas`.
 pub fn fond(_: &Theme) -> container::Style {
     container::Style {
-        background: Some(Background::Color(c().surface)),
+        background: Some(Background::Gradient(iced::gradient::Gradient::Linear(
+            iced::gradient::Linear::new(iced::Radians(std::f32::consts::PI))
+                .add_stop(0.0, c().sol_haut)
+                .add_stop(1.0, c().sol_bas),
+        ))),
         text_color: Some(c().encre),
         ..Default::default()
     }
 }
 
 /// Mélange opaque de deux couleurs : `part` de `a`, le reste de `b`.
-fn melange(a: Color, b: Color, part: f32) -> Color {
+pub fn melange(a: Color, b: Color, part: f32) -> Color {
     Color {
         r: a.r * part + b.r * (1.0 - part),
         g: a.g * part + b.g * (1.0 - part),
         b: a.b * part + b.b * (1.0 - part),
         a: 1.0,
     }
+}
+
+/// Couleur translucide `a` posée sur `fond` opaque, calculée une fois (tiny-skia mélange plus vite
+/// une couleur opaque ; charte v2, relief.md).
+pub fn melange_alpha(a: Color, fond: Color) -> Color {
+    melange(Color { a: 1.0, ..a }, fond, a.a)
 }

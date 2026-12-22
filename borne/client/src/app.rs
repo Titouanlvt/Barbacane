@@ -10,6 +10,7 @@ use crate::config::Config;
 use crate::dessin;
 use crate::keyboard::{Input, Key};
 use crate::mesure::{self, Mesure};
+use crate::sequences;
 use crate::style;
 use crate::utilisateur::{self, Etape};
 use crate::worker::{self, Cmd, Ev};
@@ -1157,8 +1158,12 @@ impl App {
             Screen::Connexion => {
                 // Charte : le logo se construit, puis « Préparation de la borne… » tant que les
                 // services ne répondent pas ; au-delà de 2 min, le service en cause est nommé.
-                let logo = if style::est_nuit() { LOGO_NUIT } else { LOGO };
-                let mut c = column![dessin::demarrage(self.avancement(2200), logo, 170.0)];
+                // Charte v2 : l'emblème 3D se construit (séquence embleme-construction, 2,2 s).
+                let mut c = column![sequences::vue(
+                    sequences::Seq::EmblemeConstruction,
+                    sequences::Seq::EmblemeConstruction.image_avancement(self.avancement(2200)),
+                    sequences::COTE,
+                )];
                 if self.depuis.elapsed().as_secs() < 120 {
                     c = c.push(texte("Préparation de la borne…"));
                 } else {
@@ -1180,7 +1185,15 @@ impl App {
                 if self.retour_fin && self.depuis.elapsed().as_millis() < 1500 {
                     dessin::retrait(self.avancement(1500), 170.0)
                 } else {
-                    dessin::attente(self.depuis.elapsed().as_secs_f32(), 170.0)
+                    // Charte v2 : l'emblème 3D pivote en aller-retour (15 i/s) puis s'arrête de face
+                    // après 2 min sans activité (économie de processeur).
+                    let t = self.depuis.elapsed().as_secs_f32();
+                    let i = if style::animations_reduites() || t >= VEILLE_EMBLEME {
+                        EMBLEME_DE_FACE
+                    } else {
+                        sequences::Seq::EmblemePivot.image_boucle(t, true)
+                    };
+                    sequences::vue(sequences::Seq::EmblemePivot, i, sequences::COTE)
                 },
                 // Charte : « clé à analyser » / « disque à analyser » ; les deux si un lecteur existe
                 titre(if self.optique.is_some() {
@@ -1264,7 +1277,11 @@ impl App {
                 )
             }
             Screen::Fin(n) => centre(column![
-                dessin::sain(self.avancement(500), 130.0),
+                sequences::vue(
+                    sequences::Seq::Bouclier,
+                    sequences::Seq::Bouclier.image_avancement(self.avancement(420)),
+                    sequences::COTE / 2.0,
+                ),
                 titre("Terminé"),
                 texte(&format!(
                     "{n} fichier(s) sain(s) écrit(s), avec le rapport (rapport-barbacane-…txt / .html)."
@@ -1465,7 +1482,11 @@ impl App {
             if disque {
                 dessin::disque_detecte(self.avancement(600), 96.0)
             } else {
-                dessin::cle_detectee(self.avancement(600), 96.0)
+                sequences::vue(
+                    sequences::Seq::Cle,
+                    sequences::Seq::Cle.image_avancement(self.avancement(600)),
+                    sequences::COTE / 2.0,
+                )
             },
             titre(if disque {
                 "Disque détecté"
@@ -1669,7 +1690,7 @@ impl App {
         let anime = ms < 300
             || en_cours
             || match self.screen {
-                Screen::Accueil => true,
+                Screen::Accueil => ms < (VEILLE_EMBLEME * 1000.0) as u128,
                 Screen::Choix => ms < 600,
                 Screen::Resume => ms < 700,
                 Screen::Fin(_) => ms < 500,
@@ -1721,7 +1742,7 @@ impl App {
                 .on_release(Msg::Maintien(false))
                 .on_exit(Msg::Maintien(false))
                 .into(),
-            Some(pal.encre),
+            Some(pal.menace_fonce),
         )
     }
 
@@ -2012,6 +2033,7 @@ impl App {
         .padding([16, 28])
         .width(Length::Fixed(900.0))
         .style(style::verdict(fond, c));
+        let verdict = en_relief_ep(verdict.into(), Some(style::fonce(c)), 6.0, 16.0);
         let mut c = column![titre("Résultat de l'analyse"), verdict]
             .spacing(16)
             .align_x(Alignment::Center);
@@ -2146,13 +2168,13 @@ impl App {
                 bouton("Abandonner", Msg::Terminer, style::secondaire),
                 bouton("Éjecter le disque", Msg::Ejecter, style::secondaire),
                 // Charte (Bouton) : « Effacer » = variante Destructive (fond menace, tranche encre).
-                // Désactivé (pas de destination) : même bouton pâli, relief conservé (tranche trait, comme « Abandonner »)
+                // Charte v2 : désactivé (pas de destination) = à plat, même encombrement (tranche transparente)
                 en_relief(
                     go.into(),
                     Some(if self.dst.is_some() {
-                        style::c().encre
+                        style::c().menace_fonce
                     } else {
-                        style::c().trait_
+                        iced::Color::TRANSPARENT
                     })
                 )
             ]
@@ -2167,7 +2189,11 @@ impl App {
         }
         // Charte : la clé de confiance (laiton) arrive de la droite, le sceau vert la confirme.
         let scene = if self.dst.is_some() {
-            dessin::destination(self.avancement(900), 110.0)
+            sequences::vue(
+                sequences::Seq::CleDestination,
+                sequences::Seq::CleDestination.image_avancement(self.avancement(600)),
+                sequences::COTE / 2.0,
+            )
         } else {
             Space::new().height(0).into()
         };
@@ -2243,13 +2269,13 @@ impl App {
             row![
                 bouton("Abandonner", Msg::Terminer, style::secondaire),
                 // Charte (Bouton) : « Effacer » = variante Destructive (fond menace, tranche encre).
-                // Désactivé (pas de destination) : même bouton pâli, relief conservé (tranche trait, comme « Abandonner »)
+                // Charte v2 : désactivé (pas de destination) = à plat, même encombrement (tranche transparente)
                 en_relief(
                     go.into(),
                     Some(if self.dst.is_some() {
-                        style::c().encre
+                        style::c().menace_fonce
                     } else {
-                        style::c().trait_
+                        iced::Color::TRANSPARENT
                     })
                 )
             ]
@@ -2305,7 +2331,6 @@ pub fn centre<'a>(c: Column<'a, Msg>) -> Element<'a, Msg> {
 }
 
 /// Logo en relief (version nuit sur le bandeau encre).
-const LOGO: &[u8] = include_bytes!("../ressources/icones/barbacane-relief.svg");
 const LOGO_NUIT: &[u8] = include_bytes!("../ressources/icones/barbacane-relief-nuit.svg");
 pub const ICONE_SAIN: &[u8] = include_bytes!("../ressources/icones/shield-check.svg");
 pub const ICONE_ALERTE: &[u8] = include_bytes!("../ressources/icones/triangle-alert.svg");
@@ -2410,25 +2435,47 @@ pub fn bouton<'a>(
 }
 
 /// Relief de la charte : tranche pleine décalée de 6 px vers le bas à droite, posée derrière.
+/// Relief de la charte v2 (niveau 2, « bloc ») : tranche NETTE de 4 px sous le bloc (la lumière vient
+/// d'en haut à gauche, l'épaisseur se voit dessous), posée derrière, avec l'ombre diffuse
+/// 0 6 px 10 px. Une tranche transparente garde l'encombrement d'un bouton désactivé (à plat).
 pub fn en_relief<'a>(b: Element<'a, Msg>, tranche: Option<iced::Color>) -> Element<'a, Msg> {
+    en_relief_ep(b, tranche, 4.0, 8.0)
+}
+
+/// Tranche nette de `epaisseur` px sous `b` (calque dessous, pas une ombre : tiny-skia dessine
+/// une ombre sans flou PAR-DESSUS le fond dégradé du conteneur).
+pub fn en_relief_ep<'a>(
+    b: Element<'a, Msg>,
+    tranche: Option<iced::Color>,
+    epaisseur: f32,
+    rayon: f32,
+) -> Element<'a, Msg> {
     let Some(t) = tranche else { return b };
+    let ombre = if t.a > 0.0 {
+        iced::Shadow {
+            color: style::c().ombre_diffuse,
+            offset: iced::Vector::new(0.0, 6.0),
+            blur_radius: 10.0,
+        }
+    } else {
+        iced::Shadow::default()
+    };
     let base = container(b).padding(iced::Padding {
-        right: 6.0,
-        bottom: 6.0,
+        bottom: epaisseur,
         ..iced::Padding::ZERO
     });
     let dessous = container(
         container(Space::new().width(Length::Fill).height(Length::Fill)).style(move |_| {
             container::Style {
                 background: Some(iced::Background::Color(t)),
-                border: iced::Border::default().rounded(8),
+                border: iced::Border::default().rounded(rayon),
+                shadow: ombre,
                 ..Default::default()
             }
         }),
     )
     .padding(iced::Padding {
-        left: 6.0,
-        top: 6.0,
+        top: epaisseur,
         ..iced::Padding::ZERO
     })
     .width(Length::Fill)
@@ -2457,10 +2504,15 @@ fn grand_choix<'a>(t: &str, d: &str, m: Msg) -> Element<'a, Msg> {
     .style(style::primaire)
     .on_press(m);
     // La carte remplit sa part de largeur : le relief l'accompagne.
-    container(en_relief(b.into(), Some(style::c().laiton)))
+    container(en_relief(b.into(), style::tranche(style::primaire)))
         .width(Length::FillPortion(1))
         .into()
 }
+
+/// Après ce délai sur l'accueil (s), l'emblème cesse de pivoter (charte v2, animations.md).
+const VEILLE_EMBLEME: f32 = 120.0;
+/// Image de face de la séquence embleme-pivot (lacet 0°, milieu de −22° → +22°).
+const EMBLEME_DE_FACE: u32 = 12;
 
 /// Délai sans activité avant l'écran de veille.
 const VEILLE: std::time::Duration = std::time::Duration::from_secs(600);
