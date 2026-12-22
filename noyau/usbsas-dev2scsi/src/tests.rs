@@ -941,3 +941,18 @@ fn sector_reader_unaligned() {
         assert!(reader.read_exact_at(0, &mut buf).is_err());
     }
 }
+
+/// Barbacane (écart n° 7) : ISO hybride dont la table ne déclare que la partition EFI (FAT).
+#[test]
+fn iso_hybride_listee_avant_sa_partition_efi() {
+    let mut img = Img::new(4 * MIB);
+    img.mbr(&[(0xEF, 2048, 4096)])
+        .fat16(2048 * SECTOR, b"EFI        ")
+        .iso(0);
+    let parts = list(&img.build()).unwrap();
+    assert_eq!(parts.len(), 2);
+    assert_eq!((parts[0].ptype, parts[0].start), (0xFF, 0));
+    assert_eq!(parts[0].size, 4 * MIB as u64);
+    assert_eq!(parts[0].type_str, "ISO9660");
+    assert_eq!(parts[1].type_str, "FAT");
+}
