@@ -254,7 +254,7 @@ TITRE_KIT="Préparation du poste sans Internet"
 menu_kit() {
     if en_cours; then suivre; return; fi
     if [ -f "$ISOS/kit/barbacane-kit.sha256" ]; then
-        d --title " Poste sans Internet " --yes-label "Copier sur une clé USB" --no-label Retour --extra-button --extra-label "Refaire à neuf" --yesno \
+        d --title " Poste sans Internet " --yes-label "Copier sur une clé" --no-label Retour --extra-button --extra-label "Refaire à neuf" --yesno \
             "\nPréparé le $(date -r "$ISOS/kit/barbacane-kit.sha256" '+%d/%m/%Y'), avec l'antivirus de ce jour-là." 9 74
         case $? in 0) copier_kit; return ;; 3) ;; *) return ;; esac
     else
