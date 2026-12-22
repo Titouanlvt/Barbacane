@@ -181,7 +181,7 @@ relit, mais ignore les comptes créés en 2.2.0). `--verifier-config` n'écrit r
 fichier qui serait importé). `barbacane-web compte` produit toujours une ligne v2.1.0 : c'est ainsi
 que l'ISO pose le premier compte.
 
-Mise à jour d'un serveur 2.1.0 (pas encore de mise à jour signée du serveur, prévue en 2.7) :
+Mise à jour d'un serveur 2.1.0 (antérieur aux mises à jour signées, [maj-serveur.md](maj-serveur.md)) :
 nouvelle image `barbacane-web` 2.2.0, puis, pour l'émission dans la Console, déposer la clé de la
 CA des administrateurs (`~barbacane-svc/web/cle-ca-administrateurs.pem`, 0400) et ajouter
 `cle_ca_administrateurs = /web/cle-ca-administrateurs.pem` à `web.conf`.

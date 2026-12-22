@@ -311,3 +311,15 @@ Pris sans l'utilisateur, selon la consigne « sécurité d'abord » ; détail : 
   dans `main` quand la CI locale est verte, sans attendre GitHub. Pas de runner GitHub auto-hébergé :
   le dépôt est public, une pull request d'un tiers exécuterait son code dans le labo (choix de Claude à
   valider).
+
+## 22/12/2026 — v2.7.0, mises à jour signées du serveur (choix de Claude, à valider)
+
+- **Clé de signature du serveur distincte** de celle des bornes. Elle est à créer par l'utilisateur sur
+  son poste hors ligne avant la première installation 2.7.0.
+- **Retour arrière : données gardées** si l'ancienne version sait les lire ; sinon refus, sauf accord
+  explicite (`--restaurer-donnees`), car une borne révoquée depuis redeviendrait acceptée.
+- **Paquets Debian jamais rétrogradés** ; **une seule** version précédente gardée ; certificats déposés
+  après la mise à jour laissés en place.
+- **Console système seulement** (root), sans bouton dans la Console ni double validation : l'opération
+  arrête la Console et exige le support sur place. Tracée au journal d'audit.
+- **Plan de MCS** : délais de correction proposés dans [plan-mcs.md](plan-mcs.md).

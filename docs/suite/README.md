@@ -74,6 +74,8 @@ jour restent des `.bcu` signés hors ligne et revérifiés par la borne.
 | [journal-structure.md](journal-structure.md) · [journal-syslog.md](journal-syslog.md) · [journal-conservation.md](journal-conservation.md) | v2.3.0 : journal structuré, export Syslog RFC 5424 (remise « au moins une fois » depuis la v2.5.1), conservation et purges. |
 | [cles-tpm.md](cles-tpm.md) | v2.4.0 : service des clés `barbacane-cles` (TPM 2.0), CA hors de la passerelle, cérémonie de la racine, PKI de production. |
 | [chiffrement-bornes.md](chiffrement-bornes.md) | v2.5.0 : disque des bornes en ligne LUKS2/TPM, clé de secours chiffrée pour le serveur, page « Disques des bornes », S-08. |
+| [maj-serveur.md](maj-serveur.md) | v2.7.0 : mises à jour signées du serveur, retour automatique et retour demandé. |
+| [plan-mcs.md](plan-mcs.md) | Plan de maintien en condition de sécurité (projet, délais à valider). |
 
 ## Ordre de lecture
 
@@ -81,6 +83,7 @@ jour restent des `.bcu` signés hors ligne et revérifiés par la borne.
   (installation, sauvegarde) → [serveur-web.md](serveur-web.md) → [serveur-utilisateurs.md](serveur-utilisateurs.md)
   → [serveur-iso-bornes.md](serveur-iso-bornes.md) → [comptes-administrateurs.md](comptes-administrateurs.md)
   → [journal-syslog.md](journal-syslog.md) → [cles-tpm.md](cles-tpm.md) → [chiffrement-bornes.md](chiffrement-bornes.md)
+  → [maj-serveur.md](maj-serveur.md)
   → [quarantaine.md](quarantaine.md).
 - **Homologation** : [decisions.md](decisions.md) → [dossier-homologation.md](dossier-homologation.md)
   → [revue-conception-2026-11-19.md](revue-conception-2026-11-19.md) → [aipd.md](aipd.md)
