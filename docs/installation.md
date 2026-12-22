@@ -38,6 +38,13 @@ ni question**.
 ou conteneur `debian:trixie`) :
 
 ```sh
+systeme/atelier.sh                    # menu : créer l'ISO, la copier sur la clé USB
+```
+
+Le menu prépare aussi une clé USB pour créer les ISO sur un poste **sans Internet** (manuel, §3.5).
+Sans le menu :
+
+```sh
 cp maj.pub systeme/iso/maj.pub        # clé publique des mises à jour (recommandé)
 systeme/iso/build-iso.sh --sortie barbacane.iso
 ```
