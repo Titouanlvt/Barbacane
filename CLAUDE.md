@@ -37,7 +37,9 @@ Un seul workspace Cargo ; `.cargo/config.toml` fait pointer `USBSAS_BIN_PATH` su
 - `tests/phase1-mock.sh` (noyau mock + EICAR ; donne à assert_cmd le chemin d'usbsas-analyzer-server)
 - `cargo fmt --all --check && cargo clippy --no-deps --all-targets -p barbacane-client -p barbacane-analyzer -p barbacane-admind -p barbacane-parcours -- -D warnings && cargo test`
 - `cargo build -p barbacane-admind && tests/maj/maj.sh`
-- `shellcheck systeme/*.sh systeme/iso/*.sh tests/*.sh tests/*/*.sh borne/update/barbacane-update-*`
+- `shellcheck systeme/*.sh systeme/iso/*.sh systeme/kit/*.sh tests/*.sh tests/*/*.sh borne/update/barbacane-update-*`
+- Menu de création des ISO (`systeme/atelier.sh`) et poste sans Internet : `sudo tests/atelier/menu.sh`
+  (constructions simulées ; tmux, dialog, minisign, xorriso)
 - Interface : `tests/ui/env.sh` (Xvfb **1280×768**, la résolution minimale visée).
 
 ## ISO d'installation hors ligne (`systeme/iso/`)

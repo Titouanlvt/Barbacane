@@ -53,13 +53,22 @@ Suite : **v2.7.0** (mises à jour signées du serveur), puis la [feuille de rout
 
 ## Construire les ISO
 
-En root sur Debian 13 (ou conteneur `debian:trixie --privileged`), réseau nécessaire pendant la
-construction seulement. Les ISO s'installent sans question et sans réseau ; elles **effacent le
-disque interne**.
+En root sur Debian 13. Un **menu dans le terminal** fait tout : clé de signature, création des ISO, copie
+sur clé USB, mises à jour. Il prépare aussi une clé USB pour créer les ISO sur un poste **sans Internet**.
 
 ```shell
-apt-get install -y git minisign
+apt-get install -y git
 git clone https://github.com/Titouanlvt/Barbacane.git barbacane && cd barbacane
+systeme/atelier.sh
+```
+
+Les ISO s'installent sans question et sans réseau ; elles **effacent le
+disque interne**.
+
+Les mêmes opérations par commandes, pour les scripts (ou dans un conteneur `debian:trixie --privileged`) :
+
+```shell
+apt-get install -y minisign
 borne/update/barbacane-update-keygen ~/cles-barbacane        # clé de signature des mises à jour
 cp ~/cles-barbacane/barbacane-maj.pub systeme/iso/maj.pub
 

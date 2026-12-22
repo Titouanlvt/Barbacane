@@ -15,7 +15,8 @@ quitte pas le poste hors ligne.
 minisign -G -p maj-serveur.pub -s maj-serveur.key        # une fois, sur le poste hors ligne
 ```
 
-La clé publique arrive sur le serveur par l'ISO (`build-iso-serveur.sh --cle-maj-serveur FICHIER`) ou par
+La clé publique arrive sur le serveur par l'ISO (`build-iso-serveur.sh --cle-maj-serveur FICHIER` ; avec le menu
+de l'Atelier : fichier `~/cles-barbacane/maj-serveur.pub`) ou par
 `sudo barbacane-maj-serveur cle FICHIER.pub`, **une seule fois** : ensuite, seul un paquet signé avec
 l'ancienne clé peut la remplacer (`--nouvelle-cle` à la préparation).
 

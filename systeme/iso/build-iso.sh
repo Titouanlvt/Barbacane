@@ -6,6 +6,7 @@
 #
 #   systeme/iso/build-iso.sh [--debs DOSSIER] [--cle-publique maj.pub]
 #                                     [--clamav DOSSIER] [--yara DOSSIER] [--netinst ISO] [--sortie FICHIER.iso]
+#                                     [--paquets DOSSIER]
 #                                     [--verbeux] [--profil hors-ligne|en-ligne]
 #   profil en-ligne seulement (borne de la suite) :
 #                                     --ca-serveur CA.pem --serveur IPV4 --port-enrolement PORT --port-service PORT
@@ -15,6 +16,8 @@
 #     --clamav        base ClamAV initiale (défaut : téléchargée avec freshclam)
 #     --yara          règles YARA initiales
 #     --netinst       ISO netinst Debian 13 amd64 déjà téléchargée (défaut : dernière version, empreinte vérifiée)
+#     --paquets       paquets et dépendances déjà résolus pour ce profil (dossier /barbacane/debs d'une ISO)
+#                     avec --debs, --clamav et --netinst : construction SANS réseau (kit de l'Atelier)
 #     --verbeux       affiche tout le détail à l'écran (sinon : dans le journal, à côté de l'ISO)
 #     --profil        hors-ligne (DÉFAUT : la borne v1, aucun code réseau) ou en-ligne (borne de la
 #                     suite, avec barbacane-agent ; docs/conception-barbacane-suite.md §10)
@@ -30,13 +33,16 @@ set -Eeuo pipefail
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
 ICI="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$ICI/../.." && pwd)"
-DEBS='' CLE_PUB='' CLAMAV='' YARA='' NETINST='' SORTIE="$PWD/barbacane.iso" VERBEUX=0 PROFIL=hors-ligne
+# Sans option, dans un terminal : menu de l'Atelier. Avec options (scripts, CI) : construction directe.
+if [ $# -eq 0 ] && [ -t 0 ] && [ -t 1 ]; then exec "$ICI/../atelier.sh"; fi
+DEBS='' DEPENDANCES='' CLE_PUB='' CLAMAV='' YARA='' NETINST='' SORTIE="$PWD/barbacane.iso" VERBEUX=0 PROFIL=hors-ligne
 # Profil en-ligne seulement
 CA_SERVEUR='' SERVEUR='' PORT_ENROLEMENT='' PORT_SERVICE='' NOM_SERVEUR=passerelle.barbacane.invalid RESEAU=dhcp ROUTEUR='' EN_LIGNE_OPTS=0
 [ -f "$ICI/maj.pub" ] && CLE_PUB="$ICI/maj.pub"
 while [ $# -gt 0 ]; do
     case "$1" in
         --debs) DEBS="$(realpath "$2")"; shift 2 ;;
+        --paquets) DEPENDANCES="$(realpath "$2")"; shift 2 ;;
         --cle-publique) CLE_PUB="$(realpath "$2")"; shift 2 ;;
         --clamav) CLAMAV="$(realpath "$2")"; shift 2 ;;
         --yara) YARA="$(realpath "$2")"; shift 2 ;;
@@ -51,7 +57,7 @@ while [ $# -gt 0 ]; do
         --nom-serveur) NOM_SERVEUR="$2"; EN_LIGNE_OPTS=1; shift 2 ;;
         --reseau) RESEAU="$2"; EN_LIGNE_OPTS=1; shift 2 ;;
         --routeur) ROUTEUR="$2"; EN_LIGNE_OPTS=1; shift 2 ;;
-        -h|--help) sed -n '2,27p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
         *) echo "option inconnue : $1 (voir --help)" >&2; exit 1 ;;
     esac
 done
@@ -143,7 +149,9 @@ fi
 [ "${VERSION_CODENAME:-}" = trixie ] || attention "système ${PRETTY_NAME:-inconnu} : seul Debian 13 (trixie) est testé"
 LIBRE_GO=$(( $(df -Pk "$(dirname "$SORTIE")" | awk 'NR==2 {print $4}') / 1024 / 1024 ))
 [ "$LIBRE_GO" -ge 15 ] || { echo "Espace disque insuffisant : $LIBRE_GO Go libres, 15 Go nécessaires." >&2; exit 1; }
-getent hosts deb.debian.org >/dev/null || { echo "Réseau indisponible (deb.debian.org introuvable) : nécessaire pendant la construction." >&2; exit 1; }
+HORS_RESEAU=0
+if [ -n "$DEPENDANCES" ] && [ -n "$DEBS" ] && [ -n "$CLAMAV" ] && [ -n "$NETINST" ]; then HORS_RESEAU=1; fi
+[ "$HORS_RESEAU" = 1 ] || getent hosts deb.debian.org >/dev/null || { echo "Réseau indisponible (deb.debian.org introuvable) : nécessaire pendant la construction." >&2; exit 1; }
 # Dossier de travail hors de /tmp : souvent monté « nodev », ce que debootstrap signale.
 T="$(mktemp -d -p /var/tmp barbacane-iso.XXXXXX)"
 trap 'rm -rf "$T"' EXIT
@@ -154,8 +162,11 @@ MIROIR=http://deb.debian.org/debian
 
 # ------------------------------------------------------------------ 1. outils
 etape "Outils de construction"
-journal apt-get update -qq
-journal apt-get install -y -qq --no-install-recommends xorriso debootstrap wget ca-certificates openssl clamav-freshclam
+if [ "$HORS_RESEAU" = 1 ]; then journal command -v xorriso openssl
+else
+    journal apt-get update -qq
+    journal apt-get install -y -qq --no-install-recommends xorriso debootstrap wget ca-certificates openssl clamav-freshclam
+fi
 
 # ------------------------------------------------------------------ 2. paquets Barbacane
 etape "Paquets Barbacane (compilation : 10 à 40 min)"
@@ -187,6 +198,10 @@ fi
 
 # ------------------------------------------------------------------ 4. dépendances
 etape "Dépendances (résolues dans un Debian 13 minimal)"
+if [ -n "$DEPENDANCES" ]; then
+    cp "$DEPENDANCES"/*.deb "$B/debs/"
+    note "paquets fournis : $DEPENDANCES"
+else
 journal debootstrap --variant=minbase trixie "$T/chroot" "$MIROIR"
 echo "deb $MIROIR trixie main contrib non-free non-free-firmware" > "$T/chroot/etc/apt/sources.list"
 mkdir -p "$T/chroot/debs"
@@ -200,6 +215,7 @@ if [ "$PROFIL" = en-ligne ]; then
 fi
 journal chroot "$T/chroot" sh -c 'apt-get install -y -qq --download-only --no-install-recommends "$@" /debs/*.deb' sh "${PAQUETS[@]}"
 cp "$T"/chroot/var/cache/apt/archives/*.deb "$T"/chroot/debs/*.deb "$B/debs/"
+fi
 note "$(find "$B/debs" -name '*.deb' | wc -l) paquets embarqués"
 
 # ------------------------------------------------------------------ 5. données initiales
@@ -208,10 +224,7 @@ mkdir -p "$T/donnees/var/lib/clamav" "$T/donnees/var/lib/barbacane/yara"
 if [ -n "$CLAMAV" ]; then
     cp "$CLAMAV"/*.c[lv]d "$T/donnees/var/lib/clamav/"
 else
-    printf 'DatabaseMirror database.clamav.net\nDatabaseDirectory %s\nDatabaseOwner root\n' \
-        "$T/donnees/var/lib/clamav" > "$T/freshclam.conf"
-    # --no-dns : version lue directement sur le miroir (pas d'avertissement « DNS Update Info »).
-    journal freshclam --config-file="$T/freshclam.conf" --foreground --stdout --no-dns \
+    journal "$ICI/base-clamav.sh" "$T/donnees/var/lib/clamav" \
         || attention "base ClamAV non téléchargée : la borne refusera tout jusqu'à une mise à jour"
 fi
 note "base ClamAV : $(find "$T/donnees/var/lib/clamav" -name '*.c[lv]d' | wc -l) fichier(s)"

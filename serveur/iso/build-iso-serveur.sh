@@ -43,6 +43,8 @@ set -Eeuo pipefail
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
 ICI="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$ICI/../.." && pwd)"
+# Sans option, dans un terminal : menu de l'Atelier. Avec options (scripts, CI) : construction directe.
+if [ $# -eq 0 ] && [ -t 0 ] && [ -t 1 ]; then exec "$ICI/../../systeme/atelier.sh"; fi
 IF_BORNES=enp0s8 IP_BORNES=10.20.0.1/24 IF_ADMIN=enp0s9 IP_ADMIN=10.99.0.1/24 PORT_ADMIN=443 PORT='' PORT_ENROLEMENT=''
 SOURCE_HEURE='' COMPTE_ADMIN=barbadmin HACHE_ADMIN_F='' PKI_TEST='' PASSERELLE='' PAQUETS='' NETINST=''
 SORTIE="$PWD/barbacane-serveur.iso" VERBEUX=0 CONSOLE_SERIE=0
@@ -193,12 +195,17 @@ B="$T/iso/barbacane"
 mkdir -p "$B/debs"
 export DEBIAN_FRONTEND=noninteractive
 MIROIR=http://deb.debian.org/debian
-VERSION="suite-$(git -C "$REPO" rev-parse --short=12 HEAD 2>/dev/null || date +%Y%m%d%H%M)"
+# .version : écrit dans le kit sans Internet, qui n'embarque pas l'historique git.
+VERSION="suite-$(cat "$REPO/.version" 2>/dev/null || git -C "$REPO" rev-parse --short=12 HEAD 2>/dev/null || date +%Y%m%d%H%M)"
 
 # ------------------------------------------------------------------ 1. outils
 etape "Outils de construction"
-journal apt-get update -qq
-journal apt-get install -y -qq --no-install-recommends xorriso debootstrap wget ca-certificates openssl
+# Tout est fourni (kit de l'Atelier) : aucun accès au réseau.
+if [ -n "$PAQUETS" ] && [ -n "$NETINST" ] && [ -n "$PASSERELLE" ]; then journal command -v xorriso openssl
+else
+    journal apt-get update -qq
+    journal apt-get install -y -qq --no-install-recommends xorriso debootstrap wget ca-certificates openssl
+fi
 
 # ------------------------------------------------------------------ 2. images des services
 etape "Binaires du serveur et images de conteneurs (compilation si nécessaire)"
