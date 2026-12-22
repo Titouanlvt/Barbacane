@@ -57,6 +57,12 @@ if [ "$1" = "configure" ] || [ "$1" = "reconfigure" ]; then
         sed -i '1i max_disk_images = 0' "$C"
     fi
 
+    # usbsas 56c52f6 : filtres comparés à chaque nom et non plus au chemin ; l'ancien filtre de la
+    # corbeille, avec ses « / », ne trouverait plus rien.
+    if [ -f "$C" ]; then
+        sed -i 's|^contain = \["/\$recycle\.bin/"\]$|exact = "$recycle.bin"|' "$C"
+    fi
+
     # v2.5.0 (S-08) : swap en clair → swap chiffrée par une clé éphémère à chaque démarrage
     # (installation comme mise à jour). L'initramfs ne doit plus attendre l'ancienne swap
     # (reprise après hibernation) : régénéré si la conversion a eu lieu.
