@@ -578,9 +578,9 @@ pub fn inventaire(comm: &mut impl ProtoReqUsbsas) -> Result<Inventaire> {
                 a_voir.push(f.path);
             } else if fichier {
                 if est_image_disque(&f.path) {
-                    inv.images += f.size;
+                    inv.images = inv.images.saturating_add(f.size);
                 } else {
-                    inv.autres += f.size;
+                    inv.autres = inv.autres.saturating_add(f.size);
                 }
             }
         }
@@ -633,7 +633,7 @@ pub fn verifier_analyse(inv: &Inventaire, libre: Option<u64>) -> Result<()> {
         return Err(Error::User(format!(
             "contenu trop volumineux pour cette borne : {} à analyser (dont {} d'images disque), \
              il faut environ {besoin} d'espace de travail et {libre} sont disponibles. Rien n'a été copié.",
-            go(inv.images + inv.autres),
+            go(inv.images.saturating_add(inv.autres)),
             go(inv.images),
         )));
     }

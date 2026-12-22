@@ -63,6 +63,17 @@ pub type Result<T> = std::result::Result<T, Error>;
 const MAX_WRITE_SECTORS: usize = 240;
 const BUFFER_MAX_WRITE_SIZE: u64 = MAX_WRITE_SECTORS as u64 * SECTOR_SIZE;
 
+/// Only 512b sector size supported for now
+fn check_sector_size(mass_storage: &MassStorage) -> Result<()> {
+    if u64::from(mass_storage.block_size) != SECTOR_SIZE {
+        return Err(Error::Error(format!(
+            "unsupported sector size {} (only {SECTOR_SIZE} is supported)",
+            mass_storage.block_size
+        )));
+    }
+    Ok(())
+}
+
 /// States of the process, see the module documentation.
 enum State {
     Init(InitState),
@@ -213,6 +224,15 @@ impl InitState {
 
         let mass_storage = MassStorage::from_opened_file(device_file)?;
 
+        if let Err(err) = check_sector_size(&mass_storage) {
+            error!("{err}");
+            drop(mass_storage);
+            #[cfg(not(any(test, feature = "mock")))]
+            usbsas_sandbox::fs2dev::seccomp(comm.input_fd(), comm.output_fd(), None, None)?;
+            comm.error(err)?;
+            return Ok(State::WaitEnd(WaitEndState {}));
+        }
+
         #[cfg(not(any(test, feature = "mock")))]
         usbsas_sandbox::fs2dev::seccomp(
             comm.input_fd(),
@@ -234,7 +254,7 @@ impl CopyingState {
         self.fs.rewind()?;
 
         if let Some(last_sector) = self.fs_bv.bv.last_one() {
-            if last_sector * SECTOR_SIZE as usize > fs_size as usize {
+            if last_sector * SECTOR_SIZE as usize >= fs_size as usize {
                 comm.error("weird bitvec received")?;
                 return Ok(State::WaitEnd(WaitEndState {}));
             }
@@ -246,6 +266,7 @@ impl CopyingState {
         let total_size = self.fs_bv.count_ones() as u64 * SECTOR_SIZE;
 
         trace!("state=copying: size={total_size} ");
+        comm.status(0, total_size, false, Status::WriteDst)?;
 
         let mut current_size = 0u64;
         let mut buffer = vec![0; BUFFER_MAX_WRITE_SIZE as usize];
@@ -344,6 +365,7 @@ impl WipingState {
             total_size,
             total_size / SECTOR_SIZE
         );
+        comm.status(0, total_size, false, Status::Wipe)?;
 
         while todo > 0 {
             trace!("wipe cur size: {current_size}, sector index: {sector_index}, todo: {todo}",);

@@ -73,7 +73,8 @@ write_local = "/var/lib/usbsas/reports"
 #ports_dst = [ [1, 2], [1, 3] ]
 #ports_hid = [ [1, 4] ]
 
-# Fichiers système inutiles ou dangereux, jamais copiés
+# Fichiers système inutiles ou dangereux, jamais copiés. Depuis usbsas 56c52f6, un filtre s'applique
+# au nom du fichier et à celui de chacun de ses dossiers (jamais au chemin : pas de « / »).
 [[filters]]
 contain = ["__macosx"]
 [[filters]]
@@ -87,4 +88,4 @@ contain = ["thumbs.db"]
 [[filters]]
 contain = ["desktop.ini"]
 [[filters]]
-contain = ["/$recycle.bin/"]
+exact = "$recycle.bin"

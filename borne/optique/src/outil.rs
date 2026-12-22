@@ -193,22 +193,24 @@ impl Outil {
             .context("lancement de xorriso")?;
         let mut out = child.stdout.take().unwrap();
         let t = std::thread::spawn(move || {
-            let mut s = String::new();
-            let _ = out.read_to_string(&mut s);
-            s
+            let mut v = Vec::new();
+            let _ = out.read_to_end(&mut v);
+            v
         });
         let mut all = String::new();
+        // Noms du disque pas forcément en UTF-8 : s'arrêter de lire tuerait xorriso (SIGPIPE).
         for l in BufReader::new(child.stderr.take().unwrap())
-            .lines()
+            .split(b'\n')
             .map_while(Result::ok)
         {
+            let l = String::from_utf8_lossy(&l);
             ligne(&l);
             all.push_str(&l);
             all.push('\n');
         }
         let st = child.wait()?;
         let stdout = t.join().unwrap_or_default();
-        all.push_str(&stdout);
+        all.push_str(&String::from_utf8_lossy(&stdout));
         if let Some(l) = all.lines().find(|l| l.starts_with("bwrap:")) {
             bail!("bac à sable indisponible ({l})");
         }
@@ -231,8 +233,8 @@ pub fn percent(l: &str) -> Option<f32> {
     }
     let i = l.find('%')?;
     let debut = l[..i]
-        .rfind(|c: char| !(c.is_ascii_digit() || c == '.'))
-        .map_or(0, |p| p + 1);
+        .trim_end_matches(|c: char| c.is_ascii_digit() || c == '.')
+        .len();
     l[debut..i].parse().ok()
 }
 
@@ -242,6 +244,8 @@ mod tests {
 
     #[test]
     fn progression() {
+        assert_eq!(percent("UPDATE é12.5% done"), Some(12.5));
+        assert_eq!(percent("UPDATE \u{fffd}% done"), None);
         assert_eq!(
             percent(
                 "xorriso : UPDATE : Writing:      12345s   34.5%   fifo 100%  buf  50%    4.0xC"

@@ -35,6 +35,29 @@ usbsas mock : Copier (avec mot de passe saisi au clavier virtuel), Blanchir
 (avec « Ignorer cette archive »), connexion admin au pavé numérique, enrôlement,
 export des journaux, mise à jour signée. Captures actuelles dans [`captures/v1/`](captures/v1/) (`tests/ui/captures.sh`) ; celles du 12/11 sont dans [`archives/`](archives/README.md).
 
+## Fuzzing (données malformées envoyées au code qui lit les clés)
+
+`tests/fuzz.sh` lance 16 cibles `cargo-fuzz` (libFuzzer + AddressSanitizer), hors CI : à relancer
+après chaque reprise de l'amont usbsas et avant une version.
+
+| Cibles | Code visé |
+|---|---|
+| `descriptors`, `scsi`, `props` | descripteurs USB (libusb, C), échanges SCSI, propriétés udev |
+| `partitions` | tables MBR et GPT, détection du système de fichiers (écart 7 compris) |
+| `fat`, `fatfs`, `ntfs`, `ext4`, `iso9660` | lecteurs de systèmes de fichiers (`fatfs` : C) |
+| `fat_writer`, `ntfs3g`, `tar`, `tar_reader` | écriture à partir de noms venus de la clé (`ntfs3g` : C) |
+| `report` | rapports HID (souris) |
+| `analyseur` | borne : noms et contenus d'une clé → verdicts, messages de 7-Zip, dossier de sortie, rapports |
+| `optique` | borne : sorties de `xorriso` sur un disque inconnu |
+
+Les 14 premières viennent d'usbsas (`noyau/*/fuzz`) et s'appliquent ici aux copies de `noyau/`
+(écart 15). Les 2 autres sont dans `borne/fuzz` ; ce qu'elles vérifient en plus des paniques est
+décrit en tête de `borne/fuzz/src/analyseur.rs`. Une entrée fautive (`*/fuzz/artifacts/`) n'est
+jamais publiée avant sa correction : le dépôt est public.
+
+Non couvert : 7-Zip, ClamAV et `xorriso` eux-mêmes (programmes externes, confinés), les échanges
+entre processus d'usbsas.
+
 ## Paquets
 
 `systeme/build-debs.sh` construit `usbsas-server`, `usbsas-hid` et

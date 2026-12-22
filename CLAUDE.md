@@ -3,7 +3,7 @@
 Borne autonome de décontamination USB (Debian 13) et suite en ligne (Serveur Barbacane, Borne connectée,
 Console, Liaison bornes, Journal, Quarantaine). Versions publiées : v1.0.0 à v2.5.1 (19/11 – 08/12/2026 ;
 v2.4.0 clés dans le TPM, v2.5.0 chiffrement des bornes, v2.5.1 noyau usbsas 0.3.5) ; v2.6.0 (PIN par
-administrateur, branche `v260`) en pause ; feuille de route dans `AVANCEMENT.md`. Dépôt **autonome**
+administrateur, `v260`) et v2.7.0 (mises à jour signées du serveur, `v270`) en préparation ; feuille de route dans `AVANCEMENT.md`. Dépôt **autonome**
 `Titouanlvt/Barbacane` (plus de dépôt amont ni de dépendance externe au projet), géré
 par Claude. Le noyau de lecture USB provient d'usbsas (CEA) et vit dans `noyau/`.
 
@@ -13,7 +13,8 @@ par Claude. Le noyau de lecture USB provient d'usbsas (CEA) et vit dans `noyau/`
 - La borne n'est JAMAIS sur le réseau, même à l'installation : seule l'ISO est valable ;
   `systeme/install.sh` = maquette uniquement.
 - Design : charte `docs/charte/` (source : artifact Design System de l'utilisateur).
-- Travail sur une branche, fusion dans `main` quand la CI est verte.
+- Travail sur une branche, fusion dans `main` quand la CI **locale** est verte
+  (22/12/2026 : seule vérification ; `[skip ci]` dans le dernier commit de chaque push, jamais de runner auto-hébergé).
 
 ## Hôte Proxmox : règles absolues (incident du 15/11/2026, `docs/incident-proxmox.md`)
 - Rien de Barbacane ni d'usbsas SUR L'HÔTE : uniquement dans une VM `barbacane-9xx` (900–999).
@@ -95,13 +96,13 @@ Un seul workspace Cargo ; `.cargo/config.toml` fait pointer `USBSAS_BIN_PATH` su
 - v2.6.0 : borne EN LIGNE = PIN nominatifs (cache `pins-administrateurs.json` de l'agent, mode
   `transition` puis `nominatif` définitif, marque `pins-nominatifs` dans l'état d'admind) ; borne hors
   ligne = PIN partagé v1. Audit schéma 4 (`administration_borne`). Bancs : `migration-v260.sh`,
-  `qemu-pins.sh` (banc serveur), `qemu-en-ligne.sh` avec `PINS_ESSAI` (exemple `pins-essai`).
+  `qemu-pins.sh` (banc serveur), `tests/iso/qemu-chiffrement.sh` avec `PINS_ESSAI` (exemple `pins-essai`).
 - Banc serveur v2.3.0 : `MDP_ADMIN=…` active `tests/serveur/qemu-journal.sh` (console série en root,
   horloge de la VM avancée, collecteur Syslog de test sur l'hôte du banc via guestfwd 10.0.3.100).
-- Noyau usbsas 0.3.5 (v2.5.1, base amont `ca019d5`) : crate et binaire `usbsas` (ex-`usbsas-usbsas`),
+- Noyau usbsas 0.3.5 (base amont `f5046b0` du 22/12) : crate et binaire `usbsas` (ex-`usbsas-usbsas`),
   paquet toujours `usbsas-server` ; **toute option inconnue de `/etc/usbsas/config.toml` empêche usbsas
   de démarrer** (test `borne/parcours/tests/config_usbsas.rs`) ; protocole par pages (ReadDir,
-  SelectFiles, Report) ; crates corrigées copiées dans `noyau/{fscommon,ntfs,bootsector}`.
+  SelectFiles, Report) ; crates corrigées copiées dans `noyau/{fscommon,ntfs,ext4-view,fatfs,rusb}`.
   Reprise de l'amont : rejouer chaque commit (`git diff C^ C -- 'usbsas*'` puis
   `git apply -3 --directory=noyau`), jamais `format-patch -1 -- chemins` (prend un autre commit).
   Bancs v2.5.1 : `lab/{iso,qemu,migration}-v251*.sh`, `tests/iso/migration-v251.sh` ; l'ISO de départ

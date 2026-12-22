@@ -91,7 +91,7 @@ Charte v1, mêmes widgets. **Profil hors ligne : strictement inchangée** — sa
   reçue, appliquée sur décision, rapportée ; paquet d'une autre clé refusé par la borne).
 - `tests/iso/en-ligne.sh ISO SERVEUR PE PS` : contenu de l'ISO en ligne (agent, service durci,
   pare-feu, empreinte, preseed). `tests/iso/hors-ligne.sh` inchangé, appliqué à l'ISO hors ligne.
-- `tests/iso/qemu-en-ligne.sh` : installation QEMU, enrôlement réel face à une passerelle de test,
+- `tests/iso/qemu-chiffrement.sh` (scénario `scenario-en-ligne.sh`) : installation QEMU, enrôlement réel face à une passerelle de test,
   sorties de root bloquées.
 
 ## Bloquants

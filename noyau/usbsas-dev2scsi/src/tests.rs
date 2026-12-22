@@ -3,8 +3,12 @@
 //! integration tests, or a disk image built in memory for the layouts it
 //! doesn't have.
 
-use super::*;
+use super::{
+    partitions::{MAX_PARTITION_TABLE_READ, SectorReader},
+    *,
+};
 use flate2::bufread::GzDecoder;
+use positioned_io2::ReadAt;
 use std::{
     fs::{self, File},
     io::{self, BufReader, Read},
@@ -19,6 +23,7 @@ use std::{
     time::Duration,
 };
 use usbsas_comm::{ComRqScsi, Comm, ProtoReqCommon, ProtoReqScsi, SendRecv};
+use usbsas_proto::common::PartitionInfo;
 use usbsas_proto::scsi::{
     Request, RequestEnd, RequestPartitions, RequestReadSectors, Response, response,
 };
@@ -110,7 +115,14 @@ impl Img {
     /// entries.
     fn gpt(&mut self, sector: usize, parts: &[(u64, u64, &str)]) -> &mut Self {
         let last_lba = (self.0.len() / sector - 1) as u64;
-        self.mbr(&[(0xEE, 1, u32::try_from(last_lba).unwrap())]);
+        self.gpt_of(sector, last_lba, parts)
+    }
+
+    /// Same as `gpt()` for a device whose last sector is `last_lba` (the image
+    /// may only be its first sectors).
+    fn gpt_of(&mut self, sector: usize, last_lba: u64, parts: &[(u64, u64, &str)]) -> &mut Self {
+        // the protective partition is clipped at 2^32 - 1 sectors
+        self.mbr(&[(0xEE, 1, u32::try_from(last_lba).unwrap_or(u32::MAX))]);
 
         // 128 entries of 128 bytes
         let mut table = vec![0u8; 128 * 128];
@@ -202,6 +214,18 @@ impl TmpDev {
         TmpDev(path)
     }
 
+    /// Sparse device of `size` bytes with `chunks` written at their offset.
+    fn sparse(size: u64, chunks: &[(u64, &[u8])]) -> Self {
+        use std::os::unix::fs::FileExt;
+        let dev = Self::new(&[]);
+        let file = fs::OpenOptions::new().write(true).open(&dev.0).unwrap();
+        file.set_len(size).unwrap();
+        for (offset, data) in chunks {
+            file.write_all_at(data, *offset).unwrap();
+        }
+        dev
+    }
+
     fn open(&self) -> File {
         File::open(&self.0).unwrap()
     }
@@ -243,7 +267,12 @@ impl Running {
     /// Process with `img` already opened, as a device with `block_size`
     /// sectors.
     fn opened_bs(img: &[u8], block_size: u32) -> Self {
-        let dev = TmpDev::new(img);
+        Self::opened_dev(&TmpDev::new(img), block_size)
+    }
+
+    /// Process with `dev` already opened, as a device with `block_size`
+    /// sectors.
+    fn opened_dev(dev: &TmpDev, block_size: u32) -> Self {
         let mut usb_mass_storage = MassStorage::from_opened_file(dev.open()).unwrap();
         usb_mass_storage.block_size = block_size;
         Self::spawn(State::DevOpened(DevOpenedState { usb_mass_storage }))
@@ -816,6 +845,49 @@ fn gpt_4k_sectors() {
 }
 
 #[test]
+fn gpt_beyond_32_bit_lba() {
+    // 3 TiB device (more than 2^32 sectors), sparse, with partitions past
+    // sector 2^32
+    let dev_size: u64 = 3 << 40;
+    let last_lba = dev_size / SECTOR as u64 - 1;
+    let ntfs: u64 = 5 << 30; // 2.5 TiB
+    let exfat = last_lba - 4095; // last MiB before the end of the GPT
+    let mut head = Img::new(MIB);
+    head.gpt_of(
+        SECTOR,
+        last_lba,
+        &[(ntfs, ntfs + 2047, "far"), (exfat, exfat + 2047, "farther")],
+    );
+    let mut ntfs_boot = Img::new(SECTOR);
+    ntfs_boot.ntfs(0);
+    let mut exfat_boot = Img::new(SECTOR);
+    exfat_boot.exfat(0);
+    let dev = TmpDev::sparse(
+        dev_size,
+        &[
+            (0, &head.build()),
+            (ntfs * SECTOR as u64, &ntfs_boot.build()),
+            (exfat * SECTOR as u64, &exfat_boot.build()),
+        ],
+    );
+    let mut dev2scsi = Running::opened_dev(&dev, SECTOR as u32);
+    assert_eq!(
+        dev2scsi.partitions().unwrap(),
+        [
+            part(0x7, ntfs, MIB as u64, "far", "NTFS"),
+            part(0x7, exfat, MIB as u64, "farther", "EXFAT"),
+        ]
+    );
+    // sectors past 2^32 are read at their 64-bit position
+    assert_eq!(&dev2scsi.read(ntfs, 1).unwrap()[3..11], b"NTFS    ");
+    assert_eq!(&dev2scsi.read(exfat, 1).unwrap()[3..11], b"EXFAT   ");
+    assert_eq!(dev2scsi.read(ntfs + 1, 1).unwrap(), [0; SECTOR]);
+    assert!(dev2scsi.read(last_lba, 2).is_err());
+    assert_eq!(dev2scsi.read(last_lba, 1).unwrap(), [0; SECTOR]);
+    dev2scsi.end();
+}
+
+#[test]
 fn gpt_table_too_large() {
     // 16384 entries: 2MiB table, not read, as if there was no table
     let mut img = Img::new(4 * MIB);
@@ -868,4 +940,19 @@ fn sector_reader_unaligned() {
         let mut buf = vec![0; MAX_PARTITION_TABLE_READ as usize + 1];
         assert!(reader.read_exact_at(0, &mut buf).is_err());
     }
+}
+
+/// Barbacane (écart n° 7) : ISO hybride dont la table ne déclare que la partition EFI (FAT).
+#[test]
+fn iso_hybride_listee_avant_sa_partition_efi() {
+    let mut img = Img::new(4 * MIB);
+    img.mbr(&[(0xEF, 2048, 4096)])
+        .fat16(2048 * SECTOR, b"EFI        ")
+        .iso(0);
+    let parts = list(&img.build()).unwrap();
+    assert_eq!(parts.len(), 2);
+    assert_eq!((parts[0].ptype, parts[0].start), (0xFF, 0));
+    assert_eq!(parts[0].size, 4 * MIB as u64);
+    assert_eq!(parts[0].type_str, "ISO9660");
+    assert_eq!(parts[1].type_str, "FAT");
 }

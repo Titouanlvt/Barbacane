@@ -4,6 +4,7 @@
 use crate::job::{Job, State, Status};
 use crate::scan::{Entry, Verdict, human};
 use serde_json::{Value, json};
+use std::collections::HashSet;
 
 /// Réponse attendue par usbsas (`usbsas-net/src/analyzer.rs`, `AnalyzeReport`).
 /// Seuls les fichiers de la clé source y figurent, clés sans `/` initial.
@@ -34,12 +35,9 @@ pub fn usbsas(job: &Job, s: &State) -> Value {
 }
 
 pub fn detailed(job: &Job, s: &State) -> Value {
+    let ouverts = conteneurs(&s.entries);
     let copied = s.entries.iter().filter(|e| e.output.is_some()).count();
-    let refused = s
-        .entries
-        .iter()
-        .filter(|e| is_refusal(e, &s.entries))
-        .count();
+    let refused = s.entries.iter().filter(|e| is_refusal(e, &ouverts)).count();
     json!({
         "id": job.id,
         "user_id": job.uid,
@@ -53,24 +51,46 @@ pub fn detailed(job: &Job, s: &State) -> Value {
     })
 }
 
+/// Chemins des conteneurs ouverts, calculés une fois par rapport (chercher les enfants de chaque
+/// refus dans toute la liste durait des minutes avec des centaines de milliers de refus).
+fn conteneurs(all: &[Entry]) -> HashSet<&str> {
+    all.iter().filter_map(|e| e.container.as_deref()).collect()
+}
+
 /// Archive refusée dont le contenu a été extrait (chaque fichier a son propre verdict).
-pub fn is_unpacked(e: &Entry, all: &[Entry]) -> bool {
-    e.verdict == Verdict::Dirty && all.iter().any(|c| c.container.as_deref() == Some(&e.path))
+fn is_unpacked(e: &Entry, conteneurs: &HashSet<&str>) -> bool {
+    e.verdict == Verdict::Dirty && conteneurs.contains(e.path.as_str())
 }
 
 /// Un refus à signaler à l'utilisateur.
-pub fn is_refusal(e: &Entry, all: &[Entry]) -> bool {
-    e.verdict == Verdict::Dirty && !is_unpacked(e, all)
+fn is_refusal(e: &Entry, conteneurs: &HashSet<&str>) -> bool {
+    e.verdict == Verdict::Dirty && !is_unpacked(e, conteneurs)
+}
+
+/// Nom affichable : sans caractère de contrôle (un saut de ligne permettrait d'écrire de fausses
+/// lignes « [OK] » dans le rapport) ni marque de sens d'écriture (`gpj.exe` affiché `exe.jpg`).
+fn lisible(x: &str) -> String {
+    x.chars()
+        .map(|c| match c {
+            '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => {
+                '\u{fffd}'
+            }
+            '\u{2028}' | '\u{2029}' => '\u{fffd}',
+            c if c.is_control() => '\u{fffd}',
+            c => c,
+        })
+        .collect()
 }
 
 pub fn text(job: &Job, s: &State, device: &str) -> String {
+    let ouverts = conteneurs(&s.entries);
     let mut t = String::new();
     t += "BARBACANE — RAPPORT DE TRANSFERT\n================================\n\n";
     t += &format!(
         "Date            : {}\n",
         s.started.strftime("%d/%m/%Y %H:%M:%S")
     );
-    t += &format!("Clé source      : {device}\n");
+    t += &format!("Clé source      : {}\n", lisible(device));
     t += &format!("Identifiant     : {}\n", job.id);
     t += &format!(
         "Antivirus       : ClamAV {} (base {} du {}){}\n\n",
@@ -83,24 +103,28 @@ pub fn text(job: &Job, s: &State, device: &str) -> String {
     let refused: Vec<_> = s
         .entries
         .iter()
-        .filter(|e| is_refusal(e, &s.entries))
+        .filter(|e| is_refusal(e, &ouverts))
         .collect();
     t += &format!("FICHIERS COPIÉS ({})\n", copied.len());
     for e in &copied {
         t += &format!(
             "  [OK]     {}  ({})\n",
-            e.output.as_deref().unwrap_or_default(),
+            lisible(e.output.as_deref().unwrap_or_default()),
             human(e.size)
         );
     }
     t += &format!("\nFICHIERS REFUSÉS ({})\n", refused.len());
     for e in &refused {
-        t += &format!("  [REFUSÉ] {}\n           raison : {}\n", e.path, e.reason);
+        t += &format!(
+            "  [REFUSÉ] {}\n           raison : {}\n",
+            lisible(&e.path),
+            lisible(&e.reason)
+        );
     }
     let unpacked: Vec<_> = s
         .entries
         .iter()
-        .filter(|e| is_unpacked(e, &s.entries))
+        .filter(|e| is_unpacked(e, &ouverts))
         .collect();
     if !unpacked.is_empty() {
         t += &format!(
@@ -110,7 +134,9 @@ pub fn text(job: &Job, s: &State, device: &str) -> String {
         for e in &unpacked {
             t += &format!(
                 "  [ARCHIVE] {}  →  {}.extrait/\n            raison : {}\n",
-                e.path, e.path, e.reason
+                lisible(&e.path),
+                lisible(&e.path),
+                lisible(&e.reason)
             );
         }
     }
@@ -119,8 +145,10 @@ pub fn text(job: &Job, s: &State, device: &str) -> String {
 }
 
 pub fn html(job: &Job, s: &State, device: &str) -> String {
+    let ouverts = conteneurs(&s.entries);
     let esc = |x: &str| {
-        x.replace('&', "&amp;")
+        lisible(x)
+            .replace('&', "&amp;")
             .replace('<', "&lt;")
             .replace('>', "&gt;")
             .replace('"', "&quot;")
@@ -136,13 +164,13 @@ pub fn html(job: &Job, s: &State, device: &str) -> String {
                 human(e.size),
                 e.sha256
             );
-        } else if is_unpacked(e, &s.entries) {
+        } else if is_unpacked(e, &ouverts) {
             rows_ar += &format!(
                 "<tr><td>{}</td><td>{}</td></tr>\n",
                 esc(&e.path),
                 esc(&e.reason)
             );
-        } else if is_refusal(e, &s.entries) {
+        } else if is_refusal(e, &ouverts) {
             rows_ko += &format!(
                 "<tr><td>{}</td><td>{}</td></tr>\n",
                 esc(&e.path),
@@ -171,4 +199,16 @@ td,th{{border:1px solid #ccc;padding:.3em .6em;text-align:left;vertical-align:to
         dbd = esc(&s.antivirus.database_timestamp),
         yara = if s.yara { " + YARA" } else { "" },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::lisible;
+
+    #[test]
+    fn noms_affiches_sur_une_ligne() {
+        assert_eq!(lisible("été (2).txt"), "été (2).txt");
+        assert_eq!(lisible("a\n  [OK]     b"), "a\u{fffd}  [OK]     b");
+        assert_eq!(lisible("\u{202e}gpj.exe"), "\u{fffd}gpj.exe");
+    }
 }

@@ -64,6 +64,12 @@ fn upload() {
     let statuses = up
         .upload(Some(&format!("{}/up/", server.url)), "user")
         .unwrap();
+    // the step is announced before the upload
+    let first = &statuses[0];
+    assert_eq!(
+        (first.current, first.total, first.done, first.status),
+        (0, data.len() as u64, false, Status::UploadDst as i32)
+    );
     let last = statuses.last().unwrap();
     assert!(last.done);
     assert_eq!(last.status, Status::UploadDst as i32);
@@ -113,6 +119,16 @@ fn upload_bad_requests() {
     assert_eq!(err.to_string(), "Bad Request");
     up.end();
     assert!(server.requests().is_empty());
+}
+
+#[test]
+fn upload_checks_url() {
+    // The requested URL is checked as the configured ones (https only, http
+    // being allowed in tests)
+    let mut up = Running::new(b"data");
+    let err = up.upload(Some("127.0.0.1:8042/up"), "user").unwrap_err();
+    assert!(err.to_string().starts_with("url parse error"), "{err}");
+    up.end();
 }
 
 #[test]

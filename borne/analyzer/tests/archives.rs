@@ -272,6 +272,8 @@ fn archives() {
         "trop-de-fichiers.zip",
         "trop-gros.zip",
         "noms-pieges.zip",
+        "illisible.zip",
+        "illisible-nom.zip",
     ] {
         assert_eq!(st(f), "DIRTY", "{f}");
     }

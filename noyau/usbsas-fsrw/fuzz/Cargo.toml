@@ -1,0 +1,79 @@
+[package]
+name = "usbsas-fsrw-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+arbitrary = { version = "1", features = ["derive"] }
+libfuzzer-sys = "0.4"
+usbsas-fsrw = { path = ".." }
+usbsas-proto = { path = "../../usbsas-proto" }
+
+[dev-dependencies]
+# to write the seeds of the fat target
+fatfs = { version = "0.3", default-features = false, features = ["std", "alloc"] }
+# to look at how the file systems written by ntfs-3g are laid out
+ntfs = "0.4"
+
+# Not a member of the usbsas workspace: built with nightly and sanitizers
+[workspace]
+members = ["."]
+
+[patch.crates-io]
+ntfs = { path = "../../ntfs" }
+fscommon = { path = "../../fscommon" }
+ext4-view = { path = "../../ext4-view" }
+fatfs = { path = "../../fatfs" }
+
+[[bin]]
+name = "ext4"
+path = "fuzz_targets/ext4.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fat"
+path = "fuzz_targets/fat.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fat_writer"
+path = "fuzz_targets/fat_writer.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fatfs"
+path = "fuzz_targets/fatfs.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "iso9660"
+path = "fuzz_targets/iso9660.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ntfs"
+path = "fuzz_targets/ntfs.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ntfs3g"
+path = "fuzz_targets/ntfs3g.rs"
+test = false
+doc = false
+bench = false

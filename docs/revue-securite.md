@@ -21,6 +21,8 @@ dangereux vers la sortie), **élevé** (compromission de la borne avec un geste 
 | S-06 | faible | Souris acceptée sur tous les ports (`ports_hid` non réglé) | **réduit** (v2.5.1, usbsas 0.3.5) ; réglage des ports à faire sur chaque modèle |
 | S-07 | faible | API locale de l'analyseur sans authentification | documenté |
 | S-08 | faible | Fichiers sains de la dernière session conservés sur disque jusqu'à la suivante | corrigé (v2.5.0) |
+| S-09 | moyen | Archive en partie illisible acceptée | **corrigé** |
+| S-10 | faible | Clé conçue pour bloquer la borne ou tromper le rapport | **corrigé** |
 
 Aucun constat critique. Le constat élevé est corrigé (commit et tests) ; S-01, classé élevé au départ puis
 ramené à moyen après essai (voir ci-dessous), est corrigé aussi.
@@ -111,6 +113,22 @@ ramené à moyen après essai (voir ci-dessous), est corrigé aussi.
   démarrage, sur toutes les bornes. Preuve : `tests/iso/qemu-chiffrement.sh` (fichier de session
   introuvable en clair sur le disque et la swap après la fin de session). Limite : pendant la
   session, les fichiers restent lisibles par root dans le volume monté.
+
+### S-09 — moyen — Archive en partie illisible acceptée (corrigé)
+- 7-Zip signale par une même famille d'erreurs les liens symboliques qu'il ignore (sans danger) et le
+  contenu qu'il ne sait pas lire. L'analyseur les distinguait par un texte que l'auteur de l'archive
+  pouvait imiter : une archive contenant un fichier illisible, donc non analysé, pouvait être copiée.
+- **Corrigé** (`interpreter`, `borne/analyzer/src/extract.rs`) : seule la forme exacte du message de
+  7-Zip est admise. Tests : `illisible*.zip` (`borne/analyzer/tests/archives.rs`), cible de fuzzing
+  `analyseur`.
+
+### S-10 — faible — Clé conçue pour bloquer la borne ou tromper le rapport (corrigé)
+- Milliers de noms ne différant que par la casse, ou centaines de milliers de refus : préparation et
+  rapports en temps quadratique (`stage.rs`, `report.rs`), désormais linéaire.
+- Tailles de fichiers démesurées, étiquettes de disque non UTF-8 : panique ou lecture interrompue
+  (`borne/parcours`, `borne/optique`).
+- Saut de ligne ou marque de sens d'écriture dans un nom : fausse ligne ou nom trompeur dans le
+  rapport ; ces caractères y sont remplacés par « � ».
 
 ## Points vérifiés sans constat
 

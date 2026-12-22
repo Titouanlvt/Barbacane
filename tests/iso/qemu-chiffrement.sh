@@ -10,6 +10,7 @@
 #      clé de secours créée par la borne, chiffrée pour le serveur, déposée (jamais en clair) ;
 #   3. clé de secours obtenue du serveur (socket « console » du service des clés) : ouvre le
 #      disque ; aucune copie en clair de la clé sur le disque ;
+#   3 bis. scénario de la borne en ligne (scenario-en-ligne.sh : sorties réseau, passage, PIN) ;
 #   4. dans la borne : le TPM ouvre le disque, REFUSE après modification du PCR 7 ; espace de
 #      travail : un fichier « sain » de session est illisible sur le disque et disparaît à la fin
 #      de session ; swap chiffrée par une clé éphémère ;
@@ -21,6 +22,7 @@
 #   ISO_EN_LIGNE : build-iso.sh --profil en-ligne --serveur 10.0.2.2 --port-enrolement 43118
 #                  --port-service 43117 --ca-serveur PKI/ca-serveur/cert.pem
 #   CIBLE : dossier des binaires (barbacane-passerelle, barbacane-registre, barbacane-cles).
+#   PINS_ESSAI=exemple pins-essai ; PORT_ENROLEMENT, PORT_SERVICE : ports de l'ISO.
 #   Root, KVM, qemu, ovmf, qemu-utils, swtpm, cryptsetup, lvm2, socat, xorriso, python3.
 set -euo pipefail
 [ $# -eq 4 ] || { echo "usage : $0 ISO DOSSIER PKI CIBLE" >&2; exit 2; }
@@ -28,7 +30,7 @@ ISO="$(realpath "$1")" W="$(realpath -m "$2")" PKI="$(realpath "$3")" CIBLE="$(r
 ICI="$(cd "$(dirname "$0")/../.." && pwd)"
 P=$CIBLE/barbacane-passerelle R=$CIBLE/barbacane-registre C=$CIBLE/barbacane-cles
 OUTIL=$ICI/serveur/iso-bornes/barbacane-iso-borne
-PE=43118 PS=43117
+PE=${PORT_ENROLEMENT:-43118} PS=${PORT_SERVICE:-43117}
 for o in qemu-system-x86_64 qemu-img qemu-nbd swtpm cryptsetup vgchange socat xorriso python3; do
     command -v "$o" >/dev/null || { echo "prérequis absent : $o" >&2; exit 2; }
 done
@@ -37,6 +39,9 @@ mkdir -p "$W"
 n=0 ko=0
 ok() { n=$((n + 1)); echo "OK : $*"; }
 echec() { ko=1; echo "ÉCHEC : $*" >&2; }
+[ -x "${PINS_ESSAI:-}" ] || { echo "PINS_ESSAI : exemple pins-essai attendu" >&2; exit 2; }
+# shellcheck source=tests/iso/scenario-en-ligne.sh
+. "$ICI/tests/iso/scenario-en-ligne.sh"
 modprobe nbd max_part=16
 NBD=''
 for i in 9 8 7 6 5; do
@@ -246,6 +251,24 @@ grep -rlF "$CLE" "$W/rw/etc" "$W/rw/var" "$W/rw/root" "$W/rw/home" "$W/rw/boot" 
 grep -q 'tpm2-device=auto' "$W/rw/etc/crypttab" && ok "crypttab : déverrouillage par le TPM" || echec "crypttab sans TPM"
 [ -f "$W/rw/etc/barbacane/swap.conf" ] && ok "swap à clé éphémère configurée ($(grep PERIPHERIQUE "$W/rw/etc/barbacane/swap.conf"))" || echec "swap non convertie"
 awk '!/^[[:space:]]*#/ && $3 == "swap"' "$W/rw/etc/fstab" | grep -q . && echec "swap en clair encore dans fstab" || true
+echo "== 3 bis. borne en ligne : sorties réseau, rapport de passage, PIN nominatifs"
+poser_en_ligne
+umount "$W/rw"; vgchange -an barbacane >/dev/null; cryptsetup close banc-borne; qemu-nbd -d "$NBD" >/dev/null; sleep 1
+tpm "$W/tpm"
+# shellcheck disable=SC2046
+qemu-system-x86_64 "${commun[@]}" "${AVEC_TPM[@]}" -nic user,model=virtio-net-pci $(serie "$W/demarrage-en-ligne.log") \
+    -monitor "unix:$W/mon.sock,server,nowait" &
+VM=$!; PIDS+=("$VM")
+jouer_en_ligne
+sleep 30
+echo "screendump $W/ecran.png -f png" | socat - "UNIX-CONNECT:$W/mon.sock" >/dev/null 2>&1 || true
+lisible "$W/demarrage-en-ligne.log" | grep -qi 'Failed to activate swap' && echec "swap chiffrée activée en clair par systemd" || ok "aucun « Failed to activate swap » au démarrage"
+eteindre "$VM"
+qemu-nbd -c "$NBD" "$W/disque.qcow2"; sleep 2
+LUKS=$(lsblk -lnpo NAME,FSTYPE "$NBD" | awk '$2 == "crypto_LUKS" { print $1; exit }')
+printf '%s' "$CLE" | cryptsetup open --key-file - "$LUKS" banc-borne
+vgchange -ay barbacane >/dev/null; mount /dev/barbacane/racine "$W/rw"
+inspecter_en_ligne
 # Diagnostic exécuté par la borne à chaque démarrage (ESSAI SEULEMENT, posé par ce banc).
 cat > "$W/rw/usr/local/sbin/diag-chiffrement.sh" <<'FIN'
 #!/bin/bash

@@ -9,4 +9,4 @@ avant une fusion.
 - `cargo test -p barbacane-agent` : mêmes parcours dans le processus de test, plus le
   renouvellement à mi-vie et la CA non épinglée.
 - Ailleurs : `tests/serveur/` (ISO serveur sous QEMU + swtpm, sauvegarde, banc du lab),
-  `tests/iso/en-ligne.sh`, `qemu-en-ligne.sh`, `serveur-config.sh`, `tests/iso-bornes/`, `tests/web/`.
+  `tests/iso/en-ligne.sh`, `qemu-chiffrement.sh`, `serveur-config.sh`, `tests/iso-bornes/`, `tests/web/`.

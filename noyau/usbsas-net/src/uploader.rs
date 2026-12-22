@@ -129,6 +129,7 @@ impl RunningState {
         trace!("upload");
         comm.upload(proto::uploader::ResponseUpload {})?;
         let network = req.network.ok_or(Error::BadRequest)?;
+        crate::check_url(&network.url)?;
         crate::check_url_segment(&req.id)?;
         let url = format!("{}/{}", network.url.trim_end_matches('/'), req.id);
         let mut http_client = HttpClient::for_url(
@@ -141,6 +142,7 @@ impl RunningState {
             .take()
             .ok_or_else(|| Error::Error("no file to upload".to_string()))?;
         let filesize = file.metadata()?.len();
+        comm.status(0, filesize, false, Status::UploadDst)?;
 
         let comm_progress =
             ComRpUploader::new(comm.input().try_clone()?, comm.output().try_clone()?);

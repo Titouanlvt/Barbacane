@@ -89,8 +89,8 @@ pub struct Listing {
 fn liens_ignores(sortie: &str) -> Vec<(String, String)> {
     sortie
         .lines()
-        .filter_map(|l| l.split_once("Dangerous link path was ignored : "))
-        .filter_map(|(_, reste)| reste.rsplit_once(" : "))
+        .filter_map(|l| l.strip_prefix(LIEN_IGNORE))
+        .filter_map(|reste| reste.rsplit_once(" : "))
         .map(|(p, t)| (p.trim().to_string(), t.trim().to_string()))
         .collect()
 }
@@ -313,47 +313,53 @@ impl Extractor {
         if let Some(l) = stderr.lines().find(|l| l.starts_with("bwrap:")) {
             bail!("bac à sable indisponible ({l})");
         }
-        // Liens symboliques que 7-Zip ignore en les jugeant « dangereux » (toute remontée « ../ »,
-        // même vers un autre dossier de l'archive) : il sort alors en code 2. Les paquets Debian
-        // et les micrologiciels en sont pleins. Liens restant dans l'archive : sans danger (jamais
-        // extraits ni suivis) ; lien sortant de l'archive ou absolu : archive refusée.
-        // Ces liens ne sont jamais créés (7-Zip les ignore) ni suivis : sans danger pour la borne,
-        // et sans données à analyser ; l'archive conservée les garde tels quels.
-        let liens = liens_ignores(&all);
-        let seulement_liens = status.code() == Some(2)
-            && all.lines().any(|l| l.contains("Dangerous link"))
-            && all
-                .lines()
-                .filter(|l| l.contains("ERROR"))
-                .all(|l| l.contains("Dangerous link"));
-        if seulement_liens {
-            let sortants = liens.iter().filter(|(p, t)| !lien_interne(p, t)).count();
-            log::info!(
-                "{} lien(s) symbolique(s) ignoré(s) à l'extraction, dont {sortants} vers l'extérieur",
-                all.lines().filter(|l| l.contains("Dangerous link")).count()
-            );
-        }
-        let outcome =
-            if all.contains("Wrong password") || all.contains("Can not open encrypted archive") {
-                Outcome::WrongPassword
-            } else if status.code() == Some(0) || seulement_liens {
-                Outcome::Ok
-            } else if all.contains("ERROR") && all.contains("Can not open the file as archive")
-                || all.contains("Cannot open the file as archive")
-            {
-                Outcome::Failed("format non reconnu".into())
-            } else if all.contains("Data Error")
-                || all.contains("CRC Failed")
-                || all.contains("Headers Error")
-            {
-                Outcome::Failed("archive corrompue".into())
-            } else if all.contains("Can't allocate") || status.code() == Some(8) {
-                bail!("mémoire maximale d'extraction dépassée")
-            } else {
-                Outcome::Failed(format!("erreur 7-Zip (code {:?})", status.code()))
-            };
-        Ok((outcome, stdout))
+        Ok((interpreter(status.code(), &all)?, stdout))
     }
+}
+
+/// Début des seules lignes d'erreur sans danger (voir [`interpreter`]). Toujours comparé au DÉBUT
+/// de la ligne : la suite contient des noms choisis par l'auteur de l'archive.
+const LIEN_IGNORE: &str = "ERROR: Dangerous link path was ignored : ";
+
+/// Verdict de 7-Zip d'après son code de sortie et ses messages.
+///
+/// Liens symboliques que 7-Zip ignore en les jugeant « dangereux » (toute remontée « ../ »,
+/// même vers un autre dossier de l'archive) : il sort alors en code 2. Les paquets Debian
+/// et les micrologiciels en sont pleins. Ces liens ne sont jamais créés (7-Zip les ignore) ni
+/// suivis : sans danger pour la borne, et sans données à analyser ; l'archive conservée les garde
+/// tels quels. Toute autre erreur : une partie de l'archive n'a pas été lue, elle est refusée.
+pub fn interpreter(code: Option<i32>, all: &str) -> Result<Outcome> {
+    let mut erreurs = all.lines().filter(|l| l.contains("ERROR")).peekable();
+    let seulement_liens =
+        code == Some(2) && erreurs.peek().is_some() && erreurs.all(|l| l.starts_with(LIEN_IGNORE));
+    if seulement_liens {
+        let liens = liens_ignores(all);
+        let sortants = liens.iter().filter(|(p, t)| !lien_interne(p, t)).count();
+        log::info!(
+            "{} lien(s) symbolique(s) ignoré(s) à l'extraction, dont {sortants} vers l'extérieur",
+            liens.len()
+        );
+    }
+    Ok(
+        if all.contains("Wrong password") || all.contains("Can not open encrypted archive") {
+            Outcome::WrongPassword
+        } else if code == Some(0) || seulement_liens {
+            Outcome::Ok
+        } else if all.contains("ERROR") && all.contains("Can not open the file as archive")
+            || all.contains("Cannot open the file as archive")
+        {
+            Outcome::Failed("format non reconnu".into())
+        } else if all.contains("Data Error")
+            || all.contains("CRC Failed")
+            || all.contains("Headers Error")
+        {
+            Outcome::Failed("archive corrompue".into())
+        } else if all.contains("Can't allocate") || code == Some(8) {
+            bail!("mémoire maximale d'extraction dépassée")
+        } else {
+            Outcome::Failed(format!("erreur 7-Zip (code {code:?})"))
+        },
+    )
 }
 
 fn dangerous(p: &str) -> bool {
@@ -409,6 +415,21 @@ mod tests {
             liens_ignores("ERROR: Dangerous link path was ignored : ./a/b.bin : ../c/b.bin\n"),
             vec![("./a/b.bin".to_string(), "../c/b.bin".to_string())]
         );
+    }
+
+    #[test]
+    fn seules_les_erreurs_de_lien_sont_tolerees() {
+        let ok = |s: &str| matches!(interpreter(Some(2), s), Ok(Outcome::Ok));
+        let lien = "ERROR: Dangerous link path was ignored : a/b : ../c\n";
+        assert!(ok(lien));
+        assert!(!ok(""));
+        for erreur in [
+            "ERROR: Unsupported Method : x",
+            "ERROR: Unsupported Method : Dangerous link",
+            "ERROR: CRC Failed : Dangerous link path was ignored : a : b",
+        ] {
+            assert!(!ok(erreur) && !ok(&format!("{lien}{erreur}\n")), "{erreur}");
+        }
     }
 
     #[test]

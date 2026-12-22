@@ -103,7 +103,13 @@ fn ntfs_file_from_path<'a, T: Read + Seek>(
             let mut index_entries = index.entries();
             while let Some(entry) = index_entries.next(reader) {
                 let entry = entry?.to_file(fs, reader)?;
-                let name_string = ntfs_name_from_file(&entry, reader)?;
+                let Some(name_string) = ntfs_name_from_file(&entry, reader)? else {
+                    continue;
+                };
+                // An invalid name (`a/b`) would be cached as another path
+                if !crate::is_valid_name(&name_string) {
+                    continue;
+                }
                 if name_string == cur_path {
                     found = Some(entry.file_record_number());
                 }
@@ -130,7 +136,12 @@ fn ntfs_file_from_path<'a, T: Read + Seek>(
     }
 }
 
-fn ntfs_name_from_file<T: Read + Seek>(file: &ntfs::NtfsFile, reader: &mut T) -> Result<String> {
+/// Name of `file`, `None` (logged) if it isn't valid UTF-16: a lossy conversion
+/// could give it the name of another file.
+fn ntfs_name_from_file<T: Read + Seek>(
+    file: &ntfs::NtfsFile,
+    reader: &mut T,
+) -> Result<Option<String>> {
     // Try to get the Posix name (it may not be the first registered) or
     // fallback to whatever there is.
     let name = if let Some(name) = file.name(
@@ -157,7 +168,15 @@ fn ntfs_name_from_file<T: Read + Seek>(file: &ntfs::NtfsFile, reader: &mut T) ->
         return Err(Error::FSError("Didn't find file name".to_string()));
     };
 
-    Ok(name?.name().to_string_lossy())
+    let name = name?;
+    let name = name.name();
+    Ok(match name.to_string() {
+        Ok(name) => Some(name),
+        Err(_) => {
+            log::warn!("skipping name that isn't valid UTF-16: {name:?}");
+            None
+        }
+    })
 }
 
 fn ntfs_file_size<T: Read + Seek>(ntfs_file: &ntfs::NtfsFile, reader: &mut T) -> Result<u64> {
@@ -221,7 +240,9 @@ impl<T: Read + Seek> FSRead<T> for NTFS<T> {
                 continue;
             }
 
-            let name_string = ntfs_name_from_file(&ntfs_file, &mut self.reader)?;
+            let Some(name_string) = ntfs_name_from_file(&ntfs_file, &mut self.reader)? else {
+                continue;
+            };
             // Filter MFT metafiles (https://en.wikipedia.org/wiki/NTFS#Metafiles)
             if ntfs_file.file_record_number() < 27 && name_string.starts_with('$') {
                 continue;
@@ -230,13 +251,16 @@ impl<T: Read + Seek> FSRead<T> for NTFS<T> {
             if name_string == "." || name_string == ".." {
                 continue;
             }
+            let Some(entry_path) = crate::child_path(path, &name_string) else {
+                continue;
+            };
             // See get_attr() above
             let ts =
                 ntfs_file.info()?.creation_time().nt_timestamp() as i64 / 10000000 - 11644473600;
             ntfs_entries.insert(
                 ntfs_file.file_record_number(),
                 FileInfo {
-                    path: format!("{}/{name_string}", path.trim_end_matches('/')),
+                    path: entry_path,
                     size: ntfs_file_size(&ntfs_file, &mut self.reader)?,
                     ftype: if ntfs_file.is_directory() {
                         FileType::Directory.into()
@@ -248,7 +272,9 @@ impl<T: Read + Seek> FSRead<T> for NTFS<T> {
             );
         }
 
-        Ok(Vec::from_iter(ntfs_entries.into_values()))
+        let mut entries = Vec::from_iter(ntfs_entries.into_values());
+        crate::drop_ambiguous(path, &mut entries, crate::NameMatch::Exact);
+        Ok(entries)
     }
 
     fn read_file(
@@ -402,6 +428,244 @@ mod tests {
         let mut disk = writer.unmount_fs().unwrap();
         disk.set_position(0);
         NTFS::new(disk, 512).unwrap()
+    }
+
+    /// `/collideP.txt` and `/collideQ.txt`, renamed by `rename` in the
+    /// image. Returns the root listing and the content of `/normal.txt`.
+    fn renamed(rename: &[(&[u8], &[u8])]) -> (Vec<String>, Vec<u8>) {
+        use crate::test_utils::{content, listed, patch};
+        let disk = Cursor::new(vec![0u8; SIZE as usize]);
+        let mut writer = Box::new(NTFS3G::mkfs(disk, 512, SIZE / 512, None).unwrap());
+        for name in ["/collideP.txt", "/collideQ.txt", "/normal.txt"] {
+            writer
+                .newfile(name, 0)
+                .unwrap()
+                .write_all(name.as_bytes())
+                .unwrap();
+        }
+        let mut disk = writer.unmount_fs().unwrap().into_inner();
+        for (from, to) in rename {
+            // In the file record and in the root directory index
+            assert_eq!(patch(&mut disk, from, to), 2);
+        }
+        let mut reader = NTFS::new(Cursor::new(disk), 512).unwrap();
+        let root = listed(&mut reader, "/");
+        (root, content(&mut reader, "/normal.txt"))
+    }
+
+    /// Names that aren't valid UTF-16 (unpaired surrogates) are skipped, even
+    /// alone: a lossy conversion could give them the name of another file.
+    #[test]
+    fn invalid_utf16_names_skipped() {
+        use crate::test_utils::{utf16, utf16_with};
+        let (root, normal) =
+            renamed(&[(&utf16("collideP", false), &utf16_with("collide", 0xD800))]);
+        assert_eq!(root, ["/collideQ.txt", "/normal.txt"]);
+        assert_eq!(normal, b"/normal.txt");
+    }
+
+    /// Two entries with the same name: a lookup finds only one of them, both
+    /// are skipped.
+    #[test]
+    fn same_names_skipped() {
+        use crate::test_utils::utf16;
+        let (root, _) = renamed(&[(&utf16("collideQ", false), &utf16("collideP", false))]);
+        assert_eq!(root, ["/normal.txt"]);
+    }
+
+    /// A device's file name with a `/`: `/evil/name.txt` in the root, next to
+    /// the real `/evil/name.txt`. It's skipped, and doesn't hide the real one.
+    #[test]
+    fn invalid_names_skipped() {
+        use crate::test_utils::{content, listed, patch, utf16};
+        let disk = Cursor::new(vec![0u8; SIZE as usize]);
+        let mut writer = Box::new(NTFS3G::mkfs(disk, 512, SIZE / 512, None).unwrap());
+        writer.newdir("/evil", 0).unwrap();
+        writer
+            .newfile("/evil/name.txt", 0)
+            .unwrap()
+            .write_all(b"real nested file")
+            .unwrap();
+        writer
+            .newfile("/evilXname.txt", 0)
+            .unwrap()
+            .write_all(b"WEIRD root file")
+            .unwrap();
+        writer.newfile("/normal.txt", 0).unwrap();
+        let mut disk = writer.unmount_fs().unwrap().into_inner();
+        // In the file record and in the root directory index
+        assert_eq!(
+            patch(
+                &mut disk,
+                &utf16("evilXname", false),
+                &utf16("evil/name", false)
+            ),
+            2
+        );
+
+        // Lookups fill a path cache: try them in different orders
+        let reader = || NTFS::new(Cursor::new(disk.clone()), 512).unwrap();
+        let mut r = reader();
+        assert_eq!(content(&mut r, "/evil/name.txt"), b"real nested file");
+        let mut r = reader();
+        assert_eq!(listed(&mut r, "/"), ["/evil", "/normal.txt"]);
+        assert_eq!(content(&mut r, "/evil/name.txt"), b"real nested file");
+        let mut r = reader();
+        assert_eq!(listed(&mut r, "/evil"), ["/evil/name.txt"]);
+        assert_eq!(listed(&mut r, "/"), ["/evil", "/normal.txt"]);
+        assert_eq!(content(&mut r, "/evil/name.txt"), b"real nested file");
+    }
+
+    /// Patch `bytes` at `pos` in `disk`, which mustn't overlap the last 2
+    /// bytes of a sector: in file and index records, they're the update
+    /// sequence number, their content is elsewhere (fixups).
+    fn patch_at(disk: &mut [u8], pos: u64, bytes: &[u8]) {
+        let pos = usize::try_from(pos).unwrap();
+        assert!((pos % 512) + bytes.len() <= 510, "{pos:#x}");
+        disk[pos..pos + bytes.len()].copy_from_slice(bytes);
+    }
+
+    /// A directory with a subdirectory that is itself: the entry of the
+    /// subdirectory in its index references the file record of the directory. The reader lists it, as
+    /// deep as asked, and each call returns (walking the tree is bounded by
+    /// the caller's max depth).
+    #[test]
+    fn dir_containing_itself() {
+        use crate::test_utils::{content, listed};
+        let disk = Cursor::new(vec![0u8; SIZE as usize]);
+        let mut writer = Box::new(NTFS3G::mkfs(disk, 512, SIZE / 512, None).unwrap());
+        writer.newdir("/loop", 0).unwrap();
+        writer.newdir("/loop/self", 0).unwrap();
+        writer
+            .newfile("/loop/file.txt", 0)
+            .unwrap()
+            .write_all(b"in the loop")
+            .unwrap();
+        let mut disk = writer.unmount_fs().unwrap();
+        disk.set_position(0);
+
+        let mut reader = NTFS::new(disk, 512).unwrap();
+        let mut record = |path| {
+            ntfs_file_from_path(&reader.fs, &mut reader.reader, path, &mut reader.file_cache)
+                .unwrap()
+                .file_record_number()
+        };
+        let (loop_record, self_record) = (record("/loop"), record("/loop/self"));
+        let mut disk = Box::new(reader).unmount_fs().unwrap().into_inner();
+        // The entry of "self" in the index of /loop: a file reference (record
+        // number on 48 bits, sequence number), lengths, flags, then the key,
+        // a $FILE_NAME (its name length at 64, the name at 66)
+        let name = crate::test_utils::utf16("self", false);
+        let entries: Vec<usize> = (0..disk.len() - 16 - 66 - name.len())
+            .step_by(8)
+            .filter(|&off| {
+                disk[off..off + 6] == self_record.to_le_bytes()[..6]
+                    && disk[off + 16 + 64] == 4
+                    && disk[off + 16 + 66..off + 16 + 66 + name.len()] == *name
+            })
+            .collect();
+        assert_eq!(entries.len(), 1);
+        patch_at(
+            &mut disk,
+            entries[0] as u64,
+            &loop_record.to_le_bytes()[..6],
+        );
+
+        let mut reader = NTFS::new(Cursor::new(disk), 512).unwrap();
+        assert_eq!(listed(&mut reader, "/"), ["/loop"]);
+        // Names are read from the file records: the entry "self" is /loop
+        assert_eq!(
+            listed(&mut reader, "/loop"),
+            ["/loop/file.txt", "/loop/loop"]
+        );
+        let deep = "/loop".to_owned() + &"/loop".repeat(50);
+        assert_eq!(
+            listed(&mut reader, &deep),
+            [format!("{deep}/file.txt"), format!("{deep}/loop")]
+        );
+        assert_eq!(reader.get_attr(&deep).unwrap().0, FileType::Directory);
+        assert_eq!(
+            content(&mut reader, &format!("{deep}/file.txt")),
+            b"in the loop"
+        );
+    }
+
+    /// A directory whose index B-tree loops: an entry of an internal node
+    /// has this node as its subnode. Listing it, or looking up a name in it,
+    /// fails instead of reading the same node forever.
+    #[test]
+    fn dir_index_subnode_loop() {
+        use ntfs::structured_values::{NtfsIndexAllocation, NtfsIndexRoot};
+        use ntfs::{NtfsAttributeType, indexes::NtfsFileNameIndex};
+        const FILES: usize = 1500;
+        let disk = Cursor::new(vec![0u8; SIZE as usize]);
+        let mut writer = Box::new(NTFS3G::mkfs(disk, 512, SIZE / 512, None).unwrap());
+        writer.newdir("/cycle", 0).unwrap();
+        for i in 0..FILES {
+            writer
+                .newfile(&format!("/cycle/file_number_{i:04}"), 0)
+                .unwrap();
+        }
+        let mut disk = writer.unmount_fs().unwrap();
+        disk.set_position(0);
+
+        // An internal node (index record with subnodes) of the index of
+        // /cycle: its VCN, and the position of the subnode VCN of its first
+        // entry (the last 8 bytes of the entry)
+        let (vcn, subnode, subnode_vcn_pos) = {
+            let mut reader = NTFS::new(disk.clone(), 512).unwrap();
+            assert_eq!(reader.read_dir("/cycle").unwrap().len(), FILES);
+            let r = &mut reader.reader;
+            let dir = ntfs_file_from_path(&reader.fs, r, "/cycle", &mut reader.file_cache).unwrap();
+            // $INDEX_ROOT comes before $INDEX_ALLOCATION
+            let mut record_size = None;
+            let mut found = None;
+            let mut attributes = dir.attributes();
+            while let Some(item) = attributes.next(r) {
+                let item = item.unwrap();
+                let attribute = item.to_attribute().unwrap();
+                match attribute.ty().unwrap() {
+                    NtfsAttributeType::IndexRoot => {
+                        let root = attribute
+                            .resident_structured_value::<NtfsIndexRoot>()
+                            .unwrap();
+                        record_size = Some(root.index_record_size());
+                    }
+                    NtfsAttributeType::IndexAllocation => {
+                        let allocation = attribute
+                            .structured_value::<_, NtfsIndexAllocation>(r)
+                            .unwrap();
+                        let mut records = allocation.records(record_size.unwrap());
+                        while let Some(record) = records.next(r) {
+                            let record = record.unwrap();
+                            if !record.has_subnodes() {
+                                continue;
+                            }
+                            let mut entries = record.entries::<NtfsFileNameIndex>().unwrap();
+                            let entry = entries.next().unwrap().unwrap();
+                            let subnode = entry.subnode_vcn().unwrap().unwrap();
+                            let pos = entry.position().value().unwrap().get()
+                                + u64::from(entry.index_entry_length())
+                                - 8;
+                            found = Some((record.vcn(), subnode, pos));
+                            break;
+                        }
+                    }
+                    _ => (),
+                }
+            }
+            found.expect("no internal node, more files needed")
+        };
+        let mut disk = disk.into_inner();
+        let pos = usize::try_from(subnode_vcn_pos).unwrap();
+        assert_eq!(disk[pos..pos + 8], subnode.value().to_le_bytes());
+        patch_at(&mut disk, subnode_vcn_pos, &vcn.value().to_le_bytes());
+
+        let mut reader = NTFS::new(Cursor::new(disk), 512).unwrap();
+        let err = reader.read_dir("/cycle").unwrap_err().to_string();
+        assert!(err.contains("B-tree cycle"), "{err}");
+        let err = reader.get_attr("/cycle/nope").unwrap_err().to_string();
+        assert!(err.contains("B-tree cycle"), "{err}");
     }
 
     #[test]
