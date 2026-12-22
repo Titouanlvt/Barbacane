@@ -60,7 +60,7 @@ impl Media {
 
     /// Capacité en octets.
     pub fn capacity(&self) -> u64 {
-        self.overall_blocks * 2048
+        self.overall_blocks.saturating_mul(2048)
     }
 
     /// Libellé lisible pour l'interface et les rapports.
@@ -68,7 +68,10 @@ impl Media {
         let etat = if self.blank {
             "vierge".to_string()
         } else {
-            let o = self.data_sessions().map(|s| s.blocks).sum::<u64>() * 2048;
+            let o = self
+                .data_sessions()
+                .fold(0u64, |n, s| n.saturating_add(s.blocks))
+                .saturating_mul(2048);
             let taille = if o >= 1_000_000 {
                 format!("{} Mo", o / 1_000_000)
             } else {
