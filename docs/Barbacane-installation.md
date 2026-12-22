@@ -197,7 +197,7 @@ Sous Windows : Rufus en mode **« image DD »**.
 ## 3.5 Créer les ISO sur un poste sans Internet
 
 **1. Sur le poste connecté** (Debian 13) : menu **Préparer la clé pour un poste sans Internet**. L'Atelier
-réunit les programmes, Debian 13 et l'antivirus du jour (1 h à 2 h), puis les copie sur une clé USB de 8 Go
+réunit les programmes, Debian 13 et l'antivirus du jour (1 h à 2 h), puis les copie sur une clé USB de 4 Go
 au moins, dont le contenu est conservé. La clé de signature n'est **pas** copiée.
 
 **2. Sur le poste sans Internet** (Debian 13, 64 bits, 30 Go libres) : brancher la clé, ouvrir son dossier

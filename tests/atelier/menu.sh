@@ -13,12 +13,12 @@ CAPTURES=${1:-}
 W=$(mktemp -d); X=(tmux -f /dev/null -S "$W/tmux")
 CLE=''
 # shellcheck disable=SC2317,SC2329  # appelée par trap
-fin() { "${X[@]}" kill-server 2>/dev/null || true; [ -z "$CLE" ] || losetup -d "$CLE" || true; cd /; umount "$W/usb" 2>/dev/null || true; umount -R /opt /run/barbacane-atelier /usr/local/sbin /etc/os-release 2>/dev/null || true; rm -rf --one-file-system "${W:?}"; }
+fin() { "${X[@]}" kill-server 2>/dev/null || true; [ -z "$CLE" ] || losetup -d "$CLE" || true; cd /; umount "$W/usb" 2>/dev/null || true; umount -R /opt /run/barbacane-atelier /usr/local/sbin /usr/local/bin /etc/os-release 2>/dev/null || true; rm -rf --one-file-system "${W:?}"; }
 trap fin EXIT
 trap 'echo "ÉCHEC ligne $LINENO" >&2; "${X[@]}" capture-pane -p -t a >&2 || true' ERR
 
 # ------------------------------------------------------------------ machine simulée
-mkdir -p "$W"/{bin,opt,run,depot,maison,suivi}
+mkdir -p "$W"/{bin,commande,opt,run,depot,maison,suivi}
 truncate -s 64M "$W/cle.img"; mkfs.ext4 -q "$W/cle.img"; CLE=$(losetup -f --show "$W/cle.img")
 printf 'PRETTY_NAME="Debian 13"\nVERSION_CODENAME=trixie\n' > "$W/os-release"
 cat > "$W/bin/lsblk" <<FIN
@@ -37,6 +37,10 @@ printf '#!/bin/bash\necho "install ok installed"\n' > "$W/bin/dpkg-query"
 printf '#!/bin/bash\nmkdir -p "$3/var/cache/apt/archives"; echo x > "$3/var/cache/apt/archives/dialog_1_amd64.deb"\n' > "$W/bin/debootstrap"
 printf '#!/bin/bash\nexit 0\n' > "$W/bin/chroot"
 printf '#!/bin/bash\necho "Package: dialog"\n' > "$W/bin/dpkg-scanpackages"
+cat > "$W/bin/freshclam" <<'FIN'
+#!/bin/bash
+echo base > "$(sed -n 's/^DatabaseDirectory //p' "${1#*=}")/main.cvd"
+FIN
 cat > "$W/bin/wget" <<'FIN'
 #!/bin/bash
 case "$3" in
@@ -54,9 +58,8 @@ cat > "$W/depot/systeme/iso/build-iso.sh" <<FIN
 echo "\$(basename "\$0") \$*" >> "$W/options"
 while [ \$# -gt 0 ]; do [ "\$1" = --sortie ] && S=\$2; shift; done
 for i in 1 2 3 4 5 6; do echo "[\$i/6] Étape \$i"; sleep "\$(cat "$W/lenteur")"; done
-t=\$(mktemp -d); mkdir -p "\$t/barbacane/debs" "\$t/var/lib/clamav"; echo base > "\$t/var/lib/clamav/main.cvd"
+t=\$(mktemp -d); mkdir -p "\$t/barbacane/debs"
 for p in usbsas-server usbsas-hid barbacane; do echo p > "\$t/barbacane/debs/\${p}_1_amd64.deb"; done
-tar -cf "\$t/barbacane/donnees.tar" -C "\$t" var
 xorriso -as mkisofs -quiet -R -o "\$S" -graft-points /barbacane="\$t/barbacane" 2>/dev/null
 echo "ISO simulée prête"; echo "  fichier  : \$S"
 FIN
@@ -68,7 +71,7 @@ printf 'target/\n' > "$W/depot/.gitignore"
 git -C "$W/depot" init -q; git -C "$W/depot" add .
 git -C "$W/depot" -c user.name=t -c user.email=t@t commit -qm t
 mkdir -p /run/barbacane-atelier
-mount --bind "$W/bin" /usr/local/sbin; mount --bind "$W/opt" /opt; mount --bind "$W/suivi" /run/barbacane-atelier
+mount --bind "$W/bin" /usr/local/sbin; mount --bind "$W/commande" /usr/local/bin; mount --bind "$W/opt" /opt; mount --bind "$W/suivi" /run/barbacane-atelier
 mount --bind "$W/os-release" /etc/os-release
 
 # ------------------------------------------------------------------ conduite du menu
@@ -139,5 +142,6 @@ options "--profil en-ligne" | grep -q -- "--debs /opt/barbacane/kit/borne-connec
 options borne-autonome.iso | grep -q -- "--paquets /opt/barbacane/kit/"
 options build-iso-serveur | grep -q -- "--paquets /opt/barbacane/kit/serveur --passerelle /opt/barbacane/kit/programmes/barbacane-passerelle"
 [ ! -s "$W/apt" ]                                       # aucun recours à apt, donc au réseau
+[ -s /opt/barbacane/kit/clamav/main.cvd ]
 [ ! -e /run/barbacane-atelier/sortie ]                  # le mot de passe initial n'est pas conservé
 echo "OK : Atelier et poste sans Internet"

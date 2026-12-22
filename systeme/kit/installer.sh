@@ -37,8 +37,8 @@ APT=(apt-get -q -y -o "Dir::Etc::SourceList=$L/kit.list" -o Dir::Etc::SourcePart
     -o "Dir::State::Lists=$L/listes" -o APT::Sandbox::User=root)
 if ! { "${APT[@]}" update && "${APT[@]}" install --no-install-recommends \
     dialog python3 openssl xorriso minisign zstd; } > "$L/journal" 2>&1; then tail -n 20 "$L/journal" >&2; false; fi
-ln -sf /opt/barbacane/systeme/atelier.sh /usr/local/sbin/barbacane
+ln -sf /opt/barbacane/systeme/atelier.sh /usr/local/bin/barbacane
 
 echo
 echo "C'est installé. La commande « barbacane » ouvre le menu."
-if [ -t 0 ] && [ -t 1 ]; then rm -rf "${L:?}"; exec /usr/local/sbin/barbacane; fi
+if [ -t 0 ] && [ -t 1 ]; then rm -rf "${L:?}"; exec /usr/local/bin/barbacane; fi

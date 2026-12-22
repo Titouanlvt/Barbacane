@@ -51,17 +51,23 @@ if [ "${1:-}" = --travail ]; then
             W="$ISOS/kit.travail"; rm -rf "${W:?}"; mkdir -p "$W/sources/kit"; K="$W/sources/kit"
             trap 'code=$?; rm -rf "${W:?}"; echo $code > "$SUIVI/code"' EXIT
             echo "[1/3] Système Debian 13 et outils du poste sans Internet"
+            export DEBIAN_FRONTEND=noninteractive
             apt-get update -qq
-            apt-get install -y -qq --no-install-recommends xorriso debootstrap wget ca-certificates openssl dpkg-dev git
+            apt-get install -y -qq --no-install-recommends xorriso debootstrap wget ca-certificates openssl dpkg-dev git clamav-freshclam
             git=(git -c tar.umask=022 -c "safe.directory=$REPO" -C "$REPO")
             "${git[@]}" archive HEAD | tar -x -C "$W/sources"
             "${git[@]}" rev-parse --short=12 HEAD > "$W/sources/.version"
             URL=https://cdimage.debian.org/debian-cd/current/amd64/iso-cd
-            wget -q -O "$W/SHA256SUMS" "$URL/SHA256SUMS"
+            wget -nv -O "$W/SHA256SUMS" "$URL/SHA256SUMS"
             NOM=$(awk '/ debian-[0-9.]+-amd64-netinst\.iso$/ { print $2; exit }' "$W/SHA256SUMS")
-            wget -q -O "$W/$NOM" "$URL/$NOM"
+            wget -nv -O "$W/$NOM" "$URL/$NOM"
             (cd "$W" && grep " $NOM\$" SHA256SUMS | sha256sum -c -)
             mv "$W/$NOM" "$K/netinst.iso"
+            # Antivirus d'abord, une seule fois : un échec se voit avant la compilation, pas après.
+            mkdir "$K/clamav"
+            printf 'DatabaseMirror database.clamav.net\nDatabaseDirectory %s\nDatabaseOwner root\n' "$K/clamav" > "$W/freshclam.conf"
+            freshclam --config-file="$W/freshclam.conf" --foreground --stdout --no-dns
+            rm -f "$K/clamav/freshclam.dat"
             debootstrap --variant=minbase trixie "$W/chroot" http://deb.debian.org/debian > /dev/null
             chroot "$W/chroot" apt-get install -y -qq --download-only --no-install-recommends \
                 dialog python3 openssl xorriso minisign zstd > /dev/null
@@ -69,18 +75,16 @@ if [ "${1:-}" = --travail ]; then
             (cd "$K/outils" && dpkg-scanpackages . > Packages)
             openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-384 -nodes -keyout /dev/null -out "$W/ca.pem" \
                 -days 1 -subj "/CN=TEST kit" -addext basicConstraints=critical,CA:TRUE 2> /dev/null
-            "$REPO/systeme/iso/build-iso.sh" --profil en-ligne --sortie "$W/borne-connectee.iso" --netinst "$K/netinst.iso" \
+            "$REPO/systeme/iso/build-iso.sh" --profil en-ligne --sortie "$W/borne-connectee.iso" --netinst "$K/netinst.iso" --clamav "$K/clamav" \
                 --ca-serveur "$W/ca.pem" --serveur 10.20.0.1 --port-service 20001 --port-enrolement 20002
-            "$REPO/systeme/iso/build-iso.sh" --sortie "$W/borne-autonome.iso" --netinst "$K/netinst.iso" --debs "$REPO/systeme/mkosi/paquets"
+            "$REPO/systeme/iso/build-iso.sh" --sortie "$W/borne-autonome.iso" --netinst "$K/netinst.iso" \
+                --clamav "$K/clamav" --debs "$REPO/systeme/mkosi/paquets"
             "$REPO/serveur/iso/build-iso-serveur.sh" --sortie "$W/serveur.iso" --netinst "$K/netinst.iso"
             echo "[2/3] Assemblage du kit"
             for i in borne-connectee borne-autonome serveur; do
                 xorriso -report_about SORRY -osirrox on -indev "$W/$i.iso" -extract /barbacane/debs "$K/$i"
             done
-            xorriso -report_about SORRY -osirrox on -indev "$W/borne-autonome.iso" -extract /barbacane/donnees.tar "$W/donnees.tar"
-            mkdir "$W/donnees" "$K/clamav" "$K/version" "$K/programmes"
-            tar -xf "$W/donnees.tar" -C "$W/donnees"
-            cp "$W"/donnees/var/lib/clamav/*.c[lv]d "$K/clamav/"
+            mkdir "$K/version" "$K/programmes"
             cp "$K"/borne-autonome/{usbsas-server,usbsas-hid,barbacane}_*.deb "$K/version/"
             for b in passerelle registre syslog web audit cles; do
                 cp "${CARGO_TARGET_DIR:-$REPO/target}/release/barbacane-$b" "$K/programmes/"
@@ -258,7 +262,7 @@ menu_kit() {
         case $? in 0) copier_kit; return ;; 3) ;; *) return ;; esac
     else
         d --title " Poste sans Internet " --yes-label Préparer --no-label Retour --yesno \
-            "\nL'Atelier va réunir tout ce qu'il faut pour créer les ISO sur un poste Debian 13 sans Internet : programmes, système Debian, antivirus du jour.\n\nDurée : 1 h à 2 h. Clé USB de 8 Go au moins, son contenu est conservé.\nVotre clé de signature n'est pas copiée." 14 74 || return
+            "\nL'Atelier va réunir tout ce qu'il faut pour créer les ISO sur un poste Debian 13 sans Internet : programmes, système Debian, antivirus du jour.\n\nDurée : 1 h à 2 h. Clé USB de 4 Go au moins, son contenu est conservé.\nVotre clé de signature n'est pas copiée." 14 74 || return
     fi
     # shellcheck disable=SC1091
     if [ "$(. /etc/os-release; echo "${VERSION_CODENAME:-}")" != trixie ]; then
