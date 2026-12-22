@@ -23,6 +23,7 @@
 #            distribué à la borne de test, retrait et désactivation propagés, audit nominatif).
 #   v2.4.0 (avec MDP_ADMIN) : tests/serveur/qemu-cles.sh : clés dans le TPM, aucune clé privée en
 #            fichier sur le disque installé, CA hors de la passerelle, PKI de TEST refusée en production.
+#   INSTALLE=DOSSIER : garde le système installé et le réutilise au passage suivant (même ISO seulement).
 #   MDP_ADMIN=FICHIER (v2.3.0) : mot de passe initial du compte d'administration système (--hache-admin
 #            à la construction) : parcours « journal » (tests/serveur/qemu-journal.sh) avec la console
 #            série : Syslog TLS/mTLS et en clair vers un collecteur de test, coupure et reprise,
@@ -89,6 +90,10 @@ commun=(-enable-kvm -cpu host -m 4096 -smp 2 -bios "$OVMF" -vga std -display non
     -device qemu-xhci)
 
 # ------------------------------------------------------------------ 1. installation
+if [ -n "${INSTALLE:-}" ] && [ -s "$INSTALLE/disque.qcow2" ]; then
+echo "== système déjà installé par un passage précédent ($INSTALLE)"
+cp "$INSTALLE/disque.qcow2" "$INSTALLE/installation.log" "$W/"; cp -a "$INSTALLE/tpm" "$W/"
+else
 echo "== installation (sans intervention, TPM logiciel swtpm)"
 # Démarrage par le micrologiciel sur l'ISO (shim et GRUB de l'ISO), comme sur un vrai serveur : le
 # PCR 7 mesuré pendant l'installation (scellement) est alors celui des démarrages suivants (le shim
@@ -125,6 +130,11 @@ else
     echo "ÉCHEC : fin d'installation du serveur non terminée :" >&2
     lisible "$W/installation.log" | grep -v '1\*installer' | grep -A25 'barbacane-serveur' | tail -n 40
     exit 1
+fi
+if [ -n "${INSTALLE:-}" ]; then
+    mkdir -p "$INSTALLE"; cp -a "$W/tpm" "$W/installation.log" "$INSTALLE/"
+    cp "$W/disque.qcow2" "$INSTALLE/copie" && mv "$INSTALLE/copie" "$INSTALLE/disque.qcow2"
+fi
 fi
 
 # ------------------------------------------------------------------ 2. démarrage avec le TPM

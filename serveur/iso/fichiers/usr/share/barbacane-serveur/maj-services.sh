@@ -10,6 +10,7 @@ trap 'echo "maj-services : ÉCHEC ligne $LINENO : $BASH_COMMAND" >&2' ERR
 [ ! -e /etc/pve ] || { echo "REFUS : hôte Proxmox VE" >&2; exit 1; }
 C=/etc/barbacane-serveur M=/usr/share/barbacane-serveur H=/var/lib/barbacane-serveur/svc SVC=barbacane-svc
 uid=$(id -u "$SVC")
+cd / # podman, lancé en barbacane-svc, échoue depuis un dossier que ce compte ne peut pas lire
 utilisateur() { runuser -u "$SVC" -- env XDG_RUNTIME_DIR="/run/user/$uid" "$@"; }
 SERVICES=(barbacane-syslog-pare-feu.path barbacane-syslog.service barbacane-conservation.timer)
 
@@ -85,7 +86,10 @@ demarrer)
     systemctl restart barbacane-syslog-pare-feu.service || true
     systemctl start "user@$uid.service"
     utilisateur systemctl --user daemon-reload
-    # Images d'autres versions : retirées après coup par « controler ».
+    # Images toujours rechargées depuis les fichiers en place : une image de même étiquette mais d'un
+    # autre contenu resterait sinon en service sans bruit. Autres étiquettes : « controler ».
+    v=$(cat "$C/version")
+    for n in passerelle web; do utilisateur podman rmi -f "localhost/barbacane-$n:$v" >/dev/null 2>&1 || true; done
     timeout 600 runuser -u "$SVC" -- env XDG_RUNTIME_DIR="/run/user/$uid" systemctl --user restart barbacane-images.service
     utilisateur systemctl --user restart --no-block barbacane-passerelle.service barbacane-web.service
     systemctl start --no-block "${SERVICES[@]}"

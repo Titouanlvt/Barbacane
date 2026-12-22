@@ -51,9 +51,9 @@ PY
 
 # sain ÉTAPE LOGICIEL : le serveur rend tous ses services avec les données d'origine
 sain() {
-    local r c j="$W/cookies-maj" csrf code code2 vu=0
+    local r c j="$W/cookies-maj" csrf code code2 vu=0 etat=1
     racine "barbacane-maj-serveur etat"
-    grep -q "^logiciel : $2" "$SORTIE" && ! grep -q ALERTE "$SORTIE" || echec "$1 : état : $(cat "$SORTIE")"
+    grep -q "^logiciel : $2" "$SORTIE" && ! grep -q ALERTE "$SORTIE" || { etat=0; echec "$1 : état : $(cat "$SORTIE")"; }
     for _ in $(seq 30); do
         for c in 47001 47005; do
             r=$(essai_tls "$c" -cert "$W/borne-test/cert.pem" -key "$W/borne-test/cle.pem" -CAfile "$PKI/racine/cert.pem" \
@@ -69,16 +69,21 @@ sain() {
     code2=$(requete "${A1[0]}" "${A1[1]}" "$j" "$W/comptes-maj.html" /comptes)
     [ "$code" = 303 ] && [ "$code2" = 200 ] && grep -q admin-02 "$W/comptes-maj.html" && grep -q '>lect<\|lect' "$W/comptes-maj.html" \
         || echec "$1 : Console : connexion $code, comptes $code2"
+    # shellcheck disable=SC2016 # développé dans la VM
+    # Le binaire qui tourne est celui des fichiers installés (pas une ancienne image de même étiquette).
+    racine 'cd /; for n in passerelle web; do p=$(pgrep -u barbacane-svc -x "$(printf "barbacane-$n" | cut -c1-15)" | head -1); a=$(sha256sum < /proc/$p/exe); b=$(tar -xOf /usr/share/barbacane-serveur/images/$n.tar $(tar -tf /usr/share/barbacane-serveur/images/$n.tar | grep "barbacane-$n$") | sha256sum); [ "$a" = "$b" ] || { echo "$n : $a / $b"; exit 1; }; done'
+    [ "$RC" = 0 ] || { etat=0; echec "$1 : binaire en service différent des fichiers installés : $(cat "$SORTIE")"; }
     racine "barbacane-registre supervision; barbacane-audit verifier /var/lib/barbacane-serveur/svc/etat/registre/audit.jsonl /etc/barbacane-serveur/audit/cle-audit.pub" 300
-    [ "$RC" = 0 ] && grep -q borne-banc "$SORTIE" && [ "$vu$code2" = 1200 ] \
+    [ "$RC" = 0 ] && grep -q borne-banc "$SORTIE" && [ "$etat$vu$code2" = 11200 ] \
         && ok "$1 : serveur $2, borne de test servie (mTLS), admin-01 connecté, comptes et registre gardés, journal d'audit intègre" \
         || echec "$1 : registre ou audit ($RC) : $(tail -n 5 "$SORTIE")"
 }
 apres_demarrage() { # LIGNE : attend la fin d'un démarrage puis se reconnecte
     attendre_console '=== BARBACANE-ETAT FIN' 600 "$1" || { echec "serveur non redémarré"; return 1; }
     [ -z "${2:-}" ] || attendre_console "$2" 900 "$1" || echec "« $2 » jamais vu au démarrage"
+    printf '%s\n' "$NOUVEAU" > "$W/mdp-suite"
     # shellcheck disable=SC2034 # lu par connexion_console
-    printf '%s\n' "$NOUVEAU" > "$W/mdp-suite"; MDP_ADMIN="$W/mdp-suite"
+    MDP_ADMIN="$W/mdp-suite"
     connexion_console && racine "mount -o ro /dev/vdc /mnt"
 }
 
@@ -104,7 +109,7 @@ parcours_maj() {
     [ "$RC" = 0 ] && ok "mise à jour 2.6.0 → 2.7.0 appliquée ($(grep -h 'paquets Debian :' "$SORTIE"))" || echec "2.6.0 → 2.7.0 : $(tail -n 15 "$SORTIE")"
     sain "2.6.0 → 2.7.0" 2.7.0
     racine "barbacane-maj-serveur appliquer /mnt/n10.bms" 300
-    [ "$RC" != 0 ] && ok "même paquet rejoué : refusé ($(tail -n 1 "$SORTIE"))" || echec "paquet rejoué accepté"
+    [ "$RC" != 0 ] && grep -q 'version installée 10' "$SORTIE" && ok "même paquet rejoué : refusé ($(tail -n 1 "$SORTIE"))" || echec "paquet rejoué : $(tail -n 2 "$SORTIE")"
 
     racine "barbacane-maj-serveur revenir" 60
     [ "$RC" != 0 ] || echec "retour sans --confirmer accepté"

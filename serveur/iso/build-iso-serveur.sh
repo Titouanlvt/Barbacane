@@ -193,7 +193,7 @@ B="$T/iso/barbacane"
 mkdir -p "$B/debs"
 export DEBIAN_FRONTEND=noninteractive
 MIROIR=http://deb.debian.org/debian
-VERSION="suite-$(git -C "$REPO" rev-parse --short=12 HEAD 2>/dev/null || date +%Y%m%d)"
+VERSION="suite-$(git -C "$REPO" rev-parse --short=12 HEAD 2>/dev/null || date +%Y%m%d%H%M)"
 
 # ------------------------------------------------------------------ 1. outils
 etape "Outils de construction"
