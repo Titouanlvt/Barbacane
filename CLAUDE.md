@@ -3,7 +3,7 @@
 Borne autonome de décontamination USB (Debian 13) et suite en ligne (Serveur Barbacane, Borne connectée,
 Console, Liaison bornes, Journal, Quarantaine). Versions publiées : v1.0.0 à v2.5.1 (19/11 – 08/12/2026 ;
 v2.4.0 clés dans le TPM, v2.5.0 chiffrement des bornes, v2.5.1 noyau usbsas 0.3.5) ; v2.6.0 (PIN par
-administrateur, branche `v260`) en pause ; feuille de route dans `AVANCEMENT.md`. Dépôt **autonome**
+administrateur, `v260`) et v2.7.0 (mises à jour signées du serveur, `v270`) en préparation ; feuille de route dans `AVANCEMENT.md`. Dépôt **autonome**
 `Titouanlvt/Barbacane` (plus de dépôt amont ni de dépendance externe au projet), géré
 par Claude. Le noyau de lecture USB provient d'usbsas (CEA) et vit dans `noyau/`.
 
@@ -13,7 +13,8 @@ par Claude. Le noyau de lecture USB provient d'usbsas (CEA) et vit dans `noyau/`
 - La borne n'est JAMAIS sur le réseau, même à l'installation : seule l'ISO est valable ;
   `systeme/install.sh` = maquette uniquement.
 - Design : charte `docs/charte/` (source : artifact Design System de l'utilisateur).
-- Travail sur une branche, fusion dans `main` quand la CI est verte.
+- Travail sur une branche, fusion dans `main` quand la CI **locale** est verte
+  (22/12/2026 : seule vérification ; `[skip ci]` dans le dernier commit de chaque push, jamais de runner auto-hébergé).
 
 ## Hôte Proxmox : règles absolues (incident du 15/11/2026, `docs/incident-proxmox.md`)
 - Rien de Barbacane ni d'usbsas SUR L'HÔTE : uniquement dans une VM `barbacane-9xx` (900–999).

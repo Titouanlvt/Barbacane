@@ -1,4 +1,4 @@
-# Avancement — Barbacane (état au 08/12/2026 : v1.0.0 à v2.5.1 publiées, v2.6.0 en pause)
+# Avancement — Barbacane (état au 22/12/2026 : v1.0.0 à v2.5.1 publiées, v2.6.0 et v2.7.0 en préparation)
 
 ## Versions publiées
 - **v1.0.0** (19/11/2026) : borne hors ligne — [notes](docs/notes-de-version/v1.0.0.md),
@@ -14,9 +14,11 @@
 - Vue d'ensemble FAIT/PRÉVU : [docs/suite/README.md](docs/suite/README.md).
 
 ## En cours
-- **v2.6.0 PIN par administrateur** (branche `v260`) : **en pause** depuis le 08/12 (priorité au
-  ménage et à la non-régression de la v2.5.1).
-- **Ménage** (branche `menage`, 08/12, poussée, non fusionnée) : dependabot actix-web 4.21.0 et cc
+- **v2.6.0 PIN par administrateur** (branche `v260`) : reprise le 22/12, 11 défauts de charte corrigés,
+  swap de la borne en ligne, bancs finaux en cours ; puis publication (accord de l'utilisateur).
+- **v2.7.0 mises à jour signées du serveur** (branche `v270`, partie de `v260`) : moteur et
+  documentation faits, bancs en cours.
+- **Ménage** (08/12, fusionné) : dependabot actix-web 4.21.0 et cc
   1.13.0, documentation remise à jour, captures de la Console et de la borne, messages de refus
   d'analyse corrigés ; non-régression complète faite ([preuves](docs/preuves/2026-12-08-regression/README.md) :
   CI FIN 0, borne en ligne 3/3, serveur 122 OK, TPM 34 OK, cérémonie 19 OK, migration 14 OK,
