@@ -67,6 +67,14 @@ if [ "$1" = "configure" ] || [ "$1" = "reconfigure" ]; then
         fi
     fi
 
+    # v2.6.0 : la partition d'échange chiffrée garde son type GPT « swap » ; systemd tentait de l'activer
+    # en clair au démarrage (« Failed to activate swap »). Générateur masqué : la borne monte tout par
+    # /etc/fstab et barbacane-swap.service.
+    if [ -f /etc/barbacane/swap.conf ]; then
+        mkdir -p /etc/systemd/system-generators
+        ln -sfn /dev/null /etc/systemd/system-generators/systemd-gpt-auto-generator
+    fi
+
     systemctl daemon-reload >/dev/null 2>&1 || true
     sysctl --system >/dev/null 2>&1 || true
     udevadm control --reload-rules >/dev/null 2>&1 || true

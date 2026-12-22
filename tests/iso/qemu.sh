@@ -110,6 +110,12 @@ if grep -q 'bac à sable des archives : OK' "$W/services.log"; then
 else
     echo "ÉCHEC : bac à sable des archives inutilisable (toutes les archives seraient refusées)" >&2; ko=1
 fi
+# v2.6.0 : systemd n'essaie plus d'activer en clair la partition d'échange chiffrée
+if grep -q 'Failed to activate swap' "$W/erreurs.log"; then
+    echo "ÉCHEC : systemd tente d'activer la partition d'échange en clair" >&2; ko=1
+else
+    echo "OK : aucune activation en clair de la partition d'échange"
+fi
 # GRUB verrouillé : édition de la ligne du noyau protégée, démarrage sans mot de passe.
 cfg="$W/racine/boot/grub/grub.cfg"
 if grep -q '^set superusers="barbacane"' "$cfg" && grep -q '^password_pbkdf2 barbacane grub.pbkdf2' "$cfg" \

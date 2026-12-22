@@ -5,6 +5,10 @@ if [ "$1" = "purge" ]; then
     # Drop-in tmpfs de l'analyseur (généré par postinst avec les uid/gid de l'installation)
     rm -f /etc/systemd/system/barbacane-analyzer.service.d/tmpfs.conf
     rmdir /etc/systemd/system/barbacane-analyzer.service.d 2>/dev/null || true
+    # Générateur GPT de systemd, masqué par postinst (v2.6.0)
+    if [ "$(readlink /etc/systemd/system-generators/systemd-gpt-auto-generator 2>/dev/null)" = /dev/null ]; then
+        rm -f /etc/systemd/system-generators/systemd-gpt-auto-generator
+    fi
     if [ -d /run/systemd/system ]; then
         systemctl daemon-reload >/dev/null 2>&1 || true
     fi
