@@ -123,7 +123,9 @@ controler)
         for a in "${attendus[@]}"; do
             utilisateur systemctl --user is-active -q "${a%%:*}.service" || mal "${a%%:*} s'est arrêté"
         done
-        timeout 60 /usr/local/sbin/barbacane-registre supervision >/dev/null || mal "registre des bornes illisible"
+        # Code 3 : registre lu, mais une borne est en alerte (éteinte, par exemple) : pas un défaut du serveur.
+        r=0; timeout 60 /usr/local/sbin/barbacane-registre supervision >/dev/null || r=$?
+        [ "$r" = 0 ] || [ "$r" = 3 ] || mal "registre des bornes illisible (code $r)"
     fi
     A=$H/etat/registre/audit.jsonl
     if [ -s "$A" ]; then
