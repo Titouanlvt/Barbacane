@@ -197,6 +197,11 @@ Ajouts hors code : `docs/`, `.github/workflows/ci.yml` et `iso.yml`, les copies 
   présente, la partition qui démarre au secteur 0 (ou une partition ajoutée couvrant le
   périphérique) est déclarée ISO9660. La borne choisit la plus grande partition lisible : l'ISO.
 - Test : `tests/proxmox/preuve.sh`, étape `reel` (scénario `etcher`).
+- Limite connue (22/12/2026, présente depuis cet écart) : un formatage n'efface pas toujours les descripteurs
+  d'une ISO copiée auparavant (octets 0x8000 à 0x9000, avant la première partition). La clé reformatée est
+  alors encore lue comme une ISO : au mieux l'analyse s'arrête sur une erreur (« invalid volume descriptor »,
+  rien n'est copié ni effacé), au pire l'ancien contenu est lu à la place du nouveau. Contournement : remettre à
+  zéro le début de la clé avant de la formater. À corriger en 2.7.0 (distinguer une ISO hybride d'un reste d'ISO).
 
 ### 8. Envoi à l'analyseur coupé au bout de 30 s (`usbsas-net/src/lib.rs`)
 - Constat (Dell OptiPlex 7090, puis campagne du 16/11/2026 sur une clé de 4,9 Go) : « Remote server

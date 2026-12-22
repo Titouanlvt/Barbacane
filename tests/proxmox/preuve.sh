@@ -179,7 +179,9 @@ partition() { lsblk -lnpo NAME,TYPE "$1" | awk '$2 == "part" { print $1; exit }'
 # FAT32 d'une seule partition (taille facultative, ex. +300M) ; monte sur $T/m
 formater() {
     local d; d=$(disque "$1")
-    wipefs -qa "$d"; echo "${2:+size=$2,}type=c" | sfdisk -q "$d"; sleep 2; partprobe "$d" 2>/dev/null || true; sleep 1
+    # wipefs n'efface que le premier descripteur ISO 9660 : le reste d'une ISO copiée avant sur la clé la
+    # faisait encore lire comme une ISO (limite connue, docs/noyau/ecarts.md n° 7).
+    wipefs -qa "$d"; dd if=/dev/zero of="$d" bs=1M count=1 conv=fsync status=none; echo "${2:+size=$2,}type=c" | sfdisk -q "$d"; sleep 2; partprobe "$d" 2>/dev/null || true; sleep 1
     ! est_virt "$1" || { partx -u "$d" 2>/dev/null || true; sleep 1; }
     # La partition d'un périphérique loop apparaît parfois en retard : jusqu'à 10 s, puis partx -a
     local i p=''
