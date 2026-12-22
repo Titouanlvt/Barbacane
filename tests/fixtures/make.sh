@@ -70,3 +70,16 @@ with zipfile.ZipFile("noms-pieges.zip", "w") as z:
     z.writestr("dossier/Casse.txt", "1")
     z.writestr("dossier/casse.txt", "2")
 PY
+
+# Contenu que 7-Zip ne sait pas lire (méthode de compression 77) : jamais accepté, quel que soit le nom
+python3 -I - <<'PY'
+import struct, zipfile
+for sortie, nom in (("illisible.zip", "a.bin"), ("illisible-nom.zip", "Dangerous link.bin")):
+    with zipfile.ZipFile(sortie, "w") as z:
+        z.writestr(nom, "contenu non analysable")
+        z.writestr("sain.txt", "sain")
+    b = bytearray(open(sortie, "rb").read())
+    struct.pack_into("<H", b, b.find(b"PK\x03\x04") + 8, 77)
+    struct.pack_into("<H", b, b.find(b"PK\x01\x02") + 10, 77)
+    open(sortie, "wb").write(b)
+PY

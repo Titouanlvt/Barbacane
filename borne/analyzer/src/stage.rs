@@ -143,10 +143,28 @@ fn safe_rel(p: &str) -> Result<PathBuf> {
     Ok(out)
 }
 
+/// Nom déjà pris dans l'arbre de sortie.
+struct Pris {
+    nom: String,
+    dossier: bool,
+    /// Prochain numéro à essayer : « nom (k).ext » pour un fichier, « nom.ext (k) » pour un dossier
+    suivant: [u64; 2],
+}
+
+impl Pris {
+    fn new(nom: &str, dossier: bool) -> Self {
+        Pris {
+            nom: nom.to_string(),
+            dossier,
+            suivant: [2; 2],
+        }
+    }
+}
+
 /// Nom final sans collision de casse (exFAT) : un dossier déjà vu sous une
 /// autre casse est réutilisé, un fichier en collision est renommé `nom (2).ext`.
-/// `taken` : chemin en minuscules → (nom réel, est un dossier).
-fn unique(rel: PathBuf, taken: &mut HashMap<String, (String, bool)>) -> PathBuf {
+/// `taken` : chemin en minuscules → nom déjà pris.
+fn unique(rel: PathBuf, taken: &mut HashMap<String, Pris>) -> PathBuf {
     let comps: Vec<String> = rel
         .components()
         .map(|c| c.as_os_str().to_string_lossy().into_owned())
@@ -157,21 +175,27 @@ fn unique(rel: PathBuf, taken: &mut HashMap<String, (String, bool)>) -> PathBuf 
         let key = |n: &str| cur.join(n).to_string_lossy().to_lowercase();
         let mut name = c.clone();
         match taken.get(&key(&name)) {
-            Some((real, true)) if is_dir => name = real.clone(),
-            Some(_) => {
+            Some(p) if p.dossier && is_dir => name = p.nom.clone(),
+            Some(p) => {
+                // Reprend au dernier numéro essayé : sans cela, une clé portant des milliers de noms
+                // qui ne diffèrent que par la casse occuperait la borne pendant des heures.
+                let mut k = p.suivant[usize::from(is_dir)];
+                let pris = key(&name);
                 let (stem, ext) = match name.rfind('.') {
                     Some(k) if k > 0 && !is_dir => (name[..k].to_string(), name[k..].to_string()),
                     _ => (name.clone(), String::new()),
                 };
-                let mut k = 2;
                 while taken.contains_key(&key(&name)) {
                     name = format!("{stem} ({k}){ext}");
                     k += 1;
                 }
-                taken.insert(key(&name), (name.clone(), is_dir));
+                if let Some(p) = taken.get_mut(&pris) {
+                    p.suivant[usize::from(is_dir)] = k;
+                }
+                taken.insert(key(&name), Pris::new(&name, is_dir));
             }
             None => {
-                taken.insert(key(&name), (name.clone(), is_dir));
+                taken.insert(key(&name), Pris::new(&name, is_dir));
             }
         }
         cur.push(&name);
@@ -227,5 +251,21 @@ mod tests {
             unique("a/X.txt/z".into(), &mut t),
             PathBuf::from("a/X.txt (2)/z")
         );
+    }
+
+    /// 2^14 noms ne différant que par la casse : quelques millisecondes, pas des minutes.
+    #[test]
+    fn milliers_de_collisions() {
+        let mut t = HashMap::new();
+        let debut = std::time::Instant::now();
+        let mut vus = std::collections::HashSet::new();
+        for i in 0..1u32 << 14 {
+            let nom: String = (0..14)
+                .map(|b| if i >> b & 1 == 1 { 'A' } else { 'a' })
+                .collect();
+            let n = unique(nom.into(), &mut t);
+            assert!(vus.insert(n.to_string_lossy().to_lowercase()));
+        }
+        assert!(debut.elapsed() < std::time::Duration::from_secs(10));
     }
 }
