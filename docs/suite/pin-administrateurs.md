@@ -160,4 +160,4 @@ Preuve : `tests/serveur/migration-v260.sh` (vrais binaires 2.4.0 et 2.6.0 sur le
 | `barbacane-admind` `tests::pin_nominatif_*` | transition, passage définitif au mode nominatif, ancien PIN refusé, actions au nom de l'administrateur, révocation, cache plus ancien ignoré, cache périmé, verrous par administrateur et global, aucun PIN écrit |
 | `tests/serveur/migration-v260.sh` | migration 2.4.0 → 2.6.0 (serveur et borne, vrais binaires) |
 | `tests/serveur/qemu-pins.sh` (banc serveur QEMU) | ISO serveur installée, TPM : Console, distribution, retrait et désactivation propagés, audit nominatif |
-| `tests/iso/qemu-en-ligne.sh` avec `PINS_ESSAI` (banc borne QEMU) | borne en ligne installée : transition, ancien PIN refusé, PIN nominatifs, PIN révoqué refusé, verrouillage, actions au journal du serveur |
+| `tests/iso/qemu-chiffrement.sh` avec `PINS_ESSAI` (banc borne QEMU) | borne en ligne installée : transition, ancien PIN refusé, PIN nominatifs, PIN révoqué refusé, verrouillage, actions au journal du serveur |

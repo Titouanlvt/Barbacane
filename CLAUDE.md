@@ -96,7 +96,7 @@ Un seul workspace Cargo ; `.cargo/config.toml` fait pointer `USBSAS_BIN_PATH` su
 - v2.6.0 : borne EN LIGNE = PIN nominatifs (cache `pins-administrateurs.json` de l'agent, mode
   `transition` puis `nominatif` définitif, marque `pins-nominatifs` dans l'état d'admind) ; borne hors
   ligne = PIN partagé v1. Audit schéma 4 (`administration_borne`). Bancs : `migration-v260.sh`,
-  `qemu-pins.sh` (banc serveur), `qemu-en-ligne.sh` avec `PINS_ESSAI` (exemple `pins-essai`).
+  `qemu-pins.sh` (banc serveur), `tests/iso/qemu-chiffrement.sh` avec `PINS_ESSAI` (exemple `pins-essai`).
 - Banc serveur v2.3.0 : `MDP_ADMIN=…` active `tests/serveur/qemu-journal.sh` (console série en root,
   horloge de la VM avancée, collecteur Syslog de test sur l'hôte du banc via guestfwd 10.0.3.100).
 - Noyau usbsas 0.3.5 (v2.5.1, base amont `ca019d5`) : crate et binaire `usbsas` (ex-`usbsas-usbsas`),
