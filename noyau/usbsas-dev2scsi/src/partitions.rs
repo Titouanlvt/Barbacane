@@ -215,6 +215,33 @@ fn is_iso9660(dev: &impl ReadAt, block_size: u64, dev_size: u64, start: u64) -> 
     ISO_MAGIC == &data[0x1..0x6] || ISO_MAGIC == &data[0x801..0x806]
 }
 
+/// Barbacane (écart n° 7) : l'ISO 9660 au secteur 0 porte-t-elle le contenu du périphérique, à côté
+/// des partitions de la table ? Non pour un reste d'ISO sur une clé reformatée : premier descripteur
+/// effacé, ou système de fichiers reconnu qui commence dans le volume ISO et finit après lui (les
+/// partitions d'une ISO hybride sont soit dans le volume, soit ajoutées à sa suite).
+fn iso_hybride(
+    dev: &impl ReadAt,
+    block_size: u64,
+    dev_size: u64,
+    partitions: &[PartitionInfo],
+) -> bool {
+    let premier = ISO_DESCRIPTORS_OFFSET / block_size;
+    let skip = (ISO_DESCRIPTORS_OFFSET % block_size) as usize;
+    let count = (skip as u64 + 84).div_ceil(block_size);
+    let Ok(data) = read_sectors(dev, block_size, dev_size, premier, count) else {
+        return false;
+    };
+    let pvd = &data[skip..];
+    if &pvd[..6] != b"\x01CD001" {
+        return false;
+    }
+    let fin_iso = u64::from(LittleEndian::read_u32(&pvd[80..84])) * 2048;
+    !partitions.iter().any(|p| {
+        let debut = p.start.saturating_mul(block_size);
+        p.type_str != "Unknown" && debut < fin_iso && debut.saturating_add(p.size) > fin_iso
+    })
+}
+
 /// List partitions (MBR or GPT) and detect their file system and label. A
 /// device without partition table is a single partition. Returns an error
 /// if no supported file system is found.
@@ -257,9 +284,9 @@ pub fn list(dev: &impl ReadAt, block_size: u32, dev_size: u64) -> Result<Vec<Par
     // « mode DD », dd). Sa table MBR/GPT ne déclare qu'une partition EFI (FAT) reconnue ;
     // le système ISO 9660, qui porte tout le contenu, couvre le périphérique depuis le
     // secteur 0. Sans ce test, seule la partition EFI était lue (3 fichiers sur 1 011).
-    // (détection amont `is_iso9660`, au secteur 0 du périphérique)
+    // Un reste d'ISO sur une clé reformatée n'est pas retenu (voir `iso_hybride`).
     if !(partitions.len() == 1 && partitions[0].ptype == 0)
-        && is_iso9660(dev, block_size, dev_size, 0)
+        && iso_hybride(dev, block_size, dev_size, &partitions)
     {
         // Une partition déclarée à partir du secteur 0 (isohybrid) est l'ISO elle-même.
         if let Some(p) = partitions.iter_mut().find(|p| p.start == 0) {

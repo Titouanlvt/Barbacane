@@ -956,3 +956,41 @@ fn iso_hybride_listee_avant_sa_partition_efi() {
     assert_eq!(parts[0].type_str, "ISO9660");
     assert_eq!(parts[1].type_str, "FAT");
 }
+
+/// Barbacane (écart n° 7) : clé où une ISO avait été copiée, puis reformatée (partition FAT à 1 Mio
+/// jusqu'à la fin de la clé) : les descripteurs de l'ISO restent avant la partition.
+#[test]
+fn reste_d_iso_sur_cle_reformatee_ignore() {
+    let cle = || {
+        let mut img = Img::new(8 * MIB);
+        img.mbr(&[(0x0C, 2048, 14336)])
+            .fat32(2048 * SECTOR, b"CLE        ")
+            .iso(0)
+            .put_u32(0x8000 + 80, 2 * MIB as u32 / 2048);
+        img
+    };
+    // descripteurs intacts (formatage sous Windows)
+    let parts = list(&cle().build()).unwrap();
+    assert_eq!(parts.len(), 1);
+    assert_eq!((parts[0].type_str.as_str(), parts[0].start), ("FAT", 2048));
+
+    // premier descripteur effacé seulement (wipefs)
+    let parts = list(&cle().put(0x8001, &[0; 5]).build()).unwrap();
+    assert_eq!(parts.len(), 1);
+    assert_eq!(parts[0].type_str, "FAT");
+}
+
+/// Barbacane (écart n° 7) : ISO hybride avec sa partition EFI dans le volume et une partition
+/// ajoutée à sa suite (persistance) : l'ISO reste listée en premier.
+#[test]
+fn iso_hybride_avec_partition_ajoutee() {
+    let mut img = Img::new(8 * MIB);
+    img.mbr(&[(0x00, 0, 8192), (0xEF, 2048, 2048), (0x0C, 8192, 8192)])
+        .fat16(2048 * SECTOR, b"EFI        ")
+        .fat32(8192 * SECTOR, b"PERSISTANCE")
+        .iso(0)
+        .put_u32(0x8000 + 80, 4 * MIB as u32 / 2048);
+    let parts = list(&img.build()).unwrap();
+    assert_eq!((parts[0].type_str.as_str(), parts[0].start), ("ISO9660", 0));
+    assert_eq!(parts[0].size, 8 * MIB as u64);
+}
