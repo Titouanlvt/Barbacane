@@ -23,6 +23,7 @@ dangereux vers la sortie), **élevé** (compromission de la borne avec un geste 
 | S-08 | faible | Fichiers sains de la dernière session conservés sur disque jusqu'à la suivante | corrigé (v2.5.0) |
 | S-09 | moyen | Archive en partie illisible acceptée | **corrigé** |
 | S-10 | faible | Clé conçue pour bloquer la borne ou tromper le rapport | **corrigé** |
+| S-11 | faible | Données cachées dans un lien ou un dossier d'une archive | **corrigé** |
 
 Aucun constat critique. Le constat élevé est corrigé (commit et tests) ; S-01, classé élevé au départ puis
 ramené à moyen après essai (voir ci-dessous), est corrigé aussi.
@@ -130,6 +131,15 @@ ramené à moyen après essai (voir ci-dessous), est corrigé aussi.
   (`borne/parcours`, `borne/optique`).
 - Saut de ligne ou marque de sens d'écriture dans un nom : fausse ligne ou nom trompeur dans le
   rapport ; ces caractères y sont remplacés par « � ».
+
+### S-11 — faible — Données cachées dans un lien ou un dossier d'une archive (corrigé)
+- Dans un zip ou un 7z, une entrée marquée « lien symbolique » ou « dossier » peut porter des données
+  quelconques. 7-Zip ne les écrit pas : l'analyse fichier par fichier (YARA) ne les voyait pas, alors
+  qu'un outil qui ignore la marque peut les extraire. ClamAV, qui lit aussi l'archive entière, voyait celles des liens.
+- **Corrigé** (`Extractor::liens`, `borne/analyzer/src/extract.rs`) : le contenu brut des liens est
+  analysé comme un fichier ; un lien contenant des caractères de contrôle ou un dossier portant des
+  données est refusé. Tests : `lien-*.zip`, `dossier-donnees.zip` (`borne/analyzer/tests/archives.rs`).
+- Reste : liens Unix d'un RAR4 et points d'analyse Windows, non relus.
 
 ## Points vérifiés sans constat
 

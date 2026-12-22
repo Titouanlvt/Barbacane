@@ -386,6 +386,7 @@ impl Scanner<'_> {
             return refuse(node, format!("erreur interne : {err}"));
         }
         let remaining = l.max_total_size - budget.size;
+        let dangerous_names = listing.dangerous_names;
         match self.extractor.extract(
             &local,
             &out,
@@ -443,6 +444,14 @@ impl Scanner<'_> {
                 ),
             );
         }
+        let liens =
+            match self
+                .extractor
+                .liens(&local, password.as_deref().map(|s| s.as_str()), listing)
+            {
+                Ok(l) => l,
+                Err(err) => return refuse(node, format!("archive illisible : {err}")),
+            };
         budget.files += found.len() as u64;
         budget.size += real_size;
         let parent = node.entry.path.clone();
@@ -482,11 +491,13 @@ impl Scanner<'_> {
             };
             node.children.push(child);
         }
+        node.children
+            .extend(self.liens_refuses(liens, &parent, depth + 1, budget));
         if let Some(c) = node.children.iter().find(|c| c.limit) {
             let reason = c.entry.reason.clone();
             return over_limit(node, reason);
         }
-        if listing.dangerous_names && node.entry.verdict == Verdict::Clean {
+        if dangerous_names && node.entry.verdict == Verdict::Clean {
             node.entry.verdict = Verdict::Dirty;
             node.entry.reason =
                 "archive contenant des chemins dangereux (les fichiers sains sont extraits)".into();
@@ -503,6 +514,41 @@ impl Scanner<'_> {
                         .into();
             }
         }
+    }
+
+    /// Analyse le contenu brut des liens symboliques ; ne rend que les refusés : un lien sain n'a pas
+    /// de ligne au rapport.
+    fn liens_refuses(
+        &self,
+        liens: Vec<(String, Vec<u8>)>,
+        parent: &str,
+        depth: u32,
+        budget: &mut Budget,
+    ) -> Vec<Node> {
+        let mut refuses = Vec::new();
+        for (rel, contenu) in liens {
+            let local = self.work.join("x").join(uuid::Uuid::new_v4().to_string());
+            let ecrit = std::fs::write(&local, &contenu);
+            let mut n = self.node(
+                &local,
+                format!("{parent}/{rel}"),
+                Some(parent.to_string()),
+                depth,
+                budget,
+            );
+            let _ = std::fs::remove_file(&local);
+            // Un chemin ne contient ni octet nul ni saut de ligne : ce sont des données.
+            if n.entry.verdict == Verdict::Clean
+                && (ecrit.is_err() || contenu.iter().any(u8::is_ascii_control))
+            {
+                n.entry.verdict = Verdict::Dirty;
+                n.entry.reason = "lien symbolique contenant des données : non copié".into();
+            }
+            if n.entry.verdict == Verdict::Dirty {
+                refuses.push(n);
+            }
+        }
+        refuses
     }
 
     fn ask_password(
@@ -583,8 +629,8 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<Found>) -> std::io::Result<()> {
         }
         let problem = if md.file_type().is_symlink() {
             // Lien symbolique d'une archive (paquets Debian, initrd, micrologiciels) : jamais suivi
-            // ni copié séparément ; l'archive conservée le garde tel quel, comme l'original. Il ne
-            // contient aucune donnée à analyser : sans effet sur le verdict.
+            // ni copié séparément ; l'archive conservée le garde tel quel, comme l'original. Ceux d'un
+            // zip ou d'un 7z, qui peuvent porter des données, sont analysés par `liens_refuses`.
             log::debug!(
                 "lien ignoré : {rel} → {}",
                 std::fs::read_link(&p).unwrap_or_default().display()

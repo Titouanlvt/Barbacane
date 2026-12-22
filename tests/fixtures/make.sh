@@ -100,3 +100,23 @@ archive("liens.tar", ("man/a.gz.txt", b"sain", ""), ("man/b", b"", "a.gz.txt"), 
         ("autre/d", b"", "../man/a.gz.txt"))
 archive("fichier-via-lien.tar", ("reel/sain.txt", b"sain", ""), ("l", b"", "reel"), ("l/cache.txt", b"cache", ""))
 PY
+
+# Zip et 7z : vrais liens acceptés ; données cachées dans une entrée marquée « lien » ou « dossier » refusées.
+mkdir -p "$T/liens/d" && cp "$T/sain.txt" "$T/liens/d/"
+ln -s ../d/sain.txt "$T/liens/d/remonte" && ln -s d "$T/liens/dossier" && ln -s dossier/sain.txt "$T/liens/via é"
+ln -s /etc/hostname "$T/liens/absolu"
+(cd "$T/liens" && zip -q -X -y -r ../liens.zip . && 7z a -bd -y -snl ../liens.7z . >/dev/null)
+mv "$T/liens.zip" "$T/liens.7z" .
+python3 -I - <<'PY'
+import zipfile
+for sortie, mode, contenu in (("lien-yara.zip", 0o120777, b"rem BARBACANE-YARA-TEST"),
+                              ("lien-nul.zip", 0o120777, b"d/x\0MZ cache"),
+                              ("lien-remonte.zip", 0o120777, b"../BARBACANE-YARA-TEST"),
+                              ("dossier-donnees.zip", 0o40755, b"rem BARBACANE-YARA-TEST")):
+    with zipfile.ZipFile(sortie, "w") as z:
+        i = zipfile.ZipInfo("x.bat")
+        i.create_system, i.external_attr = 3, mode << 16
+        # compressé : sinon YARA voit déjà les données dans le zip brut
+        z.writestr(i, contenu, zipfile.ZIP_DEFLATED)
+        z.writestr("sain.txt", "sain")
+PY

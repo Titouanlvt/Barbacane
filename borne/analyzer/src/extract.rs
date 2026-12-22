@@ -6,7 +6,7 @@ use anyhow::{Result, bail};
 use std::io::Read;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{ChildStdout, Command, Stdio};
 use std::time::{Duration, Instant};
 
 /// Reconnaît un conteneur à ses octets magiques (jamais à l'extension).
@@ -83,6 +83,94 @@ pub struct Listing {
     pub unpacked_size: u64,
     /// Chemins absolus ou remontant d'un niveau (traversée de répertoire)
     pub dangerous_names: bool,
+    /// Zip ou 7z : chaque entrée qui a un contenu, dans l'ordre (voir [`Extractor::liens`])
+    pub contenus: Vec<Contenu>,
+}
+
+/// Entrée d'un zip ou d'un 7z ; un dossier n'y figure que s'il annonce des données.
+#[derive(Debug, Default, PartialEq)]
+pub struct Contenu {
+    pub chemin: String,
+    pub taille: u64,
+    /// Lien symbolique ou dossier : 7-Zip n'écrit pas ses données
+    pub lien: bool,
+}
+
+/// À partir de cette taille, 7-Zip écrit un « lien symbolique » comme un fichier ordinaire, analysé
+/// comme tel (`k_LinkDataSize_LIMIT`).
+const LIEN_MAX: u64 = 1 << 12;
+
+/// Contenus annoncés par `7z l -slt`. Vide si l'archive n'est ni un zip ni un 7z, seuls formats où un
+/// lien est une entrée ordinaire avec une marque que d'autres outils ignorent.
+/// Première valeur gardée pour chaque champ : un commentaire (toujours en dernier) peut en imiter.
+fn contenus(sortie: &str) -> Vec<Contenu> {
+    let mut lignes = sortie.lines();
+    if !matches!(
+        lignes.by_ref().find_map(|l| l.strip_prefix("Type = ")),
+        Some("zip" | "7z")
+    ) {
+        return Vec::new();
+    }
+    let mut v: Vec<(Contenu, bool)> = Vec::new();
+    let (mut taille, mut attributs) = (false, false);
+    for l in lignes.skip_while(|l| !l.starts_with("----------")) {
+        if let Some(p) = l.strip_prefix("Path = ") {
+            let c = Contenu {
+                chemin: p.to_string(),
+                ..Default::default()
+            };
+            v.push((c, false));
+            (taille, attributs) = (false, false);
+            continue;
+        }
+        let Some((c, dossier)) = v.last_mut() else {
+            continue;
+        };
+        if let Some(t) = l.strip_prefix("Size = ")
+            && !taille
+        {
+            c.taille = t.trim().parse().unwrap_or(0);
+            taille = true;
+        } else if let Some(a) = l.strip_prefix("Attributes = ")
+            && !attributs
+        {
+            // « A lrwxrwxrwx », « RD drwxr-xr-x », «  -rw-r--r-- »
+            *dossier = a.split_whitespace().next().is_some_and(|m| m.contains('D'));
+            c.lien = *dossier || a.split_whitespace().any(|m| m.starts_with('l'));
+            attributs = true;
+        }
+    }
+    v.retain(|(c, dossier)| !dossier || c.taille > 0);
+    v.into_iter().map(|(c, _)| c).collect()
+}
+
+/// Garde de `r` le contenu des liens de moins de [`LIEN_MAX`] octets. Erreur si `r` n'est pas
+/// exactement la suite des contenus annoncés : on ne saurait plus lequel est un lien. C'est aussi le
+/// cas d'un dossier portant des données, que 7-Zip omet : l'archive est refusée.
+fn lire_liens(mut r: impl Read, contenus: &[Contenu]) -> Result<Vec<(String, Vec<u8>)>> {
+    let mut v = Vec::new();
+    let mut total = 0;
+    for c in contenus {
+        let mut e = r.by_ref().take(c.taille);
+        if c.lien && c.taille > 0 && c.taille < LIEN_MAX {
+            total += c.taille;
+            if total > MESSAGES_MAX {
+                bail!("trop de liens symboliques");
+            }
+            let mut b = Vec::new();
+            e.read_to_end(&mut b)?;
+            v.push((c.chemin.clone(), b));
+        } else {
+            std::io::copy(&mut e, &mut std::io::sink())?;
+        }
+        if e.limit() != 0 {
+            bail!("données cachées dans un lien ou un dossier");
+        }
+    }
+    if r.read(&mut [0])? != 0 {
+        bail!("données cachées dans un lien ou un dossier");
+    }
+    Ok(v)
 }
 
 /// Lignes « ERROR: Dangerous link … was ignored : CHEMIN : CIBLE » de 7-Zip ([`LIENS_IGNORES`]).
@@ -146,7 +234,10 @@ impl Extractor {
     pub fn list(&self, archive: &Path, password: Option<&str>) -> Result<(Outcome, Listing)> {
         let out = tempfile::tempdir()?;
         let (outcome, stdout) = self.run(archive, out.path(), "l", password, u64::MAX)?;
-        let mut listing = Listing::default();
+        let mut listing = Listing {
+            contenus: contenus(&stdout),
+            ..Default::default()
+        };
         let mut in_entries = false;
         for line in stdout.lines() {
             if line.starts_with("----------") {
@@ -184,6 +275,34 @@ impl Extractor {
         Ok(self.run(archive, out, "x", password, max_file_size)?.0)
     }
 
+    /// Contenu brut des liens symboliques d'un zip ou d'un 7z (chemin affiché, octets).
+    ///
+    /// Un tel lien est une entrée ordinaire portant une marque : 7-Zip en fait un lien, coupé au
+    /// premier octet nul, mais un outil qui ignore la marque écrit un fichier avec tout le contenu.
+    /// Il est donc relu ici pour être analysé. Toute l'archive est relue (`-so`), plutôt que les liens
+    /// désignés par leur nom : 7-Zip affiche certains noms transformés, un autre fichier pourrait
+    /// être lu à la place.
+    pub fn liens(
+        &self,
+        archive: &Path,
+        password: Option<&str>,
+        listing: Listing,
+    ) -> Result<Vec<(String, Vec<u8>)>> {
+        if !listing.contenus.iter().any(|c| c.lien) {
+            return Ok(Vec::new());
+        }
+        let out = tempfile::tempdir()?;
+        let (code, liens, stderr) =
+            self.lancer(archive, out.path(), "so", password, u64::MAX, move |so| {
+                lire_liens(so, &listing.contenus)
+            })?;
+        let liens = liens.unwrap_or_else(|| bail!("données cachées dans un lien ou un dossier"))?;
+        match interpreter(code, &stderr)? {
+            Outcome::Ok => Ok(liens),
+            _ => bail!("données cachées dans un lien ou un dossier"),
+        }
+    }
+
     fn run(
         &self,
         archive: &Path,
@@ -192,6 +311,26 @@ impl Extractor {
         password: Option<&str>,
         fsize: u64,
     ) -> Result<(Outcome, String)> {
+        let (code, stdout, stderr) = self.lancer(archive, out, verb, password, fsize, |so| {
+            lire_borne(so, MESSAGES_MAX)
+        })?;
+        let Some((stdout, false)) = stdout else {
+            bail!("trop de messages à l'extraction");
+        };
+        Ok((interpreter(code, &format!("{stdout}\n{stderr}"))?, stdout))
+    }
+
+    /// Lance 7-Zip ; sa sortie standard est confiée à `lire` (`None` : fil de lecture en échec).
+    /// Rend aussi le code de sortie et les messages d'erreur.
+    fn lancer<T: Send + 'static>(
+        &self,
+        archive: &Path,
+        out: &Path,
+        verb: &str,
+        password: Option<&str>,
+        fsize: u64,
+        lire: impl FnOnce(ChildStdout) -> T + Send + 'static,
+    ) -> Result<(Option<i32>, Option<T>, String)> {
         let name = sanitize_basename(archive);
         let inner = format!("/in/{name}");
         // Toujours fournir -p : 7-Zip ne doit jamais attendre une saisie.
@@ -199,6 +338,7 @@ impl Extractor {
         let pw = format!("-p{}", password.unwrap_or(""));
         let args7: Vec<&str> = match verb {
             "l" => vec!["l", "-slt", "-bd", "-y", &pw, &inner],
+            "so" => vec!["x", "-so", "-bd", "-y", &pw, &inner],
             _ => vec!["x", "-bd", "-y", &pw, "-o/out", &inner],
         };
         let mut cmd = match &self.bwrap {
@@ -276,7 +416,7 @@ impl Extractor {
         // Lecture des sorties dans des fils dédiés pour ne pas bloquer 7-Zip.
         let so = child.stdout.take().unwrap();
         let se = child.stderr.take().unwrap();
-        let t_out = std::thread::spawn(move || lire_borne(so, MESSAGES_MAX));
+        let t_out = std::thread::spawn(move || lire(so));
         let t_err = std::thread::spawn(move || lire_borne(se, MESSAGES_MAX));
         let start = Instant::now();
         let status = loop {
@@ -290,15 +430,13 @@ impl Extractor {
             }
             std::thread::sleep(Duration::from_millis(20));
         };
+        let sortie = t_out.join().ok();
         // Fil de lecture en échec : sortie inconnue, comme une sortie coupée.
-        let inconnue = |_| (String::new(), true);
-        let (stdout, coupe_out) = t_out.join().unwrap_or_else(inconnue);
-        let (stderr, coupe_err) = t_err.join().unwrap_or_else(inconnue);
+        let (stderr, coupe) = t_err.join().unwrap_or_else(|_| (String::new(), true));
         // Une erreur noyée derrière des milliers de messages sans danger ne doit pas passer inaperçue.
-        if coupe_out || coupe_err {
+        if coupe {
             bail!("trop de messages à l'extraction");
         }
-        let all = format!("{stdout}\n{stderr}");
         use std::os::unix::process::ExitStatusExt;
         if let Some(sig) = status.signal() {
             bail!(match sig {
@@ -311,7 +449,7 @@ impl Extractor {
         if let Some(l) = stderr.lines().find(|l| l.starts_with("bwrap:")) {
             bail!("bac à sable indisponible ({l})");
         }
-        Ok((interpreter(status.code(), &all)?, stdout))
+        Ok((status.code(), sortie, stderr))
     }
 }
 
@@ -430,6 +568,30 @@ mod tests {
             liens_ignores("ERROR: Dangerous link path was ignored : ./a/b.bin : ../c/b.bin\n"),
             vec![("./a/b.bin".to_string(), "../c/b.bin".to_string())]
         );
+    }
+
+    #[test]
+    fn liens_releves_dans_le_listage() {
+        let l = "Path = a.zip\nType = zip\nComment = z\nType = tar\n\n----------\n\
+                 Path = d\nFolder = +\nSize = 0\nAttributes = RD drwxr-xr-x\n\n\
+                 Path = x\nSize = 3\nAttributes =  lrwxrwxrwx\nComment = a\nSize = 0\nAttributes = -\n\n\
+                 Path = y\nSize = 2\nAttributes = A -rw-r--r--\n";
+        let c = contenus(l);
+        let attendu = [("x", 3, true), ("y", 2, false)].map(|(p, taille, lien)| Contenu {
+            chemin: p.into(),
+            taille,
+            lien,
+        });
+        assert_eq!(c, attendu);
+        assert!(contenus(&l.replacen("zip\n", "tar\n", 2)).is_empty());
+        assert_eq!(
+            lire_liens(&b"MZ\0ok"[..], &c).unwrap(),
+            [("x".to_string(), b"MZ\0".to_vec())]
+        );
+        let d = contenus(&l.replacen("Size = 0", "Size = 5", 1));
+        assert!(d.len() == 3 && lire_liens(&b"MZ\0ok"[..], &d).is_err());
+        // Plus ou moins d'octets qu'annoncé
+        assert!(lire_liens(&b"MZ\0o"[..], &c).is_err() && lire_liens(&b"MZ\0okk"[..], &c).is_err());
     }
 
     #[test]

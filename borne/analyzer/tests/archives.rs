@@ -252,6 +252,8 @@ fn archives() {
         "chiffre-bon.zip",
         "chiffre-entetes.7z",
         "liens.tar",
+        "liens.zip",
+        "liens.7z",
     ] {
         assert_eq!(st(f), "CLEAN", "{f}");
     }
@@ -276,6 +278,10 @@ fn archives() {
         "illisible.zip",
         "illisible-nom.zip",
         "fichier-via-lien.tar",
+        "lien-yara.zip",
+        "lien-nul.zip",
+        "lien-remonte.zip",
+        "dossier-donnees.zip",
     ] {
         assert_eq!(st(f), "DIRTY", "{f}");
     }
@@ -324,6 +330,12 @@ fn archives() {
     );
     assert!(reason("chiffre-abandon.zip").contains("abandonnée"));
     assert!(reason("chiffre-sans.zip").contains("aucun mot de passe"));
+    assert_eq!(entry("lien-yara.zip/x.bat")["engine"], "YARA");
+    assert!(reason("lien-nul.zip/x.bat").contains("données"));
+    assert_eq!(
+        entry("lien-nul.zip/sain.txt")["output"],
+        "lien-nul.zip.extrait/sain.txt"
+    );
     assert!(reason("bombe-ratio.zip").contains("compression"));
     assert!(
         reason("bombe-recursive.zip").contains("imbriquée"),
