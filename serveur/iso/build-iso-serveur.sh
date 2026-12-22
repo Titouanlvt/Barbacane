@@ -371,6 +371,7 @@ if [ -n "$PKI_TEST" ]; then
     attention "ISO de TEST : PKI de test embarquée (jamais en production)"
 fi
 [ -z "$CLE_MAJ" ] || cp "$CLE_MAJ" "$B/cle-maj-bornes.pub"
+install -m 755 "$REPO/serveur/maj/barbacane-amorcer-maj" "$B/amorcer-maj.sh"
 [ -z "$CLE_MAJ_SRV" ] || cp "$CLE_MAJ_SRV" "$B/cle-maj-serveur.pub"
 # Mot de passe root de l'installateur et phrase de passe TEMPORAIRE du disque : aléatoires,
 # jamais conservés ; la phrase est effacée du disque en fin d'installation (TPM + clé de secours).

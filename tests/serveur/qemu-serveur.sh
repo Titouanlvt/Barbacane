@@ -15,6 +15,8 @@
 #            la passerelle doit être « en attente de PKI » (condition non remplie, pas d'échec).
 #     MDP_WEB fichier du mot de passe du compte web admin-01 (--mdp-web à la construction) : connexion
 #            complète à l'interface web (sinon : page de connexion seulement).
+#   v2.7.0 (MAJ_ISO=ISO 2.7.0 de banc, avec MDP_ADMIN ; ISO = serveur 2.6.0) : tests/serveur/qemu-maj.sh :
+#            mises à jour signées et retour arrière, à la place des parcours suivants.
 #   v2.5.0 (avec MDP_ADMIN et AGENT=binaire barbacane-agent) : tests/serveur/qemu-secours.sh : clé
 #            de secours d'une borne de test, remise par double validation dans la Console.
 #   v2.6.0 (avec MDP_ADMIN) : tests/serveur/qemu-pins.sh : PIN de borne nominatifs (Console, cache
@@ -132,9 +134,17 @@ tpm
 # Disque « support » (ext4) : sauvegardes du parcours v2.3.0.
 qemu-img create -q -f raw "$W/support.img" 128M
 mkfs.ext4 -q -F "$W/support.img"
+MAJ=()
+if [ -n "${MAJ_ISO:-}" ]; then
+    # shellcheck source=tests/serveur/qemu-maj.sh
+    . "$(dirname "$0")/qemu-maj.sh"
+    preparer_maj
+    MAJ=(-drive "file=$W/maj.img,if=none,id=maj,format=raw,readonly=on" -device virtio-blk-pci,drive=maj
+        -drive "file=$MAJ_ISO,if=none,id=majiso,format=raw,readonly=on" -device virtio-blk-pci,drive=majiso)
+fi
 qemu-system-x86_64 "${commun[@]}" "${AVEC_TPM[@]}" \
     -chardev "socket,id=serie,path=$W/serie.sock,server=on,wait=off,logfile=$W/demarrage.log" -serial chardev:serie \
-    -drive "file=$W/support.img,if=none,id=support,format=raw" -device virtio-blk-pci,drive=support \
+    -drive "file=$W/support.img,if=none,id=support,format=raw" -device virtio-blk-pci,drive=support "${MAJ[@]}" \
     -monitor "unix:$W/mon.sock,server,nowait" &
 PID=$!
 lu=0
@@ -324,7 +334,11 @@ if [ -n "$PKI" ]; then
             ok "interface web : connexion admin-01 (certificat + mot de passe Argon2id, HTTP $code) puis tableau de bord HTTP 200"
         else echec "interface web : connexion admin-01 (POST $code, tableau $code2)"; fi
         parcours_comptes
-        if [ -n "${MDP_ADMIN:-}" ]; then
+        if [ -n "${MAJ_ISO:-}" ]; then
+            # shellcheck source=tests/serveur/qemu-journal.sh
+            . "$(dirname "$0")/qemu-journal.sh" # console série et borne de test
+            parcours_maj || echec "parcours mises à jour interrompu"
+        elif [ -n "${MDP_ADMIN:-}" ]; then
             # v2.5.0 : parcours de la clé de secours, lancé par le parcours journal (borne de test).
             # shellcheck source=tests/serveur/qemu-secours.sh
             . "$(dirname "$0")/qemu-secours.sh"

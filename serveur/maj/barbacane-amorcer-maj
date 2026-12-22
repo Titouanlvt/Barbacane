@@ -1,0 +1,21 @@
+#!/bin/bash
+# Serveur 2.6.0, installé AVANT les mises à jour signées : pose l'outil de mise à jour et la clé
+# publique, à partir de l'ISO de la 2.7.0 dont l'empreinte SHA-256 vient d'être vérifiée
+# (docs/suite/maj-serveur.md). Ensuite, plus rien n'entre sans signature.
+#   mount -o ro /dev/sr0 /mnt && bash /mnt/barbacane/amorcer-maj.sh CLE.pub
+set -euo pipefail
+export LC_ALL=C.UTF-8
+[ "$(id -u)" = 0 ] || { echo "à lancer avec sudo" >&2; exit 1; }
+[ ! -e /etc/pve ] || { echo "REFUS : hôte Proxmox VE" >&2; exit 1; }
+[ -f /etc/barbacane-serveur/serveur.conf ] || { echo "pas un serveur Barbacane" >&2; exit 1; }
+# La 2.6.0 est la première à savoir dériver le poivre des bornes ; plus ancien : passer par elle.
+grep -aq poivre-pins-bornes /usr/local/sbin/barbacane-cles || { echo "serveur antérieur à la 2.6.0" >&2; exit 1; }
+[ ! -e /usr/share/barbacane-serveur/logiciel ] || { echo "ce serveur sait déjà se mettre à jour" >&2; exit 1; }
+[ -f "${1:-}" ] || { echo "usage : $0 CLE.pub" >&2; exit 1; }
+tar -xf "$(dirname "$0")/fichiers.tar" -C / --no-overwrite-dir --numeric-owner \
+    ./usr/local/sbin/barbacane-maj-serveur ./usr/share/barbacane-serveur/maj-services.sh \
+    ./etc/systemd/system/barbacane-maj-serveur-reprise.service
+systemctl daemon-reload
+systemctl enable -q barbacane-maj-serveur-reprise.service
+barbacane-maj-serveur cle "$1"
+barbacane-maj-serveur etat

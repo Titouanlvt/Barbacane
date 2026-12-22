@@ -1,0 +1,148 @@
+# shellcheck shell=bash
+# shellcheck disable=SC2015 # « test && ok || echec » : ok ne peut pas échouer
+# Parcours v2.7.0 du banc QEMU serveur : mises à jour signées et retour arrière (sourcé par
+# tests/serveur/qemu-serveur.sh, serveur 2.6.0 démarré, comptes admin-01 et admin-02 connectés) :
+#   amorçage depuis l'ISO 2.7.0, paquets altéré ou signé par une autre clé refusés, 2.6.0 → 2.7.0,
+#   anti-retour, retour à la 2.6.0, version en panne (retour automatique), coupure de courant en
+#   pleine mise à jour (reprise au démarrage), retour avec données restaurées, redémarrage final.
+#   Après chaque étape : borne de test servie, compte connecté, registre et journal d'audit intacts.
+# Variables : MAJ_ISO (ISO 2.7.0 de banc, mêmes réglages), W, PKI, MDP_WEB, MDP_ADMIN.
+# preparer_maj est appelé AVANT le démarrage de la VM (disque « maj.img »).
+
+preparer_maj() {
+    local D=$W/maj-paquets X=$W/maj-variante depot
+    depot=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+    rm -rf "$D" "$X" "$W/maj-cles"; mkdir -p "$D" "$W/maj-cles"
+    minisign -G -W -f -p "$W/maj-cles/serveur.pub" -s "$W/maj-cles/serveur.key" >/dev/null
+    minisign -G -W -f -p "$W/maj-cles/autre.pub" -s "$W/maj-cles/autre.key" >/dev/null
+    cp "$W/maj-cles/serveur.pub" "$D/cle.pub"
+    "$depot/serveur/maj/barbacane-maj-serveur-prepare" --cle "$W/maj-cles/serveur.key" --iso "$MAJ_ISO" \
+        --version 10 --donnees-lisibles 2.6.0 --sortie "$D" > "$W/maj-prepare.log" 2>&1
+    mv "$D/barbacane-serveur-10.bms" "$D/n10.bms"; mv "$D/barbacane-serveur-10.bms.minisig" "$D/n10.bms.minisig"
+    # Un octet changé au milieu, signature d'origine ; puis bonne archive, mauvaise clé.
+    cp "$D/n10.bms" "$D/altere.bms"; cp "$D/n10.bms.minisig" "$D/altere.bms.minisig"
+    python3 -I -c 'import sys; f=open(sys.argv[1],"r+b"); f.seek(5000000); o=f.read(1); f.seek(5000000); f.write(bytes([o[0]^1]))' "$D/altere.bms"
+    mkdir -p "$X/base"; tar -I zstd -xf "$D/n10.bms" -C "$X/base"; rm -rf "$X/base/debs"
+    variante 11 2.7.0 2.6.0 serveur x 'sed -i "s|^Exec=.*|Exec=/pki/absente.conf|" usr/share/barbacane-serveur/barbacane-passerelle.container' panne
+    variante 12 2.7.1 2.7.1 serveur x 'echo 2.7.1 > usr/share/barbacane-serveur/logiciel' n12
+    variante 13 2.7.0 2.6.0 autre x 'true' autrecle
+    qemu-img create -q -f raw "$W/maj.img" 8G
+    mkfs.ext4 -q -F -d "$D" "$W/maj.img"
+    rm -rf "$X" "$D"
+}
+# variante N LOGICIEL LISIBLES CLE _ COMMANDE NOM : paquet n10 modifié (sans les .deb), signé par CLE
+variante() {
+    local V="$W/maj-variante/v" F="$W/maj-variante/f"
+    rm -rf "$V" "$F"; cp -a "$W/maj-variante/base" "$V"; mkdir "$F"
+    tar -xpf "$V/fichiers.tar" -C "$F"
+    (cd "$F" && eval "$6")
+    tar --sort=name --owner=0 --group=0 --numeric-owner -cf "$V/fichiers.tar" -C "$F" .
+    python3 -I - "$V" "$1" "$2" "$3" <<'PY'
+import hashlib, json, pathlib, sys
+p = pathlib.Path(sys.argv[1]); m = json.loads((p / "manifest.json").read_text())
+m.update(version=int(sys.argv[2]), logiciel=sys.argv[3], donnees_lisibles_depuis=sys.argv[4])
+m["fichiers"] = {str(f.relative_to(p)): hashlib.sha256(f.read_bytes()).hexdigest()
+                 for f in sorted(p.rglob("*")) if f.is_file() and f.name != "manifest.json"}
+(p / "manifest.json").write_text(json.dumps(m, indent=1))
+PY
+    tar -C "$V" --owner=0 --group=0 --numeric-owner --sort=name -cf - . | zstd -q -3 -T0 -o "$W/maj-paquets/$7.bms"
+    minisign -S -s "$W/maj-cles/$4.key" -m "$W/maj-paquets/$7.bms" -t "barbacane-maj-serveur version $1" >/dev/null
+}
+
+# sain ÉTAPE LOGICIEL : le serveur rend tous ses services avec les données d'origine
+sain() {
+    local r c j="$W/cookies-maj" csrf code code2 vu=0
+    racine "barbacane-maj-serveur etat"
+    grep -q "^logiciel : $2" "$SORTIE" && ! grep -q ALERTE "$SORTIE" || echec "$1 : état : $(cat "$SORTIE")"
+    for _ in $(seq 30); do
+        for c in 47001 47005; do
+            r=$(essai_tls "$c" -cert "$W/borne-test/cert.pem" -key "$W/borne-test/cle.pem" -CAfile "$PKI/racine/cert.pem" \
+                -verify_return_error -verify_hostname passerelle.barbacane.invalid)
+            grep -q '"etat":"ok"' <<<"$r" && { vu=1; break 2; }
+        done
+    done
+    [ "$vu" = 1 ] || echec "$1 : borne enrôlée avant la mise à jour non servie : $(tail -n 2 <<<"$r")"
+    rm -f "$j"
+    requete "${A1[0]}" "${A1[1]}" "$j" "$W/cx-maj.html" /connexion >/dev/null
+    csrf=$(champ "$W/cx-maj.html" csrf)
+    code=$(requete "${A1[0]}" "${A1[1]}" "$j" /dev/null /connexion "csrf=$csrf" identifiant=admin-01 "mot_de_passe=$(head -n 1 "$MDP_WEB" | tr -d '\r\n')")
+    code2=$(requete "${A1[0]}" "${A1[1]}" "$j" "$W/comptes-maj.html" /comptes)
+    [ "$code" = 303 ] && [ "$code2" = 200 ] && grep -q admin-02 "$W/comptes-maj.html" && grep -q '>lect<\|lect' "$W/comptes-maj.html" \
+        || echec "$1 : Console : connexion $code, comptes $code2"
+    racine "barbacane-registre supervision; barbacane-audit verifier /var/lib/barbacane-serveur/svc/etat/registre/audit.jsonl /etc/barbacane-serveur/audit/cle-audit.pub" 300
+    [ "$RC" = 0 ] && grep -q borne-banc "$SORTIE" && [ "$vu$code2" = 1200 ] \
+        && ok "$1 : serveur $2, borne de test servie (mTLS), admin-01 connecté, comptes et registre gardés, journal d'audit intègre" \
+        || echec "$1 : registre ou audit ($RC) : $(tail -n 5 "$SORTIE")"
+}
+apres_demarrage() { # LIGNE : attend la fin d'un démarrage puis se reconnecte
+    attendre_console '=== BARBACANE-ETAT FIN' 600 "$1" || { echec "serveur non redémarré"; return 1; }
+    [ -z "${2:-}" ] || attendre_console "$2" 900 "$1" || echec "« $2 » jamais vu au démarrage"
+    # shellcheck disable=SC2034 # lu par connexion_console
+    printf '%s\n' "$NOUVEAU" > "$W/mdp-suite"; MDP_ADMIN="$W/mdp-suite"
+    connexion_console && racine "mount -o ro /dev/vdc /mnt"
+}
+
+parcours_maj() {
+    local n
+    connexion_console || return 1
+    borne_de_test || return 1
+    racine "mount -o ro /dev/vdc /mnt && mkdir -p /run/iso && mount -o ro /dev/vdd /run/iso && bash /run/iso/barbacane/amorcer-maj.sh /mnt/cle.pub; r=\$?; umount /run/iso; exit \$r"
+    [ "$RC" = 0 ] && grep -q '^logiciel : 2.6.0' "$SORTIE" && ok "amorçage d'un serveur 2.6.0 depuis l'ISO 2.7.0 (outil et clé publique posés)" \
+        || { echec "amorçage : $(cat "$SORTIE")"; return 1; }
+    racine "barbacane-maj-serveur cle /mnt/cle.pub"
+    [ "$RC" != 0 ] && ok "seconde clé posée à la main : refusée" || echec "clé remplacée sans signature"
+    racine "barbacane-maj-serveur appliquer /mnt/altere.bms" 300
+    [ "$RC" != 0 ] && ok "paquet altéré d'un bit : refusé ($(tail -n 1 "$SORTIE"))" || echec "paquet altéré accepté"
+    racine "barbacane-maj-serveur appliquer /mnt/autrecle.bms" 300
+    [ "$RC" != 0 ] && ok "paquet signé par une autre clé : refusé ($(tail -n 1 "$SORTIE"))" || echec "autre clé acceptée"
+    racine "barbacane-maj-serveur verifier /mnt/n10.bms" 300
+    [ "$RC" = 0 ] && ok "$(head -n 1 "$SORTIE")" || echec "vérification : $(cat "$SORTIE")"
+    sain "après les refus" 2.6.0
+
+    racine "barbacane-maj-serveur appliquer /mnt/n10.bms" 2400
+    cp "$SORTIE" "$W/maj-appliquer-1.txt"
+    [ "$RC" = 0 ] && ok "mise à jour 2.6.0 → 2.7.0 appliquée ($(grep -h 'paquets Debian :' "$SORTIE"))" || echec "2.6.0 → 2.7.0 : $(tail -n 15 "$SORTIE")"
+    sain "2.6.0 → 2.7.0" 2.7.0
+    racine "barbacane-maj-serveur appliquer /mnt/n10.bms" 300
+    [ "$RC" != 0 ] && ok "même paquet rejoué : refusé ($(tail -n 1 "$SORTIE"))" || echec "paquet rejoué accepté"
+
+    racine "barbacane-maj-serveur revenir" 60
+    [ "$RC" != 0 ] || echec "retour sans --confirmer accepté"
+    racine "barbacane-maj-serveur revenir --confirmer" 900
+    [ "$RC" = 0 ] && ok "retour demandé à la 2.6.0, données gardées" || echec "retour à la 2.6.0 : $(tail -n 15 "$SORTIE")"
+    sain "retour à la 2.6.0" 2.6.0
+    racine "barbacane-maj-serveur appliquer /mnt/n10.bms" 2400
+    [ "$RC" = 0 ] || echec "seconde application : $(tail -n 15 "$SORTIE")"
+    sain "de nouveau 2.7.0" 2.7.0
+
+    racine "barbacane-maj-serveur appliquer /mnt/panne.bms" 1800
+    cp "$SORTIE" "$W/maj-panne.txt"
+    [ "$RC" != 0 ] && grep -q 'retour automatique' "$SORTIE" && ok "version dont la passerelle ne démarre pas : retour automatique" \
+        || echec "version en panne : code $RC : $(tail -n 15 "$SORTIE")"
+    sain "après une version en panne" 2.7.0
+
+    n=$(lignes_console)
+    serie "barbacane-maj-serveur appliquer /mnt/n12.bms"
+    attendre_console 'maj-serveur : configuration' 600 "$n" || echec "mise à jour n12 non commencée"
+    n=$(lignes_console); mon mon.sock system_reset
+    apres_demarrage "$n" 'contrôle : OK' || return 1
+    ok "coupure en pleine mise à jour : opération annulée seule au démarrage"
+    sain "après la coupure" 2.7.0
+
+    racine "barbacane-maj-serveur appliquer /mnt/n12.bms" 1200
+    [ "$RC" = 0 ] || echec "2.7.0 → 2.7.1 : $(tail -n 15 "$SORTIE")"
+    sain "2.7.0 → 2.7.1 (version d'essai)" 2.7.1
+    racine "barbacane-maj-serveur revenir --confirmer" 60
+    [ "$RC" != 0 ] && grep -q 'restaurer-donnees' "$SORTIE" && ok "retour vers une version qui ne lit pas les données : refusé sans accord explicite" \
+        || echec "retour sans accord : $(cat "$SORTIE")"
+    sain "après ce refus" 2.7.1
+    racine "barbacane-maj-serveur revenir --confirmer --restaurer-donnees && ls -l /var/lib/barbacane-serveur/maj-serveur/apres-12/donnees.tar" 900
+    [ "$RC" = 0 ] && ok "retour avec données restaurées ; données plus récentes gardées à part" || echec "retour avec données : $(tail -n 15 "$SORTIE")"
+    sain "retour avec données restaurées" 2.7.0
+
+    n=$(lignes_console); serie "reboot"
+    apres_demarrage "$n" || return 1
+    sain "après un redémarrage (disque ouvert par le TPM)" 2.7.0
+    racine "grep -c maj-serveur /var/lib/barbacane-serveur/svc/etat/registre/audit.jsonl; tail -n 3 /var/lib/barbacane-serveur/svc/etat/registre/audit.jsonl; journalctl -b -p err --no-pager | tail -n 20; uname -r"
+    cp "$SORTIE" "$W/maj-fin.txt"
+}
