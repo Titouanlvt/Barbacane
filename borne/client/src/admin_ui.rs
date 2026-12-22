@@ -453,7 +453,7 @@ pub fn view(app: &App) -> Element<'_, Msg> {
         Page::Identifiant => column![
             titre("Mode administrateur"),
             texte("Saisissez votre identifiant (votre compte de la Console du serveur), puis votre PIN personnel."),
-            container(text(a.input.shown()).size(30).font(style::MONO)).padding(8).width(Length::Fixed(480.0)).style(style::carte),
+            container(text(a.input.shown()).size(30).font(style::MONO)).padding(8).width(Length::Fixed(480.0)).style(style::champ),
             a.input.view(|k| am(AdminMsg::Key(k))),
             msg,
             row![bouton("Annuler", am(AdminMsg::Quitter), style::secondaire), bouton("Suivant", am(AdminMsg::IdentifiantSuivant), style::primaire)].spacing(30),
@@ -464,7 +464,7 @@ pub fn view(app: &App) -> Element<'_, Msg> {
         Page::Pin => column![
             titre("Mode administrateur"),
             texte(&consigne_pin),
-            container(text(a.input.shown()).size(30)).padding(8).width(Length::Fixed(360.0)).style(style::carte),
+            container(text(a.input.shown()).size(30)).padding(8).width(Length::Fixed(360.0)).style(style::champ),
             a.input.view(|k| am(AdminMsg::Key(k))),
             msg,
             row![bouton("Annuler", am(AdminMsg::Quitter), style::secondaire), bouton("Valider", am(AdminMsg::Login), style::primaire)].spacing(30),
@@ -491,8 +491,8 @@ pub fn view(app: &App) -> Element<'_, Msg> {
             row![
                 menu_btn("Affichage", Page::Affichage),
                 menu_btn("À propos", Page::APropos),
-                bouton("Redémarrer", am(AdminMsg::Aller(Page::Confirmer("reboot"))), style::danger),
-                bouton("Éteindre", am(AdminMsg::Aller(Page::Confirmer("poweroff"))), style::danger),
+                bouton("Redémarrer", am(AdminMsg::Aller(Page::Confirmer("reboot"))), style::secondaire),
+                bouton("Éteindre", am(AdminMsg::Aller(Page::Confirmer("poweroff"))), style::secondaire),
             ]
             .spacing(20),
             msg,
@@ -704,7 +704,7 @@ pub fn view(app: &App) -> Element<'_, Msg> {
         Page::NouveauPin => column![
             titre("Changer le PIN"),
             texte(if a.first_pin.is_some() { "Confirmez le nouveau PIN." } else { "Nouveau PIN (6 chiffres minimum)." }),
-            container(text(a.input.shown()).size(30)).padding(8).width(Length::Fixed(360.0)).style(style::carte),
+            container(text(a.input.shown()).size(30)).padding(8).width(Length::Fixed(360.0)).style(style::champ),
             a.input.view(|k| am(AdminMsg::Key(k))),
             msg,
             row![retour, bouton("Valider", am(AdminMsg::EnregistrerPin), style::primaire)].spacing(30),
@@ -716,7 +716,7 @@ pub fn view(app: &App) -> Element<'_, Msg> {
         Page::Jeton => column![
             titre("Jeton d'enrôlement"),
             texte("Saisissez le jeton remis par l'administrateur du serveur (forme 43118-ABCD…)."),
-            container(text(a.input.value.to_uppercase()).size(26).font(style::MONO)).padding(8).width(Length::Fixed(720.0)).style(style::carte),
+            container(text(a.input.value.to_uppercase()).size(26).font(style::MONO)).padding(8).width(Length::Fixed(720.0)).style(style::champ),
             a.input.view(|k| am(AdminMsg::Key(k))),
             msg,
             row![
@@ -732,7 +732,7 @@ pub fn view(app: &App) -> Element<'_, Msg> {
             titre("Sceller de nouveau le disque au TPM"),
             texte("Saisissez la clé de secours remise par le serveur (8 groupes de 8 lettres)."),
             petit("Une nouvelle clé de secours sera ensuite créée et déposée au serveur : celle-ci ne servira plus."),
-            container(text(a.input.value.to_lowercase()).size(22).font(style::MONO)).padding(8).width(Length::Fixed(1000.0)).style(style::carte),
+            container(text(a.input.value.to_lowercase()).size(22).font(style::MONO)).padding(8).width(Length::Fixed(1000.0)).style(style::champ),
             a.input.view(|k| am(AdminMsg::Key(k))),
             msg,
             row![
@@ -747,7 +747,7 @@ pub fn view(app: &App) -> Element<'_, Msg> {
         Page::Confirmer(op) => column![
             titre(if *op == "reboot" { "Redémarrer la borne ?" } else { "Éteindre la borne ?" }),
             msg,
-            row![retour, bouton("Confirmer", am(AdminMsg::Executer(op)), style::danger)].spacing(30),
+            row![retour, bouton("Confirmer", am(AdminMsg::Executer(op)), style::primaire)].spacing(30),
         ]
         .spacing(20)
         .align_x(Alignment::Center)
