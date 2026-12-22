@@ -13,8 +13,8 @@ Ce que cela apporte à la borne :
   les processus qui ouvrent la clé inconnue ;
 - **clés piégées** : boucles de clusters FAT/exFAT, dossiers contenant eux-mêmes (ISO 9660, exFAT, FAT),
   lectures bornées, noms invalides ou ambigus ignorés (`11b7629`, `1e728c4`, `9f9d865`, `3793345`),
-  initialisation SCSI limitée dans le temps (`de0eef5`) ; cibles de fuzzing `*/fuzz` (gardées comme en
-  amont, hors workspace, non construites ici ; leurs `Cargo.toml` pointent sur les dépôts git amont) ;
+  initialisation SCSI limitée dans le temps (`de0eef5`) ; cibles de fuzzing `*/fuzz` (hors workspace,
+  voir l'écart 15) ;
 - périphériques de plus de 2 Tio (`f20957a`), ntfs-3g 2026.12.17 (`b020180`), fatfs 0.4 (`a04d1a4`).
 
 Changements de comportement :
@@ -311,3 +311,9 @@ Ajouts hors code : `docs/`, `.github/workflows/ci.yml` et `iso.yml`, les copies 
   (`official_images_parsed`) ; `parcours` (e2e : image copiée en exFAT et NTFS, empreinte refusée
   sans rien écrire),
   (`liste_images_lue`, tailles) ; campagne 950 (`lab/rapide-v210.sh`, ISO Windows 11).
+
+### 15. Cibles de fuzzing appliquées aux copies de `noyau/` (`usbsas-*/fuzz/Cargo.toml`)
+- Constat : ces `Cargo.toml` remplacent `ntfs`, `fscommon`, `ext4-view`, `fatfs` et `rusb` par les
+  branches git de l'amont : le fuzzing n'aurait pas porté sur le code embarqué dans la borne.
+- Correctif : `[patch.crates-io]` vers `../../<crate>`, `Cargo.lock` régénérés. Code des cibles inchangé.
+- Lancement : `tests/fuzz.sh` (`docs/tests.md`). Spécifique à Barbacane.

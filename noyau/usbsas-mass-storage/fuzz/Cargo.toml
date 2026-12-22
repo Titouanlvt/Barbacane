@@ -21,7 +21,7 @@ members = ["."]
 
 # Same as usbsas
 [patch.crates-io]
-rusb = { git = "https://github.com/losynix/rusb", branch = "libusb-1.0.30" }
+rusb = { path = "../../rusb" }
 
 [[bin]]
 name = "scsi"

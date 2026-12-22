@@ -410,7 +410,6 @@ dependencies = [
 [[package]]
 name = "libusb1-sys"
 version = "0.7.0"
-source = "git+https://github.com/losynix/rusb?branch=libusb-1.0.30#7fd7df3438841f95a2f3d6c9ea30a8bc505a4b01"
 dependencies = [
  "cc",
  "libc",
@@ -635,7 +634,6 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 [[package]]
 name = "rusb"
 version = "0.9.4"
-source = "git+https://github.com/losynix/rusb?branch=libusb-1.0.30#7fd7df3438841f95a2f3d6c9ea30a8bc505a4b01"
 dependencies = [
  "libc",
  "libusb1-sys",
@@ -874,7 +872,7 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
 name = "usbsas-comm"
-version = "0.3.5"
+version = "2.5.1"
 dependencies = [
  "byteorder",
  "libc",
@@ -886,7 +884,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-config"
-version = "0.3.5"
+version = "2.5.1"
 dependencies = [
  "log",
  "serde",
@@ -895,7 +893,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-dev2scsi"
-version = "0.3.5"
+version = "2.5.1"
 dependencies = [
  "bootsector",
  "byteorder",
@@ -922,7 +920,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-mass-storage"
-version = "0.3.5"
+version = "2.5.1"
 dependencies = [
  "log",
  "lru",
@@ -936,7 +934,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-proto"
-version = "0.3.5"
+version = "2.5.1"
 dependencies = [
  "prost",
  "prost-build",
@@ -946,7 +944,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-sandbox"
-version = "0.3.5"
+version = "2.5.1"
 dependencies = [
  "cc",
  "landlock",
@@ -959,7 +957,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-scsi"
-version = "0.3.5"
+version = "2.5.1"
 dependencies = [
  "log",
  "rusb",
@@ -968,7 +966,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-utils"
-version = "0.3.5"
+version = "2.5.1"
 dependencies = [
  "clap",
  "env_logger",

@@ -801,7 +801,7 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
 name = "usbsas-comm"
-version = "0.3.5"
+version = "2.5.1"
 dependencies = [
  "byteorder",
  "libc",
@@ -813,7 +813,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-config"
-version = "0.3.5"
+version = "2.5.1"
 dependencies = [
  "log",
  "serde",
@@ -822,7 +822,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-files2tar"
-version = "0.3.5"
+version = "2.5.1"
 dependencies = [
  "log",
  "tar",
@@ -846,7 +846,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-proto"
-version = "0.3.5"
+version = "2.5.1"
 dependencies = [
  "prost",
  "prost-build",
@@ -856,7 +856,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-sandbox"
-version = "0.3.5"
+version = "2.5.1"
 dependencies = [
  "cc",
  "landlock",
@@ -869,7 +869,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-tar2files"
-version = "0.3.5"
+version = "2.5.1"
 dependencies = [
  "byteorder",
  "log",
@@ -883,7 +883,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-utils"
-version = "0.3.5"
+version = "2.5.1"
 dependencies = [
  "clap",
  "env_logger",

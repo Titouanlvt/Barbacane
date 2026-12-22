@@ -285,7 +285,6 @@ dependencies = [
 [[package]]
 name = "ext4-view"
 version = "1.0.0"
-source = "git+https://github.com/losynix/ext4-view-rs?branch=fixes#058a0b48e957a0e5a33fd1036f0468aee93024f5"
 dependencies = [
  "bitflags 2.13.2",
  "crc",
@@ -311,7 +310,6 @@ dependencies = [
 [[package]]
 name = "fatfs"
 version = "0.4.0"
-source = "git+https://github.com/losynix/rust-fatfs?branch=fixes#488b0f384e8fa61797eae9a32d20e56864e9df67"
 dependencies = [
  "bitflags 2.13.2",
  "log",
@@ -319,7 +317,7 @@ dependencies = [
 
 [[package]]
 name = "ff"
-version = "0.3.5"
+version = "2.5.1"
 dependencies = [
  "bindgen",
  "cc",
@@ -348,7 +346,6 @@ checksum = "d9c4f5dac5e15c24eb999c26181a6ca40b39fe946cbe4c263c7209467bc83af2"
 [[package]]
 name = "fscommon"
 version = "0.1.1"
-source = "git+https://github.com/rafalh/rust-fscommon?rev=89706258032efff88689f6083510ed34b845fe46#89706258032efff88689f6083510ed34b845fe46"
 dependencies = [
  "log",
 ]
@@ -614,7 +611,6 @@ dependencies = [
 [[package]]
 name = "ntfs"
 version = "0.4.0"
-source = "git+https://github.com/losynix/ntfs?branch=dont-panic#eaf00fab6e27da697726749129e0fa3ee3d5dd1b"
 dependencies = [
  "arrayvec",
  "bitflags 2.13.2",
@@ -631,7 +627,7 @@ dependencies = [
 
 [[package]]
 name = "ntfs3g"
-version = "0.3.5"
+version = "2.5.1"
 dependencies = [
  "bindgen",
  "cc",
@@ -1043,7 +1039,7 @@ checksum = "ebc1c04c71510c7f702b52b7c350734c9ff1295c464a03335b00bb84fc54f853"
 
 [[package]]
 name = "usbsas-config"
-version = "0.3.5"
+version = "2.5.1"
 dependencies = [
  "log",
  "serde",
@@ -1052,7 +1048,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-fsrw"
-version = "0.3.5"
+version = "2.5.1"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -1086,7 +1082,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-proto"
-version = "0.3.5"
+version = "2.5.1"
 dependencies = [
  "prost",
  "prost-build",
