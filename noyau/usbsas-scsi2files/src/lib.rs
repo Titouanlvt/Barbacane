@@ -3,8 +3,15 @@
 //!
 //! States: `Init` (spawn dev2scsi, sandbox) -> `ChildStarted` (`OpenDevice`) ->
 //! `DevOpened` (`Partitions`, `ReadSectors`) -> `PartitionsListed`
-//! (`OpenPartition`) -> `PartitionOpened` (`GetAttr`, `ReadDir`, `ReadFile`) ->
-//! `End`.
+//! (`Partitions`, `OpenPartition`) -> `PartitionOpened` (`GetAttr`, `ReadDir`,
+//! `ReadFile`) -> `End`.
+//!
+//! A request failing, or unexpected in the current state, is answered with an
+//! error and the state is kept. Errors that leave nothing to work with (device
+//! not opened, file system not mounted) lead to `WaitEnd`. dev2scsi is always
+//! ended with the process.
+
+#![forbid(unsafe_code)]
 
 use log::{error, trace};
 use std::{
@@ -21,8 +28,11 @@ use usbsas_fsrw::{FSRead, ext4fs, fat, ff, iso9660, ntfs};
 use usbsas_mass_storage::MassStorageComm;
 use usbsas_process::{UsbsasChild, UsbsasChildSpawner};
 use usbsas_proto as proto;
-use usbsas_proto::{common::PartitionInfo, files::request::Msg};
-use usbsas_utils::READ_FILE_MAX_SIZE;
+use usbsas_proto::{
+    common::PartitionInfo,
+    files::{ReadDirCache, RequestReadDir, request::Msg},
+};
+use usbsas_utils::{PAGE_MAX_SIZE, READ_FILE_MAX_SIZE};
 
 /// Errors of this process.
 #[derive(Error, Debug)]
@@ -51,6 +61,18 @@ pub enum Error {
 /// Result type of this process.
 pub type Result<T> = std::result::Result<T, Error>;
 
+/// Unlock value telling dev2scsi to wait for `End` without opening a device.
+const UNLOCK_NO_DEVICE: u64 = 0;
+
+/// Sector sizes of mass storage devices (as checked by dev2scsi).
+const BLOCK_SIZES: [u32; 4] = [0x200, 0x400, 0x800, 0x1000];
+
+/// File systems that can be mounted, as named by dev2scsi.
+const FILESYSTEMS: [&str; 5] = ["EXFAT", "FAT", "NTFS", "Linux/Ext", "ISO9660"];
+
+/// Channel to dev2scsi, shared by the states.
+type Dev2ScsiComm = Arc<RwLock<ComRqScsi>>;
+
 /// States of the process, see the module documentation.
 enum State {
     Init(InitState),
@@ -72,6 +94,19 @@ impl State {
             State::PartitionOpened(s) => s.run(comm),
             State::WaitEnd(s) => s.run(comm),
             State::End => Err(Error::State),
+        }
+    }
+
+    /// Channel to dev2scsi, if it was started and the state has it.
+    fn child_comm(&self) -> Option<Dev2ScsiComm> {
+        match self {
+            State::ChildStarted(ChildStartedState { usb_mass })
+            | State::DevOpened(DevOpenedState { usb_mass })
+            | State::PartitionsListed(PartitionsListedState { usb_mass, .. }) => {
+                Some(usb_mass.comm.clone())
+            }
+            State::WaitEnd(WaitEndState { child_comm }) => child_comm.clone(),
+            _ => None,
         }
     }
 }
@@ -111,11 +146,13 @@ struct PartitionsListedState {
 
 struct PartitionOpenedState {
     fs: Box<dyn FSRead<MassStorageComm>>,
+    /// Listing of the directory being read, sent in pages
+    readdir_cache: ReadDirCache,
 }
 
 struct WaitEndState {
     /// dev2scsi, to end it too if it was started
-    child_comm: Option<Arc<RwLock<ComRqScsi>>>,
+    child_comm: Option<Dev2ScsiComm>,
 }
 
 impl ChildStartedState {
@@ -132,28 +169,52 @@ impl ChildStartedState {
             }
             Msg::End(_) => {
                 // unlock and end dev2scsi
-                self.usb_mass.comm()?.write_all(&(0u64.to_le_bytes()))?;
+                self.unlock(UNLOCK_NO_DEVICE)?;
                 self.usb_mass.comm()?.end()?;
                 comm.end()?;
                 return Ok(State::End);
             }
-            _ => return Err(Error::BadRequest),
+            _ => {
+                comm.error(Error::BadRequest)?;
+                return Ok(State::ChildStarted(self));
+            }
         }
         Ok(State::DevOpened(DevOpenedState {
             usb_mass: self.usb_mass,
         }))
     }
 
+    /// Send its unlock value to dev2scsi.
+    fn unlock(&self, value: u64) -> Result<()> {
+        self.usb_mass.comm()?.write_all(&value.to_le_bytes())?;
+        Ok(())
+    }
+
     /// Unlock dev2scsi with the device to open and forward its response.
     fn opendevice(&mut self, comm: &mut ComRpFiles, busnum: u32, devnum: u32) -> Result<()> {
         trace!("req opendevice");
-        let buf = (u64::from(devnum) << 32) | u64::from(busnum);
+        if busnum == 0 || devnum == 0 {
+            // 0-0 would tell dev2scsi to wait for End without answering
+            self.unlock(UNLOCK_NO_DEVICE)?;
+            return Err(Error::Error(format!(
+                "invalid device numbers {busnum}-{devnum}"
+            )));
+        }
         // unlock dev2scsi
-        self.usb_mass.comm()?.write_all(&buf.to_le_bytes())?;
+        self.unlock((u64::from(devnum) << 32) | u64::from(busnum))?;
         let rep: proto::scsi::Response = self.usb_mass.comm()?.recv()?;
         match rep.msg.ok_or(Error::BadRequest)? {
             proto::scsi::response::Msg::OpenDevice(rep) => {
-                self.usb_mass.block_size = u32::try_from(rep.block_size)?;
+                let block_size = u32::try_from(rep.block_size)?;
+                if !BLOCK_SIZES.contains(&block_size)
+                    || !rep.dev_size.is_multiple_of(rep.block_size)
+                {
+                    return Err(Error::Error(format!(
+                        "invalid device geometry: {}B of {}B blocks",
+                        rep.dev_size, rep.block_size
+                    )));
+                }
+                self.usb_mass.block_size = block_size;
                 self.usb_mass.dev_size = rep.dev_size;
                 comm.opendevice(proto::files::ResponseOpenDevice {
                     block_size: rep.block_size,
@@ -170,26 +231,29 @@ impl ChildStartedState {
 impl DevOpenedState {
     fn run(self, comm: &mut ComRpFiles) -> Result<State> {
         loop {
-            match comm.recv_req()? {
-                Msg::Partitions(_) => {
-                    let partitions_infos = self.partitions(comm)?;
-                    return Ok(State::PartitionsListed(PartitionsListedState {
-                        usb_mass: self.usb_mass,
-                        partitions_infos,
-                    }));
-                }
-                Msg::ReadSectors(req) => self.read_sectors(comm, req.offset, req.count)?,
+            let res = match comm.recv_req()? {
+                Msg::Partitions(_) => match self.partitions(comm) {
+                    Ok(partitions_infos) => {
+                        return Ok(State::PartitionsListed(PartitionsListedState {
+                            usb_mass: self.usb_mass,
+                            partitions_infos,
+                        }));
+                    }
+                    Err(err) => Err(err),
+                },
+                Msg::ReadSectors(req) => self.read_sectors(comm, req.offset, req.count),
                 Msg::End(_) => {
                     self.usb_mass.comm()?.end()?;
                     comm.end()?;
-                    break;
+                    return Ok(State::End);
                 }
-                _ => {
-                    return Err(Error::BadRequest);
-                }
+                _ => Err(Error::BadRequest),
             };
+            if let Err(err) = res {
+                error!("{err}");
+                comm.error(err)?;
+            }
         }
-        Ok(State::End)
     }
 
     fn partitions(&self, comm: &mut ComRpFiles) -> Result<Vec<PartitionInfo>> {
@@ -205,55 +269,75 @@ impl DevOpenedState {
     }
 
     fn read_sectors(&self, comm: &mut ComRpFiles, offset: u64, count: u64) -> Result<()> {
-        let rep = self
-            .usb_mass
-            .comm()?
-            .readsectors(proto::scsi::RequestReadSectors { offset, count })?;
-        comm.readsectors(proto::files::ResponseReadSectors { data: rep.data })?;
+        // Checks that dev2scsi sent `count` sectors
+        let data = self.usb_mass.read_sectors(offset, count)?;
+        comm.readsectors(proto::files::ResponseReadSectors { data })?;
         Ok(())
     }
 }
 
 impl PartitionsListedState {
-    fn run(self, comm: &mut ComRpFiles) -> Result<State> {
-        match comm.recv_req()? {
-            Msg::OpenPartition(req) => {
-                // Keep comm in case of error so we can end dev2scsi properly
-                let comm_bk = self.usb_mass.comm.clone();
-                match self.open_partition(comm, req.index) {
-                    Ok(fs) => Ok(State::PartitionOpened(PartitionOpenedState { fs })),
-                    Err(err) => {
-                        comm.error(err)?;
-                        Ok(State::WaitEnd(WaitEndState {
-                            child_comm: Some(comm_bk),
-                        }))
+    fn run(mut self, comm: &mut ComRpFiles) -> Result<State> {
+        loop {
+            match comm.recv_req()? {
+                Msg::Partitions(_) => comm.partitions(proto::files::ResponsePartitions {
+                    partitions: self.partitions_infos.clone(),
+                })?,
+                Msg::OpenPartition(req) => {
+                    // Errors before mounting keep the device usable
+                    let part_infos = match self.partitions_infos.get(req.index as usize) {
+                        Some(infos) if FILESYSTEMS.contains(&infos.type_str.as_str()) => {
+                            infos.clone()
+                        }
+                        Some(_) => {
+                            comm.error(Error::Partition("Unsupported filesystem".into()))?;
+                            continue;
+                        }
+                        None => {
+                            comm.error(Error::Partition("Partition not found".into()))?;
+                            continue;
+                        }
+                    };
+                    if let Err(err) = self
+                        .usb_mass
+                        .open_partition(part_infos.start, part_infos.size)
+                    {
+                        comm.error(Error::Partition(err.to_string()))?;
+                        continue;
                     }
+                    // Keep comm in case of error so we can end dev2scsi properly
+                    let comm_bk = self.usb_mass.comm.clone();
+                    return match self.open_partition(comm, part_infos) {
+                        Ok(fs) => Ok(State::PartitionOpened(PartitionOpenedState {
+                            fs,
+                            readdir_cache: ReadDirCache::default(),
+                        })),
+                        Err(err) => {
+                            error!("err open partition: {err}, waiting end");
+                            comm.error(err)?;
+                            Ok(State::WaitEnd(WaitEndState {
+                                child_comm: Some(comm_bk),
+                            }))
+                        }
+                    };
                 }
+                Msg::End(_) => {
+                    self.usb_mass.comm()?.end()?;
+                    comm.end()?;
+                    return Ok(State::End);
+                }
+                _ => comm.error(Error::BadRequest)?,
             }
-            Msg::End(_) => {
-                self.usb_mass.comm()?.end()?;
-                comm.end()?;
-                Ok(State::End)
-            }
-            _ => Err(Error::BadRequest),
         }
     }
 
-    /// Mount the file system of the partition at `index`.
+    /// Mount the file system of a partition.
     fn open_partition(
-        mut self,
+        self,
         comm: &mut ComRpFiles,
-        index: u32,
+        part_infos: PartitionInfo,
     ) -> Result<Box<dyn FSRead<MassStorageComm>>> {
-        trace!("req open partition {index}");
-        let part_infos = if let Some(infos) = self.partitions_infos.get(index as usize) {
-            infos
-        } else {
-            return Err(Error::Partition("Partition not found".into()));
-        };
         log::info!("Reading partition: {part_infos:?}");
-        self.usb_mass.partition_sector_start = part_infos.start;
-        self.usb_mass.partition_size = part_infos.size;
         let sector_size = self.usb_mass.block_size;
         let fs: Box<dyn FSRead<MassStorageComm>> = match part_infos.type_str.as_str() {
             "EXFAT" => Box::new(ff::ExFatFsReader::new(self.usb_mass, sector_size)?),
@@ -273,7 +357,7 @@ impl PartitionOpenedState {
         loop {
             let res = match comm.recv_req()? {
                 Msg::GetAttr(req) => self.getattr(comm, req.path),
-                Msg::ReadDir(req) => self.readdir(comm, req.path),
+                Msg::ReadDir(req) => self.readdir(comm, req),
                 Msg::ReadFile(req) => self.readfile(comm, req.path, req.offset, req.size),
                 Msg::End(_) => break,
                 _ => Err(Error::BadRequest),
@@ -299,11 +383,13 @@ impl PartitionOpenedState {
         Ok(())
     }
 
-    fn readdir(&mut self, comm: &mut ComRpFiles, path: String) -> Result<()> {
-        trace!("req readdir {path}");
-        comm.readdir(proto::files::ResponseReadDir {
-            filesinfo: self.fs.read_dir(&path)?,
-        })?;
+    fn readdir(&mut self, comm: &mut ComRpFiles, req: RequestReadDir) -> Result<()> {
+        trace!("req readdir {} (index {})", req.path, req.index);
+        let fs = &mut self.fs;
+        let page = self
+            .readdir_cache
+            .page(&req, PAGE_MAX_SIZE as usize, |path| fs.read_dir(path))?;
+        comm.readdir(page)?;
         Ok(())
     }
 
@@ -318,7 +404,15 @@ impl PartitionOpenedState {
             return Err(Error::Error("max read size exceeded".to_string()));
         }
         let mut data = Box::new(vec![0u8; size as usize]);
-        self.fs.read_file(&path, &mut data, offset, size)?;
+        // The size asked comes from the file's metadata: less data means the
+        // file system is inconsistent (or lying). Report it instead of sending
+        // the zeroed end of the buffer.
+        let len = self.fs.read_file(&path, &mut data, offset, size)?;
+        if len != size {
+            return Err(Error::Error(format!(
+                "short read of '{path}' at offset {offset}: {len}B instead of {size}B"
+            )));
+        }
         comm.readfile(proto::files::ResponseReadFile { data: *data })?;
         Ok(())
     }
@@ -365,17 +459,28 @@ impl Scsi2Files {
     /// the parent and the process waits for `End`.
     pub fn main_loop(self) -> Result<()> {
         let (mut comm, mut state) = (self.comm, self.state);
+        // Kept to end dev2scsi after an error (the file system reader owns it
+        // once a partition is opened)
+        let mut child_comm = None;
         loop {
+            if let Some(comm) = state.child_comm() {
+                child_comm = Some(comm);
+            }
             state = match state.run(&mut comm) {
                 Ok(State::End) => break,
                 Ok(state) => state,
                 Err(err) => {
                     error!("state run error: {err}, waiting end");
                     comm.error(err)?;
-                    State::WaitEnd(WaitEndState { child_comm: None })
+                    State::WaitEnd(WaitEndState {
+                        child_comm: child_comm.take(),
+                    })
                 }
             }
         }
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;

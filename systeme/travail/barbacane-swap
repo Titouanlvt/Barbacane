@@ -1,0 +1,115 @@
+#!/bin/sh
+# Mémoire d'échange (swap) CHIFFRÉE PAR UNE CLÉ ÉPHÉMÈRE (v2.5.0, S-08, toutes les bornes).
+#
+# Les pages de mémoire des processus d'analyse (contenu des fichiers lus sur les clés, /tmp en
+# mémoire) peuvent être écrites dans la swap ; une swap en clair les garderait sur le disque,
+# d'une session et d'un démarrage à l'autre. Elle est donc ouverte par dm-crypt (mode « plain »,
+# AES-XTS 512 bits) avec une clé lue dans /dev/urandom à CHAQUE démarrage et jamais écrite :
+# rien n'y est lisible après l'arrêt, comme l'espace de travail (barbacane-travail). Seul
+# cryptsetup (déjà sur toutes les bornes) est nécessaire : pas de crypttab.
+#
+#   barbacane-swap convertir   swap en clair de /etc/fstab → swap éphémère (installation,
+#                              mise à jour ; idempotent)
+#   barbacane-swap demarrer    ouvre et active la swap éphémère (barbacane-swap.service)
+#   barbacane-swap arreter
+#   barbacane-swap etat        « chiffrée », « en clair » ou « absente »
+#
+# Garde-fous (mkswap sur un mauvais périphérique détruirait des données) : à la conversion, le
+# périphérique est celui de la ligne « swap » de /etc/fstab, sa signature doit être « swap »,
+# il ne doit être ni monté ni la racine ; il est désigné ensuite par un nom STABLE (PARTUUID
+# d'une partition GPT, ou chemin du volume logique), jamais par l'UUID du système de fichiers
+# (détruit à chaque démarrage). Au démarrage, ce nom doit désigner un périphérique non monté.
+set -eu
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+CONF=/etc/barbacane/swap.conf
+NOM=swap-ephemere
+journal() { logger -t barbacane-swap "$*" 2>/dev/null || true; echo "barbacane-swap : $*" >&2; }
+
+etat() {
+    if [ -f "$CONF" ]; then echo chiffrée
+    elif awk '!/^[[:space:]]*#/ && $3 == "swap"' /etc/fstab | grep -q .; then echo "en clair"
+    else echo absente; fi
+}
+
+monte() { # le périphérique est-il monté, actif en swap, ou la racine ?
+    findmnt -rno TARGET -S "$1" >/dev/null 2>&1 && return 0
+    awk -v d="$1" 'NR > 1 && $1 == d { t = 1 } END { exit !t }' /proc/swaps && return 0
+    [ "$1" = "$(readlink -f "$(findmnt -no SOURCE /)")" ]
+}
+
+convertir() {
+    [ "$(etat)" = "en clair" ] || { echo "swap : $(etat), rien à faire"; return 0; }
+    ligne=$(awk '!/^[[:space:]]*#/ && $3 == "swap" { print $1; exit }' /etc/fstab)
+    case "$ligne" in
+        UUID=*) dev=$(blkid -U "${ligne#UUID=}" 2>/dev/null || true) ;;
+        PARTUUID=*) dev=$(blkid -t "PARTUUID=${ligne#PARTUUID=}" -o device 2>/dev/null | head -1 || true) ;;
+        /dev/*) dev=$(readlink -f "$ligne") ;;
+        *) dev= ;;
+    esac
+    [ -n "$dev" ] && [ -b "$dev" ] || { journal "swap $ligne introuvable : laissée telle quelle"; return 0; }
+    [ "$(blkid -o value -s TYPE "$dev" 2>/dev/null || true)" = swap ] \
+        || { journal "REFUS : $dev n'a pas une signature de swap : laissée telle quelle"; return 0; }
+    swapoff "$dev" 2>/dev/null || true
+    if monte "$dev"; then journal "REFUS : $dev est monté : laissée telle quelle"; return 0; fi
+    case "$(lsblk -dno TYPE "$dev")" in
+        part)
+            pu=$(blkid -o value -s PARTUUID "$dev")
+            [ -n "$pu" ] || { journal "REFUS : $dev sans PARTUUID : laissée telle quelle"; return 0; }
+            stable="/dev/disk/by-partuuid/$pu" ;;
+        lvm)
+            stable="/dev/mapper/$(lsblk -dno NAME "$dev")" ;;
+        *) journal "REFUS : $dev (type $(lsblk -dno TYPE "$dev")) : laissée telle quelle"; return 0 ;;
+    esac
+    mkdir -p /etc/barbacane
+    printf '# Écrit par barbacane-swap (v2.5.0, S-08) : swap ouverte avec une clé éphémère à chaque démarrage\nPERIPHERIQUE=%s\n' \
+        "$stable" > "$CONF"
+    awk -v l="$ligne" '
+        !/^[[:space:]]*#/ && $1 == l && $3 == "swap" {
+            print "# Barbacane (v2.5.0) : swap en clair remplacée par une swap éphémère chiffrée (barbacane-swap.service)"
+            print "#" $0; next
+        }
+        { print }' /etc/fstab > /etc/fstab.barbacane
+    mv /etc/fstab.barbacane /etc/fstab
+    # Plus de reprise après hibernation depuis cette swap (son contenu change à chaque démarrage).
+    if [ -d /etc/initramfs-tools/conf.d ]; then
+        echo "RESUME=none" > /etc/initramfs-tools/conf.d/resume
+    fi
+    if [ -d /etc/dracut.conf.d ]; then
+        echo 'omit_dracutmodules+=" resume "' > /etc/dracut.conf.d/91-barbacane-swap.conf
+    fi
+    # Ancien contenu en clair : effacé (le périphérique reçoit ensuite des données chiffrées).
+    dd if=/dev/zero of="$dev" bs=1M status=none conv=fsync 2>/dev/null || true
+    journal "swap $dev ($stable) : chiffrée par une clé éphémère à chaque démarrage ; ancien contenu effacé"
+}
+
+demarrer() {
+    [ -f "$CONF" ] || { echo "aucune swap éphémère configurée"; return 0; }
+    PERIPHERIQUE=
+    # shellcheck disable=SC1090
+    . "$CONF"
+    case "$PERIPHERIQUE" in /dev/disk/by-partuuid/*|/dev/mapper/*) ;; *) journal "REFUS : $CONF"; return 1 ;; esac
+    i=0
+    while [ ! -b "$PERIPHERIQUE" ] && [ "$i" -lt 30 ]; do sleep 1; i=$((i + 1)); done
+    [ -b "$PERIPHERIQUE" ] || { journal "swap $PERIPHERIQUE absente : démarrage sans swap"; return 0; }
+    dev=$(readlink -f "$PERIPHERIQUE")
+    if monte "$dev"; then journal "REFUS : $dev est monté : démarrage sans swap"; return 1; fi
+    arreter 2>/dev/null || true
+    cryptsetup open --type plain --cipher aes-xts-plain64 --key-size 512 --sector-size 4096 \
+        --key-file /dev/urandom "$dev" "$NOM"
+    mkswap -q "/dev/mapper/$NOM" >/dev/null
+    swapon "/dev/mapper/$NOM"
+    echo "swap éphémère active ($PERIPHERIQUE, clé neuve)"
+}
+
+arreter() {
+    swapoff "/dev/mapper/$NOM" 2>/dev/null || true
+    [ ! -e "/dev/mapper/$NOM" ] || cryptsetup close "$NOM"
+}
+
+case "${1:-}" in
+    convertir) convertir ;;
+    demarrer) demarrer ;;
+    arreter) arreter ;;
+    etat) etat ;;
+    *) echo "usage : $0 convertir|demarrer|arreter|etat" >&2; exit 2 ;;
+esac

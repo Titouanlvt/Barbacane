@@ -168,6 +168,92 @@ Pris sans l'utilisateur, selon la consigne « sécurité d'abord » ; détail : 
 - **Racine attendue facultative** si absente (serveurs migrés de la 2.3.0) : contrôle de la marque
   TEST seul, signalé au démarrage.
 
+## 02/12/2026 — v2.5.0 (chiffrement des bornes, clé de secours, S-08), choix de Claude (validés par l'utilisateur le 08/12)
+
+Pris sans l'utilisateur, selon la consigne « sécurité d'abord » ; détail : `chiffrement-bornes.md`.
+À confirmer ou corriger par une nouvelle entrée datée.
+
+- **Disque des bornes en ligne** : LUKS2 AES-XTS 512 bits → LVM, déverrouillé par le TPM 2.0 de la
+  borne, **PCR 7 seul** (état du démarrage sécurisé ; écartés : PCR 0/2, qui changent à chaque mise
+  à jour du micrologiciel, et PCR 4/8/9, qui changent à chaque mise à jour de noyau). Démarrage
+  sécurisé et mot de passe du micrologiciel exigés par le manuel sur les bornes en ligne.
+- **Sans TPM : installation refusée** (pas de mode dégradé : un disque en clair passerait inaperçu,
+  une phrase à chaque démarrage est inexploitable en libre-service).
+- **Clé de secours créée au premier enrôlement**, pas à l'installation (installation sans réseau :
+  aucune clé du serveur ne peut être vérifiée ; une borne jamais enrôlée ne contient rien et se
+  réinstalle) ; remplacée après chaque rescellement.
+- **Chiffrée par la borne pour une clé d'échange P-256 née dans le TPM du serveur** (ECIES :
+  ECDH, HKDF-SHA-256, AES-256-GCM), clé **attestée par la clé TLS du serveur** et vérifiée par un
+  processus root SANS réseau contre la CA épinglée de l'ISO (l'agent, exposé au réseau, ne voit
+  jamais la clé en clair et ne peut pas choisir la clé de chiffrement).
+- **Remise dans la Console** : double validation (mécanisme 2.2), **rôle administrateur seul**
+  pour la demande comme pour la validation, clé remise au **seul demandeur**, téléchargement
+  **unique**, **1 h**, en mémoire seulement ; ouverture par la seule socket « console » du service
+  des clés.
+- **Rescellement au TPM** après une récupération : jamais automatique ; dans l'administration de
+  la borne (PIN), avec la clé de secours ; une nouvelle clé de secours est alors créée.
+- **S-08** : espace de travail recréé aussi au démarrage de l'interface et après **10 min sans
+  action** sur les écrans d'après l'analyse ; borne **hors service** si l'effacement échoue ;
+  **swap à clé éphémère sur toutes les bornes**, hors ligne comprises (ancien contenu effacé à la
+  conversion).
+- **Borne hors ligne (v1) : disque inchangé** (D12) ; seules la swap et l'espace de travail sont à
+  clé éphémère. Chiffrement du disque hors ligne (avec clé de secours imprimée) laissé à décider.
+- **Migration 2.4.0 → 2.5.0 : réinstallation** (pas de re-chiffrement en place, jugé trop risqué
+  sans console), avec **validation en remplacement** : même identifiant, nom, site et historique,
+  ancien certificat révoqué « remplacé » ; validation par un seul exploitant, comme un enrôlement.
+- **Serveur 2.4.0 → 2.5.0** : `barbacane-cles initialiser … secours` (clé d'échange), sans autre
+  changement.
+
+## 07/12/2026 — v2.5.1 (reprise d'usbsas 0.3.5, dependabot), choix de Claude à valider
+- **Renommage amont suivi** : crate et binaire `usbsas` (`/usr/libexec/usbsas`) au lieu de
+  `usbsas-usbsas`, pour rester au plus près de l'amont ; le paquet garde le nom `usbsas-server`.
+- **Version des crates du noyau = version de Barbacane** (héritage `[workspace.package]`, comme
+  l'amont unifie les siennes sur 0.3.5) : paquet `usbsas-server` 0.3.4 → 2.5.1 ; `usbsas-hid` garde sa
+  version propre comme en amont (0.5.0 → 0.5.1).
+- **Crates corrigées copiées** (`noyau/ntfs`, `noyau/bootsector`, en plus de `noyau/fscommon`) aux
+  révisions épinglées par l'amont, plutôt que des dépendances git (dépôt autonome).
+- **Valeurs des nouvelles options** : `max_disk_images = 0` (ajouté par le `postinst` des bornes
+  mises à jour), `max_entries` 100 000 par défaut, `write_dest = false` maintenu (D2),
+  suppression des fichiers de travail au démarrage active.
+- **Mémoire du service usbsas** : l'amont fixe `MemoryHigh=3G`/`MemoryMax=4G` ; la borne garde
+  `MemoryMax=8G` et met `MemoryHigh=7G`.
+- **S-06 « réduit » et non « corrigé »** : la limite de 3 périphériques HID et l'avertissement ne
+  remplacent pas le réglage de `ports_hid` sur chaque modèle (aucune valeur sûre par défaut).
+- **Exception RUSTSEC-2026-0253** (lru 0.16 tiré par cryoglyph d'iced, sans version corrigée) dans
+  `.cargo/audit.toml`, à réexaminer à la prochaine version d'iced.
+- Non repris : client graphique amont, TLS de l'analyseur amont, ISO live, constructions
+  reproductibles de l'amont (Docker, `cargo-deb` épinglé) ; voir `docs/noyau/ecarts.md`.
+
+## 07/12/2026 — décisions de l'utilisateur sur les choix v2.5.1
+
+- **Validés** : renommage `usbsas-usbsas` → `usbsas` ; version des crates du noyau = version de Barbacane ; copie dans le dépôt des crates durcies `ntfs` et `bootsector` ; `max_disk_images = 0` ; mémoire du service usbsas `MemoryHigh=7G` / `MemoryMax=8G`.
+- **S-06** : classé « réduit » ; `ports_hid` à régler quand un modèle de borne matériel sera choisi.
+- **RUSTSEC-2026-0253** (lru, via iced) : exception gardée, **revue à chaque version** et retirée dès qu'un correctif existe.
+
+## 08/12/2026 — décisions de l'utilisateur : choix v2.5.0 (entrée du 02/12) validés
+
+- **Validés** : tous les choix de la v2.5.0 consignés le 02/12 (chiffrement des bornes en ligne,
+  refus sans TPM, clé de secours créée au premier enrôlement et chiffrée pour une clé d'échange née
+  dans le TPM du serveur, remise dans la Console, rescellement manuel, S-08, borne hors ligne au
+  disque inchangé, migration 2.4.0 → 2.5.0 par réinstallation validée en remplacement, serveur
+  2.4.0 → 2.5.0).
+
+## 08/12/2026 — ménage et non-régression (branche `menage`), choix de Claude à valider
+
+- **Cargo.lock minimal** pour les PR dependabot #12 (actix-web 4.21.0) et #13 (cc 1.13.0) : `cargo
+  update -p … --precise` réécrivait aussi des arêtes sans rapport (syn 3 → 2, windows-sys 0.61 →
+  0.52) ; seuls les blocs des paquets mis à jour ont été gardés (`cargo metadata --locked` accepté).
+  Choix de Claude à valider.
+- **Clé d'installation Windows (Rufus, NTFS) refusée** : comportement de la v2.1.0 gardé (plafond de
+  4 Go d'images disque analysées intégralement, `install.wim` compris) ; message de refus corrigé.
+  Laisser passer une telle clé demanderait d'étendre la liste signée aux fichiers d'une clé
+  (empreinte de `install.wim`) : non fait, à décider. Choix de Claude à valider.
+- **Unité swap générée par systemd** (« Failed to activate swap … Swap Partition » au démarrage
+  de la borne, depuis la v2.5.0) : laissée telle quelle (sans effet : la partition n'a plus de
+  signature en clair) ; la masquer est un changement de la borne à faire dans une version.
+  Choix de Claude à valider.
+- **Captures de la borne** (`docs/captures/v1`) remplacées par celles de la campagne 950 du 08/12
+  (borne 2.5.1, charte v1). Choix de Claude à valider.
 ## 01/12/2026 — v2.6.0 (PIN d'administration nominatifs des bornes en ligne), choix de Claude à valider
 
 Pris sans l'utilisateur, selon la consigne « sécurité d'abord » ; détail : `pin-administrateurs.md`.

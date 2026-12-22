@@ -129,8 +129,9 @@ impl RunningState {
         trace!("upload");
         comm.upload(proto::uploader::ResponseUpload {})?;
         let network = req.network.ok_or(Error::BadRequest)?;
+        crate::check_url_segment(&req.id)?;
         let url = format!("{}/{}", network.url.trim_end_matches('/'), req.id);
-        let mut http_client = HttpClient::new(
+        let mut http_client = HttpClient::for_url(
             &url,
             #[cfg(feature = "authkrb")]
             network.krb_service_name,
@@ -220,3 +221,6 @@ impl Uploader {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;

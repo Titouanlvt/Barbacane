@@ -1,0 +1,26 @@
+== serveur d'essai 2.5.0 (service des clés « fichiers », passerelle, dépôt des mises à jour)
+== A. borne 2.4.0 installée et enrôlée
+OK : borne 2.4.0 enrôlée (ab830353-cfb3-4286-b9a4-e8be03d59b7f)
+== B. mise à jour signée 2.5.0 diffusée par le serveur et appliquée
+OK : mise à jour 202612071628 acceptée par le serveur (signature des bornes vérifiée)
+OK : borne mise à jour en 2.5.0 : disque déclaré « NON chiffré » au serveur (Console : à réinstaller)
+  │ == démarrage 07:05:27 version 2.4.0-1
+  │ PIN enregistré.
+  │ MAJ_PRETE 1
+  │ {"report":"Paquet de mise à jour version 202612071628 du 2026-12-07 16:28 UTC\n- paquets Debian : 4 installé(s)\nRedémarrage nécessaire pour terminer la mise à jour.\n","reboot":true,"version":202612071628}
+  │ == démarrage 07:06:51 version 2.5.0-1
+  │ SECOURS_DEPOSE 4ede2708201741ed
+  │ SWAP chiffrée /dev/dm-0 
+  │ AGENT "mode": "connectee"
+OK : version 2.5.0 installée par la mise à jour signée
+OK : S-08 : swap en clair de la 2.4.0 convertie (clé éphémère), active
+OK : borne toujours enrôlée et connectée après la mise à jour
+== C. réinstallation depuis l'ISO 2.5.0, validée en remplacement
+OK : réinstallation validée en remplacement : même identifiant (ab830353-cfb3-4286-b9a4-e8be03d59b7f)
+OK : disque de la borne réinstallée chiffré, clé de secours déposée
+bornes 1 nom borne-migr statut "active"
+revoquee_remplace True
+OK : une seule borne au registre, même nom (borne-migr), active : enrôlement conservé
+OK : certificat de l'installation 2.4.0 révoqué (« remplacé »)
+OK : réinstallation inscrite au journal d'audit
+MIGRATION FIN 0 (11 OK)

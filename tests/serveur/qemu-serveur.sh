@@ -15,6 +15,8 @@
 #            la passerelle doit être « en attente de PKI » (condition non remplie, pas d'échec).
 #     MDP_WEB fichier du mot de passe du compte web admin-01 (--mdp-web à la construction) : connexion
 #            complète à l'interface web (sinon : page de connexion seulement).
+#   v2.5.0 (avec MDP_ADMIN et AGENT=binaire barbacane-agent) : tests/serveur/qemu-secours.sh : clé
+#            de secours d'une borne de test, remise par double validation dans la Console.
 #   v2.6.0 (avec MDP_ADMIN) : tests/serveur/qemu-pins.sh : PIN de borne nominatifs (Console, cache
 #            distribué à la borne de test, retrait et désactivation propagés, audit nominatif).
 #   v2.4.0 (avec MDP_ADMIN) : tests/serveur/qemu-cles.sh : clés dans le TPM, aucune clé privée en
@@ -323,6 +325,9 @@ if [ -n "$PKI" ]; then
         else echec "interface web : connexion admin-01 (POST $code, tableau $code2)"; fi
         parcours_comptes
         if [ -n "${MDP_ADMIN:-}" ]; then
+            # v2.5.0 : parcours de la clé de secours, lancé par le parcours journal (borne de test).
+            # shellcheck source=tests/serveur/qemu-secours.sh
+            . "$(dirname "$0")/qemu-secours.sh"
             # shellcheck source=tests/serveur/qemu-journal.sh
             . "$(dirname "$0")/qemu-journal.sh"
             # Hors « set -e » (contexte « || ») : un contrôle en échec n'interrompt jamais le banc.

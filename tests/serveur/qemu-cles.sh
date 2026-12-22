@@ -28,10 +28,10 @@ parcours_cles() {
     racine "$CL etat $CONF"
     cp "$SORTIE" "$W/etat-cles.txt"
     local n_tpm n_scel
-    n_tpm=$(grep -cP '^(serveur|ca-bornes|ca-administrateurs|audit|sauvegarde|syslog-client)\tTpm\t' "$SORTIE" || true)
+    n_tpm=$(grep -cP '^(serveur|ca-bornes|ca-administrateurs|audit|sauvegarde|syslog-client|secours)\tTpm\t' "$SORTIE" || true)
     n_scel=$(grep -cP '^(pseudonyme|poivre-pin|quarantaine)\tScellee\t' "$SORTIE" || true)
-    [ "$n_tpm" = 6 ] && [ "$n_scel" = 3 ] && grep -q 'moteur tpm' "$SORTIE" \
-        && ok "9 clés dans le TPM : 6 de signature dans le TPM (TLS, CA bornes et administrateurs reprises de la PKI de TEST ; audit, sauvegarde, Syslog nées dans le TPM), 3 secrets scellés" \
+    [ "$n_tpm" = 7 ] && [ "$n_scel" = 3 ] && grep -q 'moteur tpm' "$SORTIE" && grep -qP '^secours\tTpm\tNeeDansLeTpm' "$SORTIE" \
+        && ok "10 clés dans le TPM : 6 de signature (TLS, CA bornes et administrateurs reprises de la PKI de TEST ; audit, sauvegarde, Syslog nées dans le TPM), clé d'échange des clés de secours des bornes née dans le TPM (v2.5.0), 3 secrets scellés" \
         || echec "clés du TPM : $(tr '\n' ' ' < "$SORTIE")"
     grep -qP '^audit\tTpm\tNeeDansLeTpm' "$SORTIE" && ok "clé d'audit née dans le TPM (non exportable)" || echec "clé d'audit : $(grep audit "$SORTIE")"
     racine "ps -o user:20=,args= -C barbacane-cles; ls -l /dev/tpmrm0; ls -ld /run/barbacane-cles/*/socket"

@@ -177,7 +177,7 @@ fn mock_in_dev() -> &'static [u8] {
     IMG.get_or_init(|| {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../usbsas-usbsas/tests/resources/mock_in_dev.img.gz"
+            "/../usbsas/tests/resources/mock_in_dev.img.gz"
         );
         let mut img = Vec::new();
         GzDecoder::new(BufReader::new(File::open(path).unwrap()))
@@ -354,6 +354,7 @@ fn parent_gone_before_unlock() {
 /// The only test using `USBSAS_MOCK_IN_DEV`, as the environment is shared by
 /// all tests.
 #[test]
+#[allow(unsafe_code)]
 fn unlock_opens_device() {
     let img = mock_in_dev();
     let dev = TmpDev::new(img);

@@ -1,6 +1,8 @@
 # Barbacane
 
-Charte graphique **v2** de Barbacane : la borne de décontamination (v1 hors ligne, v2 en ligne) et l'interface web du serveur de gestion. Une barbacane est l'ouvrage fortifié bâti devant une porte : tout ce qui veut entrer s'y arrête et s'y fait contrôler. La borne joue ce rôle pour les clés USB et les disques.
+Charte graphique **v2** de Barbacane : la borne de décontamination (v1 hors ligne, v2 en ligne) et l'interface web du serveur de gestion.
+
+> **Application au 08/12/2026** : la **borne** (autonome et connectée) reste en **charte v1** ; la charte v2 ne sert qu'à la **Console** (interface web du serveur). L'adaptation v2 de la borne (branche `borne-charte-v2`) est suspendue depuis le 20/11. Une barbacane est l'ouvrage fortifié bâti devant une porte : tout ce qui veut entrer s'y arrête et s'y fait contrôler. La borne joue ce rôle pour les clés USB et les disques.
 
 La v2 prolonge la v1 : même nom, mêmes couleurs, mêmes polices, même sérieux. Elle ajoute ce qui manquait pour un outil qu'on touche : **du relief** (on voit ce qui s'enfonce), **de la profondeur** (on voit ce qui est au-dessus), **des objets en volume** et **des animations qui racontent le travail de la borne**. Tout cela en restant dessinable par le processeur seul, à 30 images/s.
 

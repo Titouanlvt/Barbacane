@@ -394,3 +394,16 @@ Ajout **compatible**, sur le modèle du §9 : trois routes de l'écoute **mTLS**
 d'erreur. Ces messages portent, par exception au principe 3 du §1, un identifiant d'utilisateur
 et un PIN (mode Authentification) : le PIN n'est jamais conservé ni journalisé, l'identifiant
 n'apparaît dans l'audit que sous forme de pseudonyme. Détail : `serveur-utilisateurs.md` §4.
+
+## 12. Ajout : clé de secours du disque (v2.5.0, version 1 inchangée)
+
+Routes servies UNIQUEMENT par l'écoute mTLS (borne authentifiée), schéma strict
+(`serveur/protocole/src/secours.rs`), référence `chiffrement-bornes.md` :
+
+| Route | Corps | Réponse |
+|---|---|---|
+| `POST /secours/cle` | `{version}` | `CleSecoursServeur` : clé d'échange P-256 (SPKI, hex), attestation (signature ECDSA par la clé TLS du serveur de `"barbacane-secours-v1 cle-serveur\0" ‖ SPKI`), chaîne du serveur ; `introuvable` si le serveur n'a pas de service des clés |
+| `POST /secours/depot` | `DepotSecours` : `disque_chiffre`, `luks_uuid`, `cle` (point éphémère, nonce, chiffré AES-256-GCM, empreinte de la clé du serveur), `cree_le` | `AccuseSecours` ; dépôt identique rejoué : accusé sans réécriture ni audit |
+
+Cohérence imposée : disque chiffré ⇔ `luks_uuid` et `cle` présents. Aucune clé en clair, aucun
+nom. Un dépôt remplace le précédent de la borne (`registre/secours/<uuid>.json`, audité).

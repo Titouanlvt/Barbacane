@@ -7,6 +7,8 @@
 //! States: `Init` (open archive, sandbox) -> `WaitNewFile` <-> `WritingFile`
 //! -> `WaitEnd` (after `Close`) -> `End`.
 
+#![forbid(unsafe_code)]
+
 use thiserror::Error;
 use usbsas_proto::common::FileType;
 
@@ -44,6 +46,8 @@ pub(crate) trait ArchiveWriter {
     fn writefile(&mut self, data: &[u8]) -> Result<()>;
     /// Finish the current file, `len_written` bytes were written.
     fn endfile(&mut self, len_written: usize) -> Result<()>;
+    /// Drop the current file: the archive is as before its `newfile`.
+    fn abortfile(&mut self) -> Result<()>;
     /// Finish and flush the archive.
     fn finish(self: Box<Self>) -> Result<()>;
 }

@@ -1,0 +1,3 @@
+70:<108>1 2026-12-08T10:13:47Z barbacane-serveur barbacane - administration [barbacane@32473 n="70" id="986496b2445391f34d3c5d8b65d87e5e" reprise="0"] ﻿{"acteur":"web:admin-02","categorie":"administ
+71:<108>1 2026-12-08T10:13:48Z barbacane-serveur barbacane - administration [barbacane@32473 n="72" id="d8cd174fd2e60cf328826614f245bd8e" reprise="0"] ﻿{"acteur":"web:admin-01","categorie":"administ
+72:<108>1 2026-12-08T10:13:48Z barbacane-serveur barbacane - syslog [barbacane@32473 n="73" id="99a323797acbdcaba18103ffbfd30ab6" reprise="0"] ﻿{"acteur":"syslog","categorie":"journal","donnees":{"a

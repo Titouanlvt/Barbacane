@@ -43,6 +43,8 @@ pub enum Rubrique {
     Audit,
     IsoBornes,
     Quarantaine,
+    /// Disques des bornes et clés de secours (v2.5.0).
+    Disques,
     Passages,
     Comptes,
     /// Page personnelle (mot de passe) : hors navigation.
@@ -111,6 +113,12 @@ const NAV: &[(Rubrique, &str, &str, &str)] = &[
         "/quarantaine",
         "Quarantaine",
         "<rect width=\"16\" height=\"11\" x=\"4\" y=\"10\" rx=\"2\"/><path d=\"M8 10V7a4 4 0 0 1 8 0v3\"/>",
+    ),
+    (
+        Rubrique::Disques,
+        "/disques",
+        "Disques des bornes",
+        "<rect width=\"18\" height=\"12\" x=\"3\" y=\"9\" rx=\"2\"/><path d=\"M7 9V6a5 5 0 0 1 10 0v3\"/><path d=\"M12 14v3\"/>",
     ),
     (
         Rubrique::Comptes,
@@ -557,7 +565,15 @@ pub fn enrolement(
 }
 
 /// Examen d'une demande : l'empreinte n'est PAS affichée, elle est à retaper.
-pub fn demande(ctx: &Contexte, d: &Demande, erreur: Option<&str>, nom: &str) -> String {
+/// `reinstallables` : bornes actives du site de la demande (uuid, nom), que la demande peut
+/// remplacer (réinstallation, v2.5.0 : même enrôlement).
+pub fn demande(
+    ctx: &Contexte,
+    d: &Demande,
+    erreur: Option<&str>,
+    nom: &str,
+    reinstallables: &[(String, String)],
+) -> String {
     let mut c = Html::new();
     c.b("<div class=\"b-cartes\"><div class=\"b-carte\"><h2>Demande</h2><dl class=\"b-details\"><dt>Identifiant</dt><dd class=\"b-mono\">")
         .t(&d.id)
@@ -588,7 +604,21 @@ pub fn demande(ctx: &Contexte, d: &Demande, erreur: Option<&str>, nom: &str) -> 
     }
     c.b("</span></div><div class=\"b-champ\"><label for=\"nom\">Nom de la borne (facultatif)</label><input class=\"b-saisie b-mono\" id=\"nom\" name=\"nom\" maxlength=\"32\" value=\"")
         .t(nom)
-        .b("\"><span class=\"b-aide\">Lettres minuscules, chiffres et tirets, 32 au plus.</span></div><div class=\"b-formulaire__actions\"><a class=\"b-btn b-btn--discret\" href=\"/enrolement\">Annuler</a><button class=\"b-btn b-btn--principal\" type=\"submit\">Valider et émettre le certificat</button></div></form></div><div class=\"b-carte\"><h2>Refuser</h2><p>La borne devra obtenir un nouveau jeton.</p><form class=\"b-formulaire\" method=\"post\" action=\"/enrolement/refuser\">");
+        .b("\"><span class=\"b-aide\">Lettres minuscules, chiffres et tirets, 32 au plus.</span></div>");
+    if !reinstallables.is_empty() {
+        c.b("<div class=\"b-champ\"><label for=\"remplace\">Réinstallation d'une borne de ce site</label><select class=\"b-saisie\" id=\"remplace\" name=\"remplace\"><option value=\"\">Non : nouvelle borne</option>");
+        for (uuid, n) in reinstallables {
+            c.b("<option value=\"")
+                .t(uuid)
+                .b("\">")
+                .t(n)
+                .b(" (")
+                .t(uuid)
+                .b(")</option>");
+        }
+        c.b("</select><span class=\"b-aide\">Borne réinstallée (passage au disque chiffré, v2.5.0) : elle garde son nom, son identifiant et son historique ; son ancien certificat est révoqué.</span></div>");
+    }
+    c.b("<div class=\"b-formulaire__actions\"><a class=\"b-btn b-btn--discret\" href=\"/enrolement\">Annuler</a><button class=\"b-btn b-btn--principal\" type=\"submit\">Valider et émettre le certificat</button></div></form></div><div class=\"b-carte\"><h2>Refuser</h2><p>La borne devra obtenir un nouveau jeton.</p><form class=\"b-formulaire\" method=\"post\" action=\"/enrolement/refuser\">");
     csrf(&mut c, ctx.csrf);
     c.b("<input type=\"hidden\" name=\"id\" value=\"")
         .t(&d.id)

@@ -205,12 +205,29 @@ impl<U, R: Read, W: Write> Read for Comm<U, R, W> {
     }
 }
 
+/// Length of a message to send, or an error if it is greater than
+/// `MAX_PROTO_MESS_SIZE` (the receiver would reject it). Checked before
+/// writing anything so the stream stays in sync.
+pub(crate) fn send_len(len: usize) -> io::Result<u64> {
+    let len = len as u64;
+    if len > MAX_PROTO_MESS_SIZE {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("Message too large to send ({len}B, max {MAX_PROTO_MESS_SIZE}B)"),
+        ));
+    }
+    Ok(len)
+}
+
 /// Send and receive length-prefixed protobuf messages.
 pub trait SendRecv: Read + Write {
     /// Encode and send a message, prefixed with its length (`u64` LE).
+    ///
+    /// Returns an error, without sending anything, if the message is larger
+    /// than `MAX_PROTO_MESS_SIZE`.
     fn send<T: prost::Message>(&mut self, req: T) -> io::Result<()> {
         // Send length, on 8 bytes
-        self.write_u64::<LittleEndian>(req.encoded_len() as u64)?;
+        self.write_u64::<LittleEndian>(send_len(req.encoded_len())?)?;
 
         // Encode request
         let mut buf = Vec::with_capacity(req.encoded_len());
@@ -488,7 +505,7 @@ protoresponse!(
 );
 protoresponse!(Uploader, Upload);
 protoresponse!(
-    WriteDst, Init, NewFile, WriteFile, EndFile, WriteRaw, WriteData, Close, BitVec
+    WriteDst, Init, NewFile, WriteFile, EndFile, AbortFile, WriteRaw, WriteData, Close, BitVec
 );
 protoresponse!(JsonParser, ParseResp, ParseReport);
 
@@ -528,6 +545,6 @@ protorequest!(Scsi, Partitions, ReadSectors);
 protorequest!(UsbDev, Devices);
 protorequest!(Uploader, Upload);
 protorequest!(
-    WriteDst, Init, NewFile, WriteFile, EndFile, Close, BitVec, WriteRaw, WriteData
+    WriteDst, Init, NewFile, WriteFile, EndFile, AbortFile, Close, BitVec, WriteRaw, WriteData
 );
 protorequest!(JsonParser, ParseResp, ParseReport);

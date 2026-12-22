@@ -1,18 +1,19 @@
 [package]
 name = "usbsas-fsrw"
 description = "usbsas-fsrw"
-version = "0.1.5"
-edition = "2024"
-license = "GPL-3.0"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
 
 [dependencies]
 anyhow = "1.0"
 bytemuck = "1.25"
 ext4-view = "1.0"
 fatfs = { version = "0.3", default-features = false, features = ["std", "alloc"] }
-fscommon = { path = "../fscommon" }
+fscommon = "0.1"
 ff = { path = "./ff" }
-hadris-iso = { version = "2.5", default-features = false, features = ["std", "sync", "joliet"] }
+hadris-iso = { version = "2.5", default-features = false, features = ["sync", "joliet"] }
+hadris-io = { version = "2.5", default-features = false, features = ["std", "sync"] }
 libc = "0.2"
 log = "0.4"
 ntfs = "0.4"
@@ -21,3 +22,6 @@ positioned-io2 = { version = "0.3", default-features = false }
 thiserror = "2.0"
 time = "0.3"
 usbsas-proto = { path = "../usbsas-proto" }
+
+[dev-dependencies]
+flate2 = { version = "1.1", features = ["zlib-rs"], default-features = false }

@@ -99,7 +99,7 @@ pub fn autorise(role: Role, r: &Requete) -> bool {
         | Requete::VerifierPin { .. }
         | Requete::PoivrePinsBornes
         | Requete::Envelopper { .. } => matches!(role, Passerelle | Console),
-        Requete::Desenvelopper { .. } => role == Console,
+        Requete::Desenvelopper { .. } | Requete::OuvrirSecours { .. } => role == Console,
         Requete::NouvelleCleSyslog { .. } | Requete::DemandeSyslog { .. } => role == Console,
         Requete::Demande { .. } => role == Racine,
         Requete::Etat => matches!(role, Console | Racine),
@@ -502,9 +502,9 @@ impl Service {
                     texte: self.ac(QuelleCa::Administrateurs)?.cert_pem.clone(),
                 },
                 _ => {
-                    let Usage::Signature(_) = usage(&cle)? else {
+                    if usage(&cle)? == Usage::Secret {
                         bail!("« {cle} » n'a pas de clé publique");
-                    };
+                    }
                     reponse_octets(&self.magasin.publique(&cle)?)
                 }
             },
@@ -694,6 +694,27 @@ impl Service {
                 );
                 reponse_octets(&c)
             }
+            Requete::OuvrirSecours { luks_uuid, cle } => {
+                let spki = self.magasin.publique("secours")?;
+                let eph = hex::decode(&cle.ephemere)?;
+                let z = self.magasin.ecdh("secours", &eph)?;
+                let clair = barbacane_protocole::secours::ouvrir(&z, &spki, &luks_uuid, &cle)
+                    .map_err(|e| anyhow::anyhow!("{e}"))?;
+                journal(
+                    role,
+                    pid,
+                    uid,
+                    &format!(
+                        "ouverture d'une clé de secours de borne luks={} chiffre_sha256={}",
+                        luks_uuid.chars().take(36).collect::<String>(),
+                        sha256_hex(cle.chiffre.as_bytes())
+                    ),
+                );
+                Reponse::Texte {
+                    texte: String::from_utf8(clair.to_vec())
+                        .map_err(|_| anyhow::anyhow!("clé de secours illisible"))?,
+                }
+            }
             Requete::NouvelleCleSyslog { cn } => {
                 if !cn_valide(&cn) {
                     bail!("nom commun invalide");
@@ -751,10 +772,10 @@ impl Service {
         };
         if uid != attendu {
             journal(role, pid, uid, "REFUS : compte non admis sur cette socket");
-            // Requête lue (bornée, 2 s) avant le refus : l'appelant reçoit le motif au lieu d'une
-            // écriture interrompue (« Broken pipe », vu au banc QEMU v2.6.0).
-            let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
-            let _ = lire::<Requete>(&mut s);
+            // Requête lue (bornée, 1 s) avant la réponse : sinon l'appelant, encore en train
+            // d'écrire, reçoit « Broken pipe » au lieu du refus (course vue au banc du 07/12).
+            let _ = s.set_read_timeout(Some(Duration::from_secs(1)));
+            let _ = lire::<serde_json::Value>(&mut s);
             let _ = ecrire(
                 &mut s,
                 &Reponse::Erreur {
@@ -811,6 +832,7 @@ fn nom_op(r: &Requete) -> &'static str {
         Requete::PoivrePinsBornes => "poivre-pins-bornes",
         Requete::Envelopper { .. } => "envelopper",
         Requete::Desenvelopper { .. } => "desenvelopper",
+        Requete::OuvrirSecours { .. } => "ouvrir-secours",
         Requete::NouvelleCleSyslog { .. } => "nouvelle-cle-syslog",
         Requete::DemandeSyslog { .. } => "demande-syslog",
         Requete::Demande { .. } => "demande",
@@ -880,7 +902,7 @@ pub fn essai(
                 m.importer_cle(nom, &std::fs::read_to_string(chemin)?)?;
             }
         }
-        for s in ["pseudonyme", "poivre-pin", "quarantaine"] {
+        for s in ["pseudonyme", "poivre-pin", "quarantaine", "secours"] {
             if !m.fiche_presente(s) {
                 m.creer(s, false)?;
             }

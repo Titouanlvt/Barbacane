@@ -1,0 +1,10 @@
+OK [installation] : ISO copiée sur la clé émulée (relecture identique)
+OK [installation] : VM sans carte réseau
+OK [installation] : installation automatique depuis la clé USB, interface affichée (8192 Mo de RAM)
+OK [grub] : Échap tenu au démarrage : pas de menu GRUB, démarrage direct de la borne
+OK [pin] : premier PIN choisi, menu d'administration ouvert
+OK [pin] : mauvais PIN refusé (essais restants affichés)
+OK [pin] : bon PIN accepté après une erreur
+OK [enrolement] : clé enrôlée : elle figure dans la liste
+OK [enrolement] : mode « clés enrôlées » activé
+OK [captures-jour] : 19 captures (jour)

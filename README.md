@@ -24,8 +24,10 @@
   **grave**, ou **blanchit** le support. Rapport à chaque passage ; en cas de doute, tout est refusé.
 - **Suite en ligne** (v2) : le **Serveur Barbacane** (ISO durcie, PKI, **Liaison bornes** en TLS 1.3
   mutuel, **Console** d'administration web, **Journal** d'audit chaîné, mises à jour centralisées,
-  utilisateurs, ISO des bornes, **Quarantaine** optionnelle) et la **Borne connectée** (la même
-  borne + `barbacane-agent`, seule connexion sortante, vers le serveur). Aucun nom de fichier ne
+  utilisateurs, ISO des bornes, **Quarantaine** optionnelle, comptes administrateurs à double
+  validation, export **Syslog**, clés du serveur dans le **TPM**) et la **Borne connectée** (la même
+  borne + `barbacane-agent`, seule connexion sortante, vers le serveur ; disque chiffré LUKS2
+  déverrouillé par son TPM, clé de secours déposée chiffrée au serveur). Aucun nom de fichier ne
   quitte la borne.
 
 La Borne autonome de la v2 est identique à celle de la v1.0.0.
@@ -37,8 +39,16 @@ La Borne autonome de la v2 est identique à celle de la v1.0.0.
 | `v1.0.0` | 19/11/2026 | Borne autonome | [notes](docs/notes-de-version/v1.0.0.md) · [preuves](docs/preuves/2026-11-19-v1.0.0/README.md) |
 | `v2.0.0` | 21/11/2026 | + Serveur Barbacane et Borne connectée | [notes](docs/notes-de-version/v2.0.0.md) · [preuves](docs/preuves/2026-11-21-v2.0.0/README.md) |
 | `v2.0.1` | 21/11/2026 | correctifs : ISO serveur complète (Console), seccomp usbsas-usbdev, certificat de la Console | [notes](docs/notes-de-version/v2.0.1.md) · [preuves](docs/preuves/2026-11-21-labo-proxmox/README.md) |
+| `v2.0.2` | 21/11/2026 | défauts du labo du 21/11, noms fonctionnels | [notes](docs/notes-de-version/v2.0.2.md) |
+| `v2.0.3` | 22/11/2026 | reprise des correctifs d'usbsas (CEA) dans le noyau | [notes](docs/notes-de-version/v2.0.3.md) |
+| `v2.1.0` | 22/11/2026 | grandes images ISO (liste officielle signée ou analyse complète, FAT32/exFAT/NTFS) | [notes](docs/notes-de-version/v2.1.0.md) · [preuves](docs/preuves/2026-11-22-v2.1.0/README.md) |
+| `v2.2.0` | 22/11/2026 | comptes administrateurs, double validation, D13 | [notes](docs/notes-de-version/v2.2.0.md) · [preuves](docs/preuves/2026-11-22-v2.2.0/README.md) |
+| `v2.3.0` | 23/11/2026 | journal structuré, export Syslog (TLS 1.3), conservation et purges | [notes](docs/notes-de-version/v2.3.0.md) · [preuves](docs/preuves/2026-11-23-v2.3.0/) |
+| `v2.4.0` | 01/12/2026 | clés du serveur dans le TPM, CA hors de la passerelle, PKI de production | [notes](docs/notes-de-version/v2.4.0.md) · [preuves](docs/preuves/2026-12-01-v2.4.0/) |
+| `v2.5.0` | 08/12/2026 | chiffrement des bornes en ligne (LUKS2/TPM), clé de secours, S-08 | [notes](docs/notes-de-version/v2.5.0.md) · [preuves](docs/preuves/2026-12-07-v2.5.0/) |
+| `v2.5.1` | 08/12/2026 | noyau usbsas 0.3.5 (CEA), Syslog « au moins une fois », dependabot | [notes](docs/notes-de-version/v2.5.1.md) · [preuves](docs/preuves/2026-12-08-v2.5.1/) |
 
-Suite : **v2.0.2** (défauts du labo du 21/11), puis **v2.1.0** ([feuille de route](AVANCEMENT.md)).
+Suite : **v2.6.0** (PIN par administrateur, en pause), puis la [feuille de route](AVANCEMENT.md).
 
 ## Construire les ISO
 
@@ -68,8 +78,9 @@ serveur/iso/build-iso-serveur.sh --port 43117 --port-enrolement 43118 \
 Options complètes : `--help` de chaque script. **[Manuel Barbacane (PDF)](docs/Barbacane-installation.pdf)**
 (Borne autonome, Serveur Barbacane, Bornes connectées ; source [Markdown](docs/Barbacane-installation.md)) ;
 Borne connectée : [borne-en-ligne.md](docs/suite/borne-en-ligne.md) ; serveur :
-[serveur-iso.md](docs/suite/serveur-iso.md). La PKI de production n'est pas encore outillée :
-`serveur/pki/racine-test.sh` ne produit qu'une PKI de **TEST**.
+[serveur-iso.md](docs/suite/serveur-iso.md). PKI de production : cérémonie de la racine hors ligne
+(`serveur/pki/ceremonie-racine.sh`, [cles-tpm.md](docs/suite/cles-tpm.md)) ; `serveur/pki/racine-test.sh`
+ne produit qu'une PKI de **TEST**, refusée par un serveur en mode production.
 
 > **Jamais sur un hyperviseur.** Les scripts et paquets refusent un hôte Proxmox (`/etc/pve`).
 
@@ -79,7 +90,7 @@ Borne connectée : [borne-en-ligne.md](docs/suite/borne-en-ligne.md) ; serveur :
 |---|---|
 | `noyau/` | pile de lecture/écriture USB isolée, issue d'usbsas (CEA), maintenue ici ([écarts](docs/noyau/ecarts.md)) |
 | `borne/` | `client` (interface), `analyzer`, `optique`, `admind`, `parcours`, `update`, `agent` (Borne connectée) |
-| `serveur/` | `pki`, `protocole`, `passerelle`, `audit`, `maj`, `web`, `iso`, `iso-bornes`, `sauvegarde` ([README](serveur/README.md)) |
+| `serveur/` | `pki`, `cles` (service des clés, TPM), `protocole`, `passerelle`, `audit`, `maj`, `web`, `iso`, `iso-bornes`, `sauvegarde` ([README](serveur/README.md)) |
 | `systeme/` | ISO de la borne (`iso/`), paquets Debian, unités systemd, pare-feu, durcissement, Ventoy, mkosi (expérimental) |
 | `tests/` | mock et EICAR, interface sous Xvfb, mises à jour, ISO sous QEMU, serveur, suite, campagnes Proxmox, CI locale |
 | `docs/` | documentation, charte, notes de version, preuves, [archives](docs/archives/README.md) |
@@ -91,7 +102,7 @@ Borne connectée : [borne-en-ligne.md](docs/suite/borne-en-ligne.md) ; serveur :
 | Manuel | [**Manuel Barbacane** (PDF)](docs/Barbacane-installation.pdf) · [source](docs/Barbacane-installation.md) |
 | Borne autonome | [utilisation](docs/exploitation.md) · [administration](docs/administration.md) · [installation](docs/installation.md) |
 | Conception | [borne](docs/conception.md) · [disques optiques](docs/conception-optique.md) · [supports démarrables](docs/conception-demarrable.md) · [espace de travail](docs/conception-espace-travail.md) · [suite](docs/conception-barbacane-suite.md) |
-| Suite en ligne | [vue d'ensemble, FAIT/PRÉVU](docs/suite/README.md) · [décisions](docs/suite/decisions.md) |
+| Suite en ligne | [vue d'ensemble, FAIT/PRÉVU](docs/suite/README.md) · [décisions](docs/suite/decisions.md) · [comptes administrateurs](docs/suite/comptes-administrateurs.md) · [journal et Syslog](docs/suite/journal-syslog.md) · [clés dans le TPM](docs/suite/cles-tpm.md) · [chiffrement des bornes](docs/suite/chiffrement-bornes.md) |
 | Sécurité | [revue de sécurité](docs/revue-securite.md) · [dossier d'homologation](docs/suite/dossier-homologation.md) · [incident Proxmox](docs/incident-proxmox.md) |
 | Tests et preuves | [tests](docs/tests.md) · [**preuves**](docs/preuves/README.md) · [performances](docs/performances.md) |
 | Noyau | [architecture](docs/noyau/architecture.md) · [écarts avec usbsas](docs/noyau/ecarts.md) |
@@ -102,10 +113,12 @@ Borne connectée : [borne-en-ligne.md](docs/suite/borne-en-ligne.md) ; serveur :
 - **Niveau visé : Diffusion Restreinte** pour la suite (serveur traité comme un SI DR) ;
   cryptographie RGS : P-384/P-256, TLS 1.3, AES-256-GCM, Argon2id. Le projet n'homologue pas :
   la décision revient à l'autorité d'homologation de l'organisme.
-- **Prévu (v2.1.0)** : clés et secrets du serveur dans le TPM (fichiers 0600 aujourd'hui,
-  preuves avec `swtpm` seulement), preuve sur machine physique avec démarrage sécurisé,
-  re-scellement TPM, double validation générale, deux facteurs des administrateurs, cérémonie PKI
-  de production. Hors projet : chiffreur IP agréé DR, poste d'administration dédié.
+- **Fait** : clés et secrets du serveur dans le TPM (v2.4.0), double validation des opérations
+  sensibles (v2.2.0), cérémonie PKI de production (v2.4.0), disque des bornes en ligne chiffré
+  (v2.5.0). **Prévu** : preuve sur machine physique avec TPM matériel et démarrage sécurisé
+  (preuves avec `swtpm` seulement), re-scellement TPM, deux facteurs des administrateurs
+  ([feuille de route](AVANCEMENT.md)). Hors projet : chiffreur IP agréé DR, poste
+  d'administration dédié.
 - Les mises à jour sont des paquets `.bcu` signés hors ligne (minisign), revérifiés par la borne,
   sans retour à une version antérieure.
 

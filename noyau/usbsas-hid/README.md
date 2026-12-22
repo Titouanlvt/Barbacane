@@ -6,7 +6,9 @@ The kernel HID drivers are disabled (`assets/hid.conf`). Instead:
 
 - `hid-dealer` monitors udev and starts a `hid-user` process for each HID
   device plugged, on an allowed port if `ports_hid` is set in
-  `[usb_port_accesses]`. It stops it when the device is unplugged.
+  `[usb_port_accesses]`. It stops it when the device is unplugged. At most 3
+  `hid-user` run at a time: further HID devices are ignored (and logged) until
+  one is unplugged.
 - `hid-user` opens the device with libusb, parses its HID report descriptor and
   replays the reports of mice and touch screens on a virtual `uinput` device.
   Only pointer motion and left click are forwarded: **keystrokes are never
@@ -20,8 +22,20 @@ Left click is enough to use the usbsas client.
 - `hid-dealer`: landlock, read only access to the configuration, `/sys`, `/proc`,
   `/run/udev` and the executables, read / write access to `/dev/bus/usb` and
   `/dev/uinput`.
-- `hid-user`: seccomp once the device and `/dev/uinput` are opened: it can only
-  use the device with libusb and write events to uinput.
+- `hid-user`: seccomp once the device and `/dev/uinput` are opened, before the
+  HID report descriptor is read: it can only use the device with libusb, set
+  up a pointer on uinput (the filter checks the event types, buttons, axes and
+  properties declared, keyboard keys aren't allowed) and write its events. A
+  device exploiting a bug in the parsing of its descriptor or reports can't
+  create a keyboard.
+
+## Tests
+
+`cargo test -p usbsas-hid` runs without a device or `/dev/uinput`. Real report
+descriptors (boot mouse and keyboard, touch screen, keyboard + mouse receiver)
+and hand-crafted edge cases are parsed and decoded down to the uinput events.
+Mutated and random descriptors and reports check that the device can't make
+`hid-user` panic.
 
 ## Packaging
 

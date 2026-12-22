@@ -5,7 +5,13 @@ out_directory = "/var/lib/barbacane/travail/usbsas"   # volume chiffré éphém�
 ventoy = "/usr/share/barbacane/ventoy"
 # Liste signée des images officielles (« sha256 taille nom », mises à jour signées, écart n° 14)
 official_images = "/var/lib/barbacane/listes/images-officielles.sha256"
+# false : fichiers de travail supprimés en fin de session ET, depuis usbsas 0.3.5 (amont 7a89ae6),
+# ceux qu'une session tuée aurait laissés sont supprimés au démarrage suivant d'usbsas.
 keep_tmp_files = false
+# Images disque (menu Outils du client amont) : jamais demandées par la borne, donc refusées (v2.5.1).
+max_disk_images = 0
+# Fichiers et dossiers d'un transfert (amont b806053) : défaut amont 100000 gardé (max_entries),
+# profondeur maximale 20 (max_depth).
 lang = "fr"
 window_title = "Barbacane"
 
@@ -53,7 +59,9 @@ longdescr = "Journaux et rapports de la borne"
 #longdescr = "Envoyer les fichiers sains sur le partage"
 #url = "https://partage.interne/api/uploadbundle"
 
-# Le rapport Barbacane (texte + HTML) remplace celui d'usbsas sur la clé de sortie
+# Le rapport Barbacane (texte + HTML) remplace celui d'usbsas sur la clé de sortie. write_dest reste
+# false : le rapport usbsas contient les noms des fichiers (D2 : aucun nom de fichier ne sort de la
+# borne). write_local ne sert qu'au client graphique amont (non installé).
 [report]
 write_dest = false
 write_local = "/var/lib/usbsas/reports"

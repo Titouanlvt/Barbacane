@@ -1,0 +1,60 @@
+#!/bin/bash
+# Clé de secours du disque de la borne EN LIGNE (v2.5.0, docs/suite/chiffrement-bornes.md).
+# Lancé en root par barbacane-secours.path quand l'agent a déposé la clé d'échange du serveur
+# (secours-demande.json). Aucun accès réseau (unité : PrivateNetwork=yes).
+#   1. disque système NON chiffré (borne installée avant la 2.5.0) : dépôt « disque NON
+#      chiffré » (la Console demande la réinstallation) ;
+#   2. sinon : attestation de la clé d'échange vérifiée (chaîne du serveur sous la CA épinglée
+#      de l'ISO, nom du serveur, signature par la clé TLS du serveur) PUIS nouvelle clé de
+#      secours LUKS (systemd-cryptenroll, déverrouillage par le TPM ; les anciennes clés de
+#      secours sont effacées), chiffrée aussitôt pour le serveur. La clé en clair ne vit que
+#      dans la mémoire de ce script et de barbacane-agent ; elle n'est jamais écrite.
+# Le dépôt (secours.json) est remis à l'agent, qui le transmet au serveur.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+E=/var/lib/barbacane-agent
+D=$E/secours-demande.json
+S=$E/secours.json
+CONF=/etc/barbacane/agent.toml
+journal() { logger -t barbacane-secours "$*" 2>/dev/null || true; echo "barbacane-secours : $*" >&2; }
+[ -f "$D" ] && [ ! -L "$D" ] || exit 0
+
+# Dépôt pour l'agent : fichier 0600 de son compte, écrit atomiquement ; la demande est retirée.
+deposer() {
+    local t=$E/.secours.tmp
+    rm -f "$t"
+    (umask 077; printf '%s\n' "$1" > "$t")
+    chown barbacane-agent:barbacane-agent "$t"
+    mv -f "$t" "$S"
+    rm -f "$D"
+}
+
+# Volume LUKS sous la racine (racine → LVM → dm-crypt → partition crypto_LUKS).
+luks_racine() {
+    local src
+    src=$(findmnt -no SOURCE /) || return 0
+    lsblk -slnpo NAME,FSTYPE "$src" 2>/dev/null | awk '$2 == "crypto_LUKS" { print $1; exit }'
+}
+
+dev=$(luks_racine)
+if [ -z "$dev" ]; then
+    deposer "$(barbacane-agent depot-non-chiffre)"
+    journal "disque système NON chiffré (borne installée avant la 2.5.0) : signalé au serveur ; réinstaller depuis l'ISO 2.5.0"
+    exit 0
+fi
+cryptsetup isLuks --type luks2 "$dev" || { journal "REFUS : $dev n'est pas un volume LUKS2"; exit 1; }
+if ! spki=$(barbacane-agent verifier-cle-secours "$CONF" "$D"); then
+    rm -f "$D"
+    journal "REFUS : clé d'échange du serveur NON attestée (chaîne ou signature) : aucune clé de secours créée"
+    exit 1
+fi
+uuid=$(cryptsetup luksUUID "$dev")
+# Nouvelle clé de secours : autorisée par le TPM (état de démarrage attendu), les anciennes
+# clés de secours sont effacées APRÈS l'ajout (la nouvelle n'est jamais effacée).
+cle=$(systemd-cryptenroll --unlock-tpm2-device=auto --recovery-key --wipe-slot=recovery "$dev" 2>/dev/null) \
+    || { journal "ÉCHEC : création de la clé de secours (TPM indisponible ou état de démarrage différent ?)"; exit 1; }
+depot=$(printf '%s\n' "$cle" | barbacane-agent sceller-secours "$spki" "$uuid") \
+    || { unset cle; journal "ÉCHEC : chiffrement de la clé de secours"; exit 1; }
+unset cle
+deposer "$depot"
+journal "clé de secours créée pour le disque $uuid, chiffrée pour le serveur, remise à l'agent"

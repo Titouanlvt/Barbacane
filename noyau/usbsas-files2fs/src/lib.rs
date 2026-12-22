@@ -12,6 +12,8 @@
 //! `WritingFile` -> `ForwardBitVec` (after `Close`) -> `WaitEnd` -> `End`, or
 //! `WaitFsInfos` -> `WriteRaw` -> `End`.
 
+#![forbid(unsafe_code)]
+
 use fscommon::StreamSlice;
 use log::{debug, error, trace, warn};
 use std::{
@@ -139,11 +141,7 @@ impl WaitFsInfosState {
                 comm.end()?;
                 State::End
             }
-            _ => {
-                error!("bad request");
-                comm.error("bad request")?;
-                return Err(Error::State);
-            }
+            _ => return Err(Error::BadRequest),
         };
         Ok(newstate)
     }
@@ -161,7 +159,9 @@ impl WaitFsInfosState {
 
         log::debug!("mkfs dev_size: {dev_size}");
 
-        let fs_size = dev_size - (SECTOR_START * SECTOR_SIZE);
+        let fs_size = dev_size
+            .checked_sub(SECTOR_START * SECTOR_SIZE)
+            .ok_or_else(|| Error::FSError(format!("dev size too small ({dev_size}B)")))?;
         if !fs_size.is_multiple_of(SECTOR_SIZE) {
             return Err(Error::FSError("fs size not multiple of sector size".into()));
         }
@@ -254,11 +254,7 @@ impl WaitNewFileState {
                 comm.end()?;
                 State::End
             }
-            _ => {
-                error!("bad request");
-                comm.error("bad request")?;
-                return Err(Error::State);
-            }
+            _ => return Err(Error::BadRequest),
         };
         Ok(newstate)
     }
@@ -287,10 +283,7 @@ impl WaitNewFileState {
                 }
                 State::WaitNewFile(self)
             }
-            _ => {
-                comm.error("bad file type")?;
-                return Err(Error::FSError("bad file type".into()));
-            }
+            _ => return Err(Error::FSError("bad file type".into())),
         };
         Ok(newstate)
     }
@@ -310,7 +303,7 @@ impl WritingFileState {
     }
 
     /// Write a file from `WriteFile` requests. Writes must be sequential, the
-    /// file is removed on error.
+    /// file is removed on error or on `AbortFile`.
     fn write_file(&mut self, comm: &mut ComRpWriteDst) -> Result<()> {
         trace!("writing file state");
         let mut file = self.fs.newfile(&self.path, self.timestamp)?;
@@ -340,6 +333,14 @@ impl WritingFileState {
                     comm.endfile(proto::writedst::ResponseEndFile {})?;
                     break;
                 }
+                Msg::AbortFile(_) => {
+                    debug!("abort file \"{}\"", self.path);
+                    // drop to close file
+                    drop(file);
+                    self.fs.removefile(&self.path)?;
+                    comm.abortfile(proto::writedst::ResponseAbortFile {})?;
+                    break;
+                }
                 _ => {
                     return Err(Error::State);
                 }
@@ -361,11 +362,7 @@ impl WriteRawState {
                     comm.end()?;
                     break;
                 }
-                _ => {
-                    error!("bad request");
-                    comm.error("bad request")?;
-                    return Err(Error::State);
-                }
+                _ => return Err(Error::BadRequest),
             }
         }
         Ok(State::End)
@@ -399,11 +396,7 @@ impl ForwardBitVecState {
                     comm.end()?;
                     break State::End;
                 }
-                _ => {
-                    error!("bad request");
-                    comm.error("bad request")?;
-                    return Err(Error::State);
-                }
+                _ => return Err(Error::BadRequest),
             }
         };
         Ok(newstate)
@@ -457,3 +450,6 @@ impl Files2Fs {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;

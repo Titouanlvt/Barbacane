@@ -1,6 +1,6 @@
 use crate::{ArchiveWriter, tarwriter::TarWriter};
 use crate::{Error, Result};
-use log::{error, trace};
+use log::{debug, error, trace};
 use std::{fs, os::unix::io::AsRawFd};
 use usbsas_comm::{ComRpWriteDst, ProtoRespCommon, ProtoRespWriteDst, ToFd};
 use usbsas_proto as proto;
@@ -64,9 +64,16 @@ impl WaitNewFileState {
                 {
                     Ok(_) => {
                         comm.newfile(proto::writedst::ResponseNewFile {})?;
+                        // The header of a directory has a size of 0
+                        let total_size = if fstype == FileType::Directory {
+                            0
+                        } else {
+                            usize::try_from(req.size)
+                                .map_err(|err| Error::Error(format!("{err}")))?
+                        };
                         Ok(State::WritingFile(WritingFileState {
                             archive: self.archive,
-                            total_size: req.size as usize,
+                            total_size,
                             len_written: 0,
                         }))
                     }
@@ -119,10 +126,26 @@ impl WritingFileState {
                     }
                 }
                 Msg::EndFile(_) => {
+                    // Check the whole file was written, otherwise the next file
+                    // could sneak files into the archive
+                    if self.len_written != self.total_size {
+                        return Err(Error::Error(format!(
+                            "Data undersize while writing file in archive ({}B of {}B)",
+                            self.len_written, self.total_size
+                        )));
+                    }
                     if let Err(err) = self.archive.endfile(self.len_written) {
                         return Err(Error::Error(format!("{err}")));
                     };
                     comm.endfile(proto::writedst::ResponseEndFile {})?;
+                    return Ok(State::WaitNewFile(WaitNewFileState {
+                        archive: self.archive,
+                    }));
+                }
+                Msg::AbortFile(req) => {
+                    debug!("abort file \"{}\"", req.path);
+                    self.archive.abortfile()?;
+                    comm.abortfile(proto::writedst::ResponseAbortFile {})?;
                     return Ok(State::WaitNewFile(WaitNewFileState {
                         archive: self.archive,
                     }));
@@ -190,3 +213,7 @@ impl Files2Tar {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "tests.rs"]
+mod tests;

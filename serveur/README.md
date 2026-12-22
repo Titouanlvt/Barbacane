@@ -1,4 +1,4 @@
-# Serveur Barbacane (suite en ligne, v2.0.1)
+# Serveur Barbacane (suite en ligne, v2.5.1)
 
 Serveur de gestion des Bornes connectées : Liaison bornes (passerelle), Console (interface web), Journal
 d'audit, Quarantaine. Vue d'ensemble FAIT/PRÉVU : `docs/suite/README.md` ;
@@ -10,6 +10,8 @@ défaut) n'utilise pas ce dossier, et `tests/iso/hors-ligne.sh` le vérifie sur 
 | Dossier | Rôle | Doc | Tests |
 |---|---|---|---|
 | `pki/racine-test.sh DOSSIER` | PKI de **TEST** seulement (racine, CA bornes/serveur/administrateurs, CRL) ; jamais dans le dépôt | `docs/suite/politique-certification.md` | utilisé par les tests ci-dessous |
+| `pki/ceremonie-racine.sh`, `pki/barbacane-pki` | cérémonie de la racine hors ligne (procès-verbaux, deux clés USB chiffrées) et outil PKI du serveur (v2.4.0) | `docs/suite/cles-tpm.md`, `politique-certification.md` | `tests/serveur/ceremonie-qemu.sh` |
+| `cles/` | service des clés `barbacane-cles` : toutes les clés et secrets du serveur dans le TPM 2.0, sockets par rôle ; clé d'échange des clés de secours des bornes (v2.5.0) | `docs/suite/cles-tpm.md`, `chiffrement-bornes.md` | `cargo test -p barbacane-cles`, `tests/serveur/tpm.sh` |
 | `protocole/` | messages borne ↔ serveur, partagés avec `borne/agent` | `docs/suite/protocole-agent.md` | `cargo test -p barbacane-protocole` |
 | `passerelle/` | passerelle mTLS (service et enrôlement), registre, utilisateurs, rapports, quarantaine ; commande `barbacane-registre` | `docs/suite/serveur-socle.md`, `serveur-utilisateurs.md`, `quarantaine.md` | `cargo test -p barbacane-passerelle` (openssl requis) |
 | `audit/` | journal d'audit chaîné SHA-384, points de contrôle P-384 | `docs/suite/serveur-maj-audit.md` | `cargo test -p barbacane-audit` |

@@ -2,13 +2,15 @@
 //! separated so that processes can read the file, enter `seccomp` and parse it
 //! after.
 //!
-//! See `doc/configuration.md` for the description of each option.
+//! See `doc/configuration.md` for the description of each option. Unknown
+//! sections and options are refused.
 
 use serde::Deserialize;
 use std::{fs, io};
 
 /// Remote server, destination (`[[networks]]`) or source (`[source_network]`).
 #[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Network {
     /// Short name displayed to the user
     pub description: String,
@@ -22,6 +24,7 @@ pub struct Network {
 
 /// Command destination (`[command]`), executed on the transfer tar.
 #[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Command {
     /// Short name displayed to the user
     pub description: String,
@@ -35,6 +38,7 @@ pub struct Command {
 
 /// Local directory source (`[[src_local_dirs]]`).
 #[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct LocalDir {
     pub path: String,
     /// Short name displayed to the user
@@ -45,6 +49,7 @@ pub struct LocalDir {
 
 /// Command executed after a transfer (`[post_copy]`).
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PostCopy {
     pub description: String,
     /// Path of the executable
@@ -58,6 +63,7 @@ pub struct PostCopy {
 /// transferred. A filter matches if all of its set conditions match, they're
 /// tested case insensitively on the full path of the file.
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Filter {
     /// Path contains all these strings
     pub contain: Option<Vec<String>>,
@@ -69,8 +75,28 @@ pub struct Filter {
     pub exact: Option<String>,
 }
 
+impl Filter {
+    fn is_empty(&self) -> bool {
+        self.contain.as_ref().is_none_or(Vec::is_empty)
+            && self.start.is_none()
+            && self.end.is_none()
+            && self.exact.is_none()
+    }
+}
+
+/// Question added by the administrator to the FAQ of the client (`[[faq]]`).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FaqEntry {
+    pub question: String,
+    pub answer: String,
+    /// Only displayed in this language (`en` or `fr`), in all of them if unset
+    pub lang: Option<String>,
+}
+
 /// Remote analyzer (`[analyzer]`). Only files from USB sources are analyzed.
 #[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Analyzer {
     pub url: String,
     /// Kerberos service name, if Kerberos authentication is used
@@ -91,6 +117,7 @@ pub struct Analyzer {
 /// 5]`: port 5 of the hub on port 2 of bus 3). If a list isn't set, every port
 /// is allowed.
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct UsbPortAccesses {
     /// Ports where source devices can be plugged
     pub ports_src: Option<Vec<Vec<u8>>>,
@@ -102,6 +129,7 @@ pub struct UsbPortAccesses {
 
 /// Transfer reports (`[report]`).
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Report {
     /// Write the report on the destination
     pub write_dest: bool,
@@ -111,6 +139,7 @@ pub struct Report {
 
 /// usbsas configuration.
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Config {
     /// Directory of the session's working files (`/tmp/usbsas` by default)
     #[serde(default = "default_out_dir")]
@@ -130,6 +159,14 @@ pub struct Config {
     /// Maximum depth of the files of a transfer source
     #[serde(default = "default_max_depth")]
     pub max_depth: usize,
+    /// Maximum number of entries (files and directories) of a selection once
+    /// expanded
+    #[serde(default = "default_max_entries")]
+    pub max_entries: usize,
+    /// Maximum number of disk images kept in `out_directory`, new disk images
+    /// are refused once it's reached
+    #[serde(default = "default_max_disk_images")]
+    pub max_disk_images: usize,
     pub post_copy: Option<PostCopy>,
     pub analyzer: Option<Analyzer>,
     pub usb_port_accesses: Option<UsbPortAccesses>,
@@ -137,6 +174,8 @@ pub struct Config {
     pub lang: Option<String>,
     /// Image displayed in the client menu
     pub menu_img: Option<String>,
+    /// Questions added at the end of the FAQ of the client
+    pub faq: Option<Vec<FaqEntry>>,
     /// Keep the session's working files after the session (false by default)
     pub keep_tmp_files: Option<bool>,
     /// Barbacane (écart n° 9) : directory of the trusted Ventoy boot area
@@ -154,9 +193,16 @@ pub struct Config {
     #[serde(skip)]
     pub official_list: Option<std::sync::Arc<OfficialList>>,
     // filled by usbsas process
-    /// Free space in `out_directory`, in bytes (set by usbsas at runtime)
+    /// Free space in `out_directory`, in bytes (set by usbsas at runtime, not
+    /// read from the file)
+    #[serde(skip)]
     pub available_space: Option<u64>,
-    /// Id of the session (set by usbsas at runtime)
+    /// Number of disk images in `out_directory` (set by usbsas at runtime, not
+    /// read from the file)
+    #[serde(skip)]
+    pub disk_images: Option<usize>,
+    /// Id of the session (set by usbsas at runtime, not read from the file)
+    #[serde(skip)]
     pub session_id: Option<String>,
 }
 
@@ -235,6 +281,14 @@ fn default_max_depth() -> usize {
     20
 }
 
+fn default_max_entries() -> usize {
+    100_000
+}
+
+fn default_max_disk_images() -> usize {
+    3
+}
+
 fn default_analyzer_poll_timeout() -> u64 {
     1800
 }
@@ -247,14 +301,32 @@ pub fn conf_read(config_path: &str) -> io::Result<String> {
 
 /// Parse the content of a configuration file.
 pub fn conf_parse(conf_str: &str) -> io::Result<Config> {
-    toml::from_str(conf_str).map_err(|err| {
+    let invalid = |err: String| {
         io::Error::new(
             io::ErrorKind::InvalidData,
             format!("Couldn't parse config: {err}"),
         )
-    })
+    };
+    let config: Config = toml::from_str(conf_str).map_err(|err| invalid(err.to_string()))?;
+    if config.filters.iter().flatten().any(Filter::is_empty) {
+        return Err(invalid("filter without condition".into()));
+    }
+    if let Some(lang) = config
+        .faq
+        .iter()
+        .flatten()
+        .filter_map(|entry| entry.lang.as_deref())
+        .find(|lang| !matches!(*lang, "en" | "fr"))
+    {
+        return Err(invalid(format!("unsupported FAQ lang: {lang}")));
+    }
+    Ok(config)
 }
 
+#[cfg(test)]
+mod tests;
+
+/// Barbacane (écart n° 14)
 #[cfg(test)]
 mod tests_official_images {
     use super::parse_official_images;

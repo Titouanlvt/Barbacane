@@ -1,11 +1,12 @@
 [package]
 name = "usbsas-local2files"
 description = "usbsas-local2files"
-version = "0.1.0"
-edition = "2024"
-license = "GPL-3.0"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
 
 [dependencies]
+libc = "0.2"
 log = "0.4"
 thiserror = "2.0"
 usbsas-comm = { path = "../usbsas-comm" }
@@ -13,3 +14,7 @@ usbsas-config = { path = "../usbsas-config" }
 usbsas-proto = { path = "../usbsas-proto" }
 usbsas-sandbox = { path = "../usbsas-sandbox" }
 usbsas-utils = { path = "../usbsas-utils" }
+
+[dev-dependencies]
+nix = { version = "0.32", features = ["fs"] }
+tempfile = "3.27"

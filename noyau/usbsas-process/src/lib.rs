@@ -12,11 +12,14 @@ use nix::{
 };
 use std::{
     io,
-    os::unix::io::{AsFd, AsRawFd},
+    os::unix::{
+        io::{AsFd, AsRawFd},
+        process::CommandExt,
+    },
     path, process,
 };
 use thiserror::Error;
-use usbsas_utils::{INPUT_PIPE_FD_VAR, OUTPUT_PIPE_FD_VAR, USBSAS_BIN_PATH};
+use usbsas_utils::{INPUT_PIPE_FD_VAR, OUTPUT_PIPE_FD_VAR, USBSAS_BIN_PATH, session};
 
 /// Errors of this crate.
 #[derive(Error, Debug)]
@@ -42,7 +45,6 @@ const DEFAULT_ENV_VARS: &[&str] = &[
     "PATH",
     "RUST_LOG",
     "RUST_BACKTRACE",
-    "USBSAS_SESSION_ID",
     "USBSAS_MOCK_IN_DEV",
     "USBSAS_MOCK_OUT_DEV",
 ];
@@ -101,7 +103,8 @@ impl<'a> UsbsasChildSpawner<'a> {
     /// the `INPUT_PIPE_FD` and `OUTPUT_PIPE_FD` environment variables, the
     /// parent's ends are close-on-exec and wrapped into a communication channel
     /// of type `R` (e.g. `ComRqFiles`). The child's environment only keeps
-    /// a few allowed variables (`PATH`, `RUST_LOG`, `USBSAS_SESSION_ID`...).
+    /// a few allowed variables (`PATH`, `RUST_LOG`...) and the session id
+    /// (`USBSAS_SESSION_ID`, see [`usbsas_utils::session`]).
     pub fn spawn<R: usbsas_comm::FromFd + usbsas_comm::ProtoReqCommon>(
         self,
     ) -> Result<UsbsasChild<R>> {
@@ -133,6 +136,27 @@ impl<'a> UsbsasChildSpawner<'a> {
             .for_each(|(k, v)| {
                 command.env(k, v);
             });
+        if let Some(id) = session::session_id() {
+            command.env(session::SESSION_ID_VAR, id);
+        }
+
+        let parent_pid = std::process::id();
+        //  SAFETY: getppid, raise are explicitely async-signal-safe.
+        //          prctl is a mere syscall wrapper and as such async-signal-safe.
+        //          last_os_error doesn't allocate.
+        unsafe {
+            command.pre_exec(move || {
+                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                // The parent may have died between fork and prctl, in which case
+                // the signal above would never be delivered.
+                if libc::getppid() != parent_pid as libc::pid_t {
+                    libc::raise(libc::SIGKILL);
+                }
+                Ok(())
+            })
+        };
 
         let child = command.spawn()?;
 

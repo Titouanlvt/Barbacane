@@ -83,6 +83,10 @@ xorriso -osirrox on -indev "$ISO" -extract /barbacane/preseed.cfg "$W/preseed.cf
 grep -q '^d-i netcfg/enable boolean false' "$W/preseed.cfg" || echec "preseed : réseau non désactivé (netcfg/enable)"
 grep -q '^d-i pkgsel/run_tasksel boolean false' "$W/preseed.cfg" || echec "preseed : tasksel actif"
 if grep -E '^d-i pkgsel/include' "$W/preseed.cfg" | grep -q .; then echec "preseed : pkgsel/include tire des paquets du pool"; fi
+# v2.5.0 : la borne hors ligne garde le partitionnement de la v1 (disque non chiffré, décision
+# de chiffrement-bornes.md §6) ; seules la swap et l'espace de travail sont chiffrés (clés éphémères).
+grep -qx 'd-i partman-auto/method string regular' "$W/preseed.cfg" || echec "preseed : partitionnement de la v1 modifié"
+grep -q 'partman-crypto' "$W/preseed.cfg" && echec "preseed : chiffrement du profil en ligne dans l'ISO hors ligne"
 
 [ "$ko" = 0 ] && echo "OK : ISO hors ligne sans agent, sans paquet réseau, sortie bloquée (boucle locale seule)"
 exit "$ko"

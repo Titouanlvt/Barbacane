@@ -3,7 +3,7 @@
 //! ```text
 //! barbacane-registre CONFIG jeton SITE
 //! barbacane-registre CONFIG demandes
-//! barbacane-registre CONFIG valider DEMANDE_ID EMPREINTE [NOM]
+//! barbacane-registre CONFIG valider DEMANDE_ID EMPREINTE [NOM | --remplace UUID]   (--remplace : réinstallation, v2.5.0)
 //! barbacane-registre CONFIG refuser DEMANDE_ID
 //! barbacane-registre CONFIG revoquer UUID MOTIF   (volee|reformee|cle-suspecte|changement-site|fin-de-vie)
 //! barbacane-registre CONFIG crl
@@ -27,7 +27,7 @@ use barbacane_passerelle::admin::Admin;
 use barbacane_passerelle::outils::{date_utc, maintenant};
 use barbacane_passerelle::registre::Motif;
 
-const USAGE: &str = "usage : barbacane-registre CONFIG (jeton SITE | demandes | valider ID EMPREINTE [NOM] | refuser ID | revoquer UUID MOTIF | crl | supervision | maj-plancher FICHIER | maj-deposer FICHIER.bcu | maj-diffuser VERSION | maj-etat | conservation | conservation-etat)";
+const USAGE: &str = "usage : barbacane-registre CONFIG (jeton SITE | demandes | valider ID EMPREINTE [NOM | --remplace UUID] | refuser ID | revoquer UUID MOTIF | crl | supervision | maj-plancher FICHIER | maj-deposer FICHIER.bcu | maj-diffuser VERSION | maj-etat | conservation | conservation-etat)";
 
 /// Empreinte lisible : groupes de 4 caractères.
 fn grouper(h: &str) -> String {
@@ -67,6 +67,13 @@ fn executer(args: &[String]) -> Result<ExitCode> {
                 println!("  empreinte  {}", grouper(&d.empreinte));
             }
             println!("Comparer l'empreinte à celle affichée par la borne AVANT de valider.");
+        }
+        "valider" if reste.get(2).map(String::as_str) == Some("--remplace") => {
+            let uuid = reste.get(3).context("--remplace UUID")?;
+            admin.valider_remplacement(arg(0)?, arg(1)?, uuid, t)?;
+            println!(
+                "Demande validée : borne {uuid} RÉINSTALLÉE (même enrôlement, ancien certificat révoqué)."
+            );
         }
         "valider" => {
             let nom = reste.get(2).map(String::as_str);

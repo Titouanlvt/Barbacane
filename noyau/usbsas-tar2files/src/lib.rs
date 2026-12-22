@@ -7,6 +7,8 @@
 //! States: `Init` (wait for unlock value) -> `LoadMetadata` (read tar headers)
 //! -> `MainLoop` -> `End`.
 
+#![forbid(unsafe_code)]
+
 use byteorder::{LittleEndian, ReadBytesExt};
 use log::{debug, error, trace};
 use std::{
@@ -22,9 +24,9 @@ use usbsas_comm::{ComRpFiles, ProtoRespCommon, ProtoRespFiles, ToFd};
 use usbsas_proto as proto;
 use usbsas_proto::{
     common::{FileInfo, FileType},
-    files::request::Msg,
+    files::{ReadDirCache, RequestReadDir, request::Msg},
 };
-use usbsas_utils::{READ_FILE_MAX_SIZE, TAR_DATA_DIR};
+use usbsas_utils::{PAGE_MAX_SIZE, READ_FILE_MAX_SIZE, TAR_DATA_DIR};
 
 /// Errors of this process.
 #[derive(Error, Debug)]
@@ -88,9 +90,15 @@ struct MainLoopState {
     /// Files of the archive, by path (without `data/` and leading '/')
     metadata: HashMap<String, Attrs>,
     archive: File,
+    /// Listing of the directory being read, sent in pages
+    readdir_cache: ReadDirCache,
 }
 
-struct WaitEndState;
+/// Waits for `End`.
+/// Optional error if reading header failed.
+struct WaitEndState {
+    err: Option<String>,
+}
 
 impl InitState {
     fn run(self, comm: &mut ComRpFiles) -> Result<State> {
@@ -107,61 +115,84 @@ impl InitState {
             }
             _ => {
                 usbsas_sandbox::tar2files::seccomp(comm.input_fd(), comm.output_fd(), None)?;
-                State::WaitEnd(WaitEndState {})
+                State::WaitEnd(WaitEndState { err: None })
             }
         })
     }
 }
 
 impl LoadMetadataState {
+    /// Load the headers. On error, goto WaitEnd state.
     fn run(self, _comm: &mut ComRpFiles) -> Result<State> {
-        let mut metadata = HashMap::new();
-        let mut archive = Archive::new(self.tar);
-        let data_dir = TAR_DATA_DIR.trim_end_matches('/').to_owned() + "/";
+        Ok(match load_metadata(self.tar) {
+            Ok((metadata, archive)) => State::MainLoop(MainLoopState {
+                metadata,
+                archive,
+                readdir_cache: ReadDirCache::default(),
+            }),
+            Err(err) => {
+                error!("couldn't read archive: {err}");
+                State::WaitEnd(WaitEndState {
+                    err: Some(format!("couldn't read archive: {err}")),
+                })
+            }
+        })
+    }
+}
 
-        // Read tar headers once
-        for entry in archive.entries()? {
-            let entry = entry?;
-            let path_name = entry.path()?.to_path_buf().to_string_lossy().to_string();
-            if path_name.starts_with("../") || path_name.contains("/../") || path_name == ".." {
-                log::debug!("ignoring file '{path_name}'");
+/// Read the tar headers once: files under `data/` (by their path in it) and the
+/// `config.json` report.
+fn load_metadata(tar: File) -> Result<(HashMap<String, Attrs>, File)> {
+    let mut metadata = HashMap::new();
+    let mut archive = Archive::new(tar);
+    let data_dir = TAR_DATA_DIR.trim_end_matches('/').to_owned() + "/";
+
+    for entry in archive.entries()? {
+        let entry = entry?;
+        let path_name = entry.path()?.to_string_lossy().to_string();
+        let ftype = match entry.header().entry_type() {
+            tar::EntryType::Directory => FileType::Directory,
+            tar::EntryType::Regular => FileType::Regular,
+            _ => {
+                debug!("ignoring '{path_name}': not a file nor a directory");
                 continue;
             }
-            let ftype = match entry.header().entry_type() {
-                tar::EntryType::Directory => FileType::Directory,
-                tar::EntryType::Regular => FileType::Regular,
-                _ => continue,
-            };
-            if let Some(name) = path_name.strip_prefix(&data_dir) {
-                metadata.insert(
-                    name.trim_end_matches('/').to_owned(),
-                    Attrs {
-                        ftype,
-                        size: entry.header().size()?,
-                        timestamp: i64::try_from(entry.header().mtime()?)?,
-                        offset: entry.raw_file_position(),
-                    },
-                );
-            } else if path_name == "config.json" {
-                metadata.insert(
-                    path_name,
-                    Attrs {
-                        ftype,
-                        size: entry.header().size()?,
-                        timestamp: i64::try_from(entry.header().mtime()?)?,
-                        offset: entry.raw_file_position(),
-                    },
-                );
-            } else {
-                log::debug!("file '{path_name}' not in '{data_dir}' dir, ignoring");
-            }
+        };
+        let name = if let Some(name) = path_name.strip_prefix(&data_dir) {
+            name.trim_end_matches('/')
+        } else if path_name == "config.json" {
+            &path_name
+        } else {
+            debug!("ignoring '{path_name}': not in '{data_dir}'");
+            continue;
+        };
+        if name.is_empty() {
+            continue;
         }
-
-        Ok(State::MainLoop(MainLoopState {
-            metadata,
-            archive: archive.into_inner(),
-        }))
+        if !is_valid_path(name) {
+            debug!("ignoring '{path_name}': bad path");
+            continue;
+        }
+        let header = entry.header();
+        metadata.insert(
+            name.to_owned(),
+            Attrs {
+                ftype,
+                size: header.size()?,
+                // Above i64::MAX (binary encoding): clamped
+                timestamp: i64::try_from(header.mtime()?).unwrap_or(i64::MAX),
+                offset: entry.raw_file_position(),
+            },
+        );
     }
+    Ok((metadata, archive.into_inner()))
+}
+
+/// Path of an entry (relative to TAR_DATA_DIR, without trailing '/'): only
+/// names, no empty, `.` or `..` component.
+fn is_valid_path(path: &str) -> bool {
+    path.split('/')
+        .all(|name| !name.is_empty() && name != "." && name != "..")
 }
 
 impl MainLoopState {
@@ -171,7 +202,7 @@ impl MainLoopState {
             let res = match comm.recv_req()? {
                 Msg::GetAttr(req) => self.getattr(comm, &req.path),
                 Msg::ReadFile(req) => self.readfile(comm, &req.path, req.offset, req.size as usize),
-                Msg::ReadDir(req) => self.readdir(comm, &req.path),
+                Msg::ReadDir(req) => self.readdir(comm, req),
                 Msg::End(_) => {
                     comm.end()?;
                     return Ok(State::End);
@@ -200,6 +231,14 @@ impl MainLoopState {
 
     fn getattr(&mut self, comm: &mut ComRpFiles, path: &str) -> Result<()> {
         trace!("req_getattr: {path}");
+        // root dir
+        if path.trim_matches('/').is_empty() {
+            return Ok(comm.getattr(proto::files::ResponseGetAttr {
+                ftype: FileType::Directory.into(),
+                size: 0,
+                timestamp: 0,
+            })?);
+        }
         let entry = self.get_entry(path)?;
         Ok(comm.getattr(proto::files::ResponseGetAttr {
             ftype: entry.ftype.into(),
@@ -221,9 +260,21 @@ impl MainLoopState {
             return Err(Error::Error("max read size exceeded".to_string()));
         }
 
+        let entry = self.get_entry(path)?;
+        if entry.ftype != FileType::Regular {
+            return Err(Error::Error(format!("{path} isn't a regular file")));
+        }
+        if file_offset
+            .checked_add(size as u64)
+            .is_none_or(|end| end > entry.size)
+        {
+            return Err(Error::Error(format!(
+                "read of {path} out of the file ({size}B at {file_offset}, size {}B)",
+                entry.size
+            )));
+        }
+        let entry_offset = entry.offset;
         let mut data = vec![0u8; size];
-
-        let entry_offset = self.get_entry(path)?.offset;
 
         self.archive
             .seek(SeekFrom::Start(entry_offset + file_offset))?;
@@ -231,11 +282,22 @@ impl MainLoopState {
         Ok(comm.readfile(proto::files::ResponseReadFile { data })?)
     }
 
-    fn readdir(&mut self, comm: &mut ComRpFiles, path: &str) -> Result<()> {
-        debug!("req read_dir {path}");
+    fn readdir(&mut self, comm: &mut ComRpFiles, req: RequestReadDir) -> Result<()> {
+        debug!("req read_dir {} (index {})", req.path, req.index);
+        let metadata = &self.metadata;
+        let page = self
+            .readdir_cache
+            .page(&req, PAGE_MAX_SIZE as usize, |path| {
+                Ok::<_, Error>(Self::read_dir(metadata, path))
+            })?;
+        Ok(comm.readdir(page)?)
+    }
+
+    /// Entries of the directory `path`, sorted by path (the metadata map
+    /// isn't ordered and the pages of a listing must be consistent).
+    fn read_dir(metadata: &HashMap<String, Attrs>, path: &str) -> Vec<FileInfo> {
         let path = path.trim_matches('/');
-        let filesinfo = self
-            .metadata
+        let mut filesinfo = metadata
             .iter()
             .filter(|(entry, _)| parent_dir(entry) == path)
             .map(|(entry, attrs)| FileInfo {
@@ -245,8 +307,8 @@ impl MainLoopState {
                 timestamp: attrs.timestamp,
             })
             .collect::<Vec<FileInfo>>();
-
-        Ok(comm.readdir(proto::files::ResponseReadDir { filesinfo })?)
+        filesinfo.sort_by(|a, b| a.path.cmp(&b.path));
+        filesinfo
     }
 }
 
@@ -265,7 +327,7 @@ impl WaitEndState {
             }
             _ => {
                 error!("unexpected req");
-                comm.error("bad request")?;
+                comm.error(self.err.as_deref().unwrap_or("bad request"))?;
             }
         }
         Ok(State::End)
@@ -296,7 +358,7 @@ impl Tar2Files {
                 Err(err) => {
                     error!("state run error: {err}");
                     comm.error(err)?;
-                    State::WaitEnd(WaitEndState {})
+                    State::WaitEnd(WaitEndState { err: None })
                 }
             }
         }
@@ -306,7 +368,7 @@ impl Tar2Files {
 
 #[cfg(test)]
 mod tests {
-    use super::parent_dir;
+    use super::{is_valid_path, parent_dir};
 
     #[test]
     fn test_parent_dir() {
@@ -315,4 +377,19 @@ mod tests {
         assert_eq!(parent_dir("ab"), "");
         assert_eq!(parent_dir("a/b/c"), "a/b");
     }
+
+    #[test]
+    fn valid_paths() {
+        for path in ["a", "a/b", "a.txt", "..a", "a..", "...", ".a/b."] {
+            assert!(is_valid_path(path), "{path}");
+        }
+        for path in [
+            "", "/", "/a", "a/", "a//b", ".", "..", "./a", "a/.", "a/./b", "../a", "a/..", "a/../b",
+        ] {
+            assert!(!is_valid_path(path), "{path}");
+        }
+    }
 }
+
+#[cfg(test)]
+mod tests_process;

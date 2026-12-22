@@ -64,6 +64,12 @@ pub enum Operation {
     ConfigurerSyslog {
         config: Option<barbacane_passerelle::syslog::ConfigSyslog>,
     },
+    /// Clé de secours du disque d'une borne (v2.5.0) : déchiffrée par le service des clés à la
+    /// validation, remise au seul DEMANDEUR (téléchargement unique).
+    RemettreCleSecours {
+        borne: String,
+        nom: String,
+    },
 }
 
 impl Operation {
@@ -79,6 +85,7 @@ impl Operation {
             Operation::RevoquerSite { .. } => "revocation-site",
             Operation::ChangerConservation { .. } => "conservation",
             Operation::ConfigurerSyslog { .. } => "syslog",
+            Operation::RemettreCleSecours { .. } => "cle-secours",
         }
     }
 
@@ -110,6 +117,9 @@ impl Operation {
                 format!("Durée de conservation : {jours} jours")
             }
             Operation::ConfigurerSyslog { config: None } => "Désactiver l'export Syslog".into(),
+            Operation::RemettreCleSecours { nom, .. } => {
+                format!("Remettre la clé de secours du disque de la borne {nom} au demandeur")
+            }
             Operation::ConfigurerSyslog { config: Some(c) } => {
                 let mut s = format!(
                     "Export Syslog : {} vers {}:{}",
@@ -141,6 +151,7 @@ impl Operation {
             | Operation::EmettreCertificat { identifiant, .. }
             | Operation::RevoquerCertificat { identifiant, .. } => identifiant.clone(),
             Operation::RevoquerSite { site, .. } => site.clone(),
+            Operation::RemettreCleSecours { borne, .. } => borne.clone(),
             Operation::ChangerConservation { jours } => format!("{jours}j"),
             Operation::ConfigurerSyslog { config } => config
                 .as_ref()

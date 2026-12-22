@@ -4,6 +4,10 @@
 //!   fs2dev).
 //! - [`MassStorageComm`] reads sectors from dev2scsi (scsi2files).
 
+// `forbid` isn't possible: rusb's `open_device_with_fd` is `unsafe`. That call
+// is the only one allowed.
+#![deny(unsafe_code)]
+
 use positioned_io2::ReadAt;
 use rusb::{DeviceHandle, Direction, GlobalContext, TransferType, UsbContext};
 use std::{
@@ -16,7 +20,7 @@ use std::{
 use thiserror::Error;
 use usbsas_comm::{ComRqScsi, ProtoReqScsi};
 use usbsas_proto as proto;
-use usbsas_scsi::ScsiUsb;
+use usbsas_scsi::{ScsiUsb, UsbTransport};
 
 /// Errors of this crate.
 #[derive(Error, Debug)]
@@ -35,6 +39,8 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 /// Reads of at most this number of sectors are cached by [`MassStorageComm`].
 pub const MAX_SECTORS_COUNT_CACHE: u64 = 8;
+/// Maximum size of the data cached by [`MassStorageComm`].
+pub const CACHE_MAX_BYTES: usize = 128 * 1024 * 1024;
 const MSC_SUBCLASS_RBC: u8 = 0x1; // Reduced Block Commands
 const MSC_SUBCLASS_MMC5: u8 = 0x2; // Multi-Media Commands (CD/DVD)
 const MSC_SUBCLASS_SCSI_TR: u8 = 0x6; // SCSI transparent command set
@@ -44,8 +50,8 @@ const MSC_PROTOCOL_CLASS_BULK_ONLY: u8 = 0x50;
 ///
 /// USB mass storage device accessed with SCSI commands over bulk transfers.
 /// Reads (`Read`, `ReadAt`) must be sector aligned.
-pub struct MassStorage {
-    scsiusb: RwLock<ScsiUsb<DeviceHandle<GlobalContext>>>,
+pub struct MassStorage<H: UsbTransport = DeviceHandle<GlobalContext>> {
+    scsiusb: RwLock<ScsiUsb<H>>,
     /// Last logical block address
     pub max_lba: u64,
     /// Sector size in bytes
@@ -58,10 +64,10 @@ pub struct MassStorage {
     _inner: Option<File>,
 }
 
-impl MassStorage {
+impl<H: UsbTransport> MassStorage<H> {
     /// Initialize the device (reset and retry once on failure) and read its
     /// capacity.
-    fn new(mut scsiusb: ScsiUsb<DeviceHandle<GlobalContext>>, file: Option<File>) -> Result<Self> {
+    fn new(mut scsiusb: ScsiUsb<H>, file: Option<File>) -> Result<Self> {
         let capacity = match scsiusb.init_mass_storage() {
             Ok(capacity) => capacity,
             Err(err) => {
@@ -83,6 +89,81 @@ impl MassStorage {
         })
     }
 
+    /// Lock the device.
+    fn scsiusb(&self) -> io::Result<std::sync::RwLockWriteGuard<'_, ScsiUsb<H>>> {
+        self.scsiusb
+            .write()
+            .map_err(|err| io::Error::other(format!("lock error: {err}")))
+    }
+
+    /// Read `count` sectors starting at sector `offset`.
+    pub fn read_sectors(&mut self, offset: u64, count: u64, block_size: usize) -> Result<Vec<u8>> {
+        Ok(self.scsiusb()?.read_sectors(offset, count, block_size)?)
+    }
+
+    /// Write `count` sectors starting at sector `offset` then read back the
+    /// last one to check it. `buffer` must be exactly `count` sectors long.
+    pub fn scsi_write(&mut self, buffer: &[u8], offset: u64, count: u64) -> Result<()> {
+        let block_size = self.block_size as usize;
+        if count == 0
+            || usize::try_from(count)
+                .ok()
+                .and_then(|count| count.checked_mul(block_size))
+                != Some(buffer.len())
+        {
+            return Err(Error::Error(format!(
+                "write of {} bytes isn't {count} sectors of {block_size} bytes",
+                buffer.len()
+            )));
+        }
+        let last = offset
+            .checked_add(count - 1)
+            .ok_or_else(|| Error::Error("write beyond the last sector".into()))?;
+        self.scsiusb()?.write_blocks(buffer, offset, count)?;
+        // Read last sector of what we've just written and verify it's ok.
+        // Apparently, some devices requires reads between writes to avoid
+        // overwriting cache of previous write call. Read call will wait for the
+        // cache to be written before returning.
+        let mut buf_check = vec![0; block_size];
+        self.scsiusb()?.read_blocks(&mut buf_check, last, 1)?;
+        if buf_check != buffer[(buffer.len() - block_size)..] {
+            return Err(Error::Error("write check failed".into()));
+        }
+        Ok(())
+    }
+
+    /// Read whole sectors at byte position `pos` into `buf`.
+    fn read_aligned(&self, pos: u64, buf: &mut [u8]) -> io::Result<()> {
+        let block_size = u64::from(self.block_size);
+        if !pos.is_multiple_of(block_size) {
+            return Err(io::Error::new(
+                ErrorKind::InvalidInput,
+                "Read on non sector aligned",
+            ));
+        }
+        if !(buf.len() as u64).is_multiple_of(block_size) {
+            return Err(io::Error::new(
+                ErrorKind::InvalidInput,
+                "Read on non sector size",
+            ));
+        }
+        let data = self.scsiusb()?.read_sectors(
+            pos / block_size,
+            buf.len() as u64 / block_size,
+            self.block_size as usize,
+        )?;
+        if data.len() != buf.len() {
+            return Err(io::Error::new(
+                ErrorKind::UnexpectedEof,
+                format!("read {} bytes instead of {}", data.len(), buf.len()),
+            ));
+        }
+        buf.copy_from_slice(&data);
+        Ok(())
+    }
+}
+
+impl MassStorage {
     /// Use an opened `/dev/bus/usb/BBB/DDD` file: find a bulk only mass storage
     /// interface (SCSI transparent, RBC or MMC-5), detach the kernel driver,
     /// claim the interface and initialize the device.
@@ -95,10 +176,14 @@ impl MassStorage {
         }
 
         let context = rusb::GlobalContext::default();
+        // SAFETY: `file` is an open usbdevfs file. It is moved into the
+        // returned `MassStorage` (`_inner`), which drops the handle before it,
+        // and on errors `handle` (a later local) is dropped before `file`.
+        #[allow(unsafe_code)]
         let handle = unsafe { context.open_device_with_fd(file.as_raw_fd())? };
-        let mut endpoints: [Option<u8>; 2] = [None; 2];
         for interface in handle.device().active_config_descriptor()?.interfaces() {
             for desc in interface.descriptors() {
+                let mut endpoints: [Option<u8>; 2] = [None; 2];
                 if desc.class_code() == rusb::constants::LIBUSB_CLASS_MASS_STORAGE
                     && (desc.sub_class_code() == MSC_SUBCLASS_RBC
                         || desc.sub_class_code() == MSC_SUBCLASS_MMC5
@@ -125,7 +210,6 @@ impl MassStorage {
                             desc.setting_number(),
                             ep0,
                             ep1,
-                            // Barbacane : 30 s comme Linux (5 s ne suffisaient pas aux clés lentes)
                             Duration::from_secs(30),
                         );
                         return MassStorage::new(scsiusb, Some(file));
@@ -135,70 +219,21 @@ impl MassStorage {
         }
         Err(Error::Error("Couldn't init libusb with opened file".into()))
     }
-
-    /// Read `count` sectors starting at sector `offset`.
-    pub fn read_sectors(&mut self, offset: u64, count: u64, block_size: usize) -> Result<Vec<u8>> {
-        Ok(self
-            .scsiusb
-            .write()
-            .map_err(|err| Error::Error(format!("write lock error: {err}")))?
-            .read_sectors(offset, count, block_size)?)
-    }
-
-    /// Write `count` sectors starting at sector `offset` then read back the
-    /// last one to check it.
-    pub fn scsi_write(&mut self, buffer: &[u8], offset: u64, count: u64) -> Result<()> {
-        self.scsiusb
-            .write()
-            .map_err(|err| io::Error::other(format!("lock error: {err}")))?
-            .write_blocks(buffer, offset, count)?;
-        // Read last sector of what we've just written and verify it's ok.
-        // Apparently, some devices requires reads between writes to avoid
-        // overwriting cache of previous write call. Read call will wait for the
-        // cache to be written before returning.
-        let mut buf_check = vec![0; self.block_size as usize];
-        self.scsiusb
-            .write()
-            .map_err(|err| io::Error::other(format!("lock error: {err}")))?
-            .read_blocks(&mut buf_check, offset + count - 1, 1)?;
-        if buf_check != buffer[(buffer.len() - buf_check.len())..] {
-            return Err(Error::Error("write check failed".into()));
-        }
-        Ok(())
-    }
 }
 
-impl Read for MassStorage {
+impl<H: UsbTransport> Read for MassStorage<H> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        if !self.pos.is_multiple_of(self.block_size as u64) {
-            return Err(io::Error::new(
-                ErrorKind::InvalidInput,
-                "Read on non sector aligned",
-            ));
-        }
-        if !buf.len().is_multiple_of(self.block_size as usize) {
-            return Err(io::Error::new(
-                ErrorKind::InvalidInput,
-                "Read on non sector size",
-            ));
-        }
-        let offset = self.pos / (self.block_size as u64);
-        let sectors = (buf.len() / (self.block_size as usize)) as u64;
-        let data = self
-            .scsiusb
-            .write()
-            .map_err(|err| io::Error::other(format!("lock error: {err}")))?
-            .read_sectors(offset, sectors, self.block_size as usize)?;
-
-        self.pos += buf.len() as u64;
-        for (i, c) in data.iter().enumerate() {
-            buf[i] = *c;
-        }
+        let end = self
+            .pos
+            .checked_add(buf.len() as u64)
+            .ok_or_else(|| io::Error::new(ErrorKind::InvalidInput, "read beyond u64"))?;
+        self.read_aligned(self.pos, buf)?;
+        self.pos = end;
         Ok(buf.len())
     }
 }
 
-impl Seek for MassStorage {
+impl<H: UsbTransport> Seek for MassStorage<H> {
     fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
         match pos {
             SeekFrom::Start(pos) => {
@@ -212,39 +247,14 @@ impl Seek for MassStorage {
     }
 }
 
-impl ReadAt for MassStorage {
+impl<H: UsbTransport> ReadAt for MassStorage<H> {
     fn read_at(&self, pos: u64, buf: &mut [u8]) -> io::Result<usize> {
         self.read_exact_at(pos, buf)?;
         Ok(buf.len())
     }
 
     fn read_exact_at(&self, pos: u64, buf: &mut [u8]) -> io::Result<()> {
-        if !pos.is_multiple_of(self.block_size as u64) {
-            return Err(io::Error::new(
-                ErrorKind::InvalidInput,
-                "Read on non sector aligned",
-            ));
-        }
-
-        if !buf.len().is_multiple_of(self.block_size as usize) {
-            return Err(io::Error::new(
-                ErrorKind::InvalidInput,
-                "Read on non sector size",
-            ));
-        }
-        let offset = pos / (self.block_size as u64);
-        let sectors = (buf.len() / (self.block_size as usize)) as u64;
-        let data = self
-            .scsiusb
-            .write()
-            .map_err(|err| io::Error::other(format!("lock error: {err}")))?
-            .read_sectors(offset, sectors, self.block_size as usize)?;
-
-        for (i, c) in data.iter().enumerate() {
-            buf[i] = *c;
-        }
-
-        Ok(())
+        self.read_aligned(pos, buf)
     }
 }
 
@@ -259,34 +269,72 @@ pub struct MassStorageComm {
     pub seek: u64,
     /// Device size in bytes
     pub dev_size: u64,
-    /// First sector of the opened partition
-    pub partition_sector_start: u64,
-    /// Byte length of the currently opened partition, needed to resolve
-    /// SeekFrom::End
-    pub partition_size: u64,
+    /// Opened partition, `Read` and `ReadAt` are limited to it
+    partition: Option<Partition>,
     /// Channel to dev2scsi
     // RwLock because we need to impl ReadAt which takes a non mut ref
     pub comm: Arc<RwLock<ComRqScsi>>,
     /// Small cache to avoid reading the same sectors multiple time
-    pub cache: RwLock<lru::LruCache<(u64, u64), Vec<u8>>>,
+    cache: RwLock<ReadCache>,
+}
+
+/// Partition opened by [`MassStorageComm::open_partition`].
+#[derive(Debug, Clone, Copy)]
+struct Partition {
+    /// First sector
+    sector_start: u64,
+    /// Size in bytes
+    size: u64,
+}
+
+/// LRU cache of small reads, keyed by `(offset, count)` and bounded by the
+/// size of the cached data (the number of entries depends on the sector size).
+struct ReadCache {
+    lru: lru::LruCache<(u64, u64), Vec<u8>>,
+    bytes: usize,
+    max_bytes: usize,
+}
+
+impl ReadCache {
+    fn new(max_bytes: usize) -> Self {
+        ReadCache {
+            lru: lru::LruCache::unbounded(),
+            bytes: 0,
+            max_bytes,
+        }
+    }
+
+    fn get(&mut self, key: &(u64, u64)) -> Option<Vec<u8>> {
+        self.lru.get(key).cloned()
+    }
+
+    fn put(&mut self, key: (u64, u64), data: Vec<u8>) {
+        if data.len() > self.max_bytes {
+            return;
+        }
+        self.bytes += data.len();
+        if let Some(old) = self.lru.put(key, data) {
+            self.bytes -= old.len();
+        }
+        while self.bytes > self.max_bytes
+            && let Some((_, old)) = self.lru.pop_lru()
+        {
+            self.bytes -= old.len();
+        }
+    }
 }
 
 impl MassStorageComm {
-    /// New reader using `comm` to talk to dev2scsi. Sizes and partition must
-    /// be set once known.
+    /// New reader using `comm` to talk to dev2scsi. Sizes must be set once
+    /// known, then a partition opened to use `Read` and `ReadAt`.
     pub fn new(comm: ComRqScsi) -> Self {
         MassStorageComm {
             block_size: 0,
             seek: 0,
             dev_size: 0,
-            partition_sector_start: 0,
-            partition_size: 0,
+            partition: None,
             comm: Arc::new(RwLock::new(comm)),
-            cache: RwLock::new(lru::LruCache::new(
-                // TODO: add an option to change this value in the configuration file
-                // 32768 * 8 * 512 = 128MB (at most, count isn't always MAX_SECTORS_COUNT_CACHE)
-                std::num::NonZeroUsize::new(32768).unwrap(),
-            )),
+            cache: RwLock::new(ReadCache::new(CACHE_MAX_BYTES)),
         }
     }
 
@@ -300,50 +348,118 @@ impl MassStorageComm {
     /// Read `count` sectors starting at sector `offset` of the device (not of
     /// the partition).
     pub fn read_sectors(&self, offset: u64, count: u64) -> io::Result<Vec<u8>> {
+        let cache = || {
+            self.cache
+                .write()
+                .map_err(|err| io::Error::other(format!("cache lock error: {err}")))
+        };
         // Don't cache data if we're reading a lot of sectors,
         // it's probably a file (only read once) and not FS stuff
         if count <= MAX_SECTORS_COUNT_CACHE
-            && let Some(data) = self
-                .cache
-                .write()
-                .map_err(|err| io::Error::other(format!("cache lock error: {err}")))?
-                .get(&(offset, count))
+            && let Some(data) = cache()?.get(&(offset, count))
         {
-            return Ok(data.clone());
+            return Ok(data);
         }
         let rep = self
             .comm
             .write()
             .map_err(|err| io::Error::other(format!("comm lock error: {err}")))?
             .readsectors(proto::scsi::RequestReadSectors { offset, count })?;
+        let expected = count.checked_mul(u64::from(self.block_size));
+        if expected != Some(rep.data.len() as u64) {
+            return Err(io::Error::new(
+                ErrorKind::InvalidData,
+                format!(
+                    "dev2scsi sent {} bytes for {count} sectors of {} bytes",
+                    rep.data.len(),
+                    self.block_size
+                ),
+            ));
+        }
         if count <= MAX_SECTORS_COUNT_CACHE {
-            self.cache
-                .write()
-                .map_err(|err| io::Error::other(format!("cache lock error: {err}")))?
-                .put((offset, count), rep.data.clone());
+            cache()?.put((offset, count), rep.data.clone());
         }
         Ok(rep.data)
+    }
+
+    /// Open the partition of `size` bytes starting at sector `sector_start`
+    /// `Read`, `Seek` and `ReadAt` are relative to it and can't read outside of
+    /// it.
+    pub fn open_partition(&mut self, sector_start: u64, size: u64) -> io::Result<()> {
+        let block_size = u64::from(self.block_size);
+        if block_size == 0 {
+            return Err(io::Error::new(
+                ErrorKind::InvalidInput,
+                "unknown sector size",
+            ));
+        }
+        let end = sector_start
+            .checked_mul(block_size)
+            .and_then(|start| start.checked_add(size));
+        if end.is_none_or(|end| end > self.dev_size) {
+            return Err(io::Error::new(
+                ErrorKind::InvalidInput,
+                format!(
+                    "partition of {size}B at sector {sector_start} is beyond the end of the device"
+                ),
+            ));
+        }
+        self.partition = Some(Partition { sector_start, size });
+        self.seek = 0;
+        Ok(())
+    }
+
+    /// The opened partition.
+    fn partition(&self) -> io::Result<Partition> {
+        self.partition
+            .ok_or_else(|| io::Error::new(ErrorKind::InvalidInput, "no partition opened"))
+    }
+
+    /// Number of bytes that can be read at `pos` of the partition, at most
+    /// `len`.
+    fn readable(&self, pos: u64, len: usize) -> io::Result<usize> {
+        let left = self.partition()?.size.saturating_sub(pos);
+        Ok(usize::try_from(left).map_or(len, |left| left.min(len)))
+    }
+
+    /// Read `buf.len()` bytes at byte position `pos` of the partition.
+    fn read_partition(&self, pos: u64, buf: &mut [u8]) -> io::Result<()> {
+        let invalid = |msg: &str| io::Error::new(ErrorKind::InvalidInput, msg.to_string());
+        let partition = self.partition()?;
+        if pos
+            .checked_add(buf.len() as u64)
+            .is_none_or(|end| end > partition.size)
+        {
+            return Err(io::Error::new(
+                ErrorKind::UnexpectedEof,
+                "read beyond the end of the partition",
+            ));
+        }
+        let block_size = u64::from(self.block_size);
+        if block_size == 0 {
+            return Err(invalid("unknown sector size"));
+        }
+        let read_offset = pos % block_size;
+        let sectors_to_read = (read_offset + buf.len() as u64).div_ceil(block_size);
+        let offset = (pos / block_size)
+            .checked_add(partition.sector_start)
+            .ok_or_else(|| invalid("read beyond u64"))?;
+        let data = self.read_sectors(offset, sectors_to_read)?;
+        let read_offset = read_offset as usize;
+        buf.copy_from_slice(&data[read_offset..read_offset + buf.len()]);
+        Ok(())
     }
 }
 
 impl Read for MassStorageComm {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        let count = buf.len() as u64;
-        let block_size = self.block_size as u64;
-        let read_offset = self.seek % block_size;
-        let sectors_to_read = (read_offset + count).div_ceil(block_size);
-        let offset = self.seek / block_size;
-
-        let data = self.read_sectors(offset + self.partition_sector_start, sectors_to_read)?;
-
-        self.seek += buf.len() as u64;
-
-        let data = data[(read_offset as usize)..(read_offset as usize + count as usize)].to_vec();
-
-        for (i, c) in data.iter().enumerate() {
-            buf[i] = *c;
+        let len = self.readable(self.seek, buf.len())?;
+        if len == 0 {
+            return Ok(0);
         }
-        Ok(buf.len())
+        self.read_partition(self.seek, &mut buf[..len])?;
+        self.seek += len as u64;
+        Ok(len)
     }
 }
 
@@ -353,7 +469,7 @@ impl Seek for MassStorageComm {
             SeekFrom::Start(pos) => {
                 self.seek = pos;
             }
-            SeekFrom::Current(pos) => match self.seek.checked_add(pos as u64) {
+            SeekFrom::Current(pos) => match self.seek.checked_add_signed(pos) {
                 Some(result) => {
                     self.seek = result;
                 }
@@ -361,7 +477,7 @@ impl Seek for MassStorageComm {
                     return Err(io::Error::new(ErrorKind::InvalidInput, "Unsupported seek"));
                 }
             },
-            SeekFrom::End(pos) => match self.partition_size.checked_add_signed(pos) {
+            SeekFrom::End(pos) => match self.partition()?.size.checked_add_signed(pos) {
                 Some(result) => {
                     self.seek = result;
                 }
@@ -377,21 +493,18 @@ impl Seek for MassStorageComm {
 // Needed for ext4-rs
 impl ReadAt for MassStorageComm {
     fn read_at(&self, pos: u64, buf: &mut [u8]) -> io::Result<usize> {
-        self.read_exact_at(pos, buf)?;
-        Ok(buf.len())
+        let len = self.readable(pos, buf.len())?;
+        if len == 0 {
+            return Ok(0);
+        }
+        self.read_partition(pos, &mut buf[..len])?;
+        Ok(len)
     }
 
     fn read_exact_at(&self, pos: u64, buf: &mut [u8]) -> io::Result<()> {
-        let count = buf.len() as u64;
-        let block_size = self.block_size as u64;
-        let read_offset = pos % block_size;
-        let sectors_to_read = (read_offset + count).div_ceil(block_size);
-        let offset = pos / block_size;
-        let data = self.read_sectors(offset + self.partition_sector_start, sectors_to_read)?;
-        let data = data[(read_offset as usize)..(read_offset as usize + count as usize)].to_vec();
-        for (i, c) in data.iter().enumerate() {
-            buf[i] = *c;
-        }
-        Ok(())
+        self.read_partition(pos, buf)
     }
 }
+
+#[cfg(test)]
+mod tests;

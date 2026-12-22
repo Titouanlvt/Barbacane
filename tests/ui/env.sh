@@ -1,7 +1,7 @@
 #!/bin/bash
 # Environnement de démonstration / test de l'interface sans matériel :
 # clamd (base de test), barbacane-analyzer, barbacane-admind (dry_run),
-# usbsas-usbsas en mode mock servi sur socket (relancé après chaque session),
+# usbsas (serveur) en mode mock servi sur socket (relancé après chaque session),
 # Xvfb + barbacane-client (fonctionnalité x11).
 #
 # Usage : env.sh <dossier de travail> <image clé d'entrée> <image clé de sortie>
@@ -68,7 +68,7 @@ sed -e "s|/var/lib/usbsas/tmp|$W/usbsas|" -e "s|/var/lib/usbsas/reports|$W/rappo
 echo 246813 | "$B/target/debug/barbacane-admind" -c "$W/admind.toml" --set-pin >/dev/null
 (
     export USBSAS_MOCK_IN_DEV="$IN" USBSAS_MOCK_OUT_DEV="$OUT"
-    while true; do setsid -w "$REPO/target/release/usbsas-usbsas" -c "$W/usbsas.toml" -s "$W/run" >> "$W/usbsas.log" 2>&1; sleep 0.2; done
+    while true; do setsid -w "$REPO/target/release/usbsas" -c "$W/usbsas.toml" -s "$W/run" >> "$W/usbsas.log" 2>&1; sleep 0.2; done
 ) & echo $! >> "$W/pids"
 Xvfb :42 -screen 0 1280x768x24 >/dev/null 2>&1 & echo $! >> "$W/pids"
 sleep 2

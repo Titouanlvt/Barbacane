@@ -1,9 +1,9 @@
 [package]
 name = "usbsas-usbdev"
 description = "usbsas-usbdev"
-version = "0.1.5"
-edition = "2024"
-license = "GPL-3.0"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
 
 [dependencies]
 log = "0.4"
@@ -16,6 +16,9 @@ usbsas-mock = { path = "../usbsas-mock", optional = true }
 usbsas-proto = { path = "../usbsas-proto" }
 usbsas-sandbox = { path = "../usbsas-sandbox" }
 usbsas-utils = { path = "../usbsas-utils" }
+
+[dev-dependencies]
+libc = "0.2"
 
 [features]
 mock = ["usbsas-mock"]

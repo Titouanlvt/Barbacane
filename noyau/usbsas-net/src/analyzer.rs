@@ -52,6 +52,7 @@ struct InitState {
 
 struct RunningState {
     file: Option<File>,
+    uploaded: bool,
     url: String,
     poll_timeout: Duration,
     http_client: HttpClient,
@@ -94,13 +95,14 @@ impl InitState {
             ]),
         )?;
         let file = File::open(&self.tarpath)?;
-        let http_client = HttpClient::new(
+        let http_client = HttpClient::for_url(
             &conf.url,
             #[cfg(feature = "authkrb")]
             conf.krb_service_name,
         )?;
         Ok(State::Running(RunningState {
             file: Some(file),
+            uploaded: false,
             url: conf.url,
             poll_timeout: Duration::from_secs(conf.poll_timeout),
             http_client,
@@ -115,7 +117,8 @@ impl RunningState {
         loop {
             match comm.recv_req()? {
                 Msg::Analyze(req) => match self.analyze(comm, &req.id) {
-                    Ok(rep) => report = Some(rep),
+                    Ok(rep) => report = Some(Ok(rep)),
+                    Err(err) if self.uploaded => report = Some(Err(err)),
                     Err(err) => comm.error(err)?,
                 },
                 Msg::End(_) => {
@@ -123,16 +126,19 @@ impl RunningState {
                     comm.end()?;
                     return Ok(State::End);
                 }
-                Msg::Report(_) => {
-                    if let Some(report) = report {
+                Msg::Report(_) => match report.take() {
+                    Some(Ok(report)) => {
                         comm.report(proto::analyzer::ResponseReport {
-                            report: Some(report.clone()),
+                            report: Some(report),
                         })?;
                         break;
-                    } else {
-                        comm.error("Files not analyzed yet")?;
-                    };
-                }
+                    }
+                    Some(Err(err)) => {
+                        comm.error(err)?;
+                        break;
+                    }
+                    None => comm.error("Files not analyzed yet")?,
+                },
             };
         }
         self.json_parser.comm.end()?;
@@ -143,6 +149,7 @@ impl RunningState {
         trace!("req analyze");
         comm.analyze(proto::analyzer::ResponseAnalyze {})?;
 
+        crate::check_url_segment(uid)?;
         self.url = format!("{}/{}", self.url.trim_end_matches('/'), uid);
 
         match self.upload(comm) {
@@ -152,6 +159,7 @@ impl RunningState {
                     let id = res.id.ok_or(Error::Upload(
                         "data uploaded but no analysis ID returned".to_string(),
                     ))?;
+                    crate::check_url_segment(&id)?;
                     self.url = format!("{}/{}", self.url.trim_end_matches('/'), id);
                 }
             }
@@ -195,6 +203,7 @@ impl RunningState {
             .resp
             .ok_or(Error::Upload("error uploading bundle for analysis".into()))?;
         comm.done(Status::UploadAv)?;
+        self.uploaded = true;
         Ok(response)
     }
 
@@ -303,3 +312,6 @@ impl Analyzer {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;

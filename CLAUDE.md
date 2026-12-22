@@ -1,9 +1,9 @@
 # Notes pour Claude Code — projet BARBACANE
 
 Borne autonome de décontamination USB (Debian 13) et suite en ligne (Serveur Barbacane, Borne connectée,
-Console, Liaison bornes, Journal, Quarantaine). Versions publiées : v1.0.0 à v2.3.0 (19–23/11/2026) ;
-en cours : v2.4.0 (clés dans le TPM, CA hors passerelle, PKI de production), v2.5.0 (chiffrement des bornes), v2.6.0
-(PIN d'administration nominatifs, `docs/suite/pin-administrateurs.md`), feuille de route dans `AVANCEMENT.md`. Dépôt **autonome**
+Console, Liaison bornes, Journal, Quarantaine). Versions publiées : v1.0.0 à v2.5.1 (19/11 – 08/12/2026 ;
+v2.4.0 clés dans le TPM, v2.5.0 chiffrement des bornes, v2.5.1 noyau usbsas 0.3.5) ; v2.6.0 (PIN par
+administrateur, branche `v260`) en pause ; feuille de route dans `AVANCEMENT.md`. Dépôt **autonome**
 `Titouanlvt/Barbacane` (plus de dépôt amont ni de dépendance externe au projet), géré
 par Claude. Le noyau de lecture USB provient d'usbsas (CEA) et vit dans `noyau/`.
 
@@ -54,7 +54,8 @@ Un seul workspace Cargo ; `.cargo/config.toml` fait pointer `USBSAS_BIN_PATH` su
   `vmbr10` (administration), sans port physique ni adresse hôte (`/etc/network/interfaces.d/barbacane-labo`).
 - `tests/proxmox/preuve.sh` : installation de l'ISO dans une VM sans réseau, PIN, enrôlement,
   transfert, blanchiment, journal ; `REPRISE=1` / `REPRISE=propre`, `PROPRE=1`, `RETOUR=0`.
-  Lanceur rapide : `tests/proxmox/campagne-rapide.sh` ; parallèle : `tests/proxmox/parallele.sh`.
+  Lanceur rapide : `tests/proxmox/campagne-rapide.sh` ; parallèle : `tests/proxmox/parallele.sh` ;
+  campagne complète (tous les scénarios, ISO de TEST de la tête) : `lab/rapide-menage.sh` (08/12).
 - `tests/proxmox/borne.py` : clics via QMP (tablette absolue ; `mouse_move` HMP est relatif) et OCR
   (tesseract fra, 3 seuils). Libellés sur deux lignes : cliquer sur la 1re.
 - Correctifs sans ISO sur la 950 : `tests/proxmox/correctif.sh` (`DEB_REVISION`, ~3 min).
@@ -86,12 +87,25 @@ Un seul workspace Cargo ; `.cargo/config.toml` fait pointer `USBSAS_BIN_PATH` su
   `mode = test` (clés en fichiers ou service « fichiers »). swtpm direct (sans gestionnaire) : vider
   les objets transitoires (`tpm2_flushcontext -t`, fait par `tpm.rs`). Bancs : `tests/serveur/tpm.sh`,
   `migration-v240.sh`, `ceremonie-qemu.sh` (live Debian 13.8 dans `/travail/serveur-cache`).
+- v2.5.0 : borne en ligne au disque LUKS2/TPM (dracut, comme le serveur) : son disque ne se monte
+  plus par nbd sans la clé de secours (bancs : `tests/iso/qemu-chiffrement.sh` la demande au service
+  des clés d'essai ; `migration-v250.sh`). Le banc de la borne en ligne exige `lvm2` sur bu. Verrou
+  `self.op` d'admind déjà pris pour les opérations authentifiées : ne jamais le reprendre dedans
+  (interblocage, test figé 17 h le 01/12).
 - v2.6.0 : borne EN LIGNE = PIN nominatifs (cache `pins-administrateurs.json` de l'agent, mode
   `transition` puis `nominatif` définitif, marque `pins-nominatifs` dans l'état d'admind) ; borne hors
   ligne = PIN partagé v1. Audit schéma 4 (`administration_borne`). Bancs : `migration-v260.sh`,
   `qemu-pins.sh` (banc serveur), `qemu-en-ligne.sh` avec `PINS_ESSAI` (exemple `pins-essai`).
 - Banc serveur v2.3.0 : `MDP_ADMIN=…` active `tests/serveur/qemu-journal.sh` (console série en root,
   horloge de la VM avancée, collecteur Syslog de test sur l'hôte du banc via guestfwd 10.0.3.100).
+- Noyau usbsas 0.3.5 (v2.5.1, base amont `ca019d5`) : crate et binaire `usbsas` (ex-`usbsas-usbsas`),
+  paquet toujours `usbsas-server` ; **toute option inconnue de `/etc/usbsas/config.toml` empêche usbsas
+  de démarrer** (test `borne/parcours/tests/config_usbsas.rs`) ; protocole par pages (ReadDir,
+  SelectFiles, Report) ; crates corrigées copiées dans `noyau/{fscommon,ntfs,bootsector}`.
+  Reprise de l'amont : rejouer chaque commit (`git diff C^ C -- 'usbsas*'` puis
+  `git apply -3 --directory=noyau`), jamais `format-patch -1 -- chemins` (prend un autre commit).
+  Bancs v2.5.1 : `lab/{iso,qemu,migration}-v251*.sh`, `tests/iso/migration-v251.sh` ; l'ISO de départ
+  d'un banc de migration doit porter la clé de mise à jour de TEST (`--cle-publique`).
 
 ## Travail autonome (règles de l'utilisateur, 17/11/2026)
 - Toute commande longue : `timeout`, en arrière-plan avec journal dans `/root/BARBACANE/logs/`,
@@ -101,7 +115,8 @@ Un seul workspace Cargo ; `.cargo/config.toml` fait pointer `USBSAS_BIN_PATH` su
 - Suivi : `/root/BARBACANE/AVANCEMENT.md` ; commit + push au moins toutes les heures.
 - Choix faits sans l'utilisateur : preuve de la liste blanche avec une clé de signature de TEST du lab
   (la phrase de passe de production n'est connue que de l'utilisateur).
-- Chantiers en parallèle dans des worktrees `../wt-<chantier>` ; CI locale avant tout push
+- Chantiers en parallèle dans des worktrees `../wt-<chantier>` (dépôt principal : `/root/BARBACANE/usbsas`,
+  sur `main` ; anciens dossiers de travail archivés le 08/12 dans `/nvme/contenu/archives-20261208`) ; CI locale avant tout push
   (`timeout 3500 lab/ci-locale-bu.sh BRANCHE`, journal `logs/ci-locale-BRANCHE.log` fini par « FIN 0 ») ;
   ne jamais attendre la CI GitHub.
 
