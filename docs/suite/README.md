@@ -6,10 +6,9 @@ FAIT / PRÉVU des documents ci-dessous et de [AVANCEMENT.md](../../AVANCEMENT.md
 
 ## À retenir
 
-- **Version** : la **v2.6.0** contient ce qui est FAIT (v2.0.0 à v2.6.0, une famille de fonctions par
+- **Version** : la **v2.7.0** contient ce qui est FAIT (v2.0.0 à v2.7.0, une famille de fonctions par
   version, [notes](../notes-de-version/)) ; les points PRÉVU suivent la feuille de route de
-  [AVANCEMENT.md](../../AVANCEMENT.md) (2.6.0 PIN par administrateur, 2.7.0 mises à jour signées du
-  serveur…).
+  [AVANCEMENT.md](../../AVANCEMENT.md).
 - **La borne hors ligne v1 est inchangée** : `build-iso.sh` sans option produit la même ISO que
   la v1.0.0 (D12, [preuve](../preuves/2026-11-20-profil-en-ligne/README.md)) ; l'agent réseau
   n'existe que dans `--profil en-ligne`. Non-régression sur la borne 950 sans agent : 43 OK

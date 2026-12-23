@@ -5,6 +5,7 @@
 | Version | Preuves |
 |---|---|
 | **Non-régression du 08/12/2026** (branche `menage`, sur la v2.5.1) | [2026-12-08-regression/](2026-12-08-regression/README.md) : CI locale, bancs QEMU borne et serveur, TPM, cérémonie, migration 2.5.0 → tête, campagne complète sur la 950, borne v1 hors ligne |
+| **v2.7.0** (23/12/2026, tag `v2.7.0`) | [2026-12-22-v2.7.0/](2026-12-22-v2.7.0/), notes : [../notes-de-version/v2.7.0.md](../notes-de-version/v2.7.0.md) |
 | **v2.6.0** (22/12/2026, tag `v2.6.0`) | [2026-12-22-v2.6.0/](2026-12-22-v2.6.0/), [2026-12-01-v2.6.0/](2026-12-01-v2.6.0/) (premiers passages), notes : [../notes-de-version/v2.6.0.md](../notes-de-version/v2.6.0.md) |
 | **v2.5.1** (08/12/2026, tag `v2.5.1`) | [2026-12-08-v2.5.1/](2026-12-08-v2.5.1/), notes : [../notes-de-version/v2.5.1.md](../notes-de-version/v2.5.1.md) |
 | **v2.5.0** (08/12/2026, tag `v2.5.0`) | [2026-12-07-v2.5.0/](2026-12-07-v2.5.0/), notes : [../notes-de-version/v2.5.0.md](../notes-de-version/v2.5.0.md) |
