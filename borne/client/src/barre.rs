@@ -58,17 +58,19 @@ pub fn barre<'a>(fraction: Option<f32>, t: f32, largeur: f32) -> Element<'a, Msg
                 // précédente déborde à gauche si le décalage dépasse une demi-période.
                 let mut bandes = if decalage > RAYURE {
                     row![
-                        aplat(decalage - RAYURE, HAUTEUR, raie, 0.0),
+                        aplat((decalage - RAYURE).min(rempli), HAUTEUR, raie, 0.0),
                         Space::new().width(RAYURE)
                     ]
                 } else {
                     row![Space::new().width(decalage)]
                 };
-                let n = (rempli / (2.0 * RAYURE)).ceil() as usize + 1;
-                for _ in 0..n {
+                // Dernière bande coupée au bout de la partie remplie.
+                let mut x = decalage;
+                while x < rempli {
                     bandes = bandes
-                        .push(aplat(RAYURE, HAUTEUR, raie, 0.0))
+                        .push(aplat(RAYURE.min(rempli - x), HAUTEUR, raie, 0.0))
                         .push(Space::new().width(RAYURE));
+                    x += 2.0 * RAYURE;
                 }
                 let remplissage = container(stack![
                     aplat(rempli, HAUTEUR, p.analyse, 0.0),
@@ -79,8 +81,7 @@ pub fn barre<'a>(fraction: Option<f32>, t: f32, largeur: f32) -> Element<'a, Msg
                     },
                 ])
                 .width(rempli)
-                .height(HAUTEUR)
-                .clip(true);
+                .height(HAUTEUR);
                 couches = couches.push(remplissage);
             }
             // Tête laiton : pulse (laiton ↔ laiton pâle) toutes les 1,2 s.
@@ -104,10 +105,11 @@ pub fn barre<'a>(fraction: Option<f32>, t: f32, largeur: f32) -> Element<'a, Msg
             ]);
         }
     }
+    // Pas de `clip` : iced efface les anciennes formes avec 1 px de marge, mais dans la limite du
+    // découpage ; sur une position fractionnaire, un liseré de l'image précédente restait visible.
     container(couches)
         .width(Length::Fixed(largeur))
         .height(Length::Fixed(HAUTEUR))
-        .clip(true)
         .into()
 }
 

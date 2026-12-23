@@ -11,7 +11,7 @@
 </div>
 
 <p align="center">
-  <img src="docs/captures/v1/jour/05-resultat.png" width="49%" alt="Résultat de l'analyse : menaces détectées et fichiers refusés">
+  <img src="docs/captures/borne/jour/05-resultat.png" width="49%" alt="Résultat de l'analyse : menaces détectées et fichiers refusés">
   <img src="docs/preuves/2026-11-18-optique/lecteur/01-disque-detecte.png" width="49%" alt="Disque optique détecté : copier, graver ou blanchir">
 </p>
 

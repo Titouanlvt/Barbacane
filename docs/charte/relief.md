@@ -73,7 +73,7 @@ iced ne dessine qu'**une ombre par conteneur** et **aucune ombre intérieure**. 
 | Dégradé vertical | `Background::Gradient(Gradient::Linear(Linear::new(Radians(PI)).add_stop(0.0, haut).add_stop(1.0, bas)))` | faible |
 | Arête de lumière | 1er arrêt du dégradé : `add_stop(0.0, lumiere_sur_haut)`, `add_stop(1.5 / hauteur, haut)` | nul (même dégradé) |
 | Tranche nette | conteneur plein de la couleur de tranche, même rayon, décalé de 4 px vers le bas, **derrière** | très faible |
-| Ombre diffuse | `Shadow { color, offset: Vector::new(0.0, 6.0), blur_radius: 10.0 }` sur le conteneur de la tranche | moyen (calcul par pixel) : voir les règles de coût |
+| Ombre diffuse | **jamais `Shadow`** : tiny-skia la redessine entière hors de la zone rafraîchie, elle s'assombrit à chaque survol et déborde sur les voisins (vu le 23/12/2026). À la place : ombre portée opaque de 3 px sous la tranche (`style::ombre_portee`) | très faible |
 | Ombre intérieure (creusé) | dégradé de 3 arrêts : `ombre_interne` à 0, `surface_creuse` à `4 / hauteur`, `surface_creuse` à 1 | faible |
 | Enfoncé | borne : face assombrie, sans déplacement (2.8.0) ; web : translation de 3 px, tranche réduite à 1 px | nul |
 

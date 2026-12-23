@@ -22,8 +22,8 @@ Les coûts ci-dessous sont des **ordres de grandeur estimés** pour un processeu
 | Dégradé linéaire (dalle, bouton) | 3 à 4 × un aplat ; ≈ 2 à 4 ms / plein écran | faible | jamais plein écran : recalculé en entier à chaque image d'animation |
 | Arête de lumière | 0 | gratuit | 1er arrêt du dégradé |
 | Tranche nette | un aplat de la taille du bloc | gratuit | conteneur décalé derrière |
-| Ombre floue (rayon ≤ 10 px) | ≈ 0,2 à 0,4 ms par bouton de 300 × 64 | moyen | calcul par pixel sur la zone d'ombre ; à éviter sur ce qui bouge |
-| Ombre floue (rayon 24 px, niveau 3) | ≈ 1 à 2 ms par panneau | moyen | un seul niveau 3 par écran |
+| Ombre floue (rayon ≤ 10 px) | ≈ 0,2 à 0,4 ms par bouton de 300 × 64 | **interdite sur la borne** | s'accumule à chaque redessin partiel, voir `relief.md` ; ombre portée opaque à la place |
+| Ombre floue (rayon 24 px, niveau 3) | ≈ 1 à 2 ms par panneau | **interdite sur la borne** | idem |
 | Dégradé radial (pastilles) | ≈ dégradé linéaire | faible | petites surfaces |
 | Copie d'une image pré-calculée à sa taille | ≈ 0,05 à 0,1 ms pour 240 × 240 | gratuit | **la base de toute la 3D** |
 | Même image mise à l'échelle à chaque trame | 4 à 8 × plus | moyen | utilisez la taille de rendu ou sa moitié |

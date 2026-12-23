@@ -252,7 +252,7 @@ Pris sans l'utilisateur, selon la consigne « sécurité d'abord » ; détail : 
   de la borne, depuis la v2.5.0) : laissée telle quelle (sans effet : la partition n'a plus de
   signature en clair) ; la masquer est un changement de la borne à faire dans une version.
   Choix de Claude à valider.
-- **Captures de la borne** (`docs/captures/v1`) remplacées par celles de la campagne 950 du 08/12
+- **Captures de la borne** (`docs/captures/borne`) remplacées par celles de la campagne 950 du 08/12
   (borne 2.5.1, charte v1). Choix de Claude à valider.
 ## 01/12/2026 — v2.6.0 (PIN d'administration nominatifs des bornes en ligne), choix de Claude à valider
 

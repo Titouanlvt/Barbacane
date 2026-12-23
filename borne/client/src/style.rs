@@ -212,7 +212,7 @@ pub fn bandeau(_: &Theme) -> container::Style {
     }
 }
 
-/// Dalle (niveau 1, charte v2) : dégradé `dalle-haut` → `dalle-bas`, arête, bord `trait`, ombre courte.
+/// Dalle (niveau 1, charte v2) : dégradé `dalle-haut` → `dalle-bas`, arête, bord `trait` (sans ombre).
 pub fn carte(_: &Theme) -> container::Style {
     container::Style {
         background: Some(degrade(c().dalle_haut, c().dalle_bas)),
@@ -220,11 +220,6 @@ pub fn carte(_: &Theme) -> container::Style {
             .rounded(Radius::new(16))
             .width(1)
             .color(c().trait_),
-        shadow: Shadow {
-            color: c().ombre_diffuse,
-            offset: iced::Vector::new(0.0, 2.0),
-            blur_radius: 6.0,
-        },
         text_color: Some(c().encre),
         ..Default::default()
     }
@@ -295,6 +290,11 @@ pub fn fonce(etat: Color) -> Color {
 
 pub fn alerte(t: &Theme) -> container::Style {
     verdict(c().alerte_fond, c().alerte)(t)
+}
+
+/// Ombre portée d'un bloc sur le sol, en couleur opaque.
+pub fn ombre_portee() -> Color {
+    melange_alpha(c().ombre_diffuse, c().sol_bas)
 }
 
 /// Sol (niveau 0, charte v2) : dégradé vertical léger `sol-haut` → `sol-bas`, en bandes unies.

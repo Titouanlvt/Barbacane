@@ -228,7 +228,7 @@ le rouvre. Les ISO s'y créent en quelques minutes, sans rien télécharger ni c
 3. Le poste redémarre tout seul (≈ 15 minutes). **Retirer la clé d'installation.**
 4. L'écran d'accueil de Barbacane apparaît.
 
-![Écran d'accueil](captures/v1/jour/01-accueil.png)
+![Écran d'accueil](captures/borne/jour/01-accueil.png)
 
 5. Appliquer les réglages BIOS « après l'installation » (§2).
 
@@ -244,7 +244,7 @@ le rouvre. Les ISO s'y créent en quelques minutes, sans rien télécharger ni c
 
 3. Le menu d'administration s'ouvre. **Quitter le mode administrateur** pour revenir à l'accueil.
 
-![Menu d'administration](captures/v1/jour/12-admin-menu.png)
+![Menu d'administration](captures/borne/jour/12-admin-menu.png)
 
 Sécurités du PIN :
 
@@ -275,14 +275,14 @@ fichiers. C'est une mesure d'organisation, pas un contrôle d'accès : un numér
 2. Brancher la clé : elle apparaît sous « Enrôler : … ». Cliquer dessus.
 3. Cliquer **Activer** pour n'accepter que les clés de la liste.
 
-![Clé enrôlée, mode activé](captures/v1/jour/14-admin-enrolement.png)
+![Clé enrôlée, mode activé](captures/borne/jour/14-admin-enrolement.png)
 
 ## Retirer une clé, perte d'une clé enrôlée
 
 Sur le même écran, **Retirer** supprime une clé de la liste. Une clé enrôlée perdue doit être
 retirée tout de suite. Toute clé non enrôlée est refusée en sortie avec un message :
 
-![Clé non enrôlée refusée](captures/v1/jour/07-cle-non-enrolee.png)
+![Clé non enrôlée refusée](captures/borne/jour/07-cle-non-enrolee.png)
 
 # 7. Utilisation
 
@@ -294,7 +294,7 @@ de **graver**, de **blanchir** le support analysé ou d'**arrêter ici**.
 
 1. Brancher la clé à analyser sur le port **ENTRÉE**, cliquer **Analyser**.
 
-![Clé détectée](captures/v1/jour/02-cle-detectee.png)
+![Clé détectée](captures/borne/jour/02-cle-detectee.png)
 
 2. Si une archive est protégée par un mot de passe, la borne le demande. Saisir le mot de passe
    au clavier virtuel, ou **Ignorer cette archive**.
@@ -302,12 +302,12 @@ de **graver**, de **blanchir** le support analysé ou d'**arrêter ici**.
    **Arrêter ici**, **Copier vers une clé de sortie**, **Graver un disque** (si la borne a un
    graveur) et **Blanchir la clé**.
 
-![Résultat de l'analyse](captures/v1/jour/05-resultat.png)
+![Résultat de l'analyse](captures/borne/jour/05-resultat.png)
 
 4. **Copier vers une clé de sortie** : brancher la clé de sortie sur le port **SORTIE**, puis **Effacer cette
    clé et y copier les fichiers**. Le contenu précédent de cette clé est effacé.
 
-![Fin de la copie](captures/v1/jour/10-termine.png)
+![Fin de la copie](captures/borne/jour/10-termine.png)
 
 Sur la clé de sortie, on trouve :
 
@@ -330,7 +330,7 @@ Pendant l'effacement, l'écran affiche la quantité traitée, la vitesse de la c
 et un chronomètre ; la barre reste animée même si un gros fichier la bloque. Une clé lente prend
 du temps : ne la retirez pas.
 
-![Confirmation du blanchiment](captures/v1/jour/06-blanchir-confirmation.png)
+![Confirmation du blanchiment](captures/borne/jour/06-blanchir-confirmation.png)
 
 ![Effacement en cours](preuves/2026-11-18-finale/passe1/blanchiment/04-effacement-en-cours.png)
 

@@ -2495,15 +2495,15 @@ pub fn bouton<'a>(
 }
 
 /// Relief de la charte v2 (niveau 2, « bloc ») : tranche NETTE de 4 px sous le bloc (la lumière vient
-/// d'en haut à gauche, l'épaisseur se voit dessous), posée derrière, avec l'ombre diffuse
-/// 0 6 px 10 px. Une tranche transparente garde l'encombrement d'un bouton désactivé (à plat).
+/// d'en haut à gauche, l'épaisseur se voit dessous) et ombre portée de 3 px. Une tranche
+/// transparente garde l'encombrement d'un bouton désactivé (à plat).
 pub fn en_relief<'a>(b: Element<'a, Msg>, tranche: Option<iced::Color>) -> Element<'a, Msg> {
     en_relief_ep(b, tranche, 4.0, 8.0, true)
 }
 
-/// Tranche nette de `epaisseur` px sous `b` (calque dessous, pas une ombre : tiny-skia dessine
-/// une ombre sans flou PAR-DESSUS le fond dégradé du conteneur).
-/// `ombre` : avec l'ombre diffuse (boutons et panneaux, pas les touches du clavier).
+/// Tranche nette de `epaisseur` px sous `b`. `ombre` : avec l'ombre portée (boutons et panneaux, pas
+/// les touches du clavier). Tranche et ombre sont des calques OPAQUES, jamais une `iced::Shadow` :
+/// tiny-skia la redessine hors de la zone rafraîchie, elle s'assombrit à chaque survol.
 pub fn en_relief_ep<'a, M: 'a>(
     b: Element<'a, M>,
     tranche: Option<iced::Color>,
@@ -2512,39 +2512,45 @@ pub fn en_relief_ep<'a, M: 'a>(
     ombre: bool,
 ) -> Element<'a, M> {
     let Some(t) = tranche else { return b };
-    let ombre = if ombre && t.a > 0.0 {
-        iced::Shadow {
-            color: style::c().ombre_diffuse,
-            offset: iced::Vector::new(0.0, 6.0),
-            blur_radius: 10.0,
-        }
-    } else {
-        iced::Shadow::default()
-    };
+    let portee = if ombre { 3.0 } else { 0.0 };
     let base = container(b).padding(iced::Padding {
-        bottom: epaisseur,
+        bottom: epaisseur + portee,
         ..iced::Padding::ZERO
     });
-    let dessous = container(
-        container(Space::new().width(Length::Fill).height(Length::Fill)).style(move |_| {
-            container::Style {
-                background: Some(iced::Background::Color(t)),
-                border: iced::Border::default().rounded(rayon),
-                shadow: ombre,
-                ..Default::default()
-            }
-        }),
-    )
-    .padding(iced::Padding {
-        top: epaisseur,
-        ..iced::Padding::ZERO
-    })
-    .width(Length::Fill)
-    .height(Length::Fill);
-    iced::widget::Stack::new()
-        .push(base)
-        .push_under(dessous)
-        .into()
+    let plaque = |couleur: iced::Color, marge: iced::Padding| {
+        container(
+            container(Space::new().width(Length::Fill).height(Length::Fill)).style(move |_| {
+                container::Style {
+                    background: Some(iced::Background::Color(couleur)),
+                    border: iced::Border::default().rounded(rayon),
+                    ..Default::default()
+                }
+            }),
+        )
+        .padding(marge)
+        .width(Length::Fill)
+        .height(Length::Fill)
+    };
+    let mut pile = iced::widget::Stack::new().push(base).push_under(plaque(
+        t,
+        iced::Padding {
+            top: epaisseur,
+            bottom: portee,
+            ..iced::Padding::ZERO
+        },
+    ));
+    if ombre && t.a > 0.0 {
+        pile = pile.push_under(plaque(
+            style::ombre_portee(),
+            iced::Padding {
+                top: epaisseur + portee,
+                left: 2.0,
+                right: 2.0,
+                bottom: 0.0,
+            },
+        ));
+    }
+    pile.into()
 }
 
 fn grand_choix<'a>(t: &str, d: &str, m: Msg) -> Element<'a, Msg> {

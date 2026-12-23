@@ -16,7 +16,7 @@ toujours ». Branche `menage` créée depuis `main` = v2.5.1 (`1c76adb`).
 | `db3f4b5` | campagne Proxmox : repli du bouton « Effacer cette clé » en thème Nuit (défaut du banc, voir plus bas) |
 | `a9e94da` | **borne** : refus d'analyse lisibles (sans « copié.. », valeurs comparées distinctes), 2 tests (défaut trouvé par la campagne) |
 | `dd50fdd` | campagne Proxmox : refus attendu de la clé Rufus de Windows déclaré (`CONTENU/NOM.refus`) |
-| `aea547c` | captures de la borne (`docs/captures/v1`) reprises de la campagne |
+| `aea547c` | captures de la borne (`docs/captures/borne`) reprises de la campagne |
 
 Les bancs QEMU, la migration et la campagne complète de la 950 ont tourné sur `1715ae9`. Ensuite,
 le seul changement de code livré est `a9e94da` (deux messages d'erreur de la borne,
