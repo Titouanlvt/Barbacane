@@ -444,7 +444,9 @@ if test_actif captures; then
             c 15-admin-affichage; cliquer "Retour"; attendre "Quitter le mode administrateur" 30; quitter_admin
         fi
         c 01-accueil
-        formater "$SERIE_SOURCE" "" SOURCE; contenu_test; demonter "$D/source.sha256"
+        formater "$SERIE_SOURCE" "" SOURCE; contenu_test
+        head -c 300M /dev/urandom > "$T/m/photos/video.bin"   # écrans d'analyse et d'écriture assez longs pour être pris
+        demonter "$D/source.sha256"
         formater "$SERIE_SORTIE" "" DEST; demonter "$D/destination.sha256"
         brancher usb1 "$SERIE_SOURCE"; attendre "Clé détectée" 60 "$D/02-cle-detectee.png"
         cliquer "Analyser"; sleep 1; c 03-analyse-en-cours
