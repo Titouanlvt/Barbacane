@@ -21,12 +21,35 @@ pub fn publier_crl(ca: &CaBornes, config: &Config, reg: &mut Registre, t: u64) -
     Ok(())
 }
 
-/// Acteur audité d'une commande locale : `admin:uid-<n>` (compte du processus).
+/// Acteur audité d'une commande locale : `admin:<compte>`, le compte de la personne CONNECTÉE.
+/// Le noyau garde l'identité de connexion (`loginuid`, posée par PAM) à travers `sudo` et `runuser` ;
+/// elle ne dépend d'aucune variable d'environnement. Hors session (service) : `admin:uid-<n>`.
 pub fn acteur_local() -> String {
+    let connexion = std::fs::read_to_string("/proc/self/loginuid")
+        .ok()
+        .and_then(|s| s.trim().parse::<u32>().ok())
+        .filter(|u| *u != u32::MAX);
+    let comptes = std::fs::read_to_string("/etc/passwd").unwrap_or_default();
+    if let Some(uid) = connexion {
+        return acteur_de(uid, &comptes);
+    }
     match std::fs::metadata("/proc/self") {
         Ok(m) => format!("admin:uid-{}", m.uid()),
         Err(_) => "admin:uid-inconnu".into(),
     }
+}
+
+/// `admin:<nom>` d'après `/etc/passwd`, sinon `admin:uid-<n>` (compte absent, nom hors du schéma d'audit).
+fn acteur_de(uid: u32, passwd: &str) -> String {
+    passwd
+        .lines()
+        .find_map(|l| {
+            let mut champs = l.split(':');
+            let nom = champs.next()?;
+            (champs.nth(1)?.parse() == Ok(uid)).then(|| format!("admin:{nom}"))
+        })
+        .filter(|a| barbacane_audit::ident_valide(a))
+        .unwrap_or_else(|| format!("admin:uid-{uid}"))
 }
 
 pub struct Admin {
@@ -263,5 +286,19 @@ impl Admin {
             action: "consultation-maj".into(),
         })?;
         self.maj.lire()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::acteur_de;
+
+    #[test]
+    fn acteur_nominatif() {
+        let p = "root:x:0:0::/root:/bin/bash\nalice:x:1000:1000:A:/home/alice:/bin/bash\nb@d:x:1001:1::/:/x\n";
+        assert_eq!(acteur_de(1000, p), "admin:alice");
+        assert_eq!(acteur_de(0, p), "admin:root");
+        assert_eq!(acteur_de(1001, p), "admin:uid-1001"); // nom refusé par le schéma d'audit
+        assert_eq!(acteur_de(42, p), "admin:uid-42");
     }
 }

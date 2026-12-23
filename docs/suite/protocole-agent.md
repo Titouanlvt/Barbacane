@@ -188,7 +188,7 @@ republie la CRL (à lancer chaque jour, D8).
 | `heure_borne` | entier | heure de la borne, secondes Unix UTC |
 | `version_logiciel` | texte | `[0-9A-Za-z.+~-]`, 1–32 |
 | `etat` | `en_service` \| `hors_service` \| `maintenance` | état déclaré |
-| `age_signatures_s` | entier | âge de la base antivirale |
+| `age_signatures_s` | entier | âge de la base antivirale, d'après sa date de publication ; compté depuis 1970 si aucune base n'est lisible |
 | `espace_libre_octets` | entier | espace libre de l'espace de travail |
 | `rapports_en_attente` | entier 32 bits | file locale non transmise |
 
@@ -219,6 +219,7 @@ validité du certificat, et les **alertes** :
 | `horloge` | dernier écart mesuré > 300 s |
 | `expiration` | certificat expirant dans moins de 30 jours |
 | `hors_service` | la borne se déclare hors service |
+| `signatures` | base antivirale de plus de 7 jours, ou absente (2.9.0) ; elle continue de vieillir pendant un silence |
 
 Code de sortie 0 sans alerte, 3 avec au moins une alerte (utilisable par une sonde).
 

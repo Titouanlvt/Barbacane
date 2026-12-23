@@ -11,6 +11,8 @@ description = "Barbacane (borne en ligne) : agent réseau, enrôlement et battem
 anyhow = "1.0.104"
 barbacane-protocole = { path = "../../serveur/protocole" }
 hex = "0.4.3"
+# Date de la base antivirale (même version que barbacane-admind).
+jiff = "1.0"
 rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "pem", "ring"] }
 ring = "0.17.14"
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "logging"] }

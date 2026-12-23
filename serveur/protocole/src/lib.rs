@@ -47,6 +47,8 @@ pub const DUREE_DEMANDE_S: u64 = 24 * 3600;
 pub const DUREE_CERTIFICAT_JOURS: u64 = 90;
 /// Alerte d'expiration du certificat (conception §3.1).
 pub const ALERTE_EXPIRATION_JOURS: u64 = 30;
+/// Âge de la base antivirale au-delà duquel la supervision alerte (même seuil que l'écran de la borne).
+pub const ALERTE_SIGNATURES_JOURS: u64 = 7;
 
 /// En-têtes HTTP (ligne de requête comprise).
 pub const TAILLE_ENTETE_MAX: usize = 4 * 1024;

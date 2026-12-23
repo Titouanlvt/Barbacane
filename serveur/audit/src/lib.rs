@@ -495,7 +495,7 @@ pub struct Enregistrement {
     pub n: u64,
     /// Heure de réception par le serveur (secondes Unix, UTC).
     pub le: u64,
-    /// `passerelle`, `admin:uid-<n>`, `audit`…
+    /// `passerelle`, `admin:<compte>`, `audit`…
     pub acteur: String,
     pub evenement: Evenement,
     /// SHA-384 de la ligne précédente.

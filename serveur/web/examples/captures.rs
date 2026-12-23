@@ -50,6 +50,7 @@ fn ligne(
         etat,
         derniere_vue: Some(T - vue),
         ecart_horloge_s: Some(ecart),
+        signatures_jours: Some(1),
         expire_le: T + 71 * 86400,
         alertes,
     }

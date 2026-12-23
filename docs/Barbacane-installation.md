@@ -888,13 +888,13 @@ La sauvegarde planifiée est prévue (feuille de route) : lancez-la à la main.
 
 Page d'accueil après connexion : tuiles (bornes actives, en service, injoignables, horloge
 dérivée, demandes en attente), liste **« À traiter »**, puis une ligne par borne : état, site,
-version, dernier contact, écart d'horloge, échéance du certificat, alertes.
+version, dernier contact, écart d'horloge, âge de l'antivirus, échéance du certificat, alertes.
 
 ![Parc : supervision des bornes](preuves/serveur-web/captures/tableau-jour.png)
 
 Une borne « injoignable » n'a pas battu depuis plus de 5 minutes ; « horloge dérivée » : écart de
-plus de 5 minutes avec le serveur. Le certificat d'une borne vaut **90 jours** et se renouvelle
-seul à mi-vie.
+plus de 5 minutes avec le serveur ; « antivirus > 7 j » : diffusez une mise à jour (§11.3). Le
+certificat d'une borne vaut **90 jours** et se renouvelle seul à mi-vie.
 
 ## 11.2 Révoquer une borne
 

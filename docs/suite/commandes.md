@@ -29,9 +29,9 @@ Les commandes se lancent à la console du serveur, avec `sudo` : il n'y a pas d'
 | Action proposée | Écran | Commande aujourd'hui | État | Manque |
 |---|---|---|---|---|
 | `serveur.etat` | console au démarrage | `barbacane-serveur-etat` | **OUI** | |
-| `borne.lister` | Parc | `barbacane-registre supervision` | **OUI** | âge de l'antivirus absent (§4) |
-| `borne.jeton`, `borne.demandes`, `borne.valider`, `borne.refuser`, `borne.revoquer` | Enrôlement | `barbacane-registre` | **OUI** | nom de la personne absent de l'audit (§4) |
-| `borne.maj-plancher`, `maj-deposer`, `maj-diffuser`, `maj-etat` | Mises à jour | `barbacane-registre` | **OUI** | idem |
+| `borne.lister` | Parc | `barbacane-registre supervision` | **OUI** | |
+| `borne.jeton`, `borne.demandes`, `borne.valider`, `borne.refuser`, `borne.revoquer` | Enrôlement | `barbacane-registre` | **OUI** | |
+| `borne.maj-plancher`, `maj-deposer`, `maj-diffuser`, `maj-etat` | Mises à jour | `barbacane-registre` | **OUI** | |
 | `borne.iso` (ISO personnalisée) | ISO des bornes | `barbacane-iso-borne` | **PARTIEL** | à enchaîner à la main avec `jeton` |
 | `serveur.maj-verifier`, `maj-appliquer`, `maj-revenir`, `maj-etat` | — | `barbacane-maj-serveur` | **OUI** | absent de la Console |
 | `serveur.sauvegarder`, `verifier`, `restaurer` | — | `barbacane-sauvegarde` | **OUI** | planification : 2.10.0 |
@@ -56,14 +56,15 @@ La borne n'a volontairement ni accès distant, ni terminal, ni clavier : une com
 | mise à jour | Mettre à jour | paquet signé sur clé USB, ou diffusé par le serveur | rien à ajouter |
 | export, redémarrage, arrêt | Administration | **NON** | sur place, inchangé |
 
-## 4. Deux écarts de l'étude E2 à traiter avec l'inventaire
+## 4. Deux écarts de l'étude E2 traités avec l'inventaire
 
-- **C1, nom de la personne** : `barbacane-registre` est relancé sous `barbacane-svc` et inscrit le même `admin:uid-…` pour tous. Le
-  lanceur connaît pourtant le compte (`SUDO_USER`) : il doit le transmettre, et l'audit inscrire ce compte.
-- **C2, antivirus périmé** : la borne envoie `age_signatures_s` à chaque battement, le serveur n'en fait rien. À garder au
-  registre, à montrer dans Parc et `borne.lister`, avec une alerte au même seuil que la borne (7 jours).
+- **C1, nom de la personne** : FAIT. L'audit inscrit `admin:<compte>`, d'après l'identité de connexion gardée par le noyau
+  (`/proc/self/loginuid`), que ni `sudo` ni le passage sous `barbacane-svc` ne changent. L'ISO ne crée qu'un compte,
+  `barbadmin` : pour une trace nominative, un compte système **par personne** reste à créer.
+- **C2, antivirus périmé** : FAIT. Âge dans Parc et `barbacane-registre supervision`, alerte au-delà de 7 jours, comme sur la
+  borne. L'agent annonce la date de publication de la base, et non celle du fichier (une ISO ancienne paraissait à jour).
 
-## 5. Forme proposée (non validée)
+## 5. Forme proposée (à confirmer par l'utilisateur)
 
 ```
 barbacane chercher "créer une ISO"                         l'action, ses options, un exemple
@@ -79,7 +80,7 @@ barbacane executer iso.creer --type autonome --json        lance, résultat stru
 
 ## 6. Ordre de travail proposé
 
-1. C1 et C2 (petits, indépendants de la forme des commandes).
+1. C1 et C2 : FAIT.
 2. `barbacane` sur le poste de préparation : `iso.*`, `usb.*`, `kit.*`, `maj-*`, menu branché dessus.
-3. `barbacane` sur le serveur : d'abord les commandes qui existent, puis `site.*`, `cle-usb.*`, `utilisateur.*`.
+3. 2.10.0, `barbacane` sur le serveur : d'abord les commandes qui existent, puis `site.*`, `cle-usb.*`, `utilisateur.*`.
 4. `compte.*`, `quarantaine.*`, `disque.*` : après décision, car elles touchent à la double validation.

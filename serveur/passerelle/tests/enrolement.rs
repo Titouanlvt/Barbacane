@@ -532,6 +532,15 @@ fn battement_met_a_jour_la_supervision() {
     assert_eq!(ligne(maintenant() + 1000).alertes, vec![Alerte::Silence]);
     let l = ligne(maintenant() + 70 * JOUR);
     assert!(l.alertes.contains(&Alerte::Expiration), "{:?}", l.alertes);
+    // Base antivirale : 1 h au battement, vieillie avec le silence de la borne ; alerte passé 7 jours.
+    assert!(
+        !ligne(maintenant() + 7 * JOUR)
+            .alertes
+            .contains(&Alerte::Signatures)
+    );
+    let l = ligne(maintenant() + 8 * JOUR);
+    assert_eq!(l.signatures_jours, Some(8));
+    assert!(l.alertes.contains(&Alerte::Signatures), "{:?}", l.alertes);
     post(
         &b,
         b.service,

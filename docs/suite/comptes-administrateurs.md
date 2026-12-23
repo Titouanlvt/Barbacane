@@ -81,7 +81,7 @@ rétrograder ou désactiver l'autre (actions seules) puis créer seul un complic
 administrateur qui part, créer le remplaçant **avant** de supprimer le partant. Seul recours si un
 seul administrateur reste : `barbacane-web reamorcer /var/lib/barbacane-serveur/svc/registre.conf` (sous `barbacane-svc`) sur la **console locale** du serveur
 (compte d'administration système), refusé s'il reste plusieurs administrateurs, journalisé
-`reamorcage-local` (acteur `admin:uid-…`).
+`reamorcage-local` (acteur `admin:<compte système>`).
 
 ### 3.2 Séparation des remises
 

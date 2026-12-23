@@ -274,6 +274,7 @@ pub fn etat_borne(l: &LigneSupervision) -> (&'static str, &'static str) {
 
 fn libelle_alerte(a: Alerte) -> &'static str {
     match a {
+        Alerte::Signatures => "antivirus > 7 j",
         Alerte::Silence => "silence > 5 min",
         Alerte::Horloge => "horloge dérivée > 5 min",
         Alerte::Expiration => "certificat < 30 j",
@@ -399,13 +400,13 @@ pub fn tableau(
             .t(&a_traiter.join(" · "))
             .b("</span></div>");
     }
-    c.b("<div class=\"b-tableau-cadre\"><table class=\"b-tableau\"><thead><tr><th>Borne</th><th>Site</th><th>État</th><th>Version</th><th>Dernier contact</th><th class=\"num\">Écart d'horloge</th><th>Certificat</th><th>Alertes</th>");
+    c.b("<div class=\"b-tableau-cadre\"><table class=\"b-tableau\"><thead><tr><th>Borne</th><th>Site</th><th>État</th><th>Version</th><th>Dernier contact</th><th class=\"num\">Écart d'horloge</th><th class=\"num\">Antivirus</th><th>Certificat</th><th>Alertes</th>");
     if ctx.admin() {
         c.b("<th>Action</th>");
     }
     c.b("</tr></thead><tbody>");
     if lignes.is_empty() {
-        c.b("<tr><td class=\"b-vide\" colspan=\"9\">Aucune borne enrôlée.</td></tr>");
+        c.b("<tr><td class=\"b-vide\" colspan=\"10\">Aucune borne enrôlée.</td></tr>");
     }
     for l in lignes {
         let (classe, mot) = etat_borne(l);
@@ -434,6 +435,13 @@ pub fn tableau(
         c.b("</td><td class=\"num\">");
         match l.ecart_horloge_s {
             Some(e) => c.t(&format!("{e:+} s")),
+            None => c.b("—"),
+        };
+        c.b("</td><td class=\"num\">");
+        match l.signatures_jours {
+            // Aucune base lisible : la borne annonce un âge compté depuis 1970.
+            Some(j) if j > 10_000 => c.b("absent"),
+            Some(j) => c.t(&format!("{j} j")),
             None => c.b("—"),
         };
         c.b("</td><td>");
@@ -1076,6 +1084,7 @@ mod tests {
             etat: Some(EtatBorne::EnService),
             derniere_vue: Some(100),
             ecart_horloge_s: Some(-3),
+            signatures_jours: Some(1),
             expire_le: 100 + 80 * 86400,
             alertes: vec![],
         }

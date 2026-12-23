@@ -108,7 +108,7 @@ fn executer(args: &[String]) -> Result<ExitCode> {
                     .map(date_utc)
                     .unwrap_or_else(|| "jamais".into());
                 println!(
-                    "{}  {:<12} {:<8} {:<9} version={} état={} vue={} écart={} expire={}{}",
+                    "{}  {:<12} {:<8} {:<9} version={} état={} vue={} écart={} antivirus={} expire={}{}",
                     l.uuid,
                     l.nom,
                     l.site,
@@ -120,6 +120,9 @@ fn executer(args: &[String]) -> Result<ExitCode> {
                     vue,
                     l.ecart_horloge_s
                         .map(|e| format!("{e}s"))
+                        .unwrap_or_else(|| "-".into()),
+                    l.signatures_jours
+                        .map(|j| format!("{j}j"))
                         .unwrap_or_else(|| "-".into()),
                     date_utc(l.expire_le),
                     if l.alertes.is_empty() {

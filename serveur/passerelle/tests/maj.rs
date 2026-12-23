@@ -498,7 +498,7 @@ fn bcu_valide_propose_au_battement_telecharge_en_mtls_et_suivi() {
             "\"maj_rapportee\":{{\"borne\":\"{uuid}\",\"version_maj\":200,\"resultat\":\"appliquee\"}}"
         ),
         format!("\"revocation\":{{\"borne\":\"{uuid2}\",\"motif\":\"volee\"}}"),
-        "\"acteur\":\"admin:uid-".to_string(),
+        "\"acteur\":\"admin:".to_string(),
     ] {
         assert!(audit.contains(&attendu), "absent du journal : {attendu}");
     }

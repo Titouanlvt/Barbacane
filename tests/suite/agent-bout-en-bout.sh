@@ -57,7 +57,10 @@ etat = "$W/agent"
 execution = "$W/run"
 periode_retrait_s = 1
 reessai_max_s = 2
+signatures = "$W/signatures"
 C
+# Base antivirale du jour : la supervision ne doit lever aucune alerte.
+mkdir -p "$W/signatures"; LC_ALL=C date -u "+ClamAV-VDB:%d %b %Y %H-%M +0000:1:" > "$W/signatures/daily.cvd"
 mkdir -p "$W/agent" && chmod 700 "$W/agent"
 
 # barbacane-admind (dry_run) : l'administration locale de la borne, profil en ligne.

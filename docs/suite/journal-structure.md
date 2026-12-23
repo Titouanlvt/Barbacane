@@ -24,7 +24,7 @@ partir du journal chaîné, qui reste la référence ; il est envoyé au collect
 | `gravite`, `gravite_code` | gravité RFC 5424 : `erreur` 3, `avertissement` 4, `avis` 5, `info` 6 (§3) | stable |
 | `categorie` | `bornes`, `mises_a_jour`, `utilisateurs`, `passages`, `administration`, `quarantaine`, `journal` | stable |
 | `type` | nom de l'événement du journal chaîné (§2) | stable ; de nouveaux types peuvent s'ajouter |
-| `acteur` | `passerelle`, `web:<compte>`, `admin:uid-<n>`, `audit`, `conservation`, `syslog`, `sauvegarde`… | stable |
+| `acteur` | `passerelle`, `web:<compte>`, `admin:<compte>` (compte système de la personne connectée ; `admin:uid-<n>` jusqu'à la 2.8.0 et hors session), `audit`, `conservation`, `syslog`, `sauvegarde`… | stable |
 | `donnees` | champs de l'événement, exactement ceux du journal chaîné | stable par type |
 | `empreinte`, `prec` | SHA-384 de la ligne chaînée et de la précédente : la chaîne reste vérifiable chez le collecteur | stable |
 

@@ -14,9 +14,9 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use barbacane_protocole::{
-    ALERTE_EXPIRATION_JOURS, AccuseBattement, Battement, CodeErreur, DUREE_DEMANDE_S,
-    DUREE_JETON_S, Decision, EtatBorne, PERIODE_BATTEMENT_S, SILENCE_ALERTE_S, VERSION,
-    ecart_horloge,
+    ALERTE_EXPIRATION_JOURS, ALERTE_SIGNATURES_JOURS, AccuseBattement, Battement, CodeErreur,
+    DUREE_DEMANDE_S, DUREE_JETON_S, Decision, EtatBorne, PERIODE_BATTEMENT_S, SILENCE_ALERTE_S,
+    VERSION, ecart_horloge,
 };
 use serde::{Deserialize, Serialize};
 
@@ -576,6 +576,8 @@ pub enum Alerte {
     Horloge,
     Expiration,
     HorsService,
+    /// Base antivirale de la borne trop ancienne, ou absente.
+    Signatures,
 }
 
 #[derive(Debug, Clone)]
@@ -588,6 +590,8 @@ pub struct LigneSupervision {
     pub etat: Option<EtatBorne>,
     pub derniere_vue: Option<u64>,
     pub ecart_horloge_s: Option<i64>,
+    /// Âge de la base antivirale, vieillie depuis le dernier battement.
+    pub signatures_jours: Option<u64>,
     pub expire_le: u64,
     pub alertes: Vec<Alerte>,
 }
@@ -600,6 +604,10 @@ impl Registre {
             .iter()
             .map(|b| {
                 let active = b.statut == StatutBorne::Active;
+                let signatures_jours = b.dernier_battement.as_ref().map(|d| {
+                    let depuis = maintenant.saturating_sub(b.derniere_vue.unwrap_or(maintenant));
+                    d.age_signatures_s.saturating_add(depuis) / 86400
+                });
                 let mut alertes = Vec::new();
                 if active {
                     // Jamais vue : le délai court depuis l'émission du certificat.
@@ -622,6 +630,9 @@ impl Registre {
                     {
                         alertes.push(Alerte::HorsService);
                     }
+                    if signatures_jours.is_some_and(|j| j > ALERTE_SIGNATURES_JOURS) {
+                        alertes.push(Alerte::Signatures);
+                    }
                 }
                 LigneSupervision {
                     uuid: b.uuid.clone(),
@@ -635,6 +646,7 @@ impl Registre {
                     etat: b.dernier_battement.as_ref().map(|d| d.etat),
                     derniere_vue: b.derniere_vue,
                     ecart_horloge_s: b.ecart_horloge_s,
+                    signatures_jours,
                     expire_le: b.expire_le,
                     alertes,
                 }

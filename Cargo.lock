@@ -762,6 +762,7 @@ dependencies = [
  "barbacane-passerelle",
  "barbacane-protocole",
  "hex",
+ "jiff 1.1.0",
  "rcgen",
  "ring",
  "rustix 1.1.6",

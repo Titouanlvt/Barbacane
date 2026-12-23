@@ -34,6 +34,7 @@ pub mod secours;
 pub mod transport;
 pub mod utilisateurs;
 
+use std::io::Read as _;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -1031,23 +1032,12 @@ impl<C: Coffre> Agent<C> {
         Ok(())
     }
 
-    /// Âge de la base antivirale la plus récente (0 si illisible).
+    /// Âge de la base antivirale ; compté depuis 1970 (donc signalé par le serveur) si aucune base n'est lisible.
     fn age_signatures(&self) -> u64 {
-        let recent = std::fs::read_dir(&self.signatures)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter(|e| {
-                let n = e.file_name();
-                let n = n.to_string_lossy();
-                n.ends_with(".cvd") || n.ends_with(".cld")
-            })
-            .filter_map(|e| e.metadata().ok()?.modified().ok())
-            .max();
-        recent
-            .and_then(|m| SystemTime::now().duration_since(m).ok())
-            .map(|d| d.as_secs())
-            .unwrap_or(0)
+        let maintenant = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        maintenant.saturating_sub(date_signatures(&self.signatures).unwrap_or(0))
     }
 
     /// Espace libre de l'espace de travail (0 si illisible).
@@ -1064,4 +1054,51 @@ impl<C: Coffre> Agent<C> {
 fn espace_libre(chemin: &Path) -> Result<u64> {
     let s = rustix::fs::statvfs(chemin)?;
     Ok(s.f_bavail.saturating_mul(s.f_frsize))
+}
+
+/// Date de la base antivirale, comme sur l'écran de la borne (`barbacane-admind`) : en-tête de `daily`
+/// (« ClamAV-VDB:14 Oct 2026 07-35 +0000:… »), sinon de `main`, sinon date du fichier. La date du
+/// fichier seule tromperait : juste après l'installation, une base ancienne paraîtrait du jour.
+fn date_signatures(dossier: &Path) -> Option<u64> {
+    let date = |nom: &str| {
+        let chemin = dossier.join(nom);
+        let mut entete = [0u8; 512];
+        let n = std::fs::File::open(&chemin)
+            .and_then(|mut f| f.read(&mut entete))
+            .unwrap_or(0);
+        String::from_utf8_lossy(&entete[..n])
+            .strip_prefix("ClamAV-VDB:")
+            .and_then(|r| r.split(':').next())
+            .and_then(|d| jiff::fmt::strtime::parse("%d %b %Y %H-%M %z", d).ok())
+            .and_then(|t| t.to_timestamp().ok())
+            .and_then(|t| u64::try_from(t.as_second()).ok())
+            .or_else(|| {
+                let m = std::fs::metadata(&chemin).ok()?.modified().ok()?;
+                Some(m.duration_since(SystemTime::UNIX_EPOCH).ok()?.as_secs())
+            })
+    };
+    ["daily.cld", "daily.cvd"]
+        .into_iter()
+        .filter_map(date)
+        .max()
+        .or_else(|| ["main.cld", "main.cvd"].into_iter().filter_map(date).max())
+}
+
+#[cfg(test)]
+mod tests_signatures {
+    use super::date_signatures;
+
+    #[test]
+    fn date_de_la_base_et_non_du_fichier() {
+        let d = tempfile::tempdir().unwrap();
+        assert_eq!(date_signatures(d.path()), None);
+        let base = |nom: &str, contenu: &str| std::fs::write(d.path().join(nom), contenu).unwrap();
+        base("main.cvd", "ClamAV-VDB:16 Sep 2021 08-32 -0400:62:");
+        assert_eq!(date_signatures(d.path()), Some(1_631_795_520));
+        base("daily.cvd", "ClamAV-VDB:14 Oct 2026 07-35 +0000:28150:");
+        assert_eq!(date_signatures(d.path()), Some(1_791_963_300));
+        // En-tête illisible : date du fichier.
+        base("daily.cld", "autre");
+        assert!(date_signatures(d.path()).unwrap() > 1_791_963_300 - 400 * 86400);
+    }
 }
