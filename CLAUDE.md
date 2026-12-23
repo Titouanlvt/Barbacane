@@ -14,9 +14,10 @@ par Claude. Le noyau de lecture USB provient d'usbsas (CEA) et vit dans `noyau/`
 - La borne n'est JAMAIS sur le réseau, même à l'installation : seule l'ISO est valable ;
   `systeme/install.sh` = maquette uniquement.
 - Design : charte `docs/charte/` (source : artifact Design System de l'utilisateur).
-- **Utilisable par une personne ET par une IA** (23/12/2026) : chaque action d'administration existe en écran ou en
-  menu, et en commande sans question (options, résultat lisible par un programme, code de sortie clair).
-  Aucun accès nouveau à la borne pour autant.
+- **Installable et configurable par une personne ET par une IA extérieure** (23/12/2026 ; Claude, Codex, Qwen ou
+  autre, sans dépendre d'un fournisseur) : chaque action d'installation et de réglage existe en écran ou en menu, et
+  en commande sans question (options, résultat lisible par un programme, code de sortie clair). **Aucune IA dans le
+  produit**, ni serveur ni borne ; aucun accès nouveau à la borne.
 - Travail sur une branche, fusion dans `main` quand la CI **locale** est verte
   (22/12/2026 : seule vérification ; `[skip ci]` dans le dernier commit de chaque push, jamais de runner auto-hébergé).
 

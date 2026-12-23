@@ -333,9 +333,11 @@ Pris sans l'utilisateur, selon la consigne « sécurité d'abord » ; détail : 
   dépôt vers le SI 2.12 → 2.15, ergonomie et statistiques 2.13 → 2.16 ; 3.0.0 inchangée. Les entrées
   antérieures de ce fichier et `point-serveur-2026-11-21.md` gardent les anciens numéros.
 
-## 23/12/2026 — utilisable par une personne et par une IA (décision de l'utilisateur)
+## 23/12/2026 — installable et configurable par une IA extérieure (décision de l'utilisateur)
 
-- Toute la suite doit pouvoir être administrée par une personne **et** par une IA : chaque action existe en écran ou
-  en menu, et en commande sans question (options, résultat lisible par un programme, code de sortie clair).
+- Barbacane doit pouvoir être installé et configuré par une personne **ou** par une IA extérieure (Claude, Codex, Qwen
+  ou autre), sans dépendre d'un fournisseur. **Aucune IA n'est intégrée** au serveur ni à la borne.
+- Chaque action d'installation et de réglage existe en écran ou en menu, et en commande sans question (options,
+  résultat lisible par un programme, code de sortie clair).
 - Mise en œuvre à partir de la 2.9.0, qui commence par l'inventaire des actions (choix de Claude, à valider).
   Aucun accès nouveau à la borne.
