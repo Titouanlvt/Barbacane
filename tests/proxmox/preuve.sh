@@ -447,7 +447,7 @@ if test_actif captures; then
         formater "$SERIE_SOURCE" "" SOURCE; contenu_test; demonter "$D/source.sha256"
         formater "$SERIE_SORTIE" "" DEST; demonter "$D/destination.sha256"
         brancher usb1 "$SERIE_SOURCE"; attendre "Clé détectée" 60 "$D/02-cle-detectee.png"
-        cliquer "Analyser"; sleep 3; c 03-analyse-en-cours
+        cliquer "Analyser"; sleep 1; c 03-analyse-en-cours
         for i in $(seq 120); do
             if voir "Archive protégée" 3; then c 04-mot-de-passe; "${B[@]}" texte secret; cliquer "Valider"; break; fi
             voir "Résultat de l'analyse" 2 && break
@@ -459,7 +459,7 @@ if test_actif captures; then
         # Thème Nuit : texte foncé sur rouge vif, mal lu par l'OCR ; même mise en page qu'en Jour (bouton à
         # y = 684 depuis la ligne « Format de la clé » de la v2.1.0 ; 638 tombait entre deux blocs).
         cliquer "Effacer cette clé" || "${B[@]}" xy 755 684
-        sleep 4; c 09-ecriture
+        sleep 1; c 09-ecriture
         attendre "Vous pouvez retirer les clés" 3600 "$D/10-termine.png"
         debrancher usb2; debrancher usb1; attendre "à analyser" 120
         # Confirmation du blanchiment (« Annuler » ramène à l'accueil : capture en dernier)
