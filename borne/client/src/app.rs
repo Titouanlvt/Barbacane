@@ -1436,7 +1436,16 @@ impl App {
             .width(Length::Fill)
             .height(Length::Fill),
         )
-        .style(style::bandeau)
+        // Une teinte sur 255 change à chaque déplacement (1 fois par seconde) : tout l'écran est
+        // redessiné, sinon des pixels du texte précédent restent derrière lui.
+        .style(move |_| {
+            let mut fond = style::c().bandeau;
+            fond.b += f32::from(u8::from(t as u32 % 2 == 1)) / 255.0;
+            container::Style {
+                background: Some(iced::Background::Color(fond)),
+                ..Default::default()
+            }
+        })
         .width(Length::Fill)
         .height(Length::Fill)
         .into()
@@ -2109,10 +2118,11 @@ impl App {
                 container(
                     // Hauteur bornée : les boutons doivent rester visibles en 1280×768.
                     scrollable(list)
-                        .height(Length::Fixed(hauteur_liste.max(40.0)))
+                        .height(Length::Fixed(hauteur_liste.max(56.0)))
                         .width(Length::Fixed(900.0)),
                 )
-                .padding(16)
+                // Liste la plus courte : marges réduites, pour montrer au moins un refus en entier.
+                .padding(if hauteur_liste < 56.0 { [8, 16] } else { [16, 16] })
                 .style(style::carte),
             );
         }
