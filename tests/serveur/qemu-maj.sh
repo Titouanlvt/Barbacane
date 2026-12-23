@@ -27,7 +27,7 @@ preparer_maj() {
     python3 -I -c 'import sys; f=open(sys.argv[1],"r+b"); f.seek(5000000); o=f.read(1); f.seek(5000000); f.write(bytes([o[0]^1]))' "$D/altere.bms"
     mkdir -p "$X/base"; tar -I zstd -xf "$D/n10.bms" -C "$X/base"; rm -rf "$X/base/debs"
     variante 11 "$APRES" "$AVANT" serveur x 'sed -i "s|^Exec=.*|Exec=/pki/absente.conf|" usr/share/barbacane-serveur/barbacane-passerelle.container' panne
-    variante 12 "$ESSAI" "$ESSAI" serveur x 'echo $ESSAI > usr/share/barbacane-serveur/logiciel' n12
+    variante 12 "$ESSAI" "$ESSAI" serveur x "echo $ESSAI > usr/share/barbacane-serveur/logiciel" n12
     variante 13 "$APRES" "$AVANT" autre x 'true' autrecle
     qemu-img create -q -f raw "$W/maj.img" 8G
     mkfs.ext4 -q -F -d "$D" "$W/maj.img"
@@ -111,12 +111,12 @@ parcours_maj() {
     [ "$RC" != 0 ] && ok "paquet signé par une autre clé : refusé ($(tail -n 1 "$SORTIE"))" || echec "autre clé acceptée"
     racine "barbacane-maj-serveur verifier /mnt/n10.bms" 300
     [ "$RC" = 0 ] && ok "$(head -n 1 "$SORTIE")" || echec "vérification : $(cat "$SORTIE")"
-    sain "après les refus" $AVANT
+    sain "après les refus" "$AVANT"
 
     racine "barbacane-maj-serveur appliquer /mnt/n10.bms" 2400
     cp "$SORTIE" "$W/maj-appliquer-1.txt"
     [ "$RC" = 0 ] && ok "mise à jour $AVANT → $APRES appliquée ($(grep -h 'paquets Debian :' "$SORTIE"))" || echec "$AVANT → $APRES : $(tail -n 15 "$SORTIE")"
-    sain "$AVANT → $APRES" $APRES
+    sain "$AVANT → $APRES" "$APRES"
     racine "barbacane-maj-serveur appliquer /mnt/n10.bms" 300
     [ "$RC" != 0 ] && grep -q 'version installée 10' "$SORTIE" && ok "même paquet rejoué : refusé ($(tail -n 1 "$SORTIE"))" || echec "paquet rejoué : $(tail -n 2 "$SORTIE")"
 
@@ -124,16 +124,16 @@ parcours_maj() {
     [ "$RC" != 0 ] || echec "retour sans --confirmer accepté"
     racine "barbacane-maj-serveur revenir --confirmer" 900
     [ "$RC" = 0 ] && ok "retour demandé à la $AVANT, données gardées" || echec "retour à la $AVANT : $(tail -n 15 "$SORTIE")"
-    sain "retour à la $AVANT" $AVANT
+    sain "retour à la $AVANT" "$AVANT"
     racine "barbacane-maj-serveur appliquer /mnt/n10.bms" 2400
     [ "$RC" = 0 ] || echec "seconde application : $(tail -n 15 "$SORTIE")"
-    sain "de nouveau $APRES" $APRES
+    sain "de nouveau $APRES" "$APRES"
 
     racine "barbacane-maj-serveur appliquer /mnt/panne.bms" 1800
     cp "$SORTIE" "$W/maj-panne.txt"
     [ "$RC" != 0 ] && grep -q 'retour automatique' "$SORTIE" && ok "version dont la passerelle ne démarre pas : retour automatique" \
         || echec "version en panne : code $RC : $(tail -n 15 "$SORTIE")"
-    sain "après une version en panne" $APRES
+    sain "après une version en panne" "$APRES"
 
     n=$(lignes_console)
     serie "barbacane-maj-serveur appliquer /mnt/n12.bms"
@@ -141,22 +141,22 @@ parcours_maj() {
     n=$(lignes_console); mon mon.sock system_reset
     apres_demarrage "$n" 'contrôle : OK' || return 1
     ok "coupure en pleine mise à jour : opération annulée seule au démarrage"
-    sain "après la coupure" $APRES
+    sain "après la coupure" "$APRES"
 
     racine "barbacane-maj-serveur appliquer /mnt/n12.bms" 1200
     [ "$RC" = 0 ] || echec "$APRES → $ESSAI : $(tail -n 15 "$SORTIE")"
-    sain "$APRES → $ESSAI (version d'essai)" $ESSAI
+    sain "$APRES → $ESSAI (version d'essai)" "$ESSAI"
     racine "barbacane-maj-serveur revenir --confirmer" 60
     [ "$RC" != 0 ] && grep -q 'restaurer-donnees' "$SORTIE" && ok "retour vers une version qui ne lit pas les données : refusé sans accord explicite" \
         || echec "retour sans accord : $(cat "$SORTIE")"
-    sain "après ce refus" $ESSAI
+    sain "après ce refus" "$ESSAI"
     racine "barbacane-maj-serveur revenir --confirmer --restaurer-donnees && ls -l /var/lib/barbacane-serveur/maj-serveur/apres-12/donnees.tar" 900
     [ "$RC" = 0 ] && ok "retour avec données restaurées ; données plus récentes gardées à part" || echec "retour avec données : $(tail -n 15 "$SORTIE")"
-    sain "retour avec données restaurées" $APRES
+    sain "retour avec données restaurées" "$APRES"
 
     n=$(lignes_console); serie "reboot"
     apres_demarrage "$n" || return 1
-    sain "après un redémarrage (disque ouvert par le TPM)" $APRES
+    sain "après un redémarrage (disque ouvert par le TPM)" "$APRES"
     racine "grep -c maj-serveur /var/lib/barbacane-serveur/svc/etat/registre/audit.jsonl; tail -n 3 /var/lib/barbacane-serveur/svc/etat/registre/audit.jsonl; journalctl -b -p err --no-pager | tail -n 20; uname -r"
     cp "$SORTIE" "$W/maj-fin.txt"
 }
