@@ -269,7 +269,7 @@ Règles à connaître :
 2. L'installation démarre seule au bout de 10 secondes. **Ne rien toucher.**
    Le plus grand disque interne est effacé (jamais un disque USB).
 
-![Installation automatique (aucune question)](preuves/2026-11-18-finale/passe1/installation/01-installateur.png)
+![Installation automatique (aucune question)](captures/installation/01-installateur.png)
 
 3. Le poste redémarre tout seul (≈ 15 minutes). **Retirer la clé d'installation.**
 4. L'écran d'accueil de Barbacane apparaît.

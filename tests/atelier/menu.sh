@@ -99,7 +99,8 @@ echo 5 > "$W/lenteur"; code 0 executer iso.creer --type autonome
 code 0 executer iso.etat --json; json 'r["resultat"]["etat"] == "en_cours" and r["resultat"]["sur"] == 6'
 code 4 executer iso.creer --type autonome
 code 0 executer iso.arreter; code 0 executer iso.etat --json; json 'r["resultat"]["etat"] == "aucun"'
-echo 0 > "$W/lenteur"; code 0 executer iso.creer --type autonome --attendre --json; json 'r["resultat"]["etat"] == "termine"'
+echo 0.4 > "$W/lenteur"; code 0 executer iso.creer --type autonome --attendre --json; json 'r["resultat"]["etat"] == "termine"'
+grep -q "étape . sur 6" "$W/erreur"; echo 0 > "$W/lenteur" # avancement visible pendant l'attente
 echo "- commandes : clé USB, jamais un disque interne ni celui du système"
 code 0 executer usb.lister --json; json '[c["numero"] for c in r["resultat"]["cles"]] == ["CLE-0001"]'
 avant=$(sha256sum "$CLE")

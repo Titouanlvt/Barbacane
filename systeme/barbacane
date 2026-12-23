@@ -139,14 +139,17 @@ def etat_travail():
     return r
 
 
-def attendre():
+def attendre(enfant=None):
     vu = ""
-    while en_cours():
-        e = etat_travail()
+    while en_cours() and (enfant is None or enfant.poll() is None):
+        if (e := etat_travail())["etat"] != "en_cours":
+            break
         if (ligne := f"étape {e['etape']} sur {e['sur']} : {e['libelle']}") != vu:
             dire(ligne)
             vu = ligne
         time.sleep(1)
+    if enfant:
+        enfant.wait()
     r = etat_travail()
     if r["etat"] == "echec":
         raise Arret("la création a échoué (code %s) :\n%s" % (r["code"], "\n".join(r["fin_du_journal"])))
@@ -172,8 +175,7 @@ def demarrer(o, travail, titre, total, plan, avant=lambda: None, env=None):
     (SUIVI / "pid").write_text(f"{p.pid}\n")
     if not o["attendre"]:
         return {"etat": "en_cours", "titre": titre, "suite": "barbacane executer iso.etat --attendre"}
-    p.wait()
-    return attendre()
+    return attendre(p)
 
 
 def simuler(o, plan):
