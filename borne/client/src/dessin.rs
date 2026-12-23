@@ -8,7 +8,7 @@ use crate::anim;
 use crate::app::Msg;
 use crate::sequences::{self, Cadre, Seq};
 use crate::style::{self, Palette};
-use iced::widget::{Space, container, pin, stack, svg};
+use iced::widget::{Space, column, container, pin, row, stack, svg};
 use iced::{Background, Border, Color, Element, Length, Point};
 
 fn hx(c: Color) -> String {
@@ -207,16 +207,25 @@ pub fn analyse<'a>(t: f32) -> Element<'a, Msg> {
     let mut c = vec![(fond.into(), 0.0, 0.0)];
     // Lignes rognées à la main au bord du creux : le rendu tiny-skia ne découpe ni les images ni
     // les SVG avec `clip`.
+    // Une seule couche pour toutes les lignes : chaque élément d'une pile coûte un masque plein écran
+    // par zone redessinée.
     let encre = style::c().trait_fort;
+    let mut lignes = column![];
+    let mut fin = 0.0;
     for k in 0..(((H + periode) / PAS).ceil() as usize) {
         let y = k as f32 * PAS + 12.0 - defile;
         let (haut, bas) = (y.max(5.0), (y + 10.0).min(H - 5.0));
         if bas - haut >= 1.0 {
-            c.push((aplat(12.0, bas - haut, encre, 2.0), 24.0, haut));
             let l = largeurs[k % largeurs.len()];
-            c.push((aplat(l, bas - haut, encre, 2.0), 48.0, haut));
+            lignes = lignes.push(Space::new().height(haut - fin)).push(row![
+                aplat(12.0, bas - haut, encre, 2.0),
+                Space::new().width(12),
+                aplat(l, bas - haut, encre, 2.0)
+            ]);
+            fin = bas;
         }
     }
+    c.push((lignes.into(), 24.0, 0.0));
     if !reduites {
         let y = 6.0 + (H - 18.0) * anim::balayage(t);
         c.push((aplat(L - 24.0, 6.0, style::c().analyse, 3.0), 12.0, y));

@@ -1160,11 +1160,7 @@ impl App {
     fn view(&self) -> Element<'_, Msg> {
         #[cfg(feature = "x11")]
         if std::env::var_os("BARBACANE_GALERIE").is_some() {
-            return container(dessin::galerie(self.depuis.elapsed().as_secs_f32()))
-                .style(style::fond)
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .into();
+            return sur_sol(dessin::galerie(self.depuis.elapsed().as_secs_f32()));
         }
         if self.en_veille() {
             return self.view_veille();
@@ -1350,11 +1346,7 @@ impl App {
                 .height(Length::Fill),
             self.view_footer()
         ];
-        container(page)
-            .style(style::fond)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .into()
+        sur_sol(page)
     }
 
     fn view_header(&self) -> Element<'_, Msg> {
@@ -2576,6 +2568,25 @@ fn grand_choix<'a>(t: &str, d: &str, m: Msg) -> Element<'a, Msg> {
     container(en_relief(b.into(), style::tranche(style::primaire)))
         .width(Length::FillPortion(1))
         .into()
+}
+
+/// Pose un écran sur le sol de la charte (dégradé en bandes, voir `style::sol`).
+fn sur_sol<'a>(ecran: impl Into<Element<'a, Msg>>) -> Element<'a, Msg> {
+    let bandes = (0..style::BANDES_SOL).map(|i| {
+        container(Space::new())
+            .style(move |_| style::sol(i))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into()
+    });
+    iced::widget::stack![
+        iced::widget::Column::with_children(bandes),
+        container(ecran)
+            .style(style::fond)
+            .width(Length::Fill)
+            .height(Length::Fill)
+    ]
+    .into()
 }
 
 /// Après ce délai sur l'accueil (s), l'emblème cesse de pivoter (charte v2, animations.md).

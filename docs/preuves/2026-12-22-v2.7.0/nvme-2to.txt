@@ -1,0 +1,408 @@
+paquets installés par Barbacane : 272
+OK : ISO hors ligne sans agent, sans paquet réseau, sortie bloquée (boucle locale seule)
+== installation (sans intervention)
+== sonde de diagnostic (test uniquement)
+== premier démarrage
+QEMU 10.0.13 monitor - type 'help' for more information
+(qemu) s[K[Dsc[K[D[Dscr[K[D[D[Dscre[K[D[D[D[Dscree[K[D[D[D[D[Dscreen[K[D[D[D[D[D[Dscreend[K[D[D[D[D[D[D[Dscreendu[K[D[D[D[D[D[D[D[Dscreendum[K[D[D[D[D[D[D[D[D[Dscreendump[K[D[D[D[D[D[D[D[D[D[Dscreendump [K[D[D[D[D[D[D[D[D[D[D[Dscreendump /[K[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /t[K[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /tr[K[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /tra[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /trav[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /trava[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travai[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travail[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travail/[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travail/n[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travail/nv[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travail/nvm[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travail/nvme[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travail/nvme2[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travail/nvme2t[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travail/nvme2to[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travail/nvme2to/[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travail/nvme2to/s[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travail/nvme2to/so[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travail/nvme2to/sor[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travail/nvme2to/sort[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travail/nvme2to/sorti[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travail/nvme2to/sortie[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump [K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump e[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump ec[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump ecr[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump ecra[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump ecran[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump ecran.[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump ecran.p[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump ecran.pn[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump ecran.png[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump ecran.png [K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump ecran.png -[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump ecran.png -f[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump ecran.png -f [K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump ecran.png -f p[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump ecran.png -f pn[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump ecran.png -f png[K
+(qemu) QEMU 10.0.13 monitor - type 'help' for more information
+(qemu) s[K[Dsc[K[D[Dscr[K[D[D[Dscre[K[D[D[D[Dscree[K[D[D[D[D[Dscreen[K[D[D[D[D[D[Dscreend[K[D[D[D[D[D[D[Dscreendu[K[D[D[D[D[D[D[D[Dscreendum[K[D[D[D[D[D[D[D[D[Dscreendump[K[D[D[D[D[D[D[D[D[D[Dscreendump [K[D[D[D[D[D[D[D[D[D[D[Dscreendump /[K[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /t[K[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /tr[K[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /tra[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /trav[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /trava[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travai[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travail[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travail/[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travail/n[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travail/nv[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travail/nvm[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travail/nvme[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travail/nvme2[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travail/nvme2t[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travail/nvme2to[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travail/nvme2to/[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travail/nvme2to/s[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travail/nvme2to/so[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travail/nvme2to/sor[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travail/nvme2to/sort[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travail/nvme2to/sorti[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump /travail/nvme2to/sortie[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump [K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump e[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump ec[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump ecr[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump ecra[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump ecran[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump ecran.[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump ecran.p[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump ecran.pp[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dscreendump ecran.ppm[K
+(qemu) QEMU 10.0.13 monitor - type 'help' for more information
+(qemu) s[K[Dsy[K[D[Dsys[K[D[D[Dsyst[K[D[D[D[Dsyste[K[D[D[D[D[Dsystem[K[D[D[D[D[D[Dsystem_[K[D[D[D[D[D[D[Dsystem_p[K[D[D[D[D[D[D[D[Dsystem_po[K[D[D[D[D[D[D[D[D[Dsystem_pow[K[D[D[D[D[D[D[D[D[D[Dsystem_powe[K[D[D[D[D[D[D[D[D[D[D[Dsystem_power[K[D[D[D[D[D[D[D[D[D[D[D[Dsystem_powerd[K[D[D[D[D[D[D[D[D[D[D[D[D[Dsystem_powerdo[K[D[D[D[D[D[D[D[D[D[D[D[D[D[Dsystem_powerdow[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dsystem_powerdown[K
+(qemu) == inspection du disque installé
+-- barbacane-analyzer
+Started barbacane-analyzer.service - Barbacane : analyseur de fichiers (ClamAV + YARA, archives).
+[2026-12-23T07:01:02Z INFO  barbacane_analyzer::av] 0 fichier(s) de règles YARA chargé(s)
+Stopping barbacane-analyzer.service - Barbacane : analyseur de fichiers (ClamAV + YARA, archives)...
+barbacane-analyzer.service: Deactivated successfully.
+Stopped barbacane-analyzer.service - Barbacane : analyseur de fichiers (ClamAV + YARA, archives).
+[2026-12-23T07:01:09Z INFO  barbacane_analyzer::av] 0 fichier(s) de règles YARA chargé(s)
+[2026-12-23T07:01:15Z INFO  barbacane_analyzer] clamd joignable : ("ClamAV 1.4.6", "28219", "Tue Dec 22 07:27:30 2026")
+[2026-12-23T07:01:15Z INFO  barbacane_analyzer] bac à sable des archives : OK
+[2026-12-23T07:01:15Z INFO  barbacane_analyzer] écoute sur 127.0.0.1:8042
+-- barbacane-admind
+Started barbacane-admind.service - Barbacane : service d'administration (PIN, mises à jour, enrôlement).
+[2026-12-23T07:01:00Z INFO  barbacane_admind] écoute sur /run/barbacane/admin.sock
+[2026-12-23T07:01:03Z INFO  barbacane_admind] commande : dpkg-query -W -f=${Version} usbsas-server
+[2026-12-23T07:01:04Z INFO  barbacane_admind] commande : /usr/lib/barbacane/barbacane-travail nouvelle-session
+[2026-12-23T07:01:09Z INFO  barbacane_admind] espace de travail recréé (nouvelle clé de session)
+[2026-12-23T07:01:09Z INFO  barbacane_admind] commande : dpkg-query -W -f=${Version} usbsas-server
+[2026-12-23T07:02:03Z INFO  barbacane_admind] commande : dpkg-query -W -f=${Version} usbsas-server
+[2026-12-23T07:03:03Z INFO  barbacane_admind] commande : dpkg-query -W -f=${Version} usbsas-server
+Stopping barbacane-admind.service - Barbacane : service d'administration (PIN, mises à jour, enrôlement)...
+barbacane-admind.service: Deactivated successfully.
+Stopped barbacane-admind.service - Barbacane : service d'administration (PIN, mises à jour, enrôlement).
+-- barbacane-kiosk
+Starting barbacane-kiosk.service - Barbacane : interface kiosque...
+pam_unix(barbacane-kiosk:session): session opened for user barbacane-kiosk(uid=103) by (uid=0)
+Started barbacane-kiosk.service - Barbacane : interface kiosque.
+Stopping barbacane-kiosk.service - Barbacane : interface kiosque...
+barbacane-kiosk.service: Deactivated successfully.
+Stopped barbacane-kiosk.service - Barbacane : interface kiosque.
+-- usbsas-server
+[2026-12-23T07:01:09Z INFO  usbsas_files2tar] start (868): /var/lib/barbacane/travail/usbsas/usbsas_51105351acab4e8fb846d7332cdc62b3_clean.tar
+[2026-12-23T07:01:09Z INFO  usbsas_files2fs] start (869): /var/lib/barbacane/travail/usbsas/usbsas_51105351acab4e8fb846d7332cdc62b3.img
+[2026-12-23T07:01:09Z INFO  usbsas_fs2dev] start (870): /var/lib/barbacane/travail/usbsas/usbsas_51105351acab4e8fb846d7332cdc62b3.img
+[2026-12-23T07:01:09Z INFO  usbsas_files2tar] start (867): /var/lib/barbacane/travail/usbsas/usbsas_51105351acab4e8fb846d7332cdc62b3.tar
+[2026-12-23T07:01:09Z INFO  usbsas_tar2files] start (871): /var/lib/barbacane/travail/usbsas/usbsas_51105351acab4e8fb846d7332cdc62b3.tar
+[2026-12-23T07:01:09Z INFO  usbsas_analyzer] start (873): /var/lib/barbacane/travail/usbsas/usbsas_51105351acab4e8fb846d7332cdc62b3.tar
+[2026-12-23T07:01:09Z WARN  usbsas] official images list /var/lib/barbacane/listes/images-officielles.sha256: No such file or directory (os error 2)
+[2026-12-23T07:01:09Z INFO  usbsas_jsonparser] start (874)
+[2026-12-23T07:01:09Z INFO  usbsas] client connected
+[2026-12-23T07:03:51Z WARN  usbsas] client socket was shutdown, epoll thread handles the end sequence
+usbsas-server.service: Main process exited, code=exited, status=1/FAILURE
+usbsas-server.service: Failed with result 'exit-code'.
+-- kiosque (complet)
+Dec 23 07:01:02 barbacane systemd[1]: Starting barbacane-kiosk.service - Barbacane : interface kiosque...
+Dec 23 07:01:02 barbacane (chvt)[725]: pam_unix(barbacane-kiosk:session): session opened for user barbacane-kiosk(uid=103) by (uid=0)
+Dec 23 07:01:03 barbacane systemd[1]: Started barbacane-kiosk.service - Barbacane : interface kiosque.
+Dec 23 07:01:03 barbacane (env)[766]: pam_unix(barbacane-kiosk:session): session opened for user barbacane-kiosk(uid=103) by (uid=0)
+Dec 23 07:03:51 barbacane systemd[1]: Stopping barbacane-kiosk.service - Barbacane : interface kiosque...
+Dec 23 07:03:52 barbacane systemd[1]: barbacane-kiosk.service: Deactivated successfully.
+Dec 23 07:03:52 barbacane systemd[1]: Stopped barbacane-kiosk.service - Barbacane : interface kiosque.
+-- diagnostic
+    PID USER     STAT WCHAN                          COMMAND
+      1 root     Ss   do_epoll_wait                  /sbin/init
+      2 root     S    kthreadd                       [kthreadd]
+      3 root     S    kthread_worker_fn              [pool_workqueue_release]
+      4 root     I<   rescuer_thread                 [kworker/R-kvfree_rcu_reclaim]
+      5 root     I<   rescuer_thread                 [kworker/R-rcu_gp]
+      6 root     I<   rescuer_thread                 [kworker/R-sync_wq]
+      7 root     I<   rescuer_thread                 [kworker/R-slub_flushwq]
+      8 root     I<   rescuer_thread                 [kworker/R-netns]
+      9 root     I    worker_thread                  [kworker/0:0-events]
+     10 root     I    worker_thread                  [kworker/0:1-events]
+     11 root     I<   worker_thread                  [kworker/0:0H-events_highpri]
+     12 root     I    worker_thread                  [kworker/u8:0-kvfree_rcu_reclaim]
+     13 root     I<   rescuer_thread                 [kworker/R-mm_percpu_wq]
+     14 root     I    rcu_tasks_one_gp               [rcu_tasks_kthread]
+     15 root     I    rcu_tasks_one_gp               [rcu_tasks_rude_kthread]
+     16 root     I    rcu_tasks_one_gp               [rcu_tasks_trace_kthread]
+     17 root     S    smpboot_thread_fn              [ksoftirqd/0]
+     18 root     I    rcu_gp_fqs_loop                [rcu_preempt]
+     19 root     S    kthread_worker_fn              [rcu_exp_par_gp_kthread_worker/0]
+     20 root     S    kthread_worker_fn              [rcu_exp_gp_kthread_worker]
+     21 root     S    smpboot_thread_fn              [migration/0]
+     22 root     S    smpboot_thread_fn              [idle_inject/0]
+     23 root     S    smpboot_thread_fn              [cpuhp/0]
+     24 root     S    smpboot_thread_fn              [cpuhp/1]
+     25 root     S    smpboot_thread_fn              [idle_inject/1]
+     26 root     S    smpboot_thread_fn              [migration/1]
+     27 root     S    smpboot_thread_fn              [ksoftirqd/1]
+     28 root     I    worker_thread                  [kworker/1:0-mm_percpu_wq]
+     29 root     I<   worker_thread                  [kworker/1:0H-kblockd]
+     31 root     I    worker_thread                  [kworker/u8:1-loop0]
+     32 root     I    worker_thread                  [kworker/1:1-events]
+     33 root     S    devtmpfs_work_loop             [kdevtmpfs]
+     34 root     I<   rescuer_thread                 [kworker/R-inet_frag_wq]
+     35 root     S    kauditd_thread                 [kauditd]
+     36 root     S    watchdog                       [khungtaskd]
+     37 root     S    oom_reaper                     [oom_reaper]
+     38 root     I    worker_thread                  [kworker/u8:2-events_unbound]
+     39 root     I<   rescuer_thread                 [kworker/R-writeback]
+     40 root     S    kcompactd                      [kcompactd0]
+     41 root     SN   ksm_scan_thread                [ksmd]
+     42 root     SN   khugepaged                     [khugepaged]
+     43 root     I<   rescuer_thread                 [kworker/R-kintegrityd]
+     44 root     I<   rescuer_thread                 [kworker/R-kblockd]
+     45 root     I<   rescuer_thread                 [kworker/R-blkcg_punt_bio]
+     46 root     S    irq_thread                     [irq/9-acpi]
+     47 root     I<   rescuer_thread                 [kworker/R-tpm_dev_wq]
+     48 root     I<   rescuer_thread                 [kworker/R-edac-poller]
+     49 root     I<   rescuer_thread                 [kworker/R-devfreq_wq]
+     50 root     I<   rescuer_thread                 [kworker/R-quota_events_unbound]
+     52 root     I<   worker_thread                  [kworker/1:1H-kblockd]
+     53 root     S    kswapd                         [kswapd0]
+     60 root     I<   rescuer_thread                 [kworker/R-kthrotld]
+     64 root     I<   rescuer_thread                 [kworker/R-acpi_thermal_pm]
+     65 root     I<   rescuer_thread                 [kworker/R-mld]
+     66 root     I<   worker_thread                  [kworker/0:1H-kblockd]
+     67 root     I<   rescuer_thread                 [kworker/R-ipv6_addrconf]
+     72 root     I<   rescuer_thread                 [kworker/R-kstrp]
+     74 root     I<   worker_thread                  [kworker/u9:0]
+    103 root     I    worker_thread                  [kworker/u8:3-kcryptd-254:1-2]
+    136 root     I    worker_thread                  [kworker/u8:4-kcryptd-254:1-2]
+    138 root     I    worker_thread                  [kworker/u8:5-ext4-rsv-conversion]
+    189 root     I    worker_thread                  [kworker/0:2-ata_sff]
+    190 root     I    worker_thread                  [kworker/1:2-events_freezable_pwr_efficient]
+    193 root     I<   rescuer_thread                 [kworker/R-nvme-wq]
+    194 root     I<   rescuer_thread                 [kworker/R-nvme-reset-wq]
+    195 root     I<   rescuer_thread                 [kworker/R-nvme-delete-wq]
+    196 root     I<   rescuer_thread                 [kworker/R-nvme-auth-wq]
+    197 root     I<   rescuer_thread                 [kworker/R-ata_sff]
+    198 root     S    scsi_error_handler             [scsi_eh_0]
+    199 root     I<   rescuer_thread                 [kworker/R-scsi_tmf_0]
+    200 root     S    scsi_error_handler             [scsi_eh_1]
+    201 root     I<   rescuer_thread                 [kworker/R-scsi_tmf_1]
+    202 root     I    worker_thread                  [kworker/u8:6-events_unbound]
+    203 root     I    worker_thread                  [kworker/u8:7-loop0]
+    206 root     I<   rescuer_thread                 [kworker/R-ttm]
+    208 root     I<   worker_thread                  [kworker/1:2H]
+    230 root     S    kjournald2                     [jbd2/nvme0n1p2-8]
+    231 root     I<   rescuer_thread                 [kworker/R-ext4-rsv-conversion]
+    258 root     S    psi_rtpoll_worker              [psimon]
+    272 root     Ss   do_epoll_wait                  /usr/lib/systemd/systemd-journald
+    290 root     I    worker_thread                  [kworker/0:3-events]
+    294 root     S    ext4_lazyinit_thread           [ext4lazyinit]
+    327 root     Ss   do_epoll_wait                  /usr/lib/systemd/systemd-udevd
+    331 root     S    psi_rtpoll_worker              [psimon]
+    420 root     I<   rescuer_thread                 [kworker/R-cryptd]
+    442 root     I    worker_thread                  [kworker/0:4-ata_sff]
+    443 root     I    worker_thread                  [kworker/u8:8-events_unbound]
+    489 root     I    worker_thread                  [kworker/1:3-events]
+    493 root     I<   rescuer_thread                 [kworker/R-nfit]
+    553 root     I<   rescuer_thread                 [kworker/R-kdmflush/254:0]
+    556 root     I<   rescuer_thread                 [kworker/R-kcryptd_io-254:0-1]
+    557 root     I<   rescuer_thread                 [kworker/R-kcryptd-254:0-1]
+    558 root     S    dmcrypt_write                  [dmcrypt_write/254:0]
+    662 root     Ss   skb_wait_for_more_packets      /usr/bin/barbacane-admind -c /etc/barbacane/admind.toml
+    665 root     Ss   hrtimer_nanosleep              /usr/sbin/cron -f
+    666 message+ Ss   do_epoll_wait                  /usr/bin/dbus-daemon --system --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only
+    667 root     Ss   do_wait                        /bin/sh -c sleep 90; { ps -eo pid,user,stat,wchan:30,args; loginctl list-sessions; loginctl show-seat seat0; ls -l /dev/dri /dev/tty2 /run/barbacane-kiosk; cat /etc/barbacane/client.toml; journalctl -b -u systemd-logind --no-pager | tail -n 20; dmesg | tail -n 25; journalctl -b --no-pager | grep -iE "cage|wlr|libseat|seatd|drm" | tail -n 30; for p in $(pidof cage barbacane-client); do echo "== $p"; cat /proc/$p/stack; ls -l /proc/$p/fd; done; } > /var/log/diag.txt 2>&1
+    671 usbsas-+ Ssl  futex_wait_queue               /usr/libexec/hid-dealer
+    672 root     Ss   do_sys_poll                    seatd -g video
+    674 root     Ss   do_epoll_wait                  /usr/lib/systemd/systemd-logind
+    690 clamav   Ssl  do_sys_poll                    /usr/sbin/clamd --foreground=true
+    693 root     Ss+  do_select                      /sbin/agetty -o -- \u --noreset --noclear - linux
+    700 root     I    worker_thread                  [kworker/u8:9-flush-259:0]
+    734 barbaca+ Ss   do_epoll_wait                  /usr/lib/systemd/systemd --user
+    742 barbaca+ S    do_sigtimedwait.isra.0         (sd-pam)
+    766 barbaca+ Ss+  do_epoll_wait                  /usr/bin/cage -d -- /usr/bin/barbacane-client -c /etc/barbacane/client.toml
+    770 barbaca+ S+   do_sigtimedwait.isra.0         (sd-pam)
+    771 barbaca+ Sl+  do_epoll_wait                  /usr/bin/barbacane-client -c /etc/barbacane/client.toml
+    802 root     I    worker_thread                  [kworker/1:4]
+    819 root     I<   rescuer_thread                 [kworker/R-kdmflush/254:1]
+    820 root     I<   rescuer_thread                 [kworker/R-kcryptd_io-254:1-2]
+    821 root     I<   rescuer_thread                 [kworker/R-kcryptd-254:1-2]
+    822 root     S    dmcrypt_write                  [dmcrypt_write/254:1]
+    832 root     S    kjournald2                     [jbd2/dm-1-8]
+    833 root     I<   rescuer_thread                 [kworker/R-ext4-rsv-conversion]
+    842 barbaca+ Ssl  futex_wait_queue               /usr/bin/barbacane-analyzer -c /etc/barbacane/analyzer.toml
+    843 barbaca+ Ssl  skb_wait_for_more_packets      /usr/bin/barbacane-optique -c /etc/barbacane/optique.toml
+    846 usbsas   Ssl  unix_stream_read_generic       /usr/libexec/usbsas -s
+    854 usbsas   S    pipe_read                      /usr/libexec/usbsas-identifier
+    855 usbsas   S    pipe_read                      /usr/libexec/usbsas-cmdexec /var/lib/barbacane/travail/usbsas/usbsas_51105351acab4e8fb846d7332cdc62b3.tar /var/lib/barbacane/travail/usbsas/usbsas_51105351acab4e8fb846d7332cdc62b3.img -c /etc/usbsas/config.toml
+    856 usbsas   S    pipe_read                      /usr/libexec/usbsas-downloader /var/lib/barbacane/travail/usbsas/usbsas_51105351acab4e8fb846d7332cdc62b3.tar -c /etc/usbsas/config.toml
+    861 usbsas   Sl   pipe_read                      /usr/libexec/usbsas-usbdev -c /etc/usbsas/config.toml
+    862 usbsas   S    pipe_read                      /usr/libexec/usbsas-scsi2files
+    863 usbsas   S    pipe_read                      /usr/libexec/usbsas-local2files -c /etc/usbsas/config.toml
+    864 usbsas   S    pipe_read                      /usr/libexec/usbsas-dev2scsi
+    867 usbsas   S    pipe_read                      /usr/libexec/usbsas-files2tar /var/lib/barbacane/travail/usbsas/usbsas_51105351acab4e8fb846d7332cdc62b3.tar
+    868 usbsas   S    pipe_read                      /usr/libexec/usbsas-files2tar /var/lib/barbacane/travail/usbsas/usbsas_51105351acab4e8fb846d7332cdc62b3_clean.tar
+    869 usbsas   S    pipe_read                      /usr/libexec/usbsas-files2fs /var/lib/barbacane/travail/usbsas/usbsas_51105351acab4e8fb846d7332cdc62b3.img
+    870 usbsas   S    pipe_read                      /usr/libexec/usbsas-fs2dev /var/lib/barbacane/travail/usbsas/usbsas_51105351acab4e8fb846d7332cdc62b3.img
+    871 usbsas   S    pipe_read                      /usr/libexec/usbsas-tar2files /var/lib/barbacane/travail/usbsas/usbsas_51105351acab4e8fb846d7332cdc62b3.tar
+    872 usbsas   S    pipe_read                      /usr/libexec/usbsas-uploader /var/lib/barbacane/travail/usbsas/usbsas_51105351acab4e8fb846d7332cdc62b3.tar -c /etc/usbsas/config.toml
+    873 usbsas   Sl   pipe_read                      /usr/libexec/usbsas-analyzer /var/lib/barbacane/travail/usbsas/usbsas_51105351acab4e8fb846d7332cdc62b3.tar -c /etc/usbsas/config.toml
+    874 usbsas   S    pipe_read                      /usr/libexec/usbsas-jsonparser
+   1076 barbaca+ S    do_sys_poll                    /usr/bin/bwrap --unshare-all --die-with-parent --new-session --cap-drop ALL --clearenv --setenv PATH /usr/bin --setenv LANG C.UTF-8 --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --dev /dev --tmpfs /tmp --dev-bind-try /dev/sr0 /dev/sr0 -- /usr/bin/xorriso -abort_on FAILURE -return_with SORRY 32 -outdev /dev/sr0 -toc -list_speeds
+   1077 barbaca+ Ss   do_wait                        /usr/bin/bwrap --unshare-all --die-with-parent --new-session --cap-drop ALL --clearenv --setenv PATH /usr/bin --setenv LANG C.UTF-8 --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --dev /dev --tmpfs /tmp --dev-bind-try /dev/sr0 /dev/sr0 -- /usr/bin/xorriso -abort_on FAILURE -return_with SORRY 32 -outdev /dev/sr0 -toc -list_speeds
+   1080 barbaca+ S    hrtimer_nanosleep              /usr/bin/xorriso -abort_on FAILURE -return_with SORRY 32 -outdev /dev/sr0 -toc -list_speeds
+   1081 root     R    -                              ps -eo pid,user,stat,wchan:30,args
+SESSION UID USER            SEAT  LEADER CLASS         TTY  IDLE SINCE
+      1 103 barbacane-kiosk -     734    manager-early -    no   -
+     c2 103 barbacane-kiosk seat0 766    user-early    tty2 no   -
+
+2 sessions listed.
+Id=seat0
+ActiveSession=c2
+CanTTY=yes
+CanGraphical=yes
+Sessions=c2
+IdleHint=no
+IdleSinceHint=1798009258216000
+IdleSinceHintMonotonic=4762536
+crw------- 1 barbacane-kiosk tty             4, 2 Dec 23 08:00 /dev/tty2
+
+/dev/dri:
+total 0
+drwxr-xr-x  2 root root      60 Dec 23 08:00 by-path
+crw-rw----+ 1 root video 226, 0 Dec 23 08:00 card0
+
+/run/barbacane-kiosk:
+total 0
+srwxr-xr-x 1 barbacane-kiosk barbacane-kiosk 0 Dec 23 08:01 wayland-0
+-rw-r----- 1 barbacane-kiosk barbacane-kiosk 0 Dec 23 08:01 wayland-0.lock
+# Configuration de l'interface (/etc/barbacane/client.toml)
+usbsas_socket = "/run/usbsas"
+analyzer_url = "http://127.0.0.1:8042"
+admin_socket = "/run/barbacane/admin.sock"
+stage_dir = "/var/lib/barbacane/travail/sortie"
+export_dir = "/var/lib/barbacane/export"
+# Disques optiques (barbacane-optique) ; optique_socket = "" : pas de lecteur
+optique_socket = "/run/barbacane-optique/optique.sock"
+optique_entree = "/var/lib/barbacane/travail/optique/entree"
+title = "Barbacane"
+signatures_max_age_days = 7
+# Identification par badge : prévue, non disponible
+badge = false
+Dec 23 08:00:59 barbacane systemd[1]: Starting systemd-logind.service - User Login Management...
+Dec 23 08:01:00 barbacane systemd-logind[674]: New seat seat0.
+Dec 23 08:01:00 barbacane systemd-logind[674]: Watching system buttons on /dev/input/event1 (Power Button)
+Dec 23 08:01:00 barbacane systemd-logind[674]: Watching system buttons on /dev/input/event0 (AT Translated Set 2 keyboard)
+Dec 23 08:01:00 barbacane systemd[1]: Started systemd-logind.service - User Login Management.
+Dec 23 08:01:02 barbacane systemd-logind[674]: New session c1 of user barbacane-kiosk.
+Dec 23 08:01:02 barbacane systemd-logind[674]: New session 1 of user barbacane-kiosk.
+Dec 23 08:01:03 barbacane systemd-logind[674]: Failed to start autovt@tty2.service: Unit autovt@tty2.service is masked.
+Dec 23 08:01:03 barbacane systemd-logind[674]: Session c1 logged out. Waiting for processes to exit.
+Dec 23 08:01:03 barbacane systemd-logind[674]: Removed session c1.
+Dec 23 08:01:03 barbacane systemd-logind[674]: New session c2 of user barbacane-kiosk.
+[    4.955900] parport_pc 00:03: reported by Plug and Play ACPI
+[    4.957151] parport0: PC-style at 0x378, irq 7 [PCSPP,TRISTATE]
+[    5.055244] RAPL PMU: API unit is 2^-32 Joules, 0 fixed counters, 10737418240 ms ovfl timer
+[    5.061131] cryptd: max_cpu_qlen set to 1000
+[    5.074697] ppdev: user-space parallel port driver
+[    5.084712] AES CTR mode by8 optimization enabled
+[    5.588708] audit: type=1400 audit(1798009259.024:2): apparmor="STATUS" operation="profile_load" profile="unconfined" name="1password" pid=536 comm="apparmor_parser"
+[    5.589048] audit: type=1400 audit(1798009259.024:3): apparmor="STATUS" operation="profile_load" profile="unconfined" name="Discord" pid=537 comm="apparmor_parser"
+[    5.590702] audit: type=1400 audit(1798009259.028:4): apparmor="STATUS" operation="profile_load" profile="unconfined" name=4D6F6E676F444220436F6D70617373 pid=538 comm="apparmor_parser"
+[    5.594379] audit: type=1400 audit(1798009259.032:5): apparmor="STATUS" operation="profile_load" profile="unconfined" name="QtWebEngineProcess" pid=539 comm="apparmor_parser"
+[    5.596465] audit: type=1400 audit(1798009259.032:6): apparmor="STATUS" operation="profile_load" profile="unconfined" name="balena-etcher" pid=541 comm="apparmor_parser"
+[    5.617360] audit: type=1400 audit(1798009259.052:7): apparmor="STATUS" operation="profile_load" profile="unconfined" name="brave" pid=544 comm="apparmor_parser"
+[    5.619457] audit: type=1400 audit(1798009259.056:8): apparmor="STATUS" operation="profile_load" profile="unconfined" name="buildah" pid=545 comm="apparmor_parser"
+[    5.630091] audit: type=1400 audit(1798009259.068:9): apparmor="STATUS" operation="profile_load" profile="unconfined" name="busybox" pid=546 comm="apparmor_parser"
+[    5.631273] device-mapper: core: CONFIG_IMA_DISABLE_HTABLE is disabled. Duplicate IMA measurements will not be recorded in the IMA log.
+[    5.631295] device-mapper: uevent: version 1.0.3
+[    5.632596] device-mapper: ioctl: 4.48.0-ioctl (2023-03-01) initialised: dm-devel@lists.linux.dev
+[    5.636144] audit: type=1400 audit(1798009259.072:10): apparmor="STATUS" operation="profile_load" profile="unconfined" name="cam" pid=547 comm="apparmor_parser"
+[    5.656952] loop: module loaded
+[    5.663985] loop0: detected capacity change from 0 to 1916619264
+[    5.802004] Adding 4188156k swap on /dev/mapper/swap-ephemere.  Priority:-2 extents:1 across:4188156k SS
+[    9.191556] EXT4-fs (dm-1): mounted filesystem 9b8d0831-9bec-48ea-9a6f-a97cf772603a r/w with ordered data mode. Quota mode: none.
+[   10.957295] EXT4-fs (dm-1): unmounting filesystem 9b8d0831-9bec-48ea-9a6f-a97cf772603a.
+[   11.313068] loop0: detected capacity change from 0 to 1916619264
+[   15.588570] EXT4-fs (dm-1): mounted filesystem 4250c57b-e17d-4c61-a7a5-0403c0fde3d9 r/w with ordered data mode. Quota mode: none.
+Dec 23 08:00:57 barbacane kernel: ACPI: bus type drm_connector registered
+Dec 23 08:00:57 barbacane kernel: bochs-drm 0000:00:02.0: vgaarb: deactivate vga console
+Dec 23 08:00:57 barbacane kernel: [drm] Found bochs VGA, ID 0xb0c5.
+Dec 23 08:00:57 barbacane kernel: [drm] Framebuffer size 16384 kB @ 0xc0000000, mmio @ 0xc1060000.
+Dec 23 08:00:57 barbacane kernel: [drm] Found EDID data blob.
+Dec 23 08:00:57 barbacane kernel: [drm] Initialized bochs-drm 1.0.0 for 0000:00:02.0 on minor 0
+Dec 23 08:00:57 barbacane kernel: fbcon: bochs-drmdrmfb (fb0) is primary device
+Dec 23 08:00:57 barbacane kernel: bochs-drm 0000:00:02.0: [drm] fb0: bochs-drmdrmfb frame buffer device
+Dec 23 08:00:58 barbacane systemd[1]: Starting modprobe@drm.service - Load Kernel Module drm...
+Dec 23 08:00:58 barbacane systemd[1]: modprobe@drm.service: Deactivated successfully.
+Dec 23 08:00:58 barbacane systemd[1]: Finished modprobe@drm.service - Load Kernel Module drm.
+Dec 23 08:00:59 barbacane systemd[1]: Started seatd.service - Seat management daemon.
+Dec 23 08:01:00 barbacane seatd[672]: 00:00:00.000 [INFO] [seatd/seat.c:48] Created VT-bound seat seat0
+Dec 23 08:01:00 barbacane seatd[672]: 00:00:00.000 [INFO] [seatd/seatd.c:194] seatd started
+Dec 23 08:01:03 barbacane seatd[672]: 00:00:03.073 [INFO] [seatd/server.c:145] New client connected (pid: 766, uid: 103, gid: 104)
+Dec 23 08:01:03 barbacane seatd[672]: 00:00:03.074 [INFO] [seatd/seat.c:239] Added client 2 to seat0
+Dec 23 08:01:03 barbacane seatd[672]: 00:00:03.074 [INFO] [seatd/seat.c:563] Opened client 2 on seat0
+== 766
+[<0>] do_epoll_wait+0x694/0x830
+[<0>] __x64_sys_epoll_wait+0x71/0x110
+[<0>] do_syscall_64+0x87/0x1b0
+[<0>] entry_SYSCALL_64_after_hwframe+0x76/0x7e
+total 0
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:01 0 -> /dev/tty2
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:01 1 -> socket:[6789]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 10 -> socket:[6831]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 11 -> socket:[6831]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 12 -> /dev/dri/card0
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 13 -> /dev/dri/card0
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 14 -> /dev/dri/card0
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 15 -> socket:[6839]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:01 16 -> socket:[6839]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 17 -> socket:[6840]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 18 -> socket:[6840]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 19 -> /run/barbacane-kiosk/wayland-0.lock
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:01 2 -> socket:[6789]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 20 -> socket:[6841]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 21 -> socket:[6841]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 22 -> anon_inode:[eventpoll]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 23 -> anon_inode:[timerfd]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 24 -> socket:[6843]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 25 -> /dev/input/event1
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 26 -> /dev/input/event0
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 27 -> anon_inode:[eventpoll]
+lr-x------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 28 -> /dev/shm/wlroots-DiMldF (deleted)
+lr-x------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 29 -> /dev/shm/wlroots-aMiNeF (deleted)
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:01 3 -> anon_inode:[eventpoll]
+lr-x------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 30 -> /dev/shm/wlroots-IhGFiF (deleted)
+lr-x------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 31 -> /dmabuf:
+lr-x------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 32 -> pipe:[6850]
+lr-x------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 33 -> pipe:[6850]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 34 -> socket:[6854]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 35 -> socket:[6854]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 36 -> /memfd:smithay-client-toolkit (deleted)
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 37 -> anon_inode:[timerfd]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 38 -> /memfd:softbuffer (deleted)
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 39 -> /memfd:softbuffer (deleted)
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:01 4 -> anon_inode:[eventfd]
+lr-x------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 40 -> /dmabuf:
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 5 -> anon_inode:[eventfd]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 6 -> anon_inode:[signalfd]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 7 -> anon_inode:[signalfd]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 8 -> socket:[6829]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 9 -> socket:[6829]
+== 771
+[<0>] do_epoll_wait+0x694/0x830
+[<0>] do_compat_epoll_pwait.part.0+0xb/0x70
+[<0>] __x64_sys_epoll_pwait+0x93/0x140
+[<0>] do_syscall_64+0x87/0x1b0
+[<0>] entry_SYSCALL_64_after_hwframe+0x76/0x7e
+total 0
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 0 -> /dev/tty2
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 1 -> socket:[6789]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 10 -> anon_inode:[eventpoll]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 11 -> anon_inode:[eventfd]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 12 -> anon_inode:[timerfd]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 13 -> anon_inode:[eventfd]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 14 -> socket:[9242]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 15 -> /memfd:softbuffer (deleted)
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 16 -> anon_inode:[eventpoll]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 17 -> anon_inode:[eventfd]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 18 -> anon_inode:[timerfd]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 19 -> socket:[7554]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 2 -> socket:[6789]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 20 -> /memfd:softbuffer (deleted)
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 21 -> socket:[7554]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 3 -> socket:[6853]
+l-wx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 33 -> pipe:[6850]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 4 -> anon_inode:[eventpoll]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 5 -> anon_inode:[eventfd]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 6 -> anon_inode:[timerfd]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 7 -> /memfd:smithay-client-toolkit (deleted)
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 8 -> anon_inode:[eventfd]
+lrwx------ 1 barbacane-kiosk barbacane-kiosk 64 Dec 23 08:02 9 -> anon_inode:[eventfd]
+-- systemd / usbsas-server
+Dec 23 07:01:02 barbacane systemd[1]: Started usbsas-server.service - SAS USB Server.
+Dec 23 07:01:04 barbacane systemd[1]: Stopping usbsas-server.service - SAS USB Server...
+Dec 23 07:01:04 barbacane systemd[1]: usbsas-server.service: Deactivated successfully.
+Dec 23 07:01:04 barbacane systemd[1]: Stopped usbsas-server.service - SAS USB Server.
+Dec 23 07:01:04 barbacane systemd[1]: usbsas-server.service: Consumed 168ms CPU time, 94.5M memory peak.
+Dec 23 07:01:09 barbacane systemd[1]: Started usbsas-server.service - SAS USB Server.
+Dec 23 07:03:52 barbacane systemd[1]: usbsas-server.service: Main process exited, code=exited, status=1/FAILURE
+Dec 23 07:03:52 barbacane systemd[1]: usbsas-server.service: Failed with result 'exit-code'.
+Dec 23 07:03:52 barbacane systemd[1]: Stopped usbsas-server.service - SAS USB Server.
+-- erreurs
+Dec 23 07:01:03 barbacane systemd-logind[674]: Failed to start autovt@tty2.service: Unit autovt@tty2.service is masked.
+Dec 23 07:01:40 barbacane systemd[1]: Failed to start clamav-freshclam-once.service - Update ClamAV virus database once.
+-- droits
+drwxr-xr-x 18 root root 4096 Dec 23 00:12 racine
+drwxr-xr-x 10 root root 4096 Dec 23 07:01 racine/var/lib/barbacane
+drwxr-xr-x  2 root root 4096 Dec 23 00:12 racine/var/lib/barbacane/yara
+-- base ClamAV
+total 171460
+-rw-r--r-- 1 systemd-resolve systemd-resolve   281702 Dec 23 00:12 bytecode.cvd
+-rw-r--r-- 1 systemd-resolve systemd-resolve 86212096 Dec 23 00:12 daily.cld
+-rw-r--r-- 1 systemd-resolve systemd-resolve       90 Dec 23 07:01 freshclam.dat
+-rw-r--r-- 1 systemd-resolve systemd-resolve 89072577 Dec 23 00:12 main.cvd
+OK : aucun paquet réseau installé (336 paquets)
+OK : barbacane-analyzer
+OK : barbacane-admind
+OK : barbacane-kiosk
+OK : usbsas-server
+OK : clamav-daemon
+OK : bac à sable des archives fonctionnel dans le service
+OK : aucune activation en clair de la partition d'échange
+OK : GRUB verrouillé (superusers), entrée par défaut sans mot de passe
+NAME      SIZE FSTYPE
+nbd0      1.8T 
+├─nbd0p1  976M vfat
+├─nbd0p2  1.8T ext4
+└─nbd0p3    4G 
+OK : NVMe de 1863 Gio : racine 1827 Gio, espace de travail 913 Gio
+écran : 100 % de pixels non noirs
+8.0G	disque.qcow2

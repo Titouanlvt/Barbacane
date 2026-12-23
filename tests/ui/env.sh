@@ -72,5 +72,5 @@ echo 246813 | "$B/target/debug/barbacane-admind" -c "$W/admind.toml" --set-pin >
 ) & echo $! >> "$W/pids"
 Xvfb :42 -screen 0 1280x768x24 >/dev/null 2>&1 & echo $! >> "$W/pids"
 sleep 2
-DISPLAY=:42 WGPU_BACKEND=gl "$B/target/debug/barbacane-client" -c "$W/client.toml" > "$W/client.log" 2>&1 & echo $! >> "$W/pids"
+DISPLAY=:42 ICED_BACKEND=tiny-skia "$B/target/debug/barbacane-client" -c "$W/client.toml" > "$W/client.log" 2>&1 & echo $! >> "$W/pids"
 echo "environnement prêt dans $W (arrêt : kill \$(cat $W/pids))"

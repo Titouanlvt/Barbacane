@@ -3,6 +3,8 @@
 Note pour les développeurs de la borne (`borne/client`, iced 0.14 en rendu tiny-skia sous cage/pixman) et de l'interface web du serveur.
 
 > **Réalisé dans la borne 2.8.0** : étapes 1 à 7 ci-dessous. Les images des séquences et les calques SVG sont gardés en cache par thème (`sequences.rs`, `dessin.rs`) : rien n'est ré-analysé par image. Les couleurs viennent de `jetons.toml`, par `outils/jetons.py` ; la CI échoue si les fichiers générés ne sont plus à jour. Mesure : `BARBACANE_MESURE_IMAGES=1`.
+>
+> **Mesuré le 23/12/2026** (borne simulée, client en `release` et rendu tiny-skia, limité à un cœur, pendant une vraie analyse) : écart entre images de 33 ms au 95e centile, 18 % d'un cœur. Deux pièges trouvés : un dégradé plein écran est recalculé en entier à chaque image, même si une petite zone bouge (d'où le sol en 16 bandes unies, `style::sol`) ; chaque élément d'une pile (`stack!`) coûte un masque plein écran par zone redessinée (d'où les lignes de l'analyse dans une seule couche). Toujours mesurer avec `ICED_BACKEND=tiny-skia`, comme sur la borne.
 
 ## Le budget
 
@@ -17,7 +19,7 @@ Les coûts ci-dessous sont des **ordres de grandeur estimés** pour un processeu
 | Effet | Coût par image (zone typique) | Verdict | Remarque |
 | --- | --- | --- | --- |
 | Aplat de couleur | ≈ 0,5 ms / plein écran | gratuit | |
-| Dégradé linéaire (fond, dalle, bouton) | 3 à 4 × un aplat ; ≈ 2 à 4 ms / plein écran | faible | dessiné une fois par écran fixe |
+| Dégradé linéaire (dalle, bouton) | 3 à 4 × un aplat ; ≈ 2 à 4 ms / plein écran | faible | jamais plein écran : recalculé en entier à chaque image d'animation |
 | Arête de lumière | 0 | gratuit | 1er arrêt du dégradé |
 | Tranche nette | un aplat de la taille du bloc | gratuit | conteneur décalé derrière |
 | Ombre floue (rayon ≤ 10 px) | ≈ 0,2 à 0,4 ms par bouton de 300 × 64 | moyen | calcul par pixel sur la zone d'ombre ; à éviter sur ce qui bouge |

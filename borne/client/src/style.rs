@@ -297,14 +297,23 @@ pub fn alerte(t: &Theme) -> container::Style {
     verdict(c().alerte_fond, c().alerte)(t)
 }
 
-/// Sol (niveau 0, charte v2) : dégradé vertical léger `sol-haut` → `sol-bas`.
+/// Sol (niveau 0, charte v2) : dégradé vertical léger `sol-haut` → `sol-bas`, en bandes unies.
+/// Un vrai dégradé plein écran serait recalculé en entier à chaque image d'animation (deux tiers du
+/// temps de dessin mesurés) ; seules les bandes touchées sont redessinées. Les deux teintes sont si
+/// proches que `BANDES_SOL` paliers donnent le même dessin.
+pub const BANDES_SOL: u16 = 16;
+
+pub fn sol(bande: u16) -> container::Style {
+    let part = f32::from(bande) / f32::from(BANDES_SOL - 1);
+    container::Style {
+        background: Some(Background::Color(melange(c().sol_bas, c().sol_haut, part))),
+        ..Default::default()
+    }
+}
+
+/// Texte de l'écran, posé sur `sol`.
 pub fn fond(_: &Theme) -> container::Style {
     container::Style {
-        background: Some(Background::Gradient(iced::gradient::Gradient::Linear(
-            iced::gradient::Linear::new(iced::Radians(std::f32::consts::PI))
-                .add_stop(0.0, c().sol_haut)
-                .add_stop(1.0, c().sol_bas),
-        ))),
         text_color: Some(c().encre),
         ..Default::default()
     }
