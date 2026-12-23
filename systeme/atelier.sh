@@ -1,7 +1,8 @@
 #!/bin/bash
 # Atelier Barbacane : menu dans le terminal (flèches, Entrée ou souris) pour créer les ISO, les copier
 # sur une clé USB, préparer les mises à jour et gérer la clé de signature.
-# N'ajoute aucune logique de construction : il appelle les scripts existants avec les bonnes options.
+# N'ajoute aucune logique : chaque choix lance une action de « barbacane executer » (même dossier), la
+# même que pour un script. Seule exception, « --travail » ci-dessous, le travail long lancé par ces actions.
 #   su -  puis  systeme/atelier.sh     (Debian 13 ; jamais sur un hôte Proxmox)
 # Ouvert aussi par build-iso.sh et build-iso-serveur.sh lancés sans option dans un terminal.
 # Sans Internet : le menu prépare une clé USB, « installer.sh » (systeme/kit) l'installe sur l'autre poste.
@@ -9,7 +10,6 @@
 set -uo pipefail
 export LC_ALL=C.UTF-8 PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
 REPO="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
-MOI="$REPO/systeme/atelier.sh"
 CLES=${BARBACANE_CLES:-$HOME/cles-barbacane}
 ISOS=${BARBACANE_ISO:-$HOME/iso-barbacane}
 PUB="$CLES/barbacane-maj.pub" SECRETE="$CLES/barbacane-maj.key" REGLAGES="$ISOS/serveur.conf"
@@ -41,6 +41,7 @@ if [ "${1:-}" = --travail ]; then
             heure=(); [ -z "$SOURCE_HEURE" ] || heure=(--source-heure "$SOURCE_HEURE")
             [ ! -d "$KIT" ] || heure+=(--netinst "$KIT/netinst.iso" --paquets "$KIT/serveur" --passerelle "$KIT/programmes/barbacane-passerelle")
             # Clé des mises à jour du serveur (docs/suite/maj-serveur.md), si elle est là ; sinon posée plus tard.
+            [ -z "${BARBACANE_HACHE_ADMIN:-}" ] || heure+=(--hache-admin "$BARBACANE_HACHE_ADMIN")
             [ ! -f "$CLES/maj-serveur.pub" ] || heure+=(--cle-maj-serveur "$CLES/maj-serveur.pub")
             "$REPO/serveur/iso/build-iso-serveur.sh" --sortie "$ISOS/barbacane-serveur.iso" \
                 --if-bornes "$IF_BORNES" --ip-bornes "$IP_BORNES" --if-admin "$IF_ADMIN" --ip-admin "$IP_ADMIN" \
@@ -168,13 +169,19 @@ d() {
     return "$code"
 }
 message() { d --title " $1 " --ok-label OK --msgbox "\n$2" "${3:-14}" 74; }
+agir() { # action et options ; en cas d'échec, l'explication est dans $T/journal
+    "$REPO/systeme/barbacane" executer "$@" 2> "$T/journal" > "$T/resultat"
+}
+echec() { # titre
+    sed -i -E 's/^(REFUS|ERREUR) : //; /^(copie [0-9]+ %|relecture)$/d' "$T/journal"
+    if [ "$(wc -c < "$T/journal")" -gt 600 ]; then fichier "$1" "$T/journal"; else message "$1" "$(cat "$T/journal")"; fi
+}
 fichier() { d --title " $1 " --exit-label Fermer --textbox "$2" 22 "$(c=$(tput cols); echo $((c > 104 ? 100 : c - 4)))"; }
 
 # ------------------------------------------------------------------ clé de signature
 creer_cle() {
     d --title " Clé de signature " --yes-label Créer --no-label Retour --yesno \
         "\nCette clé prouve aux bornes que les mises à jour viennent de vous. Ce n'est pas une clé USB, mais deux petits fichiers.\n\nUne seule suffit pour toutes vos bornes, et elle se crée avant la première ISO.\n\nElle sera protégée par une phrase de passe. Sans elle, plus aucune mise à jour possible : notez-la et rangez-la en lieu sûr." 17 74 || return 1
-    outils minisign || { message "Erreur" "Installation de minisign impossible : vérifiez le réseau."; return 1; }
     local a
     while :; do
         d --title " Phrase de passe " --insecure --passwordbox "\nPhrase de passe (12 caractères au moins) :" 10 74 || return 1
@@ -185,9 +192,9 @@ creer_cle() {
         message "Différentes" "Les deux saisies ne sont pas identiques. Recommencez."
     done
     : > "$T/reponse"
-    if printf '%s\n%s\n' "$a" "$a" | "$REPO/borne/update/barbacane-update-keygen" "$CLES" > "$T/journal" 2>&1; then
+    if printf '%s\n' "$a" | agir cle.creer; then
         message "Clé créée" "Clé secrète : $SECRETE\nClé publique : $PUB\n\n\ZbEt maintenant\ZB\n1. Rouvrez « Clé de signature » pour en copier une sauvegarde sur une clé USB, à garder au coffre.\n2. Puis créez une ISO : la clé publique y sera ajoutée toute seule." 18
-    else fichier "La création a échoué" "$T/journal"; return 1; fi
+    else echec "La création a échoué"; return 1; fi
 }
 menu_cle() {
     [ -f "$PUB" ] || { creer_cle; return; }
@@ -196,31 +203,23 @@ menu_cle() {
     [ $? -eq 1 ] || return
     [ -f "$SECRETE" ] || { message "Clé secrète absente" "Ce poste n'a que la clé publique. La clé secrète est attendue ici :\n$SECRETE"; return; }
     choisir_cle "Clé USB à garder au coffre. Son contenu est conservé." || return
-    copier_fichiers "$R" "$SECRETE" "$PUB" && message "Copie faite" "Rangez cette clé USB au coffre, avec la phrase de passe à part."
+    copier cle.copier && message "Copie faite" "Rangez cette clé USB au coffre, avec la phrase de passe à part."
 }
 # Sans clé publique, l'ISO produirait des bornes impossibles à mettre à jour.
 exiger_cle() {
-    [ -f "$PUB" ] && return 0
-    if [ -f "$REPO/systeme/iso/maj.pub" ]; then
-        (umask 077; mkdir -p "$CLES") && cp "$REPO/systeme/iso/maj.pub" "$PUB"; return
-    fi
+    [ -f "$PUB" ] || [ -f "$REPO/systeme/iso/maj.pub" ] && return 0
     message "Il manque la clé de signature" "Une ISO sans cette clé donne des bornes impossibles à mettre à jour.\n\nCréez-la maintenant, c'est à faire une seule fois." && creer_cle
 }
 
 # ------------------------------------------------------------------ création des ISO
 en_cours() { [ -f "$SUIVI/pid" ] && [ ! -f "$SUIVI/code" ] && kill -0 "$(cat "$SUIVI/pid")" 2>/dev/null; }
-oublier() { local f; for f in titre total sortie pid code; do rm -f "/run/barbacane-atelier/$f"; done; }
-lancer() { # travail, titre, nombre d'étapes
-    oublier
-    printf '%s\n' "$2" > "$SUIVI/titre"; echo "$3" > "$SUIVI/total"
-    # setsid : la création continue si le terminal ou la connexion SSH se ferme.
-    setsid "$MOI" --travail "$1" > "$SUIVI/sortie" 2>&1 < /dev/null &
-    echo $! > "$SUIVI/pid"
-    suivre
+oublier() { local f; for f in travail titre total sortie pid code; do rm -f "/run/barbacane-atelier/$f"; done; }
+lancer() { # action et options : le travail continue si le terminal ou la connexion SSH se ferme
+    if agir "$@"; then suivre; else echec "Impossible pour l'instant"; fi
 }
 suivre() {
-    local titre total faites texte barre debut minutes code journal
-    titre=$(cat "$SUIVI/titre"); total=$(cat "$SUIVI/total"); debut=$(stat -c %Y "$SUIVI/pid")
+    local travail titre total faites texte barre debut minutes code journal
+    travail=$(cat "$SUIVI/travail"); titre=$(cat "$SUIVI/titre"); total=$(cat "$SUIVI/total"); debut=$(stat -c %Y "$SUIVI/pid")
     while en_cours; do
         faites=$(grep -c '^\[[0-9]*/[0-9]*\]' "$SUIVI/sortie"); [ "$faites" -ge 1 ] || faites=1
         texte=$(grep '^\[[0-9]*/[0-9]*\]' "$SUIVI/sortie" | tail -1 | sed 's/^[^ ]* //')
@@ -232,13 +231,13 @@ suivre() {
             0)  journal=$(find "$ISOS" -name '*.log' -newer "$SUIVI/pid" -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)
                 tail -n 200 "${journal:-$SUIVI/sortie}" > "$T/detail"; fichier "Détail" "$T/detail" ;;
             1)  if d --title " Arrêter ? " --defaultno --yesno "\nTout ce qui est fait sera perdu. Arrêter la création ?" 8 74; then
-                    kill -TERM -- "-$(cat "$SUIVI/pid")"; sleep 2; oublier; return 1
+                    agir iso.arreter; return 1
                 fi ;;
             3)  return 0 ;;
         esac
     done
     code=$(cat "$SUIVI/code" 2>/dev/null || echo "interrompu")
-    if [ "$code" = 0 ] && [ "$titre" = "$TITRE_KIT" ]; then oublier; copier_kit
+    if [ "$code" = 0 ] && [ "$travail" = kit ]; then oublier; copier_kit
     elif [ "$code" = 0 ]; then
         # Bilan des scripts (empreintes, mot de passe initial du serveur), affiché puis effacé.
         { echo "À noter, puis à ranger au coffre : cet écran ne sera plus affiché."; echo
@@ -252,7 +251,6 @@ suivre() {
         fichier "La création a échoué (code $code)" "$T/erreur"
     fi
 }
-TITRE_KIT="Préparation du poste sans Internet"
 menu_kit() {
     if en_cours; then suivre; return; fi
     if [ -f "$ISOS/kit/barbacane-kit.sha256" ]; then
@@ -263,20 +261,16 @@ menu_kit() {
         d --title " Poste sans Internet " --yes-label Préparer --no-label Retour --yesno \
             "\nL'Atelier va réunir tout ce qu'il faut pour créer les ISO sur un poste Debian 13 sans Internet : programmes, système Debian, antivirus du jour.\n\nDurée : 1 h à 2 h. Clé USB de 4 Go au moins, son contenu est conservé.\nVotre clé de signature n'est pas copiée." 14 74 || return
     fi
-    # shellcheck disable=SC1091
-    if [ "$(. /etc/os-release; echo "${VERSION_CODENAME:-}")" != trixie ]; then
-        message "Debian 13 nécessaire" "Les programmes préparés ici doivent tourner sur Debian 13 : ce poste doit l'être aussi."; return
-    fi
-    lancer kit "$TITRE_KIT" 21
+    lancer kit.creer
 }
 copier_kit() {
     choisir_cle "Sur quelle clé ? Son contenu est conservé." || return
-    copier_fichiers "$R" "$ISOS"/kit/* && message "Clé prête" "Retirez la clé et branchez-la sur le poste sans Internet (Debian 13).\n\nOuvrez-la dans un terminal, en root, et tapez :\n\n  \Z4bash installer.sh\Zn\n\nEnsuite, la commande \Z4barbacane\Zn ouvrira ce menu." 16
+    copier kit.copier && message "Clé prête" "Retirez la clé et branchez-la sur le poste sans Internet (Debian 13).\n\nOuvrez-la dans un terminal, en root, et tapez :\n\n  \Z4bash installer.sh\Zn\n\nEnsuite, la commande \Z4barbacane\Zn ouvrira ce menu." 16
 }
 hasard_port() { shuf -i 20000-60000 -n 1; }
 regler_serveur() {
     local IP_BORNES=10.20.0.1/24 IP_ADMIN=10.99.0.1/24 IF_BORNES=enp1s0 IF_ADMIN=enp2s0 COMPTE=barbadmin SOURCE_HEURE=''
-    local CA="$CLES/ca-serveur.pem" PORT PORT_ENROLEMENT v champs ip='^([0-9]{1,3}\.){3}[0-9]{1,3}'
+    local CA="$CLES/ca-serveur.pem" PORT PORT_ENROLEMENT champs
     PORT=$(hasard_port); PORT_ENROLEMENT=$(hasard_port)
     while [ "$PORT_ENROLEMENT" = "$PORT" ]; do PORT_ENROLEMENT=$(hasard_port); done
     # shellcheck source=/dev/null
@@ -295,20 +289,12 @@ regler_serveur() {
         mapfile -t champs <<< "$R"
         IP_BORNES=${champs[0]:-} IP_ADMIN=${champs[1]:-} IF_BORNES=${champs[2]:-} IF_ADMIN=${champs[3]:-} COMPTE=${champs[4]:-}
         SOURCE_HEURE=${champs[5]:-} PORT=${champs[6]:-} PORT_ENROLEMENT=${champs[7]:-} CA=${champs[8]:-}
-        # Une faute doit se voir ici, pas après une heure : mêmes formats que les scripts de construction.
-        if ! [[ $IP_BORNES =~ $ip/[0-9]{1,2}$ && $IP_ADMIN =~ $ip/[0-9]{1,2}$ ]]; then v="Les adresses s'écrivent comme 10.20.0.1/24."
-        elif ! [[ $IF_BORNES =~ ^[a-zA-Z0-9_.-]{1,15}$ && $IF_ADMIN =~ ^[a-zA-Z0-9_.-]{1,15}$ && $IF_BORNES != "$IF_ADMIN" ]]; then v="Il faut deux cartes réseau différentes."
-        elif ! [[ $COMPTE =~ ^[a-z][a-z0-9-]{1,30}$ ]]; then v="Compte : lettres minuscules, chiffres et tirets."
-        elif [ -n "$SOURCE_HEURE" ] && ! [[ $SOURCE_HEURE =~ $ip$ ]]; then v="Le serveur d'heure est une adresse, comme 10.99.0.2."
-        elif ! [[ $PORT =~ ^[1-9][0-9]{3,4}$ && $PORT_ENROLEMENT =~ ^[1-9][0-9]{3,4}$ && $PORT != "$PORT_ENROLEMENT" ]] \
-            || [ "$PORT" -lt 1024 ] || [ "$PORT_ENROLEMENT" -lt 1024 ] || [ "$PORT" -gt 65535 ] || [ "$PORT_ENROLEMENT" -gt 65535 ]; then
-            v="Il faut deux ports différents, entre 1024 et 65535."
-        elif ! openssl x509 -in "$CA" -noout -ext basicConstraints 2>/dev/null | grep -q CA:TRUE; then
-            v="Certificat introuvable ou invalide :\n$CA\n\nC'est le fichier ca-serveur.pem créé par la cérémonie de l'autorité (manuel, §10.5)."
-        else break; fi
-        message "À corriger" "$v"
+        OPTIONS_SERVEUR=(--type serveur --ip-bornes "$IP_BORNES" --ip-admin "$IP_ADMIN" --carte-bornes "$IF_BORNES" --carte-admin "$IF_ADMIN"
+            --compte "$COMPTE" --heure "$SOURCE_HEURE" --port "$PORT" --port-enrolement "$PORT_ENROLEMENT" --ca "$CA")
+        # Une faute doit se voir ici, pas après une heure.
+        agir iso.creer "${OPTIONS_SERVEUR[@]}" --simuler && return 0
+        echec "À corriger"
     done
-    declare -p IP_BORNES IP_ADMIN IF_BORNES IF_ADMIN COMPTE SOURCE_HEURE PORT PORT_ENROLEMENT CA > "$REGLAGES"
 }
 avant_serveur() {
     [ ! -f "$REGLAGES" ] || return 0 # déjà vu
@@ -326,50 +312,36 @@ menu_iso() {
     choix=$R
     exiger_cle || return
     case "$choix" in
-        1) lancer autonome "Création : borne autonome" 6 ;;
-        2) avant_serveur && regler_serveur && lancer serveur "Création : serveur et ses bornes" 18 ;;
+        1) lancer iso.creer --type autonome ;;
+        2) avant_serveur && regler_serveur && lancer iso.creer "${OPTIONS_SERVEUR[@]}" ;;
         3)  # L'adresse et les ports doivent être ceux du serveur déjà installé.
-            if [ -f "$REGLAGES" ]; then lancer connectee "Création : borne connectée" 6
+            if [ -f "$REGLAGES" ]; then lancer iso.creer --type connectee
             else message "Serveur inconnu" "Cet Atelier n'a pas encore créé de serveur.\n\nChoisissez d'abord « Un serveur et ses bornes connectées », ou recopiez ici le fichier $REGLAGES du poste qui l'a créé."; fi ;;
     esac
 }
 
 # ------------------------------------------------------------------ clés USB
-choisir_cle() { # chemin du disque USB dans $R ; jamais un disque interne ni celui du système
-    local liste=() chemin taille modele
-    while IFS='|' read -r chemin taille modele; do
-        lsblk -nro MOUNTPOINTS "$chemin" | grep -qxE '/|/boot|/boot/efi|/home|/usr|/var' && continue
-        liste+=("$chemin" "$taille   ${modele:-clé USB}")
-    done < <(lsblk -dJo PATH,SIZE,MODEL,TRAN,TYPE | python3 -Ic 'import json, sys
-for b in json.load(sys.stdin)["blockdevices"]:
-    if b["tran"] == "usb" and b["type"] == "disk" and b["size"] != "0B":
-        print(b["path"], b["size"], b["model"] or "", sep="|")')
+declare -A NUMEROS=()
+choisir_cle() { # chemin de la clé dans $R ; jamais un disque interne ni celui du système
+    local liste=() chemin taille numero modele
+    agir usb.lister --json
+    while IFS='|' read -r chemin taille numero modele; do
+        [ -n "$chemin" ] || continue
+        NUMEROS[$chemin]=$numero; liste+=("$chemin" "$taille   $modele")
+    done < <(python3 -Ic 'import json, sys
+for c in json.load(sys.stdin)["resultat"]["cles"]:
+    o = c["octets"] / 1e9
+    print(c["chemin"], f"{o:.0f} Go" if o >= 1 else f"{o * 1000:.0f} Mo", c["numero"], c["modele"], sep="|")' < "$T/resultat")
     if [ "${#liste[@]}" -eq 0 ]; then
         d --title " Clé USB " --yes-label Réessayer --no-label Retour --yesno "\nAucune clé USB trouvée. Branchez-la, attendez 5 secondes, puis choisissez Réessayer.\n\nDans une VM, la clé doit d'abord être donnée à la VM." 11 74 || return 1
         choisir_cle "$1"; return
     fi
     d --title " Clé USB " --menu "\n$1" 14 74 5 "${liste[@]}"
 }
-liberer() { # démonte ce que le bureau a monté tout seul
-    local m
-    while read -r m; do [ -z "$m" ] || umount "$m" 2>/dev/null; done < <(lsblk -nro MOUNTPOINTS "$1")
-    ! lsblk -nro MOUNTPOINTS "$1" | grep -q . || { message "Clé occupée" "La clé est utilisée par un autre programme. Fermez-le puis recommencez."; return 1; }
-}
-copier_fichiers() { # disque, fichiers : copie à la racine de la clé, sans l'effacer, relue ensuite
-    local p f ok=1
-    liberer "$1" || return 1
-    p=$(lsblk -nro PATH,FSTYPE "$1" | awk 'NF == 2 { print $1; exit }'); shift
-    mkdir -p "$T/cle"
-    if [ -z "$p" ] || ! mount -o nosuid,nodev,noexec "$p" "$T/cle" 2> /dev/null; then
-        message "Clé illisible" "Cette clé n'est pas formatée. Formatez-la en exFAT ou FAT32 puis recommencez."; return 1
-    fi
+copier() { # action et options : copie sur la clé choisie ($R), sans l'effacer
+    local cle=$R
     d --title " Copie sur la clé " --infobox "\nCopie en cours. Ne retirez pas la clé..." 7 74
-    cp "$@" "$T/cle/" 2> "$T/journal" || ok=0
-    # Démontage puis remontage : la relecture vient de la clé, pas de la mémoire.
-    umount "$T/cle" && mount -o ro,nosuid,nodev,noexec "$p" "$T/cle" || ok=0
-    for f in "$@"; do cmp -s "$f" "$T/cle/$(basename "$f")" || ok=0; done
-    umount "$T/cle" 2> /dev/null
-    [ "$ok" = 1 ] || { message "La copie a échoué" "La clé est peut-être pleine, abîmée ou protégée en écriture.\n\n$(head -n 3 "$T/journal")"; return 1; }
+    agir "$1" --cle "$cle" "${@:2}" || { echec "La copie a échoué"; return 1; }
 }
 apres_copie() { # nom de l'ISO : quoi faire avec la clé
     local suite manuel
@@ -381,7 +353,7 @@ apres_copie() { # nom de l'ISO : quoi faire avec la clé
     message "Clé prête" "La copie est identique à l'ISO. Vous pouvez retirer la clé.\n\n\ZbEt maintenant, sur le poste à installer\ZB\n1. Branchez la clé et démarrez dessus : F9 sur HP, F12 sur Dell.\n2. Ne touchez à rien : l'installation part seule après 10 secondes.\n3. $suite\n\n\Z1Le plus grand disque interne de ce poste sera effacé.\Zn\n\nDétail : manuel, §$manuel." 20
 }
 copier_iso() {
-    local liste=() f iso cle taille
+    local liste=() f p iso cle
     en_cours && { message "Création en cours" "Attendez la fin de la création avant de copier une ISO."; return; }
     for f in "$ISOS"/*.iso; do
         [ -f "$f" ] && liste+=("$(basename "$f")" "$(du -h "$f" | cut -f1), $(date -r "$f" '+%d/%m à %H:%M')")
@@ -393,25 +365,16 @@ copier_iso() {
     cle=$R
     d --title " Dernière vérification " --defaultno --yes-label "Effacer et copier" --no-label Retour --yesno \
         "\nTout le contenu de cette clé va être effacé :\n\n  \Z4$(lsblk -dno PATH,SIZE,MODEL "$cle")\Zn" 11 74 || return
-    liberer "$cle" || return
-    taille=$(stat -c %s "$iso")
-    { dd if="$iso" of="$cle" bs=4M iflag=fullblock oflag=direct conv=fsync,notrunc status=progress 2>&1 || : > "$T/echec"; } \
-        | tee "$T/dd.log" | stdbuf -oL tr '\r' '\n' \
-        | while read -r f _; do [[ $f =~ ^[0-9]+$ ]] && echo $((f * 100 / taille)); done \
-        | d --title " Copie sur la clé " --gauge "\nNe retirez pas la clé." 9 74 0
-    if [ -e "$T/echec" ]; then
-        rm -f "$T/echec"; tr '\r' '\n' < "$T/dd.log" > "$T/journal"; fichier "La copie a échoué" "$T/journal"; return
-    fi
-    d --title " Vérification " --infobox "\nRelecture de la clé et comparaison avec l'ISO..." 7 74
-    blockdev --flushbufs "$cle"
-    if cmp -s -n "$taille" "$iso" "$cle"; then
-        apres_copie "$(basename "$iso")"
-    else message "Copie défectueuse" "La clé ne contient pas la même chose que l'ISO. Essayez une autre clé."; fi
+    "$REPO/systeme/barbacane" executer usb.copier-iso --iso "$iso" --cle "$cle" --confirmer "${NUMEROS[$cle]}" 2>&1 > /dev/null \
+        | tee "$T/journal" | while read -r f p _; do
+            case "$f" in copie) echo "$p" ;; relecture) printf 'XXX\n100\n\nRelecture de la clé, comparaison en cours...\nXXX\n' ;; esac
+        done | d --title " Copie sur la clé " --gauge "\nNe retirez pas la clé." 9 74 0
+    if [ "${PIPESTATUS[0]}" -eq 0 ]; then apres_copie "$(basename "$iso")"; else echec "La copie a échoué"; fi
 }
 
 # ------------------------------------------------------------------ mises à jour
 menu_maj() {
-    local options=(--cle "$SECRETE" --sortie "$ISOS/mises-a-jour") choix phrase f p freshclam=() version="Nouvelle version de Barbacane (10 à 40 min)"
+    local options=() choix phrase f version="Nouvelle version de Barbacane (10 à 40 min)"
     [ ! -d "$KIT" ] || version="Version de Barbacane apportée par la clé"
     [ -f "$SECRETE" ] || { message "Clé secrète absente" "Il faut la clé secrète pour signer :\n$SECRETE\n\nRecopiez-la ici, ou créez-la avec le menu « Clé de signature »."; return; }
     en_cours && { message "Création en cours" "Attendez la fin de la création de l'ISO."; return; }
@@ -420,36 +383,26 @@ menu_maj() {
         yara "Règles de détection YARA" off images "Images officielles (ISO Windows, Debian)" off || return
     choix=" ${R//$'\n'/ } "
     [ -n "${choix// /}" ] || { message "Rien de coché" "Cochez au moins un élément avec la barre d'espace."; return; }
-    if [[ $choix != *" antivirus "* ]]; then options+=(--sans-clamav); elif [ -d "$KIT" ]; then options+=(--clamav "$KIT/clamav"); fi
+    [[ $choix = *" antivirus "* ]] || options+=(--sans-antivirus)
+    [[ $choix != *" barbacane "* ]] || options+=(--version-barbacane)
     if [[ $choix = *" yara "* ]]; then
         d --title " Règles YARA " --inputbox "\nDossier qui contient les fichiers .yar :" 10 74 "$HOME/yara" || return
-        [ -d "$R" ] || { message "Introuvable" "Ce dossier n'existe pas :\n$R"; return; }
         options+=(--yara "$R")
     fi
     if [[ $choix = *" images "* ]]; then
         d --title " Images officielles " --inputbox "\nDossier des ISO téléchargées chez l'éditeur :" 10 74 "$HOME/images-officielles" || return
-        p=$R
-        compgen -G "$p/*.iso" > /dev/null || { message "Introuvable" "Aucune ISO dans :\n$p"; return; }
-        d --title " Images officielles " --infobox "\nCalcul des empreintes..." 7 74
-        sha256sum "$p"/*.iso > "$T/images"; options+=(--images-officielles "$T/images")
+        options+=(--images "$R")
     fi
+    agir maj-borne.preparer "${options[@]}" --simuler || { echec "À corriger"; return; }
     d --title " Signature " --insecure --passwordbox "\nPhrase de passe de votre clé de signature :" 10 74 || return
     phrase=$R; : > "$T/reponse"
-    [ -d "$KIT" ] || freshclam=(clamav-freshclam)
-    if ! outils minisign zstd "${freshclam[@]}"; then message "Erreur" "Installation des outils impossible : vérifiez le réseau."; return; fi
     clear; echo "Préparation de la mise à jour..."
-    if [[ $choix = *" barbacane "* ]] && [ -d "$KIT" ]; then options+=(--debs "$KIT/version")
-    elif [[ $choix = *" barbacane "* ]]; then
-        "$REPO/systeme/build-debs.sh" 2>&1 | tee "$T/journal"
-        [ "${PIPESTATUS[0]}" -eq 0 ] || { fichier "La compilation a échoué" "$T/journal"; return; }
-        options+=(--debs "$REPO/systeme/mkosi/paquets")
-    fi
-    printf '%s\n' "$phrase" | "$REPO/borne/update/barbacane-update-prepare" "${options[@]}" 2>&1 | tee "$T/journal"
+    printf '%s\n' "$phrase" | "$REPO/systeme/barbacane" executer maj-borne.preparer "${options[@]}" 2>&1 | tee "$T/journal"
     [ "${PIPESTATUS[1]}" -eq 0 ] || { fichier "La préparation a échoué" "$T/journal"; return; }
     f=$(find "$ISOS/mises-a-jour" -name '*.bcu' -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)
     d --title " Mise à jour prête " --yes-label "Copier sur une clé USB" --no-label "Plus tard" --yesno "\n$(basename "$f"), signée et vérifiée.\n\nDossier : $ISOS/mises-a-jour" 11 74 || return
     choisir_cle "Sur quelle clé ? Son contenu est conservé." || return
-    copier_fichiers "$R" "$f" "$f.minisig" \
+    copier maj-borne.copier --fichier "$f" \
         && message "Clé prête" "Retirez la clé. Sur la borne : Administration, Mettre à jour, puis branchez la clé sur le port ENTRÉE.\n\nPour des bornes connectées, déposez plutôt les deux fichiers dans la Console, page Mises à jour : toutes les bornes les recevront."
 }
 

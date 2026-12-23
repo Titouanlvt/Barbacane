@@ -43,7 +43,7 @@ Un seul workspace Cargo ; `.cargo/config.toml` fait pointer `USBSAS_BIN_PATH` su
 - `cargo fmt --all --check && cargo clippy --no-deps --all-targets -p barbacane-client -p barbacane-analyzer -p barbacane-admind -p barbacane-parcours -- -D warnings && cargo test`
 - `cargo build -p barbacane-admind && tests/maj/maj.sh`
 - `shellcheck systeme/*.sh systeme/iso/*.sh systeme/kit/*.sh tests/*.sh tests/*/*.sh borne/update/barbacane-update-*`
-- Menu de création des ISO (`systeme/atelier.sh`) et poste sans Internet : `sudo tests/atelier/menu.sh`
+- Actions par commande (`systeme/barbacane chercher|executer`), menu de création des ISO (`systeme/atelier.sh`, qui lance ces actions) et poste sans Internet : `sudo tests/atelier/menu.sh`
   (constructions simulées ; tmux, dialog, minisign, xorriso)
 - Interface : `tests/ui/env.sh` (Xvfb **1280×768**, la résolution minimale visée).
 

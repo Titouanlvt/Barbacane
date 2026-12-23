@@ -1,6 +1,6 @@
 #!/bin/bash
 # Atelier (systeme/atelier.sh) et kit sans Internet (systeme/kit/installer.sh), conduits au clavier dans
-# tmux : clé de signature, ISO, copie sur une clé USB (disque loop), préparation du kit, installation du
+# tmux, puis par commande (systeme/barbacane) : clé de signature, ISO, copie sur une clé USB (disque loop), préparation du kit, installation du
 # kit, puis ISO du serveur sur le poste installé. Constructions, apt et réseau sont simulés : ce banc
 # vérifie le menu et les options transmises, pas les ISO (tests/iso/). Rien n'est modifié sur la machine :
 # espace de montage privé, dossiers système masqués.
@@ -24,9 +24,11 @@ printf 'PRETTY_NAME="Debian 13"\nVERSION_CODENAME=trixie\n' > "$W/os-release"
 cat > "$W/bin/lsblk" <<FIN
 #!/bin/bash
 case "\$*" in
-    -dJo*) echo '{"blockdevices":[{"path":"$CLE","size":"64M","model":"Cle de test","tran":"usb","type":"disk"},
-        {"path":"/dev/sda","size":"500G","model":"Interne","tran":"sata","type":"disk"}]}' ;;
-    *PATH,FSTYPE*) echo "$CLE ext4" ;; # sans udev (conteneur), lsblk ne voit pas le format
+    -bJo*) # sans udev (conteneur), le vrai lsblk ne voit ni la clé ni son format
+        echo '{"blockdevices":[{"path":"$CLE","size":67108864,"model":"Cle de test","serial":"CLE-0001","tran":"usb","type":"disk","fstype":"ext4","mountpoints":[null]},
+        {"path":"/dev/sda","size":500107862016,"model":"Interne","serial":"INT-1","tran":"sata","type":"disk","fstype":null,"mountpoints":["/"]},
+        {"path":"/dev/sdy","size":500107862016,"model":"Systeme USB","serial":"SYS-1","tran":"usb","type":"disk","fstype":null,"mountpoints":[null],
+         "children":[{"path":"/dev/sdy1","fstype":"ext4","mountpoints":["/"]}]}]}' ;;
     *) exec /usr/bin/lsblk "\$@" ;;
 esac
 FIN
@@ -46,7 +48,7 @@ esac
 FIN
 # Dépôt minimal : vrais menu et installeur, scripts de construction simulés qui notent leurs options.
 mkdir -p "$W"/depot/{systeme/{iso,kit,mkosi/paquets},serveur/iso,borne/update,target/release}
-cp "$SRC/systeme/atelier.sh" "$W/depot/systeme/"; cp "$SRC/systeme/kit/installer.sh" "$W/depot/systeme/kit/"
+cp "$SRC"/systeme/{atelier.sh,barbacane} "$W/depot/systeme/"; cp "$SRC/systeme/kit/installer.sh" "$W/depot/systeme/kit/"
 cp "$SRC"/borne/update/barbacane-update-{keygen,prepare} "$W/depot/borne/update/"
 for b in passerelle registre syslog web audit cles maj-serveur; do echo "$b" > "$W/depot/target/release/barbacane-$b"; done
 cat > "$W/depot/systeme/iso/build-iso.sh" <<FIN
@@ -71,6 +73,59 @@ git -C "$W/depot" -c user.name=t -c user.email=t@t commit -qm t
 mkdir -p /run/barbacane-atelier
 mount --bind "$W/bin" /usr/local/sbin; mount --bind "$W/commande" /usr/local/bin; mount --bind "$W/opt" /opt; mount --bind "$W/suivi" /run/barbacane-atelier
 mount --bind "$W/os-release" /etc/os-release
+
+# ------------------------------------------------------------------ mêmes actions, par commande et sans question
+b() { HOME="$W/maison2" "$W/depot/systeme/barbacane" "$@" < "${ENTREE:-/dev/null}"; }
+code() { # code de retour attendu, commande
+    local c=0; b "${@:2}" > "$W/sortie" 2> "$W/erreur" || c=$?
+    [ "$c" = "$1" ] || { echo "code $c au lieu de $1 : ${*:2}" >&2; cat "$W/sortie" "$W/erreur" >&2; return 1; }
+}
+json() { python3 -Ic "import json,sys; r=json.load(open('$W/sortie')); assert $1, r"; }
+echo "- commandes : recherche et refus"
+code 0 chercher "créer une ISO" --json; json 'r[0]["action"] == "iso.creer" and any(o["nom"] == "--type" and o["obligatoire"] for o in r[0]["options"])'
+code 0 chercher "copier sur clé usb" --json; json '"usb.copier-iso" in [f["action"] for f in r]'
+code 1 chercher zzzz
+code 2 executer iso.effacer; code 2 executer iso.creer; code 2 executer iso.creer --type "autonome; id"; code 2 executer iso.creer --type autonome --inconnue
+code 3 executer iso.creer --type autonome --json; json 'not r["ok"] and r["code"] == 3 and "clé de signature" in r["erreur"]'
+echo "- commandes : clé de signature, sans que la phrase de passe apparaisse"
+echo court > "$W/phrase"; ENTREE="$W/phrase" code 2 executer cle.creer
+echo "PHRASE-SECRETE-1" > "$W/phrase"; ENTREE="$W/phrase" code 0 executer cle.creer --json; json 'r["resultat"]["secrete_presente"]'
+if grep -q PHRASE-SECRETE "$W/sortie" "$W/erreur"; then echo "phrase de passe affichée" >&2; false; fi
+ENTREE="$W/phrase" code 3 executer cle.creer
+echo "- commandes : ISO, suivi, arrêt"
+code 0 executer iso.creer --type autonome --simuler --json; json 'len(r["simulation"]) == 1'
+[ ! -e "$W/maison2/iso-barbacane" ]; [ ! -e /run/barbacane-atelier/pid ]
+echo 5 > "$W/lenteur"; code 0 executer iso.creer --type autonome
+code 0 executer iso.etat --json; json 'r["resultat"]["etat"] == "en_cours" and r["resultat"]["sur"] == 6'
+code 4 executer iso.creer --type autonome
+code 0 executer iso.arreter; code 0 executer iso.etat --json; json 'r["resultat"]["etat"] == "aucun"'
+echo 0 > "$W/lenteur"; code 0 executer iso.creer --type autonome --attendre --json; json 'r["resultat"]["etat"] == "termine"'
+echo "- commandes : clé USB, jamais un disque interne ni celui du système"
+code 0 executer usb.lister --json; json '[c["numero"] for c in r["resultat"]["cles"]] == ["CLE-0001"]'
+avant=$(sha256sum "$CLE")
+for c in /dev/sda /dev/sdy; do code 3 executer usb.copier-iso --iso barbacane-borne-autonome.iso --cle "$c" --confirmer SYS-1; done
+code 3 executer usb.copier-iso --iso barbacane-borne-autonome.iso --cle "$CLE"
+code 3 executer usb.copier-iso --iso barbacane-borne-autonome.iso --cle "$CLE" --confirmer AUTRE
+code 0 executer usb.copier-iso --iso barbacane-borne-autonome.iso --cle "$CLE" --simuler
+[ "$avant" = "$(sha256sum "$CLE")" ]
+code 0 executer usb.copier-iso --iso barbacane-borne-autonome.iso --cle "$CLE" --confirmer CLE-0001
+iso="$W/maison2/iso-barbacane/barbacane-borne-autonome.iso"; cmp -n "$(stat -c %s "$iso")" "$iso" "$CLE"
+mkfs.ext4 -qF "$CLE"; code 0 executer cle.copier --cle "$CLE"
+echo "- commandes : serveur, mot de passe initial jamais donné en résultat"
+openssl req -x509 -newkey rsa:2048 -nodes -keyout /dev/null -out "$W/ca.pem" -days 1 -subj /CN=TEST -addext basicConstraints=critical,CA:TRUE 2>/dev/null
+code 2 executer iso.creer --type serveur; code 2 executer iso.creer --type serveur --ca "$W/ca.pem" --port 80
+code 2 executer iso.creer --type serveur --ca "$W/ca.pem" --ip-bornes '10.0.0.1/24;id'
+code 0 executer iso.creer --type serveur --ca "$W/ca.pem" --port 20001 --port-enrolement 20002 --attendre --json
+json '"a_noter" in r["resultat"] and "SECRET-TEST" not in str(r)'
+if grep -q SECRET-TEST "$W/erreur"; then echo "mot de passe initial affiché" >&2; false; fi
+grep -F build-iso-serveur "$W/options" | tail -1 | grep -q -- "--port 20001 --port-enrolement 20002"
+code 3 executer iso.creer --type connectee --attendre   # mot de passe pas encore lu
+code 0 executer iso.creer --type connectee --attendre --remplacer
+grep -F -- "--profil en-ligne" "$W/options" | tail -1 | grep -q -- "--port-service 20001"
+# shellcheck disable=SC2016  # empreinte, pas une variable
+echo '$6$sel$empreinte' > "$W/hache"; code 0 executer iso.creer --type serveur --hache-admin "$W/hache" --attendre
+grep -F build-iso-serveur "$W/options" | tail -1 | grep -q -- "--hache-admin $W/hache"
+rm -f /run/barbacane-atelier/*; mkfs.ext4 -qF "$CLE"
 
 # ------------------------------------------------------------------ conduite du menu
 voir() { # attend un texte à l'écran, puis capture

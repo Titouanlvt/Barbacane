@@ -4,23 +4,21 @@
 **sans question**, pour une personne, un script ou une IA extérieure ([E2 §5](etude-conformite-e2.md)). Aucune IA dans le produit.
 
 **OUI** : une commande suffit. **PARTIEL** : une commande existe, il manque ce qui est noté. **NON** : écran ou menu seulement.
-Manque commun à toutes : résultat en texte (pas de JSON), codes de retour non documentés, simulation rare.
+Manque commun aux commandes du serveur (§2) : résultat en texte (pas de JSON), codes de retour non documentés, simulation rare.
 
 ## 1. Poste de préparation (menu de l'Atelier)
 
-| Action proposée | Écran | Commande aujourd'hui | État | Manque |
-|---|---|---|---|---|
-| `iso.creer` borne autonome | Créer une ISO, 1 | `systeme/iso/build-iso.sh` | **PARTIEL** | sans option dans un terminal, ouvre le menu ; pas de suivi ni de reprise |
-| `iso.creer` serveur et ses bornes | Créer une ISO, 2 | `build-iso.sh`, puis `build-iso-serveur.sh` | **PARTIEL** | l'enchaînement, le tirage des ports et leur contrôle sont dans le menu ; mot de passe initial affiché (`--hache-admin` l'évite) |
-| `iso.creer` borne connectée de plus | Créer une ISO, 3 | `build-iso.sh --profil en-ligne` | **PARTIEL** | reprise des réglages du serveur dans le menu |
-| `iso.etat`, `iso.arreter` | suivi de la création | — | **NON** | |
-| `usb.lister`, `usb.copier-iso` | Copier une ISO | `lsblk`, `dd`, `cmp` à la main | **NON** | refus des disques internes et relecture seulement dans le menu |
-| `maj-borne.preparer` | Préparer une mise à jour | `barbacane-update-prepare` | **OUI** | la phrase de passe est lue sur l'entrée standard |
-| `maj-serveur.preparer` | — | `barbacane-maj-serveur-prepare` | **OUI** | absente du menu |
-| `maj-borne.plancher` | — | `barbacane-plancher-prepare` | **OUI** | absente du menu |
-| `cle.creer` | Clé de signature | `barbacane-update-keygen` | **OUI** | réservé à une personne (phrase de passe) |
-| `cle.copier`, `kit.creer`, `kit.copier` | Clé de signature, Poste sans Internet | — | **NON** | code dans le menu seulement |
-| cérémonie de la racine | — | `ceremonie-racine.sh` | **OUI** | réservée à deux personnes, poste hors ligne |
+FAIT en 2.9.0 : `systeme/barbacane executer ACTION` (manuel §3.6), et le menu lance ces mêmes actions.
+
+| Action | Écran | État |
+|---|---|---|
+| `iso.creer`, `iso.etat`, `iso.arreter`, `iso.lister` | Créer une ISO | **OUI** |
+| `usb.lister`, `usb.copier-iso` | Copier une ISO | **OUI** |
+| `maj-borne.preparer`, `maj-borne.copier` | Mettre à jour | **OUI**, phrase de passe sur l'entrée standard |
+| `maj-serveur.preparer`, `maj-borne.plancher` | — | **OUI**, absentes du menu |
+| `cle.etat`, `cle.creer`, `cle.copier` | Clé de signature | **OUI**, création réservée à une personne |
+| `kit.creer`, `kit.copier` | Poste sans Internet | **OUI** |
+| cérémonie de la racine | — | par `ceremonie-racine.sh` seulement : deux personnes, poste hors ligne |
 
 ## 2. Serveur (Console web, console locale)
 
@@ -64,7 +62,7 @@ La borne n'a volontairement ni accès distant, ni terminal, ni clavier : une com
 - **C2, antivirus périmé** : FAIT. Âge dans Parc et `barbacane-registre supervision`, alerte au-delà de 7 jours, comme sur la
   borne. L'agent annonce la date de publication de la base, et non celle du fichier (une ISO ancienne paraissait à jour).
 
-## 5. Forme proposée (à confirmer par l'utilisateur)
+## 5. Forme retenue
 
 ```
 barbacane chercher "créer une ISO"                         l'action, ses options, un exemple
@@ -81,6 +79,6 @@ barbacane executer iso.creer --type autonome --json        lance, résultat stru
 ## 6. Ordre de travail proposé
 
 1. C1 et C2 : FAIT.
-2. `barbacane` sur le poste de préparation : `iso.*`, `usb.*`, `kit.*`, `maj-*`, menu branché dessus.
+2. `barbacane` sur le poste de préparation : `iso.*`, `usb.*`, `kit.*`, `maj-*`, menu branché dessus : FAIT.
 3. 2.10.0, `barbacane` sur le serveur : d'abord les commandes qui existent, puis `site.*`, `cle-usb.*`, `utilisateur.*`.
 4. `compte.*`, `quarantaine.*`, `disque.*` : après décision, car elles touchent à la double validation.

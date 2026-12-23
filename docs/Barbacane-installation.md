@@ -152,7 +152,7 @@ La création continue si le terminal se ferme : relancer `systeme/atelier.sh` po
 sont dans `~/iso-barbacane`, les clés dans `~/cles-barbacane`.
 
 Les §3.2 à 3.4 expliquent chaque étape et donnent la commande équivalente ; avec le menu, il n'y a
-rien d'autre à taper.
+rien d'autre à taper. Pour tout faire sans menu ni question : §3.6.
 
 ## 3.2 Créer la clé de signature des mises à jour
 
@@ -226,6 +226,41 @@ le rouvre. Les ISO s'y créent en quelques minutes, sans rien télécharger ni c
 - L'empreinte détecte une clé USB abîmée, pas une clé échangée : ne la laissez pas sans surveillance.
 - Ce poste est le meilleur endroit pour la clé de signature : créez-la ici, ou recopiez le dossier
   `~/cles-barbacane` de l'autre poste.
+
+## 3.6 Tout faire par commande, sans question
+
+Le programme `systeme/barbacane` (commande `barbacane` sur un poste préparé sans Internet) fait la même
+chose que le menu, sans rien demander. Il convient à une personne, à un script ou à une IA extérieure
+chargée de l'installation ; Barbacane lui-même ne contient aucune IA. Sans argument, il ouvre le menu.
+
+```sh
+systeme/barbacane chercher "créer une ISO"                       # l'action, ses options, un exemple
+systeme/barbacane executer iso.creer --type autonome --simuler   # vérifie et annonce, sans rien changer
+systeme/barbacane executer iso.creer --type autonome --attendre  # le fait
+systeme/barbacane executer usb.lister                            # clés branchées, avec leur numéro
+systeme/barbacane executer usb.copier-iso --iso barbacane-borne-autonome.iso --cle /dev/sdX --confirmer NUMERO
+```
+
+`barbacane chercher` sans mot liste toutes les actions. `--json` donne un résultat structuré sur la sortie
+standard ; le déroulement va sur la sortie d'erreur.
+
+| Code de retour | Sens |
+|---|---|
+| 0 | fait |
+| 1 | échec, expliqué |
+| 2 | demande incorrecte (option manquante ou mal écrite) |
+| 3 | refus : droits, confirmation absente, disque qui n'est pas une clé USB |
+| 4 | occupé : une création est déjà en cours, ou la clé est utilisée |
+
+Règles à connaître :
+
+- Seules les actions de la liste existent ; aucune ne lance une commande libre.
+- Effacer une clé exige `--confirmer` avec **son numéro**. Un disque interne et le disque du système sont
+  toujours refusés.
+- La clé de signature et sa phrase de passe restent l'affaire d'une **personne** : la phrase est saisie au
+  clavier ou lue sur l'entrée standard, jamais donnée en option ni affichée.
+- Le mot de passe initial du serveur n'est jamais donné en résultat : il se lit une fois dans le menu. Pour
+  s'en passer, fournir son empreinte (`openssl passwd -6 > empreinte`, puis `--hache-admin empreinte`).
 
 # 4. Installation de la borne
 

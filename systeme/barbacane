@@ -1,0 +1,646 @@
+#!/usr/bin/python3 -I
+"""Barbacane en commandes, sur le poste de préparation : tout ce que fait le menu, sans question.
+
+  barbacane                               ouvre le menu de l'Atelier
+  barbacane chercher [MOTS]               actions correspondantes, avec leurs options et un exemple
+  barbacane executer ACTION [OPTIONS]     lance une action de la liste
+      --simuler                           vérifie tout et dit ce qui serait fait, sans rien changer
+      --json                              résultat structuré sur la sortie standard
+
+Codes de retour : 0 fait, 1 échec, 2 demande incorrecte, 3 refus (droits, confirmation, disque
+interdit), 4 occupé (une création est en cours). Le déroulement va sur la sortie d'erreur.
+Un secret n'est jamais une option ni un résultat : il est lu sur l'entrée standard, ou saisi au clavier.
+Le menu (systeme/atelier.sh) lance ces mêmes actions. Manuel, §3.6.
+"""
+import getpass, json, os, random, re, shlex, shutil, signal, subprocess, sys, tempfile, time, unicodedata
+from pathlib import Path
+
+DEPOT = Path(__file__).resolve().parent.parent
+MENU = DEPOT / "systeme/atelier.sh"
+KIT = DEPOT / "kit"  # présent seulement sur un poste préparé sans Internet
+MAISON = Path(os.environ.get("HOME", "/root"))
+CLES = Path(os.environ.get("BARBACANE_CLES", MAISON / "cles-barbacane"))
+ISOS = Path(os.environ.get("BARBACANE_ISO", MAISON / "iso-barbacane"))
+SUIVI = Path("/run/barbacane-atelier")  # en mémoire : peut contenir le mot de passe initial du serveur
+PUB, SECRETE, REGLAGES = CLES / "barbacane-maj.pub", CLES / "barbacane-maj.key", ISOS / "serveur.conf"
+os.environ.update(LC_ALL="C.UTF-8", PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:" + os.environ.get("PATH", ""))
+
+
+class Arret(Exception):
+    """Fin sans résultat : message, code de retour."""
+    def __init__(self, message, code=1):
+        super().__init__(message)
+        self.code = code
+
+
+class Simulation(Exception):
+    """Contrôles passés, rien de fait : ce qui serait fait."""
+
+
+def refus(message): return Arret(message, 3)
+def incorrect(message): return Arret(message, 2)
+def dire(*mots): print(*mots, file=sys.stderr, flush=True)
+
+
+# ------------------------------------------------------------------ outils communs
+def lire(commande): return subprocess.run(commande, capture_output=True, text=True, check=False)
+
+
+def lancer(commande, entree=None):
+    """Déroulement sur la sortie d'erreur, pour garder la sortie standard au résultat."""
+    r = subprocess.run([str(c) for c in commande], input=entree, text=True, stdout=sys.stderr, check=False)
+    if r.returncode:
+        raise Arret(f"{Path(str(commande[0])).name} a échoué (code {r.returncode}), détail ci-dessus")
+
+
+def outils(*paquets):
+    manque = [p for p in paquets if "ok installed" not in lire(["dpkg-query", "-W", "-f", "${Status}", p]).stdout]
+    if manque:
+        dire("Installation des outils nécessaires :", *manque)
+        os.environ["DEBIAN_FRONTEND"] = "noninteractive"
+        lancer(["apt-get", "update", "-qq"])
+        lancer(["apt-get", "install", "-y", "-qq", "--no-install-recommends", *manque])
+
+
+def secret(invite, minimum=1, deux_fois=False):
+    if sys.stdin.isatty():
+        v = getpass.getpass(invite + " : ")
+        if deux_fois and getpass.getpass("Encore une fois : ") != v:
+            raise incorrect("les deux saisies ne sont pas identiques")
+    else:
+        v = sys.stdin.readline().rstrip("\n")
+    if len(v) < minimum:
+        raise incorrect(f"{invite} : {minimum} caractère(s) au moins, sur l'entrée standard")
+    return v
+
+
+def dossier_prive(d):
+    ancien = os.umask(0o077)
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+    finally:
+        os.umask(ancien)
+
+
+def taille(octets):
+    for unite in ("o", "Ko", "Mo", "Go"):
+        if octets < 1024 or unite == "Go":
+            return f"{octets:.0f} {unite}" if unite != "Go" else f"{octets:.1f} Go".replace(".", ",")
+        octets /= 1024
+
+
+# ------------------------------------------------------------------ création en cours (ISO ou kit)
+def suivi(nom):
+    try:
+        return (SUIVI / nom).read_text(errors="replace").strip()
+    except OSError:
+        return ""
+
+
+def en_cours():
+    if not suivi("pid") or (SUIVI / "code").exists():
+        return False
+    try:
+        os.kill(int(suivi("pid")), 0)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def libre():
+    if en_cours():
+        raise Arret(f"une création est en cours ({suivi('titre')}) : iso.etat pour la suivre, iso.arreter pour l'arrêter", 4)
+
+
+def oublier():
+    for f in ("travail", "titre", "total", "sortie", "pid", "code"):
+        (SUIVI / f).unlink(missing_ok=True)
+
+
+def mot_de_passe_a_noter(): return suivi("code") == "0" and "mot de passe initial" in suivi("sortie")
+
+
+def etat_travail():
+    if not suivi("pid"):
+        return {"etat": "aucun"}
+    sortie, etapes = suivi("sortie"), re.findall(r"^\[(\d+)/\d+\] *(.*)$", suivi("sortie"), re.M)
+    code = suivi("code")
+    r = {"etat": "en_cours" if en_cours() else "termine" if code == "0" else "echec", "titre": suivi("titre")}
+    if r["etat"] == "en_cours":
+        r.update(etape=max(1, len(etapes)), sur=int(suivi("total") or 1), libelle=etapes[-1][1] if etapes else "Préparation",
+                 minutes=int((time.time() - (SUIVI / "pid").stat().st_mtime) / 60))
+    elif r["etat"] == "termine":
+        r["bilan"] = [x.strip() for x in re.findall(r"^  (?:fichier|sha256) .*$", sortie, re.M)]
+        if mot_de_passe_a_noter():
+            r["a_noter"] = "mot de passe initial du serveur : ouvrir le menu (« barbacane ») pour le lire, une seule fois"
+    else:
+        r["code"] = code or "interrompu"
+        r["fin_du_journal"] = [x for x in sortie.splitlines()[-30:] if "mot de passe" not in x]
+    return r
+
+
+def attendre():
+    vu = ""
+    while en_cours():
+        e = etat_travail()
+        if (ligne := f"étape {e['etape']} sur {e['sur']} : {e['libelle']}") != vu:
+            dire(ligne)
+            vu = ligne
+        time.sleep(1)
+    r = etat_travail()
+    if r["etat"] == "echec":
+        raise Arret("la création a échoué (code %s) :\n%s" % (r["code"], "\n".join(r["fin_du_journal"])))
+    return r
+
+
+def demarrer(o, travail, titre, total, plan, avant=lambda: None, env=None):
+    libre()
+    if mot_de_passe_a_noter() and not o["remplacer"]:
+        raise refus("le mot de passe initial du dernier serveur n'a pas été lu : ouvrir le menu (« barbacane ») pour le noter, ou ajouter --remplacer")
+    simuler(o, plan)
+    avant()
+    dossier_prive(SUIVI)
+    dossier_prive(ISOS)
+    oublier()
+    (SUIVI / "travail").write_text(travail + "\n")
+    (SUIVI / "titre").write_text(titre + "\n")
+    (SUIVI / "total").write_text(f"{total}\n")
+    with open(SUIVI / "sortie", "wb") as sortie:
+        # Nouvelle session : la création continue si le terminal ou la connexion SSH se ferme.
+        p = subprocess.Popen([MENU, "--travail", travail], stdin=subprocess.DEVNULL, stdout=sortie, stderr=sortie,
+                             start_new_session=True, env={**os.environ, **(env or {})})
+    (SUIVI / "pid").write_text(f"{p.pid}\n")
+    if not o["attendre"]:
+        return {"etat": "en_cours", "titre": titre, "suite": "barbacane executer iso.etat --attendre"}
+    p.wait()
+    return attendre()
+
+
+def simuler(o, plan):
+    if o["simuler"]:
+        raise Simulation(plan)
+
+
+# ------------------------------------------------------------------ ISO
+TYPES = {"autonome": ("borne autonome", 6), "serveur": ("serveur et ses bornes", 18), "connectee": ("borne connectée", 6)}
+IP = r"(\d{1,3}\.){3}\d{1,3}"
+
+
+def lire_reglages():
+    r = {}
+    if REGLAGES.exists():
+        for ligne in REGLAGES.read_text().splitlines():
+            if m := re.match(r"(?:declare -- )?([A-Z_]+)=(.*)$", ligne):
+                r[m[1]] = "".join(shlex.split(m[2]))
+    return r
+
+
+def reglages_serveur(o):
+    """Réglages gardés, complétés par les options ; une faute se voit ici, pas après une heure."""
+    ports = random.SystemRandom().sample(range(20000, 60001), 2)
+    r = {"IP_BORNES": "10.20.0.1/24", "IP_ADMIN": "10.99.0.1/24", "IF_BORNES": "enp1s0", "IF_ADMIN": "enp2s0",
+         "COMPTE": "barbadmin", "SOURCE_HEURE": "", "PORT": str(ports[0]), "PORT_ENROLEMENT": str(ports[1]),
+         "CA": str(CLES / "ca-serveur.pem"), **lire_reglages()}
+    for option, cle in (("ip-bornes", "IP_BORNES"), ("ip-admin", "IP_ADMIN"), ("carte-bornes", "IF_BORNES"), ("carte-admin", "IF_ADMIN"),
+                        ("compte", "COMPTE"), ("heure", "SOURCE_HEURE"), ("port", "PORT"), ("port-enrolement", "PORT_ENROLEMENT"), ("ca", "CA")):
+        if o[option] is not None:
+            r[cle] = o[option]
+    carte, port = r"[a-zA-Z0-9_.-]{1,15}", lambda p: re.fullmatch(r"[1-9]\d{3,4}", p) and 1024 <= int(p) <= 65535
+    if not all(re.fullmatch(IP + r"/\d{1,2}", r[c]) for c in ("IP_BORNES", "IP_ADMIN")):
+        raise incorrect("Les adresses s'écrivent comme 10.20.0.1/24.")
+    if not all(re.fullmatch(carte, r[c]) for c in ("IF_BORNES", "IF_ADMIN")) or r["IF_BORNES"] == r["IF_ADMIN"]:
+        raise incorrect("Il faut deux cartes réseau différentes.")
+    if not re.fullmatch(r"[a-z][a-z0-9-]{1,30}", r["COMPTE"]):
+        raise incorrect("Compte : lettres minuscules, chiffres et tirets.")
+    if r["SOURCE_HEURE"] and not re.fullmatch(IP, r["SOURCE_HEURE"]):
+        raise incorrect("Le serveur d'heure est une adresse, comme 10.99.0.2.")
+    if not (port(r["PORT"]) and port(r["PORT_ENROLEMENT"])) or r["PORT"] == r["PORT_ENROLEMENT"]:
+        raise incorrect("Il faut deux ports différents, entre 1024 et 65535.")
+    if "CA:TRUE" not in lire(["openssl", "x509", "-in", r["CA"], "-noout", "-ext", "basicConstraints"]).stdout:
+        raise incorrect(f"Certificat introuvable ou invalide :\n{r['CA']}\n\nC'est le fichier ca-serveur.pem créé par la cérémonie de l'autorité (manuel, §10.5).")
+    r["CA"] = str(Path(r["CA"]).resolve())
+    return r
+
+
+def iso_creer(o):
+    genre = o["type"]
+    nom, total = TYPES[genre]
+    if not PUB.exists() and not (DEPOT / "systeme/iso/maj.pub").exists():
+        raise refus(f"il manque la clé de signature ({PUB}) : sans elle, une borne ne pourrait jamais être mise à jour. Une personne la crée avec cle.creer ou le menu.")
+    env, reglages = {}, None
+    if genre == "serveur":
+        reglages = reglages_serveur(o)
+        if o["hache-admin"]:
+            f = Path(o["hache-admin"]).resolve()
+            if not f.is_file() or not re.match(r"\$(6|y|5|2b)\$", f.read_text()):
+                raise incorrect("--hache-admin : fichier contenant l'empreinte du mot de passe, faite par « openssl passwd -6 »")
+            env["BARBACANE_HACHE_ADMIN"] = str(f)
+    else:
+        if genre == "connectee" and not REGLAGES.exists():
+            raise refus(f"serveur inconnu : créer d'abord un serveur (--type serveur), ou recopier {REGLAGES} du poste qui l'a créé")
+        if donnees := [x.nom for x in SERVEUR if o[x.nom] is not None]:
+            raise incorrect(f"--{donnees[0]} ne sert qu'avec --type serveur")
+
+    def avant():
+        if not PUB.exists():
+            dossier_prive(CLES)
+            shutil.copy(DEPOT / "systeme/iso/maj.pub", PUB)
+        if reglages:
+            dossier_prive(ISOS)
+            REGLAGES.write_text("".join(f"{k}={shlex.quote(v)}\n" for k, v in reglages.items()))
+    sorties = {"autonome": ["autonome"], "connectee": ["connectee"], "serveur": ["connectee", "autonome", "serveur"]}[genre]
+    fichiers = [str(ISOS / ("barbacane-serveur.iso" if s == "serveur" else f"barbacane-borne-{s}.iso")) for s in sorties]
+    plan = ["créer " + f + (" (remplace l'ancienne)" if Path(f).exists() else "") for f in fichiers]
+    if reglages:
+        plan += [f"réglages gardés dans {REGLAGES} : " + ", ".join(f"{k}={v}" for k, v in reglages.items() if v)]
+    return demarrer(o, genre, "Création : " + nom, total, plan, avant, env)
+
+
+def iso_etat(o): return attendre() if o["attendre"] else etat_travail()
+
+
+def iso_arreter(o):
+    if not en_cours():
+        return {"etat": "aucun"}
+    simuler(o, [f"arrêter « {suivi('titre')} » ; ce qui est fait est perdu"])
+    os.killpg(int(suivi("pid")), signal.SIGTERM)
+    time.sleep(2)
+    oublier()
+    return {"etat": "arrete"}
+
+
+def iso_lister(_):
+    return {"isos": [{"nom": f.name, "octets": f.stat().st_size, "date": time.strftime("%d/%m/%Y %H:%M", time.localtime(f.stat().st_mtime))}
+                     for f in sorted(ISOS.glob("*.iso"))]}
+
+
+# ------------------------------------------------------------------ clés USB
+def montages(b): return [m for m in b.get("mountpoints") or [] if m] + [m for e in b.get("children", []) for m in montages(e)]
+
+
+def cles_usb():
+    """Clés USB seulement : jamais un disque interne, ni celui qui porte le système."""
+    r = lire(["lsblk", "-bJo", "PATH,SIZE,MODEL,SERIAL,TRAN,TYPE,FSTYPE,MOUNTPOINTS"])
+    systeme = re.compile(r"/|\[SWAP\]|/(boot|home|usr|var|opt|srv|root)(/.*)?")
+    return [b for b in json.loads(r.stdout or '{"blockdevices":[]}')["blockdevices"]
+            if b["tran"] == "usb" and b["type"] == "disk" and int(b["size"]) and not any(systeme.fullmatch(m) for m in montages(b))]
+
+
+def numero(b): return (b.get("serial") or b["path"]).strip()
+
+
+def usb_lister(_):
+    return {"cles": [{"chemin": b["path"], "octets": int(b["size"]), "modele": (b["model"] or "clé USB").strip(), "numero": numero(b)} for b in cles_usb()]}
+
+
+def trouver_cle(chemin):
+    for b in cles_usb():
+        if b["path"] == chemin:
+            return b
+    raise refus(f"{chemin} n'est pas une clé USB utilisable : usb.lister donne celles qui le sont")
+
+
+def liberer(b):  # démonte ce que le bureau a monté tout seul
+    for m in montages(b):
+        if lire(["umount", m]).returncode:
+            raise Arret("La clé est utilisée par un autre programme. Fermez-le puis recommencez.", 4)
+
+
+def usb_copier_iso(o):
+    libre()
+    iso = Path(o["iso"]) if "/" in o["iso"] else ISOS / o["iso"]
+    if not iso.is_file():
+        raise incorrect(f"ISO introuvable : {iso} (iso.lister donne celles qui existent)")
+    b, octets = trouver_cle(o["cle"]), iso.stat().st_size
+    if int(b["size"]) < octets:
+        raise refus(f"clé trop petite : {taille(int(b['size']))}, il faut {taille(octets)}")
+    simuler(o, [f"effacer toute la clé {b['path']} ({(b['model'] or '').strip()}, {taille(int(b['size']))}, numéro {numero(b)})",
+                f"y copier {iso}, puis la relire", f"à confirmer avec --confirmer {shlex.quote(numero(b))}"])
+    if o["confirmer"] != numero(b):
+        raise refus(f"tout le contenu de {b['path']} serait effacé : ajouter --confirmer {shlex.quote(numero(b))} si c'est la bonne clé")
+    liberer(b)
+    dd = subprocess.Popen(["dd", f"if={iso}", f"of={b['path']}", "bs=4M", "iflag=fullblock", "oflag=direct", "conv=fsync,notrunc", "status=progress"],
+                          stderr=subprocess.PIPE, text=True)
+    fin, vu = [], -1
+    for ligne in dd.stderr:  # le mode texte coupe aussi sur les retours chariot de dd
+        fin = [*fin[-4:], ligne.strip()]
+        if (m := re.match(r"(\d+) ", ligne)) and (p := min(100, int(m[1]) * 100 // octets)) != vu:
+            dire(f"copie {p} %")
+            vu = p
+    if dd.wait():
+        raise Arret("la copie a échoué :\n" + "\n".join(fin))
+    dire("relecture")
+    lancer(["blockdev", "--flushbufs", b["path"]])
+    if subprocess.run(["cmp", "-s", "-n", str(octets), iso, b["path"]], check=False).returncode:
+        raise Arret("La clé ne contient pas la même chose que l'ISO. Essayez une autre clé.")
+    return {"etat": "copie_identique", "iso": iso.name, "cle": b["path"]}
+
+
+def copier_fichiers(o, fichiers):
+    """Copie à la racine de la clé, sans l'effacer, relue depuis la clé."""
+    b = trouver_cle(o["cle"])
+    simuler(o, [f"copier {f} sur {b['path']}, sans effacer la clé" for f in fichiers])
+    liberer(b)
+    partitions = [p["path"] for p in [b, *b.get("children", [])] if p.get("fstype")]
+    with tempfile.TemporaryDirectory() as t:
+        monter = lambda mode: partitions and not lire(["mount", "-o", mode + ",nosuid,nodev,noexec", partitions[0], t]).returncode
+        if not monter("rw"):
+            raise Arret("Cette clé n'est pas formatée. Formatez-la en exFAT ou FAT32 puis recommencez.")
+        copie = lire(["cp", *map(str, fichiers), t + "/"])
+        # Démontage puis remontage : la relecture vient de la clé, pas de la mémoire.
+        ok = not lire(["umount", t]).returncode and monter("ro")
+        ok = ok and all(not lire(["cmp", "-s", str(f), f"{t}/{f.name}"]).returncode for f in fichiers)
+        if os.path.ismount(t):
+            lire(["umount", t])
+    if copie.returncode or not ok:
+        raise Arret("La clé est peut-être pleine, abîmée ou protégée en écriture.\n" + copie.stderr[:300])
+    return {"etat": "copie_identique", "cle": b["path"], "fichiers": [f.name for f in fichiers]}
+
+
+# ------------------------------------------------------------------ kit, clé de signature, mises à jour
+def kit_creer(o):
+    if KIT.exists():
+        raise refus("ce poste vient lui-même d'une clé sans Internet : préparer le kit sur le poste connecté")
+    if "VERSION_CODENAME=trixie" not in Path("/etc/os-release").read_text():
+        raise refus("Les programmes préparés ici doivent tourner sur Debian 13 : ce poste doit l'être aussi.")
+    return demarrer(o, "kit", "Préparation du poste sans Internet", 21, [f"créer {ISOS}/kit (1 h à 2 h, réseau nécessaire)"])
+
+
+def kit_copier(o):
+    libre()
+    fichiers = sorted((ISOS / "kit").glob("*"))
+    if not (ISOS / "kit/barbacane-kit.sha256").exists():
+        raise incorrect("aucun kit prêt : kit.creer d'abord")
+    return copier_fichiers(o, fichiers)
+
+
+def cle_etat(_):
+    return {"publique": str(PUB) if PUB.exists() else None, "secrete_presente": SECRETE.exists(),
+            "empreinte": PUB.read_text().split("\n")[1] if PUB.exists() else None}
+
+
+def cle_creer(o):
+    if SECRETE.exists() or PUB.exists():
+        raise refus(f"une clé de signature existe déjà dans {CLES}")
+    simuler(o, [f"créer {SECRETE} et {PUB}"])
+    phrase = secret("Phrase de passe", 12, True)
+    outils("minisign")
+    dossier_prive(CLES)
+    lancer([DEPOT / "borne/update/barbacane-update-keygen", CLES], f"{phrase}\n{phrase}\n")
+    return cle_etat(o)
+
+
+def cle_secrete(chemin):
+    if not Path(chemin).is_file():
+        raise refus(f"il faut la clé secrète pour signer : {chemin}")
+    return chemin
+
+
+def cle_copier(o): return copier_fichiers(o, [Path(cle_secrete(SECRETE)), PUB])
+
+
+def maj_borne_preparer(o):
+    libre()
+    sortie, options = ISOS / "mises-a-jour", []
+    if o["sans-antivirus"] and not (o["version-barbacane"] or o["yara"] or o["images"]):
+        raise incorrect("rien à mettre dans la mise à jour : --version-barbacane, --yara ou --images")
+    if o["yara"] and not Path(o["yara"]).is_dir():
+        raise incorrect(f"Ce dossier n'existe pas : {o['yara']}")
+    images = sorted(Path(o["images"]).glob("*.iso")) if o["images"] else []
+    if o["images"] and not images:
+        raise incorrect(f"Aucune ISO dans : {o['images']}")
+    cle_secrete(SECRETE)
+    simuler(o, [f"créer et signer un fichier .bcu dans {sortie} ; phrase de passe lue sur l'entrée standard"])
+    phrase = secret("Phrase de passe de la clé de signature")
+    outils("minisign", "zstd", *([] if KIT.exists() else ["clamav-freshclam"]))
+    if o["sans-antivirus"]:
+        options.append("--sans-clamav")
+    elif KIT.exists():
+        options += ["--clamav", KIT / "clamav"]
+    if o["yara"]:
+        options += ["--yara", o["yara"]]
+    if o["version-barbacane"]:
+        if not KIT.exists():
+            lancer([DEPOT / "systeme/build-debs.sh"])
+        options += ["--debs", KIT / "version" if KIT.exists() else DEPOT / "systeme/mkosi/paquets"]
+    avant = set(sortie.glob("*.bcu"))
+    with tempfile.NamedTemporaryFile("w") as liste:
+        if images:
+            liste.write(subprocess.run(["sha256sum", *images], stdout=subprocess.PIPE, text=True, check=True).stdout)
+            liste.flush()
+            options += ["--images-officielles", liste.name]
+        dossier_prive(ISOS)
+        lancer([DEPOT / "borne/update/barbacane-update-prepare", "--cle", SECRETE, "--sortie", sortie, *options], phrase + "\n")
+    nouveau = sorted(set(sortie.glob("*.bcu")) - avant)
+    if not nouveau:
+        raise Arret(f"aucun fichier .bcu dans {sortie}")
+    return {"etat": "signee", "fichiers": [str(nouveau[-1]), f"{nouveau[-1]}.minisig"]}
+
+
+def maj_borne_copier(o):
+    fichiers = sorted((ISOS / "mises-a-jour").glob("*.bcu"), key=lambda f: f.stat().st_mtime)
+    f = Path(o["fichier"]) if o["fichier"] else fichiers[-1] if fichiers else None
+    if not f or not f.is_file() or not Path(f"{f}.minisig").is_file():
+        raise incorrect("mise à jour signée introuvable : maj-borne.preparer d'abord")
+    return copier_fichiers(o, [f, Path(f"{f}.minisig")])
+
+
+def signer_avec(script, noms, cle, cible):
+    """Script de signature existant : mêmes options, phrase de passe sur l'entrée standard."""
+    def action(o):
+        cle_secrete(o["cle-secrete"] or cle)
+        for n in noms:
+            if n == "iso" and not Path(o[n]).is_file():
+                raise incorrect(f"ISO introuvable : {o[n]}")
+        if n_faux := [n for n in noms if n == "version-min" and not re.fullmatch(r"\d{1,19}", o[n])]:
+            raise incorrect(f"--{n_faux[0]} : entier attendu")
+        simuler(o, [f"créer et signer {cible} dans {o['sortie']} ; phrase de passe lue sur l'entrée standard"])
+        phrase = secret("Phrase de passe de la clé de signature")
+        outils("minisign", "zstd", "xorriso")
+        lancer([DEPOT / script, "--cle", o["cle-secrete"] or cle, "--sortie", o["sortie"], *(x for n in noms for x in (f"--{n}", o[n]))], phrase + "\n")
+        return {"etat": "signee", "dossier": o["sortie"]}
+    return action
+
+
+# ------------------------------------------------------------------ liste des actions
+class Option:
+    def __init__(self, nom, aide, valeur="", obligatoire=False, choix=(), defaut=None):
+        self.nom, self.aide, self.valeur, self.obligatoire, self.choix, self.defaut = nom, aide, valeur, obligatoire, choix, defaut
+
+
+ATTENDRE = Option("attendre", "ne rend la main qu'à la fin")
+REMPLACER = Option("remplacer", "abandonne le mot de passe initial du serveur précédent s'il n'a pas été lu")
+CLE = Option("cle", "clé USB, donnée par usb.lister", "/dev/sdX", True)
+SECRET_CLE = Option("cle-secrete", "clé secrète de signature, si elle est ailleurs", "FICHIER")
+SERVEUR = [
+    Option("ip-bornes", "adresse du serveur côté bornes (10.20.0.1/24)", "IP/N"),
+    Option("ip-admin", "adresse du serveur côté administration (10.99.0.1/24)", "IP/N"),
+    Option("carte-bornes", "carte réseau des bornes, nom de « ip link » (enp1s0)", "CARTE"),
+    Option("carte-admin", "carte réseau d'administration (enp2s0)", "CARTE"),
+    Option("compte", "compte administrateur du serveur (barbadmin)", "NOM"),
+    Option("heure", "serveur d'heure", "IP"),
+    Option("port", "port de service (tiré au hasard la première fois)", "N"),
+    Option("port-enrolement", "port d'enrôlement (tiré au hasard la première fois)", "N"),
+    Option("ca", "certificat de l'autorité (cles-barbacane/ca-serveur.pem)", "FICHIER"),
+    Option("hache-admin", "empreinte du mot de passe initial ; sans elle, il est tiré au hasard et lu dans le menu", "FICHIER"),
+]
+# nom : (fonction, ce que ça fait, options, exemple, autres mots pour la recherche, nature)
+#   nature : lecture (ne change rien), efface (demande --confirmer), personne (secret : à faire par une personne)
+ACTIONS = {
+    "iso.creer": (iso_creer, "Créer l'ISO qui installe une borne autonome, un serveur et ses bornes, ou une borne connectée de plus",
+                  [Option("type", "ce qu'on installe ; connectee reprend les réglages du serveur déjà créé", "TYPE", True, tuple(TYPES)), ATTENDRE, REMPLACER, *SERVEUR],
+                  "iso.creer --type autonome --attendre", "fabriquer construire image installer installation poste", ""),
+    "iso.etat": (iso_etat, "Suivre la création en cours, ou lire son résultat", [ATTENDRE], "iso.etat --attendre", "avancement progression fini suivi", "lecture"),
+    "iso.arreter": (iso_arreter, "Arrêter la création en cours", [], "iso.arreter", "annuler stopper interrompre", ""),
+    "iso.lister": (iso_lister, "Lister les ISO prêtes", [], "iso.lister", "voir images", "lecture"),
+    "usb.lister": (usb_lister, "Lister les clés USB branchées, avec leur numéro", [], "usb.lister", "disque voir", "lecture"),
+    "usb.copier-iso": (usb_copier_iso, "Copier une ISO sur une clé USB, en l'effaçant, puis la relire",
+                       [Option("iso", "nom donné par iso.lister, ou chemin", "ISO", True), CLE, Option("confirmer", "numéro de la clé donné par usb.lister : tout son contenu est effacé", "NUMERO")],
+                       "usb.copier-iso --iso barbacane-borne-autonome.iso --cle /dev/sdb --confirmer 0123456789", "graver écrire flasher démarrer", "efface"),
+    "cle.etat": (cle_etat, "Dire si la clé de signature des mises à jour est en place", [], "cle.etat", "voir empreinte publique", "lecture"),
+    "cle.creer": (cle_creer, "Créer la clé de signature des mises à jour, une seule fois", [], "cle.creer", "signer générer phrase passe", "personne"),
+    "cle.copier": (cle_copier, "Copier la clé de signature sur une clé USB à garder au coffre", [CLE], "cle.copier --cle /dev/sdb", "sauvegarder sauvegarde coffre", ""),
+    "maj-borne.preparer": (maj_borne_preparer, "Préparer et signer une mise à jour des bornes : antivirus, Barbacane, règles YARA, images officielles",
+                           [Option("sans-antivirus", "sans la base antivirus du jour"), Option("version-barbacane", "avec cette version de Barbacane"),
+                            Option("yara", "dossier de règles .yar", "DOSSIER"), Option("images", "dossier d'ISO téléchargées chez l'éditeur", "DOSSIER")],
+                           "maj-borne.preparer", "mettre jour actualiser clamav signatures", "personne"),
+    "maj-borne.copier": (maj_borne_copier, "Copier une mise à jour signée sur une clé USB, sans l'effacer",
+                         [CLE, Option("fichier", "fichier .bcu ; par défaut le dernier préparé", "FICHIER")], "maj-borne.copier --cle /dev/sdb", "mettre jour apporter", ""),
+    "maj-borne.plancher": (signer_avec("serveur/maj/barbacane-plancher-prepare", ["version-min"], SECRETE, "plancher.json"),
+                           "Signer la plus petite version de mise à jour que le serveur acceptera",
+                           [Option("version-min", "numéro de version", "N", True), Option("sortie", "dossier du résultat", "DOSSIER", True), SECRET_CLE],
+                           "maj-borne.plancher --version-min 202612230800 --sortie plancher", "retour arrière minimum refuser", "personne"),
+    "maj-serveur.preparer": (signer_avec("serveur/maj/barbacane-maj-serveur-prepare", ["iso"], CLES / "maj-serveur.key", "la mise à jour du serveur"),
+                             "Préparer et signer une mise à jour du serveur, à partir de sa nouvelle ISO",
+                             [Option("iso", "ISO du serveur", "FICHIER", True), Option("sortie", "dossier du résultat", "DOSSIER", True), SECRET_CLE],
+                             "maj-serveur.preparer --iso barbacane-serveur.iso --sortie maj", "mettre jour actualiser", "personne"),
+    "kit.creer": (kit_creer, "Réunir tout ce qu'il faut pour créer les ISO sur un poste sans Internet", [ATTENDRE, REMPLACER], "kit.creer --attendre", "hors ligne déconnecté préparer réseau", ""),
+    "kit.copier": (kit_copier, "Copier le kit sans Internet sur une clé USB, sans l'effacer", [CLE], "kit.copier --cle /dev/sdb", "hors ligne déconnecté réseau", ""),
+}
+NATURES = {"lecture": "ne change rien", "efface": "efface la cible : --confirmer obligatoire", "personne": "à lancer par une personne : demande une phrase de passe"}
+COMMUNES = [Option("simuler", "vérifie et dit ce qui serait fait, sans rien changer"), Option("json", "résultat structuré")]
+
+
+def simple(texte):
+    t = unicodedata.normalize("NFD", texte.lower())
+    return re.findall(r"[a-z0-9]+", "".join(c for c in t if not unicodedata.combining(c)))
+
+
+def chercher(mots):
+    vides = {"une", "un", "la", "le", "les", "l", "des", "de", "du", "d", "sur", "a", "et", "en", "pour", "avec", "dans", "comment", "je", "veux"}
+    cherche = [m[:5] for m in simple(mots) if m not in vides]  # début du mot : créer, création
+    if not cherche:
+        return list(ACTIONS)
+    notes = {}
+    for nom, (_, but, options, _, autres, _) in ACTIONS.items():
+        forts, faibles = simple(nom), simple(but + " " + autres + " " + " ".join(o.nom + " " + " ".join(o.choix) for o in options))
+        notes[nom] = sum(3 if any(x.startswith(m) for x in forts) else 1 if any(x.startswith(m) for x in faibles) else -1 for m in cherche)
+    haut = max(notes.values())
+    return [n for n in sorted(notes, key=lambda n: -notes[n]) if notes[n] > 0 and notes[n] >= haut - 2][:5]
+
+
+def fiche(nom):
+    _, but, options, exemple, _, nature = ACTIONS[nom]
+    return {"action": nom, "but": but, "nature": nature or "agit", "exemple": "barbacane executer " + exemple,
+            "options": [{"nom": "--" + o.nom, "valeur": o.valeur, "obligatoire": o.obligatoire, "choix": list(o.choix), "aide": o.aide} for o in options]}
+
+
+def montrer(f, detail):
+    print(f"{f['action']}\n    {f['but']}" + (f" ({NATURES[f['nature']]})" if f["nature"] in NATURES else ""))
+    if detail:
+        for o in f["options"]:
+            valeur = " " + ("|".join(o["choix"]) or o["valeur"]) if o["valeur"] else ""
+            print(f"      {o['nom'] + valeur:<38} {'obligatoire ; ' if o['obligatoire'] else ''}{o['aide']}")
+        print(f"    Exemple : {f['exemple']}")
+
+
+def lire_options(nom, args):
+    connues = {o.nom: o for o in [*ACTIONS[nom][2], *COMMUNES]}
+    r = {n: None if o.valeur else False for n, o in connues.items()}
+    args = list(args)
+    while args:
+        brut, _, colle = args.pop(0).partition("=")
+        o = connues.get(brut[2:]) if brut.startswith("--") else None
+        if not o:
+            raise incorrect(f"option inconnue : {brut}. Voir : barbacane chercher {nom}")
+        if not o.valeur:
+            r[o.nom] = True
+            continue
+        if not colle and (not args or args[0].startswith("--")):
+            raise incorrect(f"--{o.nom} attend une valeur : {'|'.join(o.choix) or o.valeur}")
+        r[o.nom] = colle or args.pop(0)
+        if o.choix and r[o.nom] not in o.choix:
+            raise incorrect(f"--{o.nom} : {' ou '.join(o.choix)}")
+    for o in connues.values():
+        if o.obligatoire and r[o.nom] is None:
+            raise incorrect(f"--{o.nom} est obligatoire ({o.aide}). Voir : barbacane chercher {nom}")
+    return r
+
+
+def texte(valeur, marge=""):
+    for k, v in valeur.items():
+        if isinstance(v, list):
+            print(f"{marge}{k} :" + ("" if v else " aucun"))
+            for x in v:
+                print(f"{marge}  - " + ("   ".join(str(y) if c != "octets" else taille(y) for c, y in x.items()) if isinstance(x, dict) else str(x)))
+        elif v is not None:
+            print(f"{marge}{k} : {'oui' if v is True else 'non' if v is False else v}")
+
+
+def executer(nom, args):
+    en_json, r = "--json" in args, {"action": nom}
+    try:
+        if nom not in ACTIONS:
+            proches = chercher(nom) if simple(nom) else []
+            raise incorrect(f"action inconnue : {nom}." + (f" Proches : {', '.join(proches)}." if proches else "") + " « barbacane chercher » les liste toutes.")
+        o = lire_options(nom, args)
+        if not o["simuler"] and ACTIONS[nom][5] != "lecture":
+            if os.path.exists("/etc/pve"):
+                raise refus("hôte Proxmox VE détecté (/etc/pve). Utilisez une VM Debian 13.")
+            if os.geteuid():
+                raise refus("à lancer en root : « su - » (avec le tiret) ou « sudo -i »")
+        code, r = 0, {**r, "ok": True, "resultat": ACTIONS[nom][0](o)}
+    except Simulation as s:
+        code, r = 0, {**r, "ok": True, "simulation": s.args[0]}
+    except (Arret, OSError, subprocess.SubprocessError) as e:
+        code = getattr(e, "code", 1)
+        r = {**r, "ok": False, "code": code, "erreur": str(e)}
+    if en_json:
+        print(json.dumps(r, ensure_ascii=False, indent=2))
+    elif not r["ok"]:
+        dire(("REFUS : " if code == 3 else "ERREUR : ") + r["erreur"])
+    elif "simulation" in r:
+        print("Simulation, rien n'est changé. Serait fait :", *("  - " + x for x in r["simulation"]), sep="\n")
+    else:
+        texte(r["resultat"])
+    return code
+
+
+def principal(args):
+    if not args:
+        os.execv(MENU, [str(MENU)])
+    if args[0] == "chercher":
+        en_json, mots = "--json" in args, " ".join(a for a in args[1:] if a != "--json")
+        fiches = [fiche(n) for n in ([mots] if mots in ACTIONS else chercher(mots))]
+        if en_json:
+            print(json.dumps(fiches, ensure_ascii=False, indent=2))
+        else:
+            for f in fiches:
+                montrer(f, bool(mots))
+            if not fiches:
+                dire("Rien trouvé. « barbacane chercher » liste toutes les actions.")
+        return 0 if fiches else 1
+    if args[0] == "executer" and len(args) > 1:
+        return executer(args[1], args[2:])
+    if args[0] in ("aide", "-h", "--help"):
+        print(__doc__)
+        return 0
+    dire(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(principal(sys.argv[1:]))
+    except KeyboardInterrupt:
+        sys.exit(130)
