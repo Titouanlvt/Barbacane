@@ -420,7 +420,8 @@ if test_actif enrolement; then
     # ces clés…) » ; « ACTIVÉ » seul est aussi lu dans « désactivé » (faux OK jusqu'au 15/11).
     cliquer "Enrôler"
     si voir "Retirer" 30 "$D/02-cle-dans-la-liste.png" -- "clé enrôlée : elle figure dans la liste" "clé absente de la liste après « Enrôler »"
-    cliquer "Activer"
+    # Mode déjà actif (REPRISE=propre, enrôlement d'une vraie clé en plus) : ne pas cliquer « Désactiver ».
+    voir "seules ces clés sont acceptées" 5 || cliquer "Activer"
     si voir "seules ces clés sont acceptées" 30 "$D/03-mode-active.png" -- "mode « clés enrôlées » activé" "mode clés enrôlées non activé"
     capture 04-page-enrolement; lire 04-page-enrolement >/dev/null
     cliquer "Retour au menu"; debrancher usb1; quitter_admin
