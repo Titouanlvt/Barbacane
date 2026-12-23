@@ -129,13 +129,24 @@ systeme/atelier.sh
 La dernière commande ouvre le **menu de l'Atelier**, dans le terminal. On s'y déplace avec les flèches,
 Tab et Entrée, ou à la souris si le terminal le permet :
 
-| Entrée du menu | Ce qu'elle fait |
+| Entrée du menu | À quoi elle sert |
 |---|---|
-| Créer une ISO | borne autonome, serveur et ses bornes, ou borne connectée de plus |
-| Copier une ISO sur une clé USB | ne propose que les clés USB, copie puis relit la clé |
-| Préparer une mise à jour des bornes | antivirus, nouvelle version, règles YARA, images officielles ; signe et copie |
-| Clé de signature | la crée, puis la copie sur une clé USB pour le coffre |
-| Préparer la clé pour un poste sans Internet | §3.5 |
+| 1. Par où commencer ? | rappelle les étapes ci-dessous, dans l'ordre |
+| 2. Clé de signature | crée la clé qui signe les mises à jour, puis la copie sur une clé USB pour le coffre |
+| 3. Créer une ISO | fabrique le fichier qui installe un poste : borne autonome, serveur et ses bornes, ou borne connectée de plus |
+| 4. Copier une ISO | met l'ISO sur la clé USB qui démarrera le poste ; ne propose que les clés USB, puis relit la copie |
+| 5. Mettre à jour | pour des bornes déjà en place : antivirus, nouvelle version, règles YARA, images officielles ; signe et copie |
+| 6. Poste sans Internet | facultatif : prépare une clé pour travailler sur un poste sans Internet (§3.5) |
+
+**Dans quel ordre ?** Le menu indique l'étape suivante et la sélectionne déjà.
+
+1. **La première fois** : clé de signature, puis créer une ISO, puis la copier sur une clé USB, puis
+   démarrer le poste à installer dessus (§4 pour une borne, §10.3 pour un serveur).
+2. **Ensuite, au moins chaque semaine** : mettre à jour, l'antivirus surtout.
+
+**Borne autonome ou serveur ?** La borne autonome fonctionne seule, sans réseau : c'est le plus simple
+pour commencer. Le serveur sert à suivre plusieurs bornes depuis une Console web ; avant de le créer, il
+faut le certificat de l'autorité (§10.5) et un poste avec une puce TPM 2.0 et deux cartes réseau (§10.1).
 
 La création continue si le terminal se ferme : relancer `systeme/atelier.sh` pour la retrouver. Les ISO
 sont dans `~/iso-barbacane`, les clés dans `~/cles-barbacane`.
@@ -176,7 +187,7 @@ demande aucun réseau.** Sans `maj.pub`, aucune mise à jour ne pourra jamais ê
 
 ## 3.4 Copier l'ISO sur une clé USB
 
-Menu : **Copier une ISO sur une clé USB**. Sans le menu :
+Menu : **Copier une ISO**. Sans le menu :
 
 Une erreur de cible efface un disque du poste : identifiez la clé **avant** de copier.
 
@@ -196,7 +207,7 @@ Sous Windows : Rufus en mode **« image DD »**.
 
 ## 3.5 Créer les ISO sur un poste sans Internet
 
-**1. Sur le poste connecté** (Debian 13) : menu **Préparer la clé pour un poste sans Internet**. L'Atelier
+**1. Sur le poste connecté** (Debian 13) : menu **Poste sans Internet**. L'Atelier
 réunit les programmes, Debian 13 et l'antivirus du jour (1 h à 2 h), puis les copie sur une clé USB de 4 Go
 au moins, dont le contenu est conservé. La clé de signature n'est **pas** copiée.
 
@@ -399,7 +410,7 @@ Les signatures antivirales vieillissent : l'en-tête de la borne affiche leur â
 alerte apparaît au-delà de 7 jours. Une mise à jour apporte les signatures ClamAV, les règles
 YARA et, si besoin, les paquets Debian.
 
-Sur le poste administrateur, menu **Préparer une mise à jour des bornes** (il signe et copie sur la clé
+Sur le poste administrateur, menu **Mettre à jour** (il signe et copie sur la clé
 USB). Sans le menu :
 
 ```sh

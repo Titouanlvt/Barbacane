@@ -294,10 +294,15 @@ fi
 # ------------------------------------------------------------------ 6. assemblage
 etape "Assemblage de l'ISO"
 # Menu de démarrage unique (BIOS et UEFI) : installation automatique après 10 s
-PARAMS="auto=true priority=critical preseed/file=/cdrom/barbacane/preseed.cfg locale=fr_FR.UTF-8 keymap=fr --- quiet"
+# shellcheck source=systeme/iso/couleurs-installateur.sh
+. "$REPO/systeme/iso/couleurs-installateur.sh"
+PARAMS="$COULEURS_INSTALLATEUR auto=true priority=critical preseed/file=/cdrom/barbacane/preseed.cfg locale=fr_FR.UTF-8 keymap=fr --- quiet"
 cat > "$T/grub.cfg" <<CFG
 set timeout=10
 set default=0
+set color_normal=yellow/black
+set menu_color_normal=light-gray/black
+set menu_color_highlight=black/light-gray
 menuentry "Installer BARBACANE (EFFACE le disque interne)" {
     linux /install.amd/vmlinuz $PARAMS
     initrd /install.amd/initrd.gz

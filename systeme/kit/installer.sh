@@ -1,6 +1,6 @@
 #!/bin/bash
 # Installe l'Atelier Barbacane sur un poste Debian 13 SANS Internet, depuis la clé USB préparée par
-# l'Atelier (« Préparer la clé pour un poste sans Internet »). En root, une seule commande :
+# l'Atelier (« Poste sans Internet »). En root, une seule commande :
 #   bash /chemin/de/la/cle/installer.sh
 # Ensuite, la commande « barbacane » ouvre le menu. Relancer avec une clé plus récente met à jour ;
 # les ISO et la clé de signature (dossier personnel de root) ne sont jamais touchées.

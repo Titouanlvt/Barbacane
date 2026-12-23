@@ -173,7 +173,7 @@ fichier() { d --title " $1 " --exit-label Fermer --textbox "$2" 22 100; }
 # ------------------------------------------------------------------ clé de signature
 creer_cle() {
     d --title " Clé de signature " --yes-label Créer --no-label Retour --yesno \
-        "\nCette clé prouve aux bornes que les mises à jour viennent de vous. Une seule suffit pour toutes vos bornes.\n\nElle sera protégée par une phrase de passe. Sans elle, plus aucune mise à jour possible : notez-la et rangez-la en lieu sûr." 14 74 || return 1
+        "\nCette clé prouve aux bornes que les mises à jour viennent de vous. Ce n'est pas une clé USB, mais deux petits fichiers.\n\nUne seule suffit pour toutes vos bornes, et elle se crée avant la première ISO.\n\nElle sera protégée par une phrase de passe. Sans elle, plus aucune mise à jour possible : notez-la et rangez-la en lieu sûr." 17 74 || return 1
     outils minisign || { message "Erreur" "Installation de minisign impossible : vérifiez le réseau."; return 1; }
     local a
     while :; do
@@ -186,7 +186,7 @@ creer_cle() {
     done
     : > "$T/reponse"
     if printf '%s\n%s\n' "$a" "$a" | "$REPO/borne/update/barbacane-update-keygen" "$CLES" > "$T/journal" 2>&1; then
-        message "Clé créée" "Clé secrète : $SECRETE\nClé publique : $PUB\n\nCopiez ce dossier sur une clé USB à garder au coffre.\nLa clé publique sera ajoutée toute seule à chaque ISO."
+        message "Clé créée" "Clé secrète : $SECRETE\nClé publique : $PUB\n\n\ZbEt maintenant\ZB\n1. Rouvrez « Clé de signature » pour en copier une sauvegarde sur une clé USB, à garder au coffre.\n2. Puis créez une ISO : la clé publique y sera ajoutée toute seule." 18
     else fichier "La création a échoué" "$T/journal"; return 1; fi
 }
 menu_cle() {
@@ -246,7 +246,7 @@ suivre() {
         fichier "C'est prêt" "$T/bilan"
         rm -f "$T/bilan"; oublier
         d --title " Et maintenant ? " --yes-label "Copier sur une clé USB" --no-label "Plus tard" --yesno \
-            "\nLes ISO sont dans $ISOS" 8 74 && copier_iso
+            "\nL'étape suivante est de copier l'ISO sur une clé USB, pour démarrer le poste à installer dessus.\n\nLes ISO restent dans $ISOS" 11 74 && copier_iso
     else
         tail -n 60 "$SUIVI/sortie" > "$T/erreur"; oublier
         fichier "La création a échoué (code $code)" "$T/erreur"
@@ -282,7 +282,7 @@ regler_serveur() {
     # shellcheck source=/dev/null
     [ -f "$REGLAGES" ] && . "$REGLAGES"
     while :; do
-        d --title " Réglages du serveur " --form "\nLes adresses proposées conviennent dans la plupart des cas.\nLes cartes réseau portent le nom affiché par « ip link » sur le serveur." 19 76 9 \
+        d --title " Réglages du serveur " --form "\nLes adresses proposées conviennent dans la plupart des cas. Gardez les ports : ils sont tirés au hasard, une fois pour toutes.\nLes cartes réseau portent le nom affiché par « ip link » sur le serveur." 19 76 9 \
             "Adresse côté bornes" 1 1 "$IP_BORNES" 1 32 38 100 \
             "Adresse côté administration" 2 1 "$IP_ADMIN" 2 32 38 100 \
             "Carte réseau des bornes" 3 1 "$IF_BORNES" 3 32 38 100 \
@@ -310,11 +310,16 @@ regler_serveur() {
     done
     declare -p IP_BORNES IP_ADMIN IF_BORNES IF_ADMIN COMPTE SOURCE_HEURE PORT PORT_ENROLEMENT CA > "$REGLAGES"
 }
+avant_serveur() {
+    [ ! -f "$REGLAGES" ] || return 0 # déjà vu
+    d --title " Avant de créer le serveur " --yes-label "C'est prêt" --no-label Retour --yesno \
+        "\nIl vous faut :\n\n- le \Zbcertificat de l'autorité\ZB (ca-serveur.pem). Il se crée à part, sur un poste sans réseau, avec deux personnes : manuel, §10.5. Copiez-le ici :\n  $CLES/ca-serveur.pem\n- un poste avec une puce \ZbTPM 2.0\ZB et \Zbdeux cartes réseau\ZB : une pour les bornes, une pour l'administration ;\n- le \Zbnom de ces deux cartes\ZB, affiché par « ip link » sur ce poste.\n\nL'écran suivant demande les adresses. La création fabrique l'ISO du serveur et celles de ses bornes." 20 74
+}
 menu_iso() {
     if en_cours; then suivre; return; fi
     local choix court="30 à 40 min" long="1 h à 2 h"
     [ ! -d "$KIT" ] || court="quelques minutes" long="quelques minutes" # rien à compiler ni à télécharger
-    d --title " Créer une ISO " --menu "\nQue voulez-vous installer ?" 13 74 3 \
+    d --title " Créer une ISO " --menu "\nUne ISO est un fichier qui installe un poste tout seul, sans Internet et sans question. Vous la copierez ensuite sur une clé USB.\n\n\ZbBorne autonome\ZB : elle analyse les clés USB, seule, sans réseau. Le plus simple pour commencer.\n\ZbServeur et ses bornes\ZB : plusieurs bornes suivies depuis une Console web.\n\ZbBorne de plus\ZB : pour un serveur déjà créé ici.\n\nQue voulez-vous installer ?" 21 74 3 \
         1 "Une borne autonome, sans réseau        $court" \
         2 "Un serveur et ses bornes connectées    $long" \
         3 "Une borne connectée de plus            $court" || return
@@ -322,7 +327,7 @@ menu_iso() {
     exiger_cle || return
     case "$choix" in
         1) lancer autonome "Création : borne autonome" 6 ;;
-        2) regler_serveur && lancer serveur "Création : serveur et ses bornes" 18 ;;
+        2) avant_serveur && regler_serveur && lancer serveur "Création : serveur et ses bornes" 18 ;;
         3)  # L'adresse et les ports doivent être ceux du serveur déjà installé.
             if [ -f "$REGLAGES" ]; then lancer connectee "Création : borne connectée" 6
             else message "Serveur inconnu" "Cet Atelier n'a pas encore créé de serveur.\n\nChoisissez d'abord « Un serveur et ses bornes connectées », ou recopiez ici le fichier $REGLAGES du poste qui l'a créé."; fi ;;
@@ -366,14 +371,23 @@ copier_fichiers() { # disque, fichiers : copie à la racine de la clé, sans l'e
     umount "$T/cle" 2> /dev/null
     [ "$ok" = 1 ] || { message "La copie a échoué" "La clé est peut-être pleine, abîmée ou protégée en écriture.\n\n$(head -n 3 "$T/journal")"; return 1; }
 }
+apres_copie() { # nom de l'ISO : quoi faire avec la clé
+    local suite manuel
+    case "$1" in
+        *serveur*) manuel=10 suite="Le serveur redémarre seul après 5 min environ : retirez la clé, puis suivez son premier démarrage." ;;
+        *connectee*) manuel=12 suite="La borne redémarre seule : retirez la clé, puis saisissez le jeton créé dans la Console." ;;
+        *) manuel=4 suite="La borne redémarre seule après 15 min environ : retirez la clé et choisissez le PIN administrateur tout de suite." ;;
+    esac
+    message "Clé prête" "La copie est identique à l'ISO. Vous pouvez retirer la clé.\n\n\ZbEt maintenant, sur le poste à installer\ZB\n1. Branchez la clé et démarrez dessus : F9 sur HP, F12 sur Dell.\n2. Ne touchez à rien : l'installation part seule après 10 secondes.\n3. $suite\n\n\Z1Le plus grand disque interne de ce poste sera effacé.\Zn\n\nDétail : manuel, §$manuel." 20
+}
 copier_iso() {
     local liste=() f iso cle taille
     en_cours && { message "Création en cours" "Attendez la fin de la création avant de copier une ISO."; return; }
     for f in "$ISOS"/*.iso; do
         [ -f "$f" ] && liste+=("$(basename "$f")" "$(du -h "$f" | cut -f1), $(date -r "$f" '+%d/%m à %H:%M')")
     done
-    [ "${#liste[@]}" -gt 0 ] || { message "Aucune ISO" "Créez d'abord une ISO : elle apparaîtra ici."; return; }
-    d --title " Copier une ISO " --menu "\nQuelle ISO ?" 14 74 5 "${liste[@]}" || return
+    [ "${#liste[@]}" -gt 0 ] || { message "Aucune ISO" "Il n'y a rien à copier pour l'instant.\n\nChoisissez d'abord « Créer une ISO » : elle apparaîtra ici."; return; }
+    d --title " Copier une ISO " --menu "\nLa clé USB servira à démarrer le poste à installer. Il faut une clé d'au moins 4 Go.\n\nQuelle ISO ?" 16 74 5 "${liste[@]}" || return
     iso="$ISOS/$R"
     choisir_cle "Sur quelle clé ? Tout son contenu sera effacé." || return
     cle=$R
@@ -391,7 +405,7 @@ copier_iso() {
     d --title " Vérification " --infobox "\nRelecture de la clé et comparaison avec l'ISO..." 7 74
     blockdev --flushbufs "$cle"
     if cmp -s -n "$taille" "$iso" "$cle"; then
-        message "Clé prête" "La copie est identique à l'ISO. Vous pouvez retirer la clé.\n\nDémarrez le poste dessus : F9 sur HP, F12 sur Dell.\n\n\Z1Le plus grand disque interne du poste sera effacé.\Zn"
+        apres_copie "$(basename "$iso")"
     else message "Copie défectueuse" "La clé ne contient pas la même chose que l'ISO. Essayez une autre clé."; fi
 }
 
@@ -401,7 +415,7 @@ menu_maj() {
     [ ! -d "$KIT" ] || version="Version de Barbacane apportée par la clé"
     [ -f "$SECRETE" ] || { message "Clé secrète absente" "Il faut la clé secrète pour signer :\n$SECRETE\n\nRecopiez-la ici, ou créez-la avec le menu « Clé de signature »."; return; }
     en_cours && { message "Création en cours" "Attendez la fin de la création de l'ISO."; return; }
-    d --title " Préparer une mise à jour " --separate-output --no-tags --checklist "\nQue doit-elle contenir ? Espace ou clic pour cocher." 14 74 4 \
+    d --title " Préparer une mise à jour " --separate-output --no-tags --checklist "\nPour des bornes déjà installées. L'Atelier fabrique un fichier signé, à apporter sur une clé USB ou à déposer dans la Console. L'antivirus est à refaire au moins chaque semaine.\n\nQue doit-elle contenir ? Espace ou clic pour cocher." 17 74 4 \
         antivirus "Antivirus" on barbacane "$version" off \
         yara "Règles de détection YARA" off images "Images officielles (ISO Windows, Debian)" off || return
     choix=" ${R//$'\n'/ } "
@@ -436,16 +450,26 @@ menu_maj() {
     d --title " Mise à jour prête " --yes-label "Copier sur une clé USB" --no-label "Plus tard" --yesno "\n$(basename "$f"), signée et vérifiée.\n\nDossier : $ISOS/mises-a-jour" 11 74 || return
     choisir_cle "Sur quelle clé ? Son contenu est conservé." || return
     copier_fichiers "$R" "$f" "$f.minisig" \
-        && message "Clé prête" "Retirez la clé. Sur la borne : Administration, Mettre à jour, puis branchez la clé sur le port ENTRÉE."
+        && message "Clé prête" "Retirez la clé. Sur la borne : Administration, Mettre à jour, puis branchez la clé sur le port ENTRÉE.\n\nPour des bornes connectées, déposez plutôt les deux fichiers dans la Console, page Mises à jour : toutes les bornes les recevront."
 }
 
 # ------------------------------------------------------------------ menu principal
-entrees=(1 "Créer une ISO" 2 "Copier une ISO sur une clé USB" 3 "Préparer une mise à jour des bornes" 4 "Clé de signature")
-[ -d "$KIT" ] || entrees+=(5 "Préparer la clé pour un poste sans Internet")
+guide() {
+    message "Par où commencer ?" "L'Atelier prépare tout sur ce poste. Rien ne s'installe sur ce poste lui-même.\n\n\ZbLa première fois\ZB\n1. \ZbClé de signature\ZB : créez-la, puis copiez-la au coffre.\n2. \ZbCréer une ISO\ZB : choisissez une borne autonome, ou un serveur et ses bornes.\n3. \ZbCopier une ISO\ZB sur une clé USB.\n4. Démarrez le poste à installer sur cette clé. \Z1Son disque est effacé.\Zn\n\n\ZbEnsuite, au moins chaque semaine\ZB\n5. \ZbMettre à jour les bornes\ZB : l'antivirus surtout.\n\n\ZbSi le poste qui garde la clé de signature n'a pas Internet\ZB\nChoisissez « Poste sans Internet » ici, sur un poste connecté : une clé USB y portera tout le nécessaire.\n\nTouches : flèches pour choisir, Tab pour changer de bouton, Entrée pour valider, Échap pour revenir." 28
+}
+entrees=(1 "Par où commencer ?     les étapes, dans l'ordre"
+    2 "Clé de signature       à créer une fois, avant la première ISO"
+    3 "Créer une ISO          pour installer une borne ou un serveur"
+    4 "Copier une ISO         sur la clé USB qui démarrera le poste"
+    5 "Mettre à jour          l'antivirus ou Barbacane, bornes déjà en place")
+[ -d "$KIT" ] || entrees+=(6 "Poste sans Internet    facultatif : tout préparer pour un autre poste")
 [ ! -f "$SUIVI/pid" ] || suivre
 while :; do
-    if [ -f "$PUB" ]; then etat="Clé de signature : en place"; else etat="Clé de signature : \Z1à créer\Zn"; fi
-    en_cours && etat="Création en cours : choisissez 1 pour la suivre"
-    d --title " Que voulez-vous faire ? " --ok-label Ouvrir --cancel-label Quitter --menu "\n$etat" 15 74 5 "${entrees[@]}" || break
-    case "$R" in 1) menu_iso ;; 2) copier_iso ;; 3) menu_maj ;; 4) menu_cle ;; 5) menu_kit ;; esac
+    # L'étape suivante est dite en haut et déjà sélectionnée.
+    if en_cours; then suivante=3 etat="Création en cours : choisissez 3 pour la suivre."
+    elif [ ! -f "$PUB" ]; then suivante=1 etat="Clé de signature : \Z1à créer\Zn. Première fois ? Commencez par 1."
+    elif ! compgen -G "$ISOS/*.iso" > /dev/null; then suivante=3 etat="Clé de signature : en place. Étape suivante : créer une ISO."
+    else suivante=4 etat="Clé de signature : en place. ISO prêtes : $(compgen -G "$ISOS/*.iso" | wc -l)."; fi
+    d --title " Que voulez-vous faire ? " --ok-label Ouvrir --cancel-label Quitter --default-item "$suivante" --menu "\n$etat" 16 78 6 "${entrees[@]}" || break
+    case "$R" in 1) guide ;; 2) menu_cle ;; 3) menu_iso ;; 4) copier_iso ;; 5) menu_maj ;; 6) menu_kit ;; esac
 done

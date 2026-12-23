@@ -93,20 +93,23 @@ options() { grep -F -- "$1" "$W/options" | tail -1; }
 touches "$W/depot/systeme/atelier.sh" Enter
 voir "à créer"
 
+echo "- explications"
+touches Enter; voir "Par où commencer ?"; voir "La première fois"; touches Enter; voir "à créer"
+
 echo "- clé de signature"
-touches 4 Enter; voir "Cette clé prouve"; touches Enter
+touches 2 Enter; voir "Cette clé prouve"; touches Enter
 voir "12 caractères au moins"; touches trop Enter; voir "Trop courte"; touches Enter
 voir "12 caractères au moins"; touches "phrase de passe" Enter; voir "Encore une fois"; touches "phrase de passe" Enter
-voir "Clé créée"; touches Enter; voir "en place"
+voir "Clé créée"; voir "Et maintenant"; touches Enter; voir "Étape suivante : créer une ISO"
 [ -s "$W/maison/cles-barbacane/barbacane-maj.key" ]
 
 echo "- ISO de la borne autonome, puis copie sur la clé USB"
 echo 0.3 > "$W/lenteur"
-touches 1 Enter; voir "Que voulez-vous installer"; touches 1 Enter
+touches 3 Enter; voir "Que voulez-vous installer"; touches 1 Enter
 voir "Étape 1 sur 6"; voir "C'est prêt"; echo 0 > "$W/lenteur"; touches Enter
 voir "Et maintenant"; touches Enter; voir "Quelle ISO"; touches Enter
 voir "sera effacé"; absent /dev/sda; touches Enter
-voir "Effacer et copier"; touches Left Enter; voir "identique à l'ISO"; touches Enter
+voir "Effacer et copier"; touches Left Enter; voir "identique à l'ISO"; voir "choisissez le PIN"; touches Enter
 iso="$W/maison/iso-barbacane/barbacane-borne-autonome.iso"
 cmp -n "$(stat -c %s "$iso")" "$iso" "$CLE"
 options --cle-publique | grep -q "maj.pub"
@@ -114,7 +117,7 @@ voir "Que voulez-vous faire"
 
 echo "- clé pour le poste sans Internet"
 mkfs.ext4 -qF "$CLE"
-touches 5 Enter; voir "Durée : 1 h"; touches Enter
+touches 6 Enter; voir "Durée : 1 h"; touches Enter
 voir "Son contenu est conservé"; touches Enter; voir "bash installer.sh"; touches Enter
 voir "Que voulez-vous faire"; touches Escape; sleep 1
 mkdir "$W/usb"; mount "$CLE" "$W/usb"
@@ -128,13 +131,13 @@ cp "$W/sauve.tar" "$W/usb/barbacane-kit.tar"
 touches "clear; bash $W/usb/installer.sh" Enter
 voir "sans Internet   Antivirus"
 grep -q "SourceParts=/nonexistent.*install" "$W/apt"
-absent "poste sans Internet"
+absent "Poste sans Internet  "
 
 echo "- serveur et ses bornes, sans Internet"
 openssl req -x509 -newkey rsa:2048 -nodes -keyout /dev/null -out "$W/maison/cles-barbacane/ca-serveur.pem" \
     -days 1 -subj /CN=TEST -addext basicConstraints=critical,CA:TRUE 2>/dev/null
 : > "$W/apt"; echo pub > "$W/maison/cles-barbacane/maj-serveur.pub"
-touches 1 Enter; voir "quelques minutes"; touches 2 Enter; voir "Réglages du serveur"; touches Enter
+touches 3 Enter; voir "quelques minutes"; touches 2 Enter; voir "deux cartes réseau"; touches Enter; voir "Réglages du serveur"; touches Enter
 voir "SECRET-TEST"; touches Enter; voir "Et maintenant"; touches Tab Enter; voir "Que voulez-vous faire"
 options "--profil en-ligne" | grep -q -- "--debs /opt/barbacane/kit/borne-connectee --paquets /opt/barbacane/kit/borne-connectee --netinst /opt/barbacane/kit/netinst.iso --clamav /opt/barbacane/kit/clamav"
 options borne-autonome.iso | grep -q -- "--paquets /opt/barbacane/kit/"

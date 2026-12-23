@@ -390,12 +390,17 @@ cp "$REPO/systeme/iso/choisir-disque.sh" "$ICI/fin-installation-serveur.sh" "$IC
 
 # ------------------------------------------------------------------ 6. assemblage
 etape "Assemblage de l'ISO"
-PARAMS="auto=true priority=critical preseed/file=/cdrom/barbacane/preseed.cfg locale=fr_FR.UTF-8 keymap=fr --- quiet"
+# shellcheck source=systeme/iso/couleurs-installateur.sh
+. "$REPO/systeme/iso/couleurs-installateur.sh"
+PARAMS="$COULEURS_INSTALLATEUR auto=true priority=critical preseed/file=/cdrom/barbacane/preseed.cfg locale=fr_FR.UTF-8 keymap=fr --- quiet"
 # Les paramètres après « --- » sont recopiés dans le GRUB du système installé.
-[ "$CONSOLE_SERIE" = 0 ] || PARAMS="auto=true priority=critical preseed/file=/cdrom/barbacane/preseed.cfg locale=en_US.UTF-8 keymap=fr console=ttyS0,115200 --- console=tty0 console=ttyS0,115200 quiet"
+[ "$CONSOLE_SERIE" = 0 ] || PARAMS="$COULEURS_INSTALLATEUR auto=true priority=critical preseed/file=/cdrom/barbacane/preseed.cfg locale=en_US.UTF-8 keymap=fr console=ttyS0,115200 --- console=tty0 console=ttyS0,115200 quiet"
 cat > "$T/grub.cfg" <<CFG
 set timeout=10
 set default=0
+set color_normal=yellow/black
+set menu_color_normal=light-gray/black
+set menu_color_highlight=black/light-gray
 menuentry "Installer le SERVEUR BARBACANE (EFFACE le disque interne)" {
     linux /install.amd/vmlinuz $PARAMS
     initrd /install.amd/initrd.gz
