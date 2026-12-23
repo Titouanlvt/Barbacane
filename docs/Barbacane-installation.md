@@ -344,7 +344,7 @@ fichier. La borne ne la recopie donc **jamais**.
   construction de l'ISO), puis recopie seulement les images saines. Le dossier `ventoy/`
   (configuration, greffons) n'est pas recopié. La clé démarre ensuite comme avant.
 
-![Clé Ventoy : choix « Blanchir en gardant démarrable »](preuves/2026-11-18-finale/passe1/ventoy/02-resultat-analyse.png)
+![Clé Ventoy : choix « Blanchir en gardant démarrable »](captures/borne/manuel/ventoy-resultat.png)
 
 ![Clé Ventoy blanchie : elle démarre](preuves/2026-11-18-finale/passe1/ventoy/05-demarrage-ventoy.png)
 
@@ -422,9 +422,9 @@ Quand le paquet contient des paquets Debian (nouvelle version de Barbacane, `--d
 La borne refuse un paquet non signé, signé par une autre clé, corrompu, ou plus ancien que
 la version installée :
 
-![Paquet signé par une autre clé : refusé](preuves/2026-11-18-finale/passe1/maj/02-mauvaise-signature.png)
+![Paquet signé par une autre clé : refusé](captures/borne/manuel/maj-mauvaise-signature.png)
 
-![Version plus ancienne : refusée](preuves/2026-11-18-finale/passe1/maj/03-version-ancienne.png)
+![Version plus ancienne : refusée](captures/borne/manuel/maj-version-ancienne.png)
 
 ### Images officielles (ISO Windows, Debian…)
 
@@ -496,7 +496,7 @@ Administration → **Exporter les journaux** → brancher une clé sur le port S
 effacée) → **Exporter**. La clé reçoit les journaux de la borne, les rapports et l'état des
 paquets (`dpkg-status`), utile pour préparer une mise à jour Debian.
 
-![Export terminé](preuves/2026-11-18-finale/passe2-enchainee/export/01-export-termine.png)
+![Export terminé](captures/borne/manuel/export-termine.png)
 
 # 9. Dépannage
 
