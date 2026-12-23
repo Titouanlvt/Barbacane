@@ -1,0 +1,39 @@
+ISO créée par « barbacane executer iso.creer » (révision 8772a25a), puis copiée sur la vraie clé de 16 Go par « usb.copier-iso ». VM Debian 13.
+
+Simulation, rien n'est changé. Serait fait :
+  - créer /travail/essai290/iso/barbacane-borne-autonome.iso
+{
+  "action": "iso.creer",
+  "ok": true,
+  "resultat": {
+    "etat": "termine",
+    "titre": "Création : borne autonome",
+    "bilan": [
+      "fichier  : /travail/essai290/iso/barbacane-borne-autonome.iso (1.1G)",
+      "sha256   : 69ed379b7b8444c0e3b6243206d95102d3143bc2df8924a74f3e843f50370374   (à noter avec la date)"
+    ]
+  }
+}
+code 0
+
+real	12m49.646s
+user	28m34.047s
+sys	1m17.238s
+isos :
+  - barbacane-borne-autonome.iso   1,1 Go   23/12/2026 15:36
+
+REV=cac5833e
+OK [vraie-cle] liste des clés USB (code 0)
+clé : /dev/sdc, 14.3G SanDisk 3.2Gen1
+OK [vraie-cle] disque interne refusé (code 3)
+OK [vraie-cle] copie sans confirmation refusée (code 3)
+OK [vraie-cle] mauvais numéro refusé (code 3)
+OK [vraie-cle] simulation (code 0)
+OK [vraie-cle] copie de l'ISO, puis relecture (code 0)
+durée : 52 s ; lignes d'avancement : 41
+OK [vraie-cle] comparaison indépendante
+21
+FIN-CLE
+clé rendue
+FIN
+Démarrage UEFI de la clé dans une VM : menu « Installer BARBACANE » affiché.
