@@ -3,7 +3,7 @@
 Version 0.1 du 22/11/2026, étude **documentaire** (aucun code modifié), sur `main` au commit
 `37f3770`. Elle ne décide rien : les décisions restent dans [decisions.md](decisions.md) et le niveau de
 conformité visé n'est **pas encore fixé** par l'utilisateur (§7). Elle **ne vaut ni homologation, ni
-qualification, ni avis de DPO**.
+qualification, ni avis de DPO**. Suite : [E2](etude-conformite-e2.md) (NIS 2, ISO 27001, usage par une IA ; compléments du 23/12/2026).
 
 Conventions :
 - **Obligatoire** : exigence d'un texte opposable (RGPD, loi, II 901 pour un SI DR, IGI 1300 pour un
@@ -55,10 +55,10 @@ l'IGI 1300. L'IGI 1300 ne concerne que *Secret* et *Très Secret*. `decisions.md
 
 | Exigence (nature) | État Barbacane (preuve) | Écart | Traité par |
 |---|---|---|---|
-| Analyse des supports avant tout usage sur le SI (recommandé R1, R3) | FAIT : borne v1, ClamAV + YARA, 121/121 sur vraies clés (`docs/preuves/2026-11-19-v1.0.0/README.md`, `tests/phase1-mock.sh`) | antivirus unique (ClamAV) : le multi-moteurs souvent attendu d'une station blanche n'est pas fourni | NOUVEAU (option multi-moteurs ou justification) |
+| Analyse des supports avant tout usage sur le SI (recommandé R1, R3) | FAIT : borne v1, ClamAV + YARA, 121/121 sur vraies clés (`docs/preuves/2026-11-19-v1.0.0/README.md`, `tests/phase1-mock.sh`) | antivirus unique (ClamAV) : R2 (FS5) demande plusieurs moteurs (vérifié le 23/12, E2 C4) | NOUVEAU (option multi-moteurs ou justification) |
 | Isolement de la station vis-à-vis du réseau opérationnel (R2 définition) | FAIT hors ligne (D12, `tests/iso/hors-ligne.sh`) ; borne en ligne : mTLS vers le seul serveur, nftables | la borne en ligne n'est plus « isolée » au sens strict : à justifier dans le dossier | 2.15 (dépôt SI) aggrave ; analyse dans le dossier d'homologation |
 | Isolement des composants d'analyse (recommandé) | FAIT : processus usbsas sous seccomp, bubblewrap des archives (`noyau/`, `docs/noyau/ecarts.md`) | — | — |
-| Mises à jour de signatures intègres (recommandé) | FAIT : `.bcu` Ed25519 hors ligne, anti-retour (`docs/preuves/2026-11-18-maj-paquets/`, `tests/maj/maj.sh`) | fraîcheur des signatures non alertée côté serveur *(à vérifier)* | 2.16 (statistiques) ou NOUVEAU |
+| Mises à jour de signatures intègres (recommandé) | FAIT : `.bcu` Ed25519 hors ligne, anti-retour (`docs/preuves/2026-11-18-maj-paquets/`, `tests/maj/maj.sh`) | fraîcheur des signatures non alertée côté serveur (vérifié le 23/12, E2 C2) | 2.16 (statistiques) ou NOUVEAU |
 | Traçabilité des passages (recommandé) | FAIT : rapports sans nom de fichier (`serveur/passerelle/tests/passages.rs`) | rapport non signé par la borne ; analyse en échec non remontée | 2.3 / 2.4 |
 | Liste blanche de fichiers connus (recommandé selon R2 *(à vérifier)*) | ABSENT | — | 2.13 |
 | Filtrage des périphériques HID (recommandé) | FAIT (v1) ; S-06 souris sur tous les ports (`docs/revue-securite.md`) | S-06 ouvert | NOUVEAU (faible) |
@@ -78,7 +78,7 @@ l'IGI 1300. L'IGI 1300 ne concerne que *Secret* et *Très Secret*. `decisions.md
 | TLS 1.3, suites et courbes RGS (R7) | FAIT : `serveur/passerelle/tests/mtls.rs` ; LDAPS TLS 1.2 optionnel audité (`serveur/web/tests/annuaire.rs`) | — | — |
 | Clés non exportables (R7, recommandé) | **FAIT (v2.4.0)** : toutes les clés et secrets du serveur dans le TPM 2.0 générique (service `barbacane-cles`, `cles-tpm.md`) : TLS, CA bornes et administrateurs, audit, sauvegardes, client Syslog nés dans le TPM (ou importés à la migration, non exportables) ; poivre, pseudonymes, quarantaine scellés ; aucune clé privée en fichier (recherche sur tout le disque au banc QEMU) ; CA hors de la passerelle | vérification sur un TPM **matériel** (labo : swtpm) ; clés P-384 scellées (descellées en mémoire du service) si le TPM ne connaît pas P-384 ; perte du TPM = nouvelle cérémonie | serveur réel (organisme) |
 | Racine PKI hors ligne, politique de certification (R7) | **FAIT (v2.4.0)** : cérémonie scriptée sur live Debian hors ligne (`ceremonie-racine.sh`, procès-verbaux, clé racine chiffrée sur 2 clés USB, phrase en deux moitiés), éprouvée dans une VM sans carte réseau ; refus des certificats TEST en production ; renouvellement et révocation (`politique-certification.md` v0.2) | cérémonie réelle (organisme) ; pas de produit agréé ni de HSM (décision du 01/12) ; renouvellement de la seule CA serveur | organisme |
-| Mises à jour maîtrisées (R1) | bornes FAIT (`.bcu`) ; serveur : paquets de l'ISO, pas de mise à jour signée du serveur | — | 2.7 |
+| Mises à jour maîtrisées (R1) | bornes FAIT (`.bcu`) ; serveur **FAIT (v2.7.0)** : paquets `.bms` signés, retour arrière (`maj-serveur.md`) | — | — |
 | Sauvegarde testée (R1) | FAIT manuel (`tests/serveur/sauvegarde.sh`, désormais en CI locale) ; purge par âge (v2.3.0) ; non planifiée | sauvegarde planifiée, hors site | NOUVEAU (petit, à rattacher à 2.7) |
 | Veille et correction des vulnérabilités (R1) | PARTIEL : reprise des correctifs usbsas (v2.0.3), dependabot | pas de processus de veille écrit (CVE Debian, ClamAV) | NOUVEAU (document MCS, §4.5) |
 
@@ -115,9 +115,9 @@ relèvent du périmètre du SI DR qui les héberge (D1).
 | Cloisonnement, aucune interconnexion avec un SI de niveau inférieur sans passerelle adaptée (obligatoire) | PARTIEL : serveur sans route par défaut, nftables liste blanche (`serveur/iso/configurer-serveur.sh`, `tests/serveur/qemu-serveur.sh`) | **2.15 (dépôt vers le SI) et 3.0 créent des flux vers d'autres SI** : à analyser avant conception | 2.11 (rôles séparés) ; analyse NOUVELLE avant 2.15 |
 | Chiffrement des données DR au repos sur les supports mobiles et serveurs hors zone protégée (obligatoire en pratique, par produit agréé) | serveur : LUKS2 + TPM (PCR 7) ; **borne en ligne (v2.5.0)** : LUKS2 + TPM (PCR 7), clé de secours chiffrée pour le TPM du serveur, remise par double validation ; borne hors ligne : disque en clair, contenus à clé éphémère (espace de travail, swap) ; non qualifié | borne hors ligne (à décider, `chiffrement-bornes.md` §6) | produit agréé HORS PROJET |
 | Chiffrement des flux DR hors zone protégée (obligatoire) | sur site : TLS 1.3 (non agréé) ; entre sites : WireGuard au labo seulement | chiffreur IP agréé | HORS PROJET |
-| Journalisation et conservation des traces (obligatoire au titre de la sécurité ; modalités R6) | voir §2.2 ; **export Syslog et conservation : FAIT (v2.3.0)** | collecteur séparé | 2.11 |
+| Journalisation et conservation des traces (obligatoire au titre de la sécurité ; modalités R6) | voir §2.2 ; **export Syslog et conservation : FAIT (v2.3.0)** | collecteur séparé ; douze mois au moins (EXP-CONS-JOUR), la Console accepte 180 jours (E2 C3) | 2.11 |
 | Administration depuis des postes dédiés (exigé pour DR selon R3/R5) | voir §2.2 | — | 2.2 + organisme |
-| Maintien en condition de sécurité (obligatoire : correctifs, veille, revue périodique de l'homologation) | PARTIEL : mises à jour bornes signées ; serveur sans mise à jour signée ; pas de plan MCS écrit ; pas de durée de support annoncée | plan MCS (veille CVE, délais, fin de vie Debian 13) | 2.7 + NOUVEAU (document MCS) |
+| Maintien en condition de sécurité (obligatoire : correctifs, veille, revue périodique de l'homologation) | PARTIEL : mises à jour signées des bornes et du serveur (v2.7.0) ; plan MCS écrit, délais à valider (`plan-mcs.md`) ; pas de durée de support annoncée | validation des délais, durée de support | E2 C6 |
 | Gestion des supports amovibles (obligatoire : maîtrise des supports) | FAIT pour la décontamination ; enrôlement des clés (`serveur/passerelle/tests/utilisateurs.rs`) ; S-05 n° de série copiable | identification forte des supports | 3.0 (Clés Barbacane chiffrées) |
 | Personnel, locaux, besoin d'en connaître | HORS PROJET | — | organisme |
 

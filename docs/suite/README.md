@@ -18,7 +18,7 @@ FAIT / PRÉVU des documents ci-dessous et de [AVANCEMENT.md](../../AVANCEMENT.md
 - **Quarantaine optionnelle, désactivée par défaut** : depuis la décision du 21/11, c'est un choix
   des administrateurs (double validation, avertissement DR affiché et journalisé) ; le verrou
   `mesures_dr_serveur` n'est plus dans le logiciel ([quarantaine.md](quarantaine.md)).
-- **Niveau visé : Diffusion Restreinte** (IGI 1300). Le projet n'homologue pas : la décision
+- **Niveau visé : Diffusion Restreinte** (II 901). Le projet n'homologue pas : la décision
   revient à l'autorité d'homologation de l'organisme ([dossier-homologation.md](dossier-homologation.md)).
   Fait depuis la v2.0.0 : comptes administrateurs et double validation (v2.2.0), journal structuré
   et export Syslog (v2.3.0), clés et secrets du serveur dans le **TPM** et cérémonie de la racine
@@ -68,6 +68,7 @@ jour restent des `.bcu` signés hors ligne et revérifiés par la borne.
 | [quarantaine.md](quarantaine.md) | Quarantaine côté serveur, optionnelle, désactivée par défaut. |
 | [pin-administrateurs.md](pin-administrateurs.md) | PIN d'administration nominatifs des bornes en ligne (v2.6.0) : Console, cache haché, actions journalisées au nom de l'administrateur. |
 | [etude-conformite-e1.md](etude-conformite-e1.md) | Étude E1 : conformité ANSSI, RGPD/CNIL, II 901, IGI 1300 ; écarts et questions ouvertes. |
+| [etude-conformite-e2.md](etude-conformite-e2.md) | Étude E2 : NIS 2, ISO 27001, règles d'usage par une IA ; écarts et versions proposées. |
 | [point-serveur-2026-11-21.md](point-serveur-2026-11-21.md) | Point du 21/11 : feuille de route par versions et architecture cible. |
 | [comptes-administrateurs.md](comptes-administrateurs.md) | v2.2.0 : comptes de la Console (4 rôles), double validation, D13. |
 | [journal-structure.md](journal-structure.md) · [journal-syslog.md](journal-syslog.md) · [journal-conservation.md](journal-conservation.md) | v2.3.0 : journal structuré, export Syslog RFC 5424 (remise « au moins une fois » depuis la v2.5.1), conservation et purges. |

@@ -10,7 +10,7 @@ des produits agréés que le projet ne peut pas fournir. Chaque mesure est donc 
 - **HORS PROJET** : exige un produit agréé, une décision officielle ou une organisation que le
   logiciel ne peut pas fournir.
 
-Références (non vérifiées mot à mot) : IGI 1300 (protection du secret, mentions DR), II 901
+Références (non vérifiées mot à mot) : IGI 1300 (secret de la défense nationale, hors DR), II 901
 (protection des SI sensibles et DR), guide ANSSI « Homologation de sécurité en neuf étapes »,
 EBIOS Risk Manager, RGS et guide des mécanismes cryptographiques, guide d'hygiène informatique,
 recommandations relatives à l'administration sécurisée des SI, recommandations de configuration

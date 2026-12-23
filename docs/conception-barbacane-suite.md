@@ -24,7 +24,7 @@ Révision du 19/11/2026 : intègre la revue de sécurité et de conformité
 | Données envoyées par la borne | État, rapports et journaux. **Quarantaine des fichiers malveillants désactivée par défaut** (§3.6). |
 | Rôles web | Administrateur, administrateur de site, opérateur, auditeur (lecture seule). |
 | Conservation | Journaux et rapports **1 an**, quarantaine **30 jours** (si activée), purge automatique, sauvegardes comprises (§3.8). |
-| Cadre | **ANSSI** / homologation, **Diffusion Restreinte** (IGI 1300), **RGPD** (§5). |
+| Cadre | **ANSSI** / homologation, **Diffusion Restreinte** (II 901), **RGPD** (§5). |
 | ISO des bornes | Téléchargées depuis l'interface web : **générique** (sans secret), **personnalisée** (jeton inclus, encadrée §9) et **hors ligne v1**. |
 | Mises à jour | L'administrateur dépose le `.bcu` signé dans l'interface web ; le serveur le diffuse ; la borne revérifie. |
 | Interface web | Techno au choix de l'implémentation ; préférence : pages générées par le serveur Rust, très peu de JavaScript. |
