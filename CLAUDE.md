@@ -1,10 +1,11 @@
 # Notes pour Claude Code — projet BARBACANE
 
 Borne autonome de décontamination USB (Debian 13) et suite en ligne (Serveur Barbacane, Borne connectée,
-Console, Liaison bornes, Journal, Quarantaine). Versions publiées : v1.0.0 à v2.8.0 (19/11 – 23/12/2026 ;
+Console, Liaison bornes, Journal, Quarantaine). Versions publiées : v1.0.0 à v2.9.0 (19/11 – 23/12/2026 ;
 v2.4.0 clés dans le TPM, v2.5.0 chiffrement des bornes, v2.5.1 noyau usbsas 0.3.5,
 v2.6.0 PIN par administrateur, v2.7.0 mises à jour signées du serveur,
-v2.8.0 borne en charte v2 et 3D) ; feuille de route dans `AVANCEMENT.md`. Dépôt **autonome**
+v2.8.0 borne en charte v2 et 3D,
+v2.9.0 commande `barbacane` et Atelier expliqué) ; feuille de route dans `AVANCEMENT.md`. Dépôt **autonome**
 `Titouanlvt/Barbacane` (plus de dépôt amont ni de dépendance externe au projet), géré
 par Claude. Le noyau de lecture USB provient d'usbsas (CEA) et vit dans `noyau/`.
 
@@ -122,6 +123,10 @@ Un seul workspace Cargo ; `.cargo/config.toml` fait pointer `USBSAS_BIN_PATH` su
   banc : `MAJ_ISO=…` de `tests/serveur/qemu-serveur.sh`). Menu des ISO : `systeme/atelier.sh`, kit hors réseau
   `systeme/kit/installer.sh`, banc `tests/atelier/menu.sh`. freshclam : toujours par `systeme/iso/base-clamav.sh`
   (AppArmor). bu a un noyau « cloud » sans USB : noyau normal installé, à choisir au démarrage pour une vraie clé.
+
+- v2.9.0 : une action du poste de préparation s'ajoute dans `ACTIONS` de `systeme/barbacane` ; le menu l'appelle, sans logique
+  propre. Couleurs de l'installateur Debian : `systeme/iso/couleurs-installateur.sh` (palette de la console ; `fb=false`
+  indispensable, sinon bterm garde son bleu ; cdebconf ignore `NEWT_COLORS`). Écrans du menu : 80 × 24 au plus.
 
 ## Travail autonome (règles de l'utilisateur, 17/11/2026)
 - Toute commande longue : `timeout`, en arrière-plan avec journal dans `/root/BARBACANE/logs/`,

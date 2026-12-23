@@ -50,7 +50,7 @@ La Borne autonome de la v2 est identique à celle de la v1.0.0.
 | `v2.6.0` | 22/12/2026 | PIN d'administration par personne (bornes en ligne), sécurité de la borne, noyau usbsas `f5046b0` | [notes](docs/notes-de-version/v2.6.0.md) · [preuves](docs/preuves/2026-12-22-v2.6.0/) |
 | `v2.7.0` | 23/12/2026 | mises à jour signées du serveur, retour arrière, menu de création des ISO | [notes](docs/notes-de-version/v2.7.0.md) · [preuves](docs/preuves/2026-12-22-v2.7.0/) |
 | `v2.8.0` | 23/12/2026 | borne en charte v2 : relief, scènes 3D, textes accordés | [notes](docs/notes-de-version/v2.8.0.md) · [preuves](docs/preuves/2026-12-23-v2.8.0/) |
-| `v2.9.0` | à venir | Atelier expliqué, commande `barbacane` sans question, installation au style de l'Atelier | [notes](docs/notes-de-version/v2.9.0.md) |
+| `v2.9.0` | 23/12/2026 | Atelier expliqué, commande `barbacane` sans question, installation au style de l'Atelier | [notes](docs/notes-de-version/v2.9.0.md) · [preuves](docs/preuves/2026-12-23-v2.9.0/) |
 
 Suite : la [feuille de route](AVANCEMENT.md).
 
@@ -64,6 +64,9 @@ apt-get install -y git
 git clone https://github.com/Titouanlvt/Barbacane.git barbacane && cd barbacane
 systeme/atelier.sh
 ```
+
+Tout se fait aussi sans menu ni question, par une personne, un script ou une IA extérieure :
+`systeme/barbacane chercher "créer une ISO"`, puis `systeme/barbacane executer …` (manuel, §3.6).
 
 Les ISO s'installent sans question et sans réseau ; elles **effacent le
 disque interne**.
