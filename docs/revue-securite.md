@@ -155,4 +155,4 @@ ramené à moyen après essai (voir ci-dessous), est corrigé aussi.
 | Socket d'administration | `0660`, groupe `barbacane-kiosk` |
 | Réseau | nftables : tout refusé hors `lo` ; services réseau masqués ; pas de carte réseau requise |
 | Confinement | analyseur sans privilège, sans capacité, filtre d'appels système, extraction dans bubblewrap ; usbsas-server sans capacité ; kiosque sans changement de console |
-| Dépendances | `cargo audit` propre (exception justifiée RUSTSEC-2023-0071, `.cargo/audit.toml`) |
+| Dépendances | `cargo audit` propre (exception justifiée RUSTSEC-2026-0253, `.cargo/audit.toml` ; RUSTSEC-2023-0071 corrigé par rsa 0.10.0) |
