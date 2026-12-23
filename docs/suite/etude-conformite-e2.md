@@ -1,6 +1,6 @@
-# Étude de conformité E2 — NIS 2, ISO/IEC 27001 et usage par une IA
+# Étude de conformité E2 — NIS 2, ISO/IEC 27001, installation et configuration par une IA
 
-Version 0.1 du 23/12/2026, étude **documentaire** (aucun code modifié), sur `main` au commit `3738052`
+Version 0.2 du 23/12/2026 (§5 réécrit après la précision de l'utilisateur : aucune IA dans le serveur), étude **documentaire** (aucun code modifié), sur `main` au commit `3738052`
 (v2.7.0). Elle complète [E1](etude-conformite-e1.md) (ANSSI, RGPD, II 901, IGI 1300), dont elle reprend les
 conventions : **FAIT**, **PARTIEL**, **ABSENT**, **ORGANISME** (ne relève pas du logiciel). Elle ne décide rien :
 les versions du §6 sont des propositions.
@@ -23,7 +23,7 @@ Cinq écarts nouveaux ou précisés, vérifiés dans le code ou les textes :
 2. **Signatures antivirales périmées : aucune alerte sur le serveur** (§4, C2).
 3. **Conservation réglable à moins de 12 mois**, alors que l'II 901 en demande douze (§4, C3).
 4. **Un seul moteur antivirus**, alors que le profil ANSSI des stations blanches en demande plusieurs (§4, C4).
-5. **Aucune règle ni aucun compte prévus pour une IA** (§5).
+5. **Aucune règle écrite pour une installation ou une configuration faite avec une IA** (§5).
 
 ## 2. NIS 2 : état du droit français au 23/12/2026
 
@@ -109,10 +109,11 @@ Pour un audit, l'organisme peut s'appuyer sur la matrice des rôles
 
 Rappel du champ : la **Diffusion Restreinte relève de l'II 901**, pas de l'IGI 1300.
 
-## 5. Usage de la suite par une IA
+## 5. Installation et configuration par une IA
 
-Demande du 23/12/2026 : toute la suite doit être utilisable par une personne et par une IA. C'est possible **si l'IA prépare
-et si une personne décide** de ce qui engage la sécurité.
+Décision de l'utilisateur du 23/12/2026 : Barbacane doit pouvoir être **installé et configuré** par une IA extérieure (Claude, Codex,
+Qwen ou une autre), mais **aucune IA n'est intégrée au serveur ni aux bornes, et aucune n'y tourne**. Il n'y a donc ni compte d'IA permanent, ni
+dépendance à un fournisseur : la même commande sert à une personne, à un script et à une IA.
 
 ### 5.1 Ce que disent les textes
 
@@ -124,37 +125,46 @@ et si une personne décide** de ce qui engage la sécurité.
   validation humaine des commandes système et des actions à effet de bord ; les consignes écrites à l'IA ne suffisent pas, car elles se contournent.
 - Ce sont des recommandations. Pour un SI DR ou classifié, l'autorité d'homologation décide, IA comprise dans le périmètre.
 
-### 5.2 Où une IA peut intervenir
+### 5.2 Comment l'IA intervient
 
-| Environnement | IA en ligne (Claude, par exemple) | IA locale, sans Internet |
+L'IA tourne sur le poste de la personne qui installe. Le serveur n'a **pas d'accès SSH** et son compte système n'est utilisable
+qu'à la console (`serveur-iso.md`) : c'est une protection à garder. L'IA ne peut donc pas y lancer de commandes à distance. Voie proposée :
+
+1. l'IA prépare un **fichier de configuration** lisible, sans aucun secret, à partir des réponses de la personne ;
+2. une commande vérifie ce fichier et affiche ce qui sera fait, sans rien changer ;
+3. la personne relit et approuve ;
+4. le fichier est intégré à l'ISO, ou apporté sur clé USB et appliqué par la personne à la console.
+
+| Situation | IA en ligne (Claude, Codex) | IA locale (Qwen, par exemple) |
 |---|---|---|
-| Développement et labo, données fictives | oui | oui |
-| Poste de création des ISO, **sans** la clé de signature | oui | oui |
-| Serveur en service, SI non sensible | seulement si l'organisme l'accepte (RGPD, sous-traitance) ; contraire au principe « serveur sans Internet » | oui, avec les règles du §5.3 |
-| SI **Diffusion Restreinte** | **non** | seulement si elle est incluse dans l'homologation |
-| SI **classifié** | **non** | non prévu par Barbacane ; décision de l'autorité |
-| Poste de signature, cérémonie de la racine | **non** | **non** |
+| Labo, données fictives | oui | oui |
+| Création des ISO et préparation de la configuration, SI non sensible | oui, si l'organisme l'accepte : la configuration décrit son réseau | oui |
+| Installation ou configuration pour un SI **Diffusion Restreinte** | **non** | seulement si l'autorité d'homologation l'accepte |
+| Installation ou configuration pour un SI **classifié** | **non** | non prévu par Barbacane ; décision de l'autorité |
+| Signature, cérémonie de la racine | **non** | **non** |
+| Dans le serveur ou une borne | **non** | **non** |
 
-« Données » comprend les journaux, rapports de passage, sauvegardes, captures d'écran et configurations réseau, pas seulement les fichiers analysés.
+Un modèle exécuté localement évite d'envoyer des données à l'extérieur. **Il ne dispense d'aucune autre règle** : il peut se tromper ou
+suivre une consigne piégée comme un modèle en ligne. Les journaux, rapports, sauvegardes, captures d'écran et plans d'adressage sont aussi des données.
 
-### 5.3 Exigences pour un compte d'IA
+### 5.3 Exigences
 
 | N° | Exigence | Aujourd'hui |
 |---|---|---|
-| **IA-1** | Compte propre, reconnaissable comme automatique (`ia-…`), avec une personne responsable. Jamais le compte ni le PIN d'une personne. | un compte ordinaire peut être créé ; rien ne le distingue |
-| **IA-2** | Moindre droit : **lecture seule** par défaut, sans donnée personnelle. Ni `sudo`, ni compte `barbadmin` : root contourne la double validation. | le rôle « lecture seule » existe |
-| **IA-3** | L'IA peut **demander** une action sensible, jamais la **valider**. Deux comptes d'IA ne font pas une double validation. | non garanti : un compte d'IA administrateur pourrait valider |
-| **IA-4** | Chaque action au journal chaîné, avec le compte d'IA et la personne qui a approuvé. | Console : oui ; commandes : non (C1) |
-| **IA-5** | Accès à durée limitée, révocable d'un geste, revu au moins une fois par an. | révocation : oui ; durée : celle du certificat (1 an) |
-| **IA-6** | Commandes sans question, à résultat structuré (JSON) et code de retour stable, avec un mode « simulation ». Mêmes contrôles que la Console, **aucune option pour les sauter**. | PARTIEL : commandes à arguments, sortie en texte |
-| **IA-7** | Noms de fichiers, étiquettes de clés et contenus sont hostiles : ils peuvent contenir des consignes destinées à l'IA. Ils sont présentés comme des données et ne déclenchent jamais une action. | le serveur ne reçoit aucun nom de fichier (D2) |
-| **IA-8** | La suite fonctionne entièrement sans IA. | FAIT |
+| **IA-1** | Une personne nommée est responsable de l'installation et approuve chaque étape qui modifie un système. | à écrire dans le manuel |
+| **IA-2** | Aucun secret confié à l'IA : ni phrase de passe, ni clé privée, ni `.p12`, ni PIN, ni mot de passe. Les commandes les demandent à la personne, au clavier ; ils n'apparaissent ni dans les arguments, ni dans les journaux. | PARTIEL : le mot de passe initial du serveur, à changer à la première connexion, s'affiche à la construction de l'ISO, donc aussi pour l'IA qui la lance ; `--hache-admin` l'évite |
+| **IA-3** | Commandes sans question, résultat structuré (JSON), code de retour stable, vérification à blanc. Mêmes contrôles que les écrans, **aucune option pour les sauter**. | PARTIEL : construction des ISO par options ; sorties en texte |
+| **IA-4** | Rien de propre à un fournisseur : commandes et documentation ordinaires. | FAIT |
+| **IA-5** | Actions tracées : configuration et empreinte de l'ISO conservées avec le nom du responsable ; sur le serveur, journal au nom de la personne. | PARTIEL (C1) |
+| **IA-6** | Poste de préparation séparé de celui qui détient la clé de signature. | à écrire dans le manuel |
+| **IA-7** | Noms de fichiers, étiquettes de clés et journaux peuvent contenir des consignes piégées : l'IA les traite comme des données. | à écrire dans le manuel |
+| **IA-8** | Tout reste faisable sans IA ; ni service, ni compte, ni flux réseau réservés à une IA sur le serveur ou les bornes. | FAIT |
 
 ### 5.4 Qui fait quoi
 
-| L'IA peut faire seule | L'IA prépare, une personne valide | Réservé à une personne |
+| L'IA peut faire seule | L'IA prépare, une personne approuve | Réservé à une personne |
 |---|---|---|
-| lire l'état des bornes et les alertes ; vérifier la chaîne d'audit ; vérifier une signature ; construire une ISO de test ; rédiger un rapport | enrôler ou révoquer une borne ; créer un compte ; changer une politique de site ou une durée ; déposer et diffuser une mise à jour **déjà signée** | **signer** une mise à jour et saisir la phrase de passe ; cérémonie de la racine ; validation des actions sensibles ; clé de secours d'un disque ; export de quarantaine ; déclaration d'incident ; acceptation des risques et **homologation** |
+| vérifier les prérequis, les empreintes et les signatures ; construire une ISO de test ; rédiger la documentation | fichier de configuration ; ISO destinée à la mise en service ; choix du disque à effacer ; réglages des sites et des bornes | **signer** et saisir une phrase de passe ; cérémonie de la racine ; agir à la console du serveur ; créer les comptes et valider dans la Console ; enrôler une borne (empreinte à comparer) ; accepter les risques et **homologuer** |
 
 Le code de Barbacane est lui-même écrit avec une IA (R30, R31). Le dossier d'homologation doit le dire, et une personne
 compétente doit relire les modules critiques avant une mise en service : analyseur, PKI et service des clés, vérification des
@@ -167,15 +177,13 @@ La 2.8.0 garde son périmètre (charte v2 et 3D). L'ordre des versions suivantes
 
 | Version | Ajout proposé |
 |---|---|
-| **2.9.0** création des ISO et installeur | C1, préalable à tout usage par une IA ; C2 ; C6 ; commandes sans question et sortie JSON (IA-6), phrase de passe toujours saisie par une personne |
-| **2.10.0** premier démarrage, sauvegardes, réglages | C5 ; C3 (minimum de 365 jours pour un profil DR) ; modèle de déclaration d'incident (C7) |
-| **2.11.0** installation modulaire, rôles séparés | compte d'IA distinct, qui demande sans pouvoir valider (IA-1 à IA-5) ; C8 ; C9 |
+| **2.9.0** création des ISO et installeur | C1 ; C2 ; C6 ; création des ISO sans question, sortie JSON et vérification à blanc (IA-3), secrets toujours saisis par une personne (IA-2) ; règles du §5 dans le manuel |
+| **2.10.0** premier démarrage, sauvegardes, réglages | fichier de configuration du serveur, vérifié puis appliqué par une personne (§5.2) ; C5 ; C3 (minimum de 365 jours pour un profil DR) ; modèle de déclaration d'incident (C7) |
+| **2.11.0** installation modulaire, rôles séparés | C8 ; C9 |
 | **2.13.0** liste blanche | C4 : second moteur, ou justification écrite |
 | **2.15.0** dépôt vers le SI | analyse d'interconnexion II 901 **avant** la conception (E1, P7) |
 | **2.16.0** ergonomie et statistiques | extrait « incident » du journal (C7) |
 | À décider | chiffrement du disque de la borne hors ligne (C4) |
-
-D'ici la 2.11.0, une IA n'a sur un serveur en service qu'un compte « lecture seule », hors DR.
 
 ## 7. Sources et limites
 

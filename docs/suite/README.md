@@ -68,7 +68,7 @@ jour restent des `.bcu` signés hors ligne et revérifiés par la borne.
 | [quarantaine.md](quarantaine.md) | Quarantaine côté serveur, optionnelle, désactivée par défaut. |
 | [pin-administrateurs.md](pin-administrateurs.md) | PIN d'administration nominatifs des bornes en ligne (v2.6.0) : Console, cache haché, actions journalisées au nom de l'administrateur. |
 | [etude-conformite-e1.md](etude-conformite-e1.md) | Étude E1 : conformité ANSSI, RGPD/CNIL, II 901, IGI 1300 ; écarts et questions ouvertes. |
-| [etude-conformite-e2.md](etude-conformite-e2.md) | Étude E2 : NIS 2, ISO 27001, règles d'usage par une IA ; écarts et versions proposées. |
+| [etude-conformite-e2.md](etude-conformite-e2.md) | Étude E2 : NIS 2, ISO 27001, installation et configuration par une IA ; écarts et versions proposées. |
 | [point-serveur-2026-11-21.md](point-serveur-2026-11-21.md) | Point du 21/11 : feuille de route par versions et architecture cible. |
 | [comptes-administrateurs.md](comptes-administrateurs.md) | v2.2.0 : comptes de la Console (4 rôles), double validation, D13. |
 | [journal-structure.md](journal-structure.md) · [journal-syslog.md](journal-syslog.md) · [journal-conservation.md](journal-conservation.md) | v2.3.0 : journal structuré, export Syslog RFC 5424 (remise « au moins une fois » depuis la v2.5.1), conservation et purges. |

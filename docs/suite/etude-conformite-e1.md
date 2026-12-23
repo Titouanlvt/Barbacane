@@ -3,7 +3,7 @@
 Version 0.1 du 22/11/2026, étude **documentaire** (aucun code modifié), sur `main` au commit
 `37f3770`. Elle ne décide rien : les décisions restent dans [decisions.md](decisions.md) et le niveau de
 conformité visé n'est **pas encore fixé** par l'utilisateur (§7). Elle **ne vaut ni homologation, ni
-qualification, ni avis de DPO**. Suite : [E2](etude-conformite-e2.md) (NIS 2, ISO 27001, usage par une IA ; compléments du 23/12/2026).
+qualification, ni avis de DPO**. Suite : [E2](etude-conformite-e2.md) (NIS 2, ISO 27001, installation par une IA ; compléments du 23/12/2026).
 
 Conventions :
 - **Obligatoire** : exigence d'un texte opposable (RGPD, loi, II 901 pour un SI DR, IGI 1300 pour un
