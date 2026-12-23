@@ -80,8 +80,8 @@ Un seul workspace Cargo ; `.cargo/config.toml` fait pointer `USBSAS_BIN_PATH` su
 - Mises à jour avec paquets Debian : apt/dpkg via `systemd-run --wait` (sous admind,
   `ProtectKernelModules` vidait l'initramfs) ; jamais `--no-download` ; le postinst ne redémarre
   JAMAIS admind.
-- Borne : charte v1 (y compris Borne connectée) ; charte v2 = Console seulement ; branche
-  `borne-charte-v2` gardée, non fusionnée.
+- Borne : charte v1 (y compris Borne connectée) jusqu'à la 2.8.0 (charte v2 et 3D) ; branches `borne-v2`
+  (locale, point de départ) et `borne-charte-v2` gardées, non fusionnées.
 - CI publique lisible sans `gh` : `curl api.github.com/repos/Titouanlvt/Barbacane/actions/runs`.
 - Journal d'audit (v2.3.0) : schéma chaîné version 2, segments dans `registre/audit-segments/` ;
   lire TOUT le journal avec `Journal::contenus()`/`verifier_tout()`, jamais `lire()` seul (journal actif).
@@ -109,6 +109,11 @@ Un seul workspace Cargo ; `.cargo/config.toml` fait pointer `USBSAS_BIN_PATH` su
   `git apply -3 --directory=noyau`), jamais `format-patch -1 -- chemins` (prend un autre commit).
   Bancs v2.5.1 : `lab/{iso,qemu,migration}-v251*.sh`, `tests/iso/migration-v251.sh` ; l'ISO de départ
   d'un banc de migration doit porter la clé de mise à jour de TEST (`--cle-publique`).
+
+- v2.7.0 : serveur mis à jour par paquet signé `.bms` (`barbacane-maj-serveur`, clé distincte de celle des bornes ;
+  banc : `MAJ_ISO=…` de `tests/serveur/qemu-serveur.sh`). Menu des ISO : `systeme/atelier.sh`, kit hors réseau
+  `systeme/kit/installer.sh`, banc `tests/atelier/menu.sh`. freshclam : toujours par `systeme/iso/base-clamav.sh`
+  (AppArmor). bu a un noyau « cloud » sans USB : noyau normal installé, à choisir au démarrage pour une vraie clé.
 
 ## Travail autonome (règles de l'utilisateur, 17/11/2026)
 - Toute commande longue : `timeout`, en arrière-plan avec journal dans `/root/BARBACANE/logs/`,

@@ -994,7 +994,7 @@ Elle est **désactivée par défaut** ; rien n'est reçu tant qu'elle n'est pas 
   qu'un site est en mode Aucun (règle D13, §11.5).
 - Conservation 30 jours, puis purge automatique ; chaque consultation est auditée ; l'export
   demande aussi une double validation et donne un fichier neutralisé (`quarantaine-<id>.bin`).
-- L'envoi des fichiers par les bornes n'est pas encore livré (prévu en 2.11).
+- L'envoi des fichiers par les bornes n'est pas encore livré (prévu en 2.14).
 
 # 12. Bornes connectées
 
@@ -1212,7 +1212,7 @@ refuse tout certificat de la PKI de TEST.
 - Preuves faites avec un **TPM logiciel** (swtpm) seulement ; à vérifier sur un TPM matériel. Perte
   du TPM = nouvelle cérémonie et ré-enrôlement des bornes.
 - Liaison bornes et Console sous le même compte système (séparation par conteneur ; comptes
-  distincts en 2.8).
+  distincts en 2.11).
 - Pas encore de facteur matériel (carte à puce, FIDO2) pour les administrateurs (version à part).
 - Limites de la borne v1 toujours valables.
 

@@ -80,7 +80,7 @@ faire). `barbacane-syslog CONFIG --une-passe` pour un essai à la main.
 
 - Un serveur déjà compromis (root) peut couper l'export ; ce qui a été remis avant reste chez le
   collecteur, et la coupure est visible chez lui (fin des messages, `injoignable` manquant). Le
-  collecteur séparé, homologué avec le SI, reste à la charge de l'organisme (2.8 : rôles séparés).
+  collecteur séparé, homologué avec le SI, reste à la charge de l'organisme (2.11 : rôles séparés).
 - Les conteneurs (même compte barbacane-svc) peuvent joindre la cible validée, et elle seule.
 - Clé client mTLS en fichier (0600) : TPM prévu en 2.4 avec les autres clés du serveur.
 - SD-ID `barbacane@32473` (numéro réservé à la documentation) : à remplacer par un numéro

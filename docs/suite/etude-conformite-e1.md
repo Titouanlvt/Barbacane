@@ -56,11 +56,11 @@ l'IGI 1300. L'IGI 1300 ne concerne que *Secret* et *Très Secret*. `decisions.md
 | Exigence (nature) | État Barbacane (preuve) | Écart | Traité par |
 |---|---|---|---|
 | Analyse des supports avant tout usage sur le SI (recommandé R1, R3) | FAIT : borne v1, ClamAV + YARA, 121/121 sur vraies clés (`docs/preuves/2026-11-19-v1.0.0/README.md`, `tests/phase1-mock.sh`) | antivirus unique (ClamAV) : le multi-moteurs souvent attendu d'une station blanche n'est pas fourni | NOUVEAU (option multi-moteurs ou justification) |
-| Isolement de la station vis-à-vis du réseau opérationnel (R2 définition) | FAIT hors ligne (D12, `tests/iso/hors-ligne.sh`) ; borne en ligne : mTLS vers le seul serveur, nftables | la borne en ligne n'est plus « isolée » au sens strict : à justifier dans le dossier | 2.12 (dépôt SI) aggrave ; analyse dans le dossier d'homologation |
+| Isolement de la station vis-à-vis du réseau opérationnel (R2 définition) | FAIT hors ligne (D12, `tests/iso/hors-ligne.sh`) ; borne en ligne : mTLS vers le seul serveur, nftables | la borne en ligne n'est plus « isolée » au sens strict : à justifier dans le dossier | 2.15 (dépôt SI) aggrave ; analyse dans le dossier d'homologation |
 | Isolement des composants d'analyse (recommandé) | FAIT : processus usbsas sous seccomp, bubblewrap des archives (`noyau/`, `docs/noyau/ecarts.md`) | — | — |
-| Mises à jour de signatures intègres (recommandé) | FAIT : `.bcu` Ed25519 hors ligne, anti-retour (`docs/preuves/2026-11-18-maj-paquets/`, `tests/maj/maj.sh`) | fraîcheur des signatures non alertée côté serveur *(à vérifier)* | 2.13 (statistiques) ou NOUVEAU |
+| Mises à jour de signatures intègres (recommandé) | FAIT : `.bcu` Ed25519 hors ligne, anti-retour (`docs/preuves/2026-11-18-maj-paquets/`, `tests/maj/maj.sh`) | fraîcheur des signatures non alertée côté serveur *(à vérifier)* | 2.16 (statistiques) ou NOUVEAU |
 | Traçabilité des passages (recommandé) | FAIT : rapports sans nom de fichier (`serveur/passerelle/tests/passages.rs`) | rapport non signé par la borne ; analyse en échec non remontée | 2.3 / 2.4 |
-| Liste blanche de fichiers connus (recommandé selon R2 *(à vérifier)*) | ABSENT | — | 2.10 |
+| Liste blanche de fichiers connus (recommandé selon R2 *(à vérifier)*) | ABSENT | — | 2.13 |
 | Filtrage des périphériques HID (recommandé) | FAIT (v1) ; S-06 souris sur tous les ports (`docs/revue-securite.md`) | S-06 ouvert | NOUVEAU (faible) |
 | Effacement des données résiduelles (recommandé) | **FAIT (v2.5.0)** : espace de travail à clé jetée à chaque fin de session, au démarrage de l'interface et après 10 min d'abandon ; borne hors service si l'effacement échoue ; swap à clé éphémère sur toutes les bornes (S-08 corrigé) | pendant la session, fichiers lisibles par root (traitement) | — |
 | Produit évalué (CSPN / qualification) | ABSENT : aucune évaluation ; usbsas (CEA) non plus *(à vérifier)* | **écart majeur si un marché ou l'AH exige un produit certifié** | NOUVEAU : décision CSPN (§6, P4) |
@@ -73,8 +73,8 @@ l'IGI 1300. L'IGI 1300 ne concerne que *Secret* et *Très Secret*. `decisions.md
 | Authentification forte des administrateurs (R5) | PARTIEL : certificat client mTLS + mot de passe ; CA des administrateurs dans le TPM du serveur (v2.4.0) ; certificats des administrateurs dans un `.p12`, pas de carte à puce/FIDO2 | support matériel du facteur | FIDO2/carte : version à part après 2.6 (décision du 01/12) |
 | Poste et réseau d'administration dédiés (R5) | interface d'administration distincte (`serveur/iso/configurer-serveur.sh`) ; poste dédié : HORS PROJET | pare-feu d'administration à compléter | 2.2 / organisme |
 | Séparation des rôles, double validation (R5) | **FAIT (v2.2.0)** : 4 rôles (administrateur, opérateur, auditeur, lecture seule), double validation généralisée (comptes, certificats, révocation d'un site, quarantaine), auto-validation refusée, expiration 1 h (`comptes-administrateurs.md` §2, §5) | conservation (2.3) sur le même mécanisme | 2.2 |
-| Durcissement GNU/Linux (R4) | borne FAIT (systemd confiné, nftables, GRUB verrouillé S-01) ; serveur PARTIEL (sysctl, auditd, journald : `serveur/iso/fichiers/etc/`) | pas d'auto-évaluation BP-028 ligne à ligne ; faillock, AIDE absents ; services web non durcis (systemd) | NOUVEAU : grille BP-028 (niveau visé à fixer) ; AIDE/faillock en 2.7 ou 2.8 |
-| Journalisation centralisée, horodatée, protégée (R6) | **FAIT (v2.3.0)** pour le format et l'export : audit chaîné SHA-384 + points ECDSA P-384, **scellement quotidien automatique**, segments scellés ; **format structuré** (JSON par ligne, RFC 3339 UTC, identifiant, gravité RFC 5424, `journal-structure.md`) ; **export Syslog** RFC 5424 en TLS 1.3 (RFC 5425, mTLS possible) ou en clair signalé, double validation, file persistante, remise confirmée, alertes (`journal-syslog.md`, `serveur/passerelle/tests/syslog.rs`, banc QEMU) | collecteur séparé et homologué (organisme), `chattr +a` absent | collecteur séparé 2.8 |
+| Durcissement GNU/Linux (R4) | borne FAIT (systemd confiné, nftables, GRUB verrouillé S-01) ; serveur PARTIEL (sysctl, auditd, journald : `serveur/iso/fichiers/etc/`) | pas d'auto-évaluation BP-028 ligne à ligne ; faillock, AIDE absents ; services web non durcis (systemd) | NOUVEAU : grille BP-028 (niveau visé à fixer) ; AIDE/faillock en 2.7 ou 2.11 |
+| Journalisation centralisée, horodatée, protégée (R6) | **FAIT (v2.3.0)** pour le format et l'export : audit chaîné SHA-384 + points ECDSA P-384, **scellement quotidien automatique**, segments scellés ; **format structuré** (JSON par ligne, RFC 3339 UTC, identifiant, gravité RFC 5424, `journal-structure.md`) ; **export Syslog** RFC 5424 en TLS 1.3 (RFC 5425, mTLS possible) ou en clair signalé, double validation, file persistante, remise confirmée, alertes (`journal-syslog.md`, `serveur/passerelle/tests/syslog.rs`, banc QEMU) | collecteur séparé et homologué (organisme), `chattr +a` absent | collecteur séparé 2.11 |
 | TLS 1.3, suites et courbes RGS (R7) | FAIT : `serveur/passerelle/tests/mtls.rs` ; LDAPS TLS 1.2 optionnel audité (`serveur/web/tests/annuaire.rs`) | — | — |
 | Clés non exportables (R7, recommandé) | **FAIT (v2.4.0)** : toutes les clés et secrets du serveur dans le TPM 2.0 générique (service `barbacane-cles`, `cles-tpm.md`) : TLS, CA bornes et administrateurs, audit, sauvegardes, client Syslog nés dans le TPM (ou importés à la migration, non exportables) ; poivre, pseudonymes, quarantaine scellés ; aucune clé privée en fichier (recherche sur tout le disque au banc QEMU) ; CA hors de la passerelle | vérification sur un TPM **matériel** (labo : swtpm) ; clés P-384 scellées (descellées en mémoire du service) si le TPM ne connaît pas P-384 ; perte du TPM = nouvelle cérémonie | serveur réel (organisme) |
 | Racine PKI hors ligne, politique de certification (R7) | **FAIT (v2.4.0)** : cérémonie scriptée sur live Debian hors ligne (`ceremonie-racine.sh`, procès-verbaux, clé racine chiffrée sur 2 clés USB, phrase en deux moitiés), éprouvée dans une VM sans carte réseau ; refus des certificats TEST en production ; renouvellement et révocation (`politique-certification.md` v0.2) | cérémonie réelle (organisme) ; pas de produit agréé ni de HSM (décision du 01/12) ; renouvellement de la seule CA serveur | organisme |
@@ -91,12 +91,12 @@ qui **permet** la conformité (art. 25, protection dès la conception).
 |---|---|---|---|
 | Base légale (art. 6, obligatoire) | trame : 6.1.e ou 6.1.f (`aipd.md` §1) | à choisir par l'organisme | HORS PROJET |
 | Registre des traitements (art. 30, obligatoire) | ABSENT : aucune fiche de registre fournie | modèle de fiche à fournir | NOUVEAU (document, E1-bis) |
-| AIPD (art. 35, obligatoire si risque élevé ; surveillance de l'activité des salariés = cas listé par la CNIL *(à vérifier)*) | PARTIEL : trame v0.1 non validée (`aipd.md` §4 vide) ; ne couvre pas les administrateurs en détail, ni Syslog, dépôt SI, contrôle postes | AIPD à réviser à chaque version qui ajoute des données (2.3, 2.9, 2.11, 2.12, 3.0) | règle NOUVELLE dans la porte de sortie |
-| Minimisation (art. 5.1.c, obligatoire) | FAIT : pas de nom de fichier (D2), pseudonyme HMAC (`serveur/passerelle/src/utilisateurs.rs`, `serveur/passerelle/tests/utilisateurs.rs`), mode Aucun sans donnée | numéro de série du support = donnée indirectement identifiante, à justifier ; contenu quarantaine | AIPD ; 2.11 |
+| AIPD (art. 35, obligatoire si risque élevé ; surveillance de l'activité des salariés = cas listé par la CNIL *(à vérifier)*) | PARTIEL : trame v0.1 non validée (`aipd.md` §4 vide) ; ne couvre pas les administrateurs en détail, ni Syslog, dépôt SI, contrôle postes | AIPD à réviser à chaque version qui ajoute des données (2.3, 2.12, 2.14, 2.15, 3.0) | règle NOUVELLE dans la porte de sortie |
+| Minimisation (art. 5.1.c, obligatoire) | FAIT : pas de nom de fichier (D2), pseudonyme HMAC (`serveur/passerelle/src/utilisateurs.rs`, `serveur/passerelle/tests/utilisateurs.rs`), mode Aucun sans donnée | numéro de série du support = donnée indirectement identifiante, à justifier ; contenu quarantaine | AIPD ; 2.14 |
 | Limitation de la conservation (art. 5.1.e, obligatoire) ; durée des journaux 6 mois à 1 an sauf justification (R11, recommandé) | **FAIT (v2.3.0)** : durée réglée dans la Console par double validation (défaut 365 j, 180–730 j, préavis de 7 j), purge quotidienne tracée des rapports de passage, du journal d'audit (segments), des correspondances et des sauvegardes du support monté (`journal-conservation.md`, `serveur/audit/tests/segments.rs`, `passages::tests`, `tests/serveur/sauvegarde.sh`, banc QEMU avec horloge avancée) ; quarantaine 30 j | supports de sauvegarde au coffre purgés à leur montage seulement (procédure) | — |
 | Contradiction purge / journal chaîné | **FAIT (v2.3.0)** : rotation quotidienne en segments scellés, ancre signée en tête de chaque segment, purge des plus anciens seulement, chaîne restante vérifiée (outil, Console) | — | — |
 | Information des personnes (art. 13, obligatoire) | PARTIEL : message prévu sur la borne (`aipd.md` §2) ; modèle de note d'information absent | modèle de mention | NOUVEAU (document) |
-| Droits d'accès, rectification, limitation (art. 15-18, obligatoire) | PARTIEL : export par identifiant par l'auditeur annoncé dans l'AIPD *(non retrouvé comme test dédié)* | procédure et fonction testée | 2.13 (export CSV) ou NOUVEAU |
+| Droits d'accès, rectification, limitation (art. 15-18, obligatoire) | PARTIEL : export par identifiant par l'auditeur annoncé dans l'AIPD *(non retrouvé comme test dédié)* | procédure et fonction testée | 2.16 (export CSV) ou NOUVEAU |
 | Données des administrateurs (journaux d'actions, art. 5, 13) | **FAIT (v2.3.0)** pour la durée : journal nominatif des administrateurs = durée du journal d'audit (réglée, défaut 1 an) ; journald 1 an (`aipd.md` §1) | information des administrateurs (note interne) | organisme |
 | Sécurité (art. 32, obligatoire) ; journalisation des accès aux données (R11) | **FAIT (v2.3.0)** : consultations journalisées (liste et détail des passages avec le rapport consulté, fiche utilisateur par pseudonyme, journal, export structuré), `serveur/web/tests/journal.rs` | — | — |
 | Consultation des représentants du personnel (Code du travail L.2312-38, obligatoire pour un employeur privé avec CSE ; équivalent public) | HORS PROJET, rappelée dans `aipd.md` | — | organisme |
@@ -112,10 +112,10 @@ relèvent du périmètre du SI DR qui les héberge (D1).
 |---|---|---|---|
 | Homologation par l'AH avant mise en service (obligatoire) | dossier préparé (`dossier-homologation.md`, EBIOS RM simplifié), `mesures_dr_serveur: non` | décision de l'AH ; Claude ne peut pas homologuer | HORS PROJET |
 | Produits de sécurité agréés / qualifiés DR pour les fonctions de sécurité (obligatoire selon l'II 901 pour certaines fonctions, notamment le chiffrement hors zone protégée *(périmètre exact à vérifier dans le texte)*) | ABSENT : logiciels libres non qualifiés | à accepter par l'AH ou à compenser ; chiffreur IP agréé entre sites | HORS PROJET (achat) ; NOUVEAU : liste des fonctions concernées |
-| Cloisonnement, aucune interconnexion avec un SI de niveau inférieur sans passerelle adaptée (obligatoire) | PARTIEL : serveur sans route par défaut, nftables liste blanche (`serveur/iso/configurer-serveur.sh`, `tests/serveur/qemu-serveur.sh`) | **2.12 (dépôt vers le SI) et 3.0 créent des flux vers d'autres SI** : à analyser avant conception | 2.8 (rôles séparés) ; analyse NOUVELLE avant 2.12 |
+| Cloisonnement, aucune interconnexion avec un SI de niveau inférieur sans passerelle adaptée (obligatoire) | PARTIEL : serveur sans route par défaut, nftables liste blanche (`serveur/iso/configurer-serveur.sh`, `tests/serveur/qemu-serveur.sh`) | **2.15 (dépôt vers le SI) et 3.0 créent des flux vers d'autres SI** : à analyser avant conception | 2.11 (rôles séparés) ; analyse NOUVELLE avant 2.15 |
 | Chiffrement des données DR au repos sur les supports mobiles et serveurs hors zone protégée (obligatoire en pratique, par produit agréé) | serveur : LUKS2 + TPM (PCR 7) ; **borne en ligne (v2.5.0)** : LUKS2 + TPM (PCR 7), clé de secours chiffrée pour le TPM du serveur, remise par double validation ; borne hors ligne : disque en clair, contenus à clé éphémère (espace de travail, swap) ; non qualifié | borne hors ligne (à décider, `chiffrement-bornes.md` §6) | produit agréé HORS PROJET |
 | Chiffrement des flux DR hors zone protégée (obligatoire) | sur site : TLS 1.3 (non agréé) ; entre sites : WireGuard au labo seulement | chiffreur IP agréé | HORS PROJET |
-| Journalisation et conservation des traces (obligatoire au titre de la sécurité ; modalités R6) | voir §2.2 ; **export Syslog et conservation : FAIT (v2.3.0)** | collecteur séparé | 2.8 |
+| Journalisation et conservation des traces (obligatoire au titre de la sécurité ; modalités R6) | voir §2.2 ; **export Syslog et conservation : FAIT (v2.3.0)** | collecteur séparé | 2.11 |
 | Administration depuis des postes dédiés (exigé pour DR selon R3/R5) | voir §2.2 | — | 2.2 + organisme |
 | Maintien en condition de sécurité (obligatoire : correctifs, veille, revue périodique de l'homologation) | PARTIEL : mises à jour bornes signées ; serveur sans mise à jour signée ; pas de plan MCS écrit ; pas de durée de support annoncée | plan MCS (veille CVE, délais, fin de vie Debian 13) | 2.7 + NOUVEAU (document MCS) |
 | Gestion des supports amovibles (obligatoire : maîtrise des supports) | FAIT pour la décontamination ; enrôlement des clés (`serveur/passerelle/tests/utilisateurs.rs`) ; S-05 n° de série copiable | identification forte des supports | 3.0 (Clés Barbacane chiffrées) |
@@ -141,7 +141,7 @@ relèvent du périmètre du SI DR qui les héberge (D1).
    sur la passerelle)~~ — **traité en v2.4.0** (`cles-tpm.md`) : TPM 2.0 générique (décision du 01/12),
    CA hors de la passerelle, migration des serveurs 2.3.0 ; reste la vérification sur un TPM matériel.
 3. ~~**Pas d'export de journal hors serveur**~~ (R6, II 901) — **traité en v2.3.0** (export Syslog
-   TLS 1.3, `journal-syslog.md`) ; reste le collecteur séparé (2.8, organisme).
+   TLS 1.3, `journal-syslog.md`) ; reste le collecteur séparé (2.11, organisme).
 4. ~~**Double validation et comptes administrateurs incomplets** (R5)~~ — **traité en v2.2.0**
    (`comptes-administrateurs.md`) ; reste le facteur matériel (P8).
 5. ~~**Niveau de conformité non décidé**~~ — décidé le 22/11 (trois profils) et le 01/12 (pas de HSM ni
@@ -156,14 +156,14 @@ relèvent du périmètre du SI DR qui les héberge (D1).
 - ~~**P2**~~ (**fait en v2.3.0**) : ajouter **rétention et purge** (passages, audit par segments scellés, sauvegardes),
   journalisation des consultations de données personnelles, durée des journaux des administrateurs.
 - **P3** (porte de sortie de chaque version ; **appliquée en v2.3.0** : `aipd.md` révisée) : **revue de l'AIPD et du registre** dès qu'une version
-  ajoute une donnée ou un flux (2.3, 2.9, 2.11, 2.12, 3.0).
+  ajoute une donnée ou un flux (2.3, 2.12, 2.14, 2.15, 3.0).
 - **P4** (décision) : viser ou non une **CSPN** de la borne hors ligne (cible de sécurité à rédiger) ; si
   oui, geler le périmètre de la borne v1 et prévoir une version « candidate CSPN ».
 - **P5** (nouveau document, avant 2.4) : grille d'auto-évaluation **BP-028 / PA-022 / R2** ligne à ligne
   (E1-bis), après lecture complète des guides.
 - **P6** (nouveau document, avec 2.7) : **plan de MCS** (veille CVE Debian/ClamAV/Rust, délais de
   correction, fin de vie Debian 13, revue annuelle de l'homologation) et sauvegarde planifiée.
-- **P7** (avant 2.12) : **analyse d'interconnexion** du dépôt vers le SI au regard de l'II 901 ; la
+- **P7** (avant 2.15) : **analyse d'interconnexion** du dépôt vers le SI au regard de l'II 901 ; la
   fonction peut être interdite par l'AH pour un SI DR relié à un niveau inférieur.
 - **P8** (2.2 ou 2.4) : facteur matériel des administrateurs (FIDO2 / carte à puce) explicitement inscrit.
 - **P9** (option) : multi-moteurs d'analyse ou justification écrite de l'antivirus unique.
@@ -183,7 +183,7 @@ relèvent du périmètre du SI DR qui les héberge (D1).
    identifiante) ?
 6. TPM **matériel** et éventuel **HSM** : quel matériel cible pour 2.4 ? Cartes à puce ou FIDO2 pour les
    administrateurs ?
-7. Le **dépôt vers le SI** (2.12) et le **contrôle des postes** (3.0) restent-ils prioritaires s'ils
+7. Le **dépôt vers le SI** (2.15) et le **contrôle des postes** (3.0) restent-ils prioritaires s'ils
    rendent l'homologation DR plus difficile ?
 8. Acceptez-vous l'ajout d'une version ou d'une étape **E1-bis** (grilles BP-028/PA-022/R2 détaillées,
    registre, MCS) avant 2.4 ?

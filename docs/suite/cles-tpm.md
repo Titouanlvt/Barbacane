@@ -44,7 +44,7 @@ Choix pris par Claude, à valider : `decisions.md`, entrée du 01/12/2026 (v2.4.
 
 **Limite** : passerelle et Console tournent sous le même compte (`barbacane-svc`). La séparation entre
 elles tient au montage d'une seule socket par conteneur ; un processus qui sortirait de son conteneur
-atteindrait aussi la socket « console ». Comptes distincts : version 2.8 (rôles séparés).
+atteindrait aussi la socket « console ». Comptes distincts : version 2.11 (rôles séparés).
 
 ## 2. TPM générique (tpm2-tools)
 

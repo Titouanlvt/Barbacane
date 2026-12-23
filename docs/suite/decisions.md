@@ -323,3 +323,12 @@ Pris sans l'utilisateur, selon la consigne « sécurité d'abord » ; détail : 
 - **Console système seulement** (root), sans bouton dans la Console ni double validation : l'opération
   arrête la Console et exige le support sur place. Tracée au journal d'audit.
 - **Plan de MCS** : délais de correction proposés dans [plan-mcs.md](plan-mcs.md).
+
+## 23/12/2026 — feuille de route révisée (décision de l'utilisateur)
+
+- **2.8.0** borne en charte v2 et 3D ; **2.9.0** création des ISO et installeur à boutons ; **2.10.0** premier
+  démarrage du serveur guidé, sauvegardes et réglages dans la Console.
+- Les versions suivantes gardent leur ordre et se décalent de trois : installation modulaire et rôles séparés
+  2.8 → 2.11, utilisateurs hybride 2.9 → 2.12, liste blanche 2.10 → 2.13, quarantaine par la borne 2.11 → 2.14,
+  dépôt vers le SI 2.12 → 2.15, ergonomie et statistiques 2.13 → 2.16 ; 3.0.0 inchangée. Les entrées
+  antérieures de ce fichier et `point-serveur-2026-11-21.md` gardent les anciens numéros.

@@ -144,7 +144,7 @@ Preuve : `tests/serveur/migration-v260.sh` (vrais binaires 2.4.0 et 2.6.0 sur le
 |---|---|---|
 | Vol de la base des comptes ou de la liste | empreintes poivrées : sans le poivre des bornes (dérivé du TPM), aucune attaque hors ligne | — |
 | Vol d'une borne en ligne | disque chiffré (2.5.0) ; cache limité à 32 empreintes valables 7 jours | **le poivre des bornes est sur la borne** (sans quoi elle ne pourrait pas vérifier hors liaison) : un attaquant qui lit le disque peut essayer les 10⁶ PIN (Argon2id 64 Mio : quelques dizaines d'heures-cœur). **Procédure** : à la perte d'une borne, faire changer les PIN de tous les comptes du cache (`decisions.md`) |
-| Agent compromis (réseau) | l'agent ne voit jamais de PIN ; admind revalide le cache et refuse un cache plus ancien | un agent compromis pourrait déposer un faux cache ; il faut en plus la présence physique à la borne ; signature du cache par le serveur : à étudier (2.8, rôles séparés) |
+| Agent compromis (réseau) | l'agent ne voit jamais de PIN ; admind revalide le cache et refuse un cache plus ancien | un agent compromis pourrait déposer un faux cache ; il faut en plus la présence physique à la borne ; signature du cache par le serveur : à étudier (2.11, rôles séparés) |
 | Administrateur révoqué | retiré au battement suivant (≈ 1 min) | borne déconnectée : jusqu'à 7 jours |
 | Essais de PIN sur la borne | verrou par administrateur (5) et global (10), progressifs, persistants | — |
 | Rejeu d'événement | identifiant unique, retenu côté serveur (20 000 derniers) | — |
