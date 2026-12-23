@@ -24,7 +24,8 @@ lignes_console() { lisible "$W/demarrage.log" | wc -l; }
 attendre_console() { # MOTIF DÉLAI_S LIGNE_DE_DÉPART → 0 si le motif paraît après cette ligne
     local _
     for _ in $(seq "$2"); do
-        lisible "$W/demarrage.log" | tail -n +"$(($3 + 1))" | grep -qiE "$1" && return 0
+        # Pas de grep -q : il ferme le tube au premier résultat, et pipefail y voit un échec (SIGPIPE).
+        lisible "$W/demarrage.log" | tail -n +"$(($3 + 1))" | grep -iE "$1" > /dev/null && return 0
         sleep 1
     done
     return 1

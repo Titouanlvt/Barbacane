@@ -83,7 +83,7 @@ PIDS+=($!)
 lisible() { sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' "$W/console.log" | tr -d '\r'; }
 serie() { printf '%s\r' "$1" | socat - "UNIX-CONNECT:$W/serie.sock" >/dev/null 2>&1 || true; }
 attendre() { # MOTIF DÉLAI LIGNE
-    local _; for _ in $(seq "$2"); do lisible | tail -n +"$(($3 + 1))" | grep -qiE "$1" && return 0; sleep 1; done; return 1
+    local _; for _ in $(seq "$2"); do lisible | tail -n +"$(($3 + 1))" | grep -iE "$1" > /dev/null && return 0; sleep 1; done; return 1
 }
 n=0
 attendre 'login:' 300 0 || { echec "live : pas d'invite de connexion"; lisible | tail -20; exit 1; }
