@@ -469,7 +469,7 @@ if test_actif captures; then
             voir "Résultat de l'analyse" 2 && break
         done
         attendre "Résultat de l'analyse" 3600
-        cliquer "Blanchir la clé" || "${B[@]}" xy 1085 680
+        cliquer "Blanchir la clé" || "${B[@]}" xy 336 680
         attendre "Maintenir pour effacer" 30 "$D/06-blanchir-confirmation.png"
         cliquer "Annuler"; debrancher usb1; attendre "à analyser" 120
         ouvrir "Administration" "Saisissez le PIN"; c 11-admin-pin
