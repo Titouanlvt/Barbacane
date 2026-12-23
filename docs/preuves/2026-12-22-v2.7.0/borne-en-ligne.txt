@@ -1,0 +1,253 @@
+== service des clés d'essai (moteur « fichiers », mode test) et passerelle de test
+== jeton (registre) et ISO personnalisée (remaster) : aucune saisie sur la borne
+== 0. installation SANS TPM : doit être refusée
+qemu-system-x86_64: terminating on signal 15 from pid 78830 (bash)
+OK : installation SANS TPM refusée : « REFUS : aucun TPM 2.0 (/dev/tpmrm0) : la borne en ligne exige un TPM (D9, disque chiffré déverrouillé par le TPM) »
+== 1. installation (sans carte réseau), TPM logiciel swtpm
+OK : installation : disque scellé au TPM (PCR 7), phrase d'installation effacée
+== 2. premier démarrage : TPM seul, enrôlement, clé de secours déposée
+OK : borne enrôlée (bf9579d1-5257-4e56-a468-3bc667fa0e36), disque déverrouillé par le TPM (elle a démarré sans saisie)
+OK : clé de secours déposée, chiffrée pour le serveur (LUKS f13d674e-3d0b-4d68-b556-5815997bfc3d clé serveur 7f033d7df66f12b8)
+OK : aucune demande de phrase au démarrage : déverrouillage par le TPM seul
+OK : dépôt inscrit au journal d'audit du serveur
+== 3. clé de secours remise par le service des clés (socket « console ») ; disque inspecté
+OK : clé de secours déchiffrée par le service des clés (format systemd)
+OK : aucune copie en clair de la clé de secours dans le registre, l'audit ni le journal de la passerelle
+OK : LUKS2, aes-xts-plain64, 512 bits
+OK : jeton systemd-tpm2 lié au PCR 7 ("tpm2-pcrs":[7])
+OK : jeton de clé de secours (systemd-recovery)
+OK : 2 emplacements de clé seulement (TPM + secours) : phrase d'installation effacée
+OK : la clé de secours ouvre le disque
+OK : aucune copie en clair de la clé de secours sur le disque de la borne
+OK : crypttab : déverrouillage par le TPM
+OK : swap à clé éphémère configurée (PERIPHERIQUE=/dev/mapper/barbacane-swap)
+== 3 bis. borne en ligne : sorties réseau, rapport de passage, PIN nominatifs
+{"borne":"bf9579d1-5257-4e56-a468-3bc667fa0e36","id":"b2b11bce-726b-4038-9408-f3816ba5b2db","partie":1,"parties":1,"verdict":"menace","support":"2a3581fc80faff932fca8d2b83370c9c1023e102483b3eb425c29613199c59d8","horodatage":1797988799,"recu_le":1797988851,"fichiers":2,"menaces":1,"refuses":0}
+OK : rapport de passage b2b11bce-726b-4038-9408-f3816ba5b2db reçu par le serveur
+OK : aucun nom de fichier ni nom de menace côté serveur
+== PIN nominatifs (v2.6.0)
+OK : transition : connexion par le PIN partagé rapportée au serveur (« pin-partage »)
+publication : alice, bob (version 1)
+publication : bob révoqué (version 2)
+OK : journal d'audit du serveur : "administrateur":"pin-partage","action":"pin_partage_retire","resultat":"reussite"
+OK : journal d'audit du serveur : "administrateur":"alice","action":"connexion","resultat":"echec"
+OK : journal d'audit du serveur : "administrateur":"alice","action":"connexion","resultat":"reussite"
+OK : journal d'audit du serveur : "administrateur":"alice","action":"set_preferences","resultat":"reussite"
+OK : journal d'audit du serveur : "administrateur":"alice","action":"logout","resultat":"reussite"
+OK : journal d'audit du serveur : "administrateur":"bob","action":"connexion","resultat":"reussite"
+OK : journal d'audit du serveur : "administrateur":"inconnu","action":"connexion","resultat":"echec"
+OK : journal d'audit du serveur : "administrateur":"alice","action":"connexion_verrouillee","resultat":"echec"
+OK : aucun PIN en clair côté serveur (registre, journal)
+OK : aucun « Failed to activate swap » au démarrage
+Wed Dec 23 01:26:31 AM UTC 2026
+active
+active
+active
+lo               UNKNOWN        127.0.0.1/8 
+ens3             UP             10.0.2.15/24 metric 1024 
+table inet barbacane {
+	chain input {
+		type filter hook input priority filter; policy drop;
+		iif "lo" accept
+		ip saddr 10.0.2.2 tcp sport { 43217, 43218 } ct state established accept
+		udp sport 67 udp dport 68 ct state established accept
+	}
+
+	chain forward {
+		type filter hook forward priority filter; policy drop;
+	}
+
+	chain output {
+		type filter hook output priority filter; policy drop;
+		oif "lo" accept
+		ip daddr 10.0.2.2 tcp dport { 43217, 43218 } meta skuid 106 ct state { established, new } accept
+		udp sport 68 udp dport 67 meta skuid 998 accept
+	}
+}
+State Recv-Q Send-Q Local Address:Port Peer Address:PortProcess
+{
+  "mode": "connectee",
+  "empreinte": null,
+  "derniere_liaison": 1797989151,
+  "ecart_horloge_s": -1,
+  "horloge_derivee": false,
+  "certificat_expire_le": 1805764676,
+  "rapports_en_attente": 0,
+  "file_pleine": false,
+  "message": "liaison avec le serveur établie",
+  "mise_a_jour": null
+}total 24
+-rw------- 1 barbacane-agent barbacane-agent 2030 Dec 23 02:18 chaine.pem
+-rw------- 1 barbacane-agent barbacane-agent  241 Dec 23 02:17 cle.pem
+-rw------- 1 barbacane-agent barbacane-agent  317 Dec 23 02:23 pins-administrateurs.json
+-rw------- 1 barbacane-agent barbacane-agent  143 Dec 23 02:18 politique.json
+-rw------- 1 barbacane-agent barbacane-agent  129 Dec 23 02:19 secours-depose
+-rw------- 1 barbacane-agent barbacane-agent  563 Dec 23 02:18 secours.json
+IPAddressAllow=10.0.2.2/32
+IPAddressDeny=0.0.0.0/0 ::/0
+CapabilityBoundingSet=
+User=barbacane-agent
+SORTIE root vers 10.0.2.2/22 : bloquée
+SORTIE root vers 10.0.2.2/43217 : bloquée
+SORTIE root vers 10.0.2.3/53 : bloquée
+Dec 23 02:19:49 barbacane systemd[1]: Started barbacane-agent.service - Barbacane : agent de la borne en ligne (seul accès réseau, vers le seul serveur).
+Dec 23 02:19:49 barbacane barbacane-agent[993]: agent : serveur 10.0.2.2 (enrôlement 43218, service 43217), CA serveur épinglée 151e9e906b4b2b4b9823d363578bffcbb4a31fe6df8c48aca243d70a198fbeff
+Dec 23 02:20:50 barbacane barbacane-agent[993]: agent : 1 rapport(s) de passage transmis
+Dec 23 02:20:50 barbacane barbacane-agent[993]: agent : 2 événement(s) d'administration transmis
+Dec 23 02:21:50 barbacane barbacane-agent[993]: agent : cache des PIN d'administration version 1 (2 entrée(s))
+Dec 23 02:22:50 barbacane barbacane-agent[993]: agent : 8 événement(s) d'administration transmis
+Dec 23 02:23:50 barbacane barbacane-agent[993]: agent : cache des PIN d'administration version 2 (1 entrée(s))
+Dec 23 02:24:51 barbacane barbacane-agent[993]: agent : 7 événement(s) d'administration transmis
+{"ok":true,"parties":1}
+total 36
+-rw------- 1 barbacane-agent root             155 Dec 23 02:19 admin-000000000001797988794780867627-0ef74a1e-e8e5-429c-b830-9719d414949e.json
+-rw------- 1 barbacane-agent root             152 Dec 23 02:19 admin-000000000001797988794827227085-8fd312fc-c2a2-433c-a8fb-f3c3825c6965.json
+-rw------- 1 barbacane-agent barbacane-agent 2030 Dec 23 02:18 chaine.pem
+-rw------- 1 barbacane-agent barbacane-agent  241 Dec 23 02:17 cle.pem
+-rw------- 1 barbacane-agent root             428 Dec 23 02:19 passage-00000000001797988799-b2b11bce-726b-4038-9408-f3816ba5b2db-0001.json
+-rw------- 1 barbacane-agent barbacane-agent  174 Dec 23 02:18 pins-administrateurs.json
+-rw------- 1 barbacane-agent barbacane-agent  143 Dec 23 02:18 politique.json
+-rw------- 1 barbacane-agent barbacane-agent  129 Dec 23 02:19 secours-depose
+-rw------- 1 barbacane-agent barbacane-agent  563 Dec 23 02:18 secours.json
+grep: /run/barbacane-agent/etat.json: No such file or directory
+RESULTAT transition OK
+RESULTAT partage_refuse OK
+RESULTAT alice OK
+RESULTAT bob OK
+RESULTAT revoque_refuse OK
+{"error":"identifiant ou PIN incorrect : identifiant verrouillé 15 min"}
+{"error":"identifiant verrouillé après trop d'échecs : réessayez dans 16 min"}
+RESULTAT verrouillage OK
+total 52
+-rw------- 1 barbacane-agent root             148 Dec 23 02:23 admin-000000000001797989031006070377-d500c290-d21c-4a01-896b-2657e5c3353d.json
+-rw------- 1 barbacane-agent root             146 Dec 23 02:23 admin-000000000001797989031173569159-c6e2bd56-41e7-4450-9fc7-2fc65496eac7.json
+-rw------- 1 barbacane-agent root             146 Dec 23 02:23 admin-000000000001797989031343060040-20cca7c6-7f0c-4f6a-bd4f-f501e9239641.json
+-rw------- 1 barbacane-agent root             146 Dec 23 02:23 admin-000000000001797989031508950285-fe8f1ba8-3463-4e30-801f-e09de336e42d.json
+-rw------- 1 barbacane-agent root             146 Dec 23 02:23 admin-000000000001797989031677350835-bed8c744-9494-4116-b7ad-804c58cd1044.json
+-rw------- 1 barbacane-agent root             146 Dec 23 02:23 admin-000000000001797989031840829369-cd588b47-d84e-4e65-baf9-d5a878f50c65.json
+-rw------- 1 barbacane-agent root             158 Dec 23 02:23 admin-000000000001797989031878466474-4881ebf9-db33-48da-9125-d0d76af4bf48.json
+-rw------- 1 barbacane-agent barbacane-agent 2030 Dec 23 02:18 chaine.pem
+-rw------- 1 barbacane-agent barbacane-agent  241 Dec 23 02:17 cle.pem
+-rw------- 1 barbacane-agent barbacane-agent  317 Dec 23 02:23 pins-administrateurs.json
+-rw------- 1 barbacane-agent barbacane-agent  143 Dec 23 02:18 politique.json
+-rw------- 1 barbacane-agent barbacane-agent  129 Dec 23 02:19 secours-depose
+-rw------- 1 barbacane-agent barbacane-agent  563 Dec 23 02:18 secours.json
+FIN-ADMIN
+OK : borne : transition
+OK : borne : partage_refuse
+OK : borne : alice
+OK : borne : bob
+OK : borne : revoque_refuse
+OK : borne : verrouillage
+OK : aucun PIN en clair sur la borne (état d'admind, dossier de l'agent)
+OK : agent connecté (etat.json)
+OK : sortie root vers 10.0.2.2/22 bloquée
+OK : sortie root vers 10.0.2.2/43217 bloquée
+OK : sortie root vers 10.0.2.3/53 bloquée
+OK : service restreint à 10.0.2.2/32
+OK : clé de la borne 0600
+OK : interface démarrée (2)
+== 4. démarrage par le TPM : refus après modification du PCR 7, espace de travail (S-08)
+  │ DEMARRAGE 1
+  │ LUKS /dev/vda3
+  │ TPM_AVANT ouvre
+  │ ETAT_DISQUE {"chiffre":true,"tpm":true,"secours":true,"luks":"f13d674e-3d0b-4d68-b556-5815997bfc3d","le":1797989218}
+  │ PCR7 modifié
+  │ TPM_PCR7_MODIFIE refuse
+  │ PENDANT_SESSION_FICHIER present
+  │ IMAGE_EN_CLAIR 0
+  │ FIN_SESSION {"ok":true,"message":"Espace de travail recréé."}
+  │ APRES_SESSION_FICHIER absent
+  │ DISQUE_EN_CLAIR 0
+  │ SWAP_BRUTE_EN_CLAIR 0
+  │ SWAP /dev/dm-3   type: PLAIN  cipher: aes-xts-plain64  keysize: 512 bits 
+  │ SWAP_ETAT chiffrée
+  │ AGENT chaine.pem cle.pem pins-administrateurs.json politique.json secours-depose secours.json 
+  │ Dec 23 02:26:57 barbacane systemd[1]: Starting barbacane-disque.service - Barbacane : état du disque chiffré (TPM, clé de secours) pour l'administration...
+  │ Dec 23 02:26:58 barbacane barbacane-disque[1071]: {"chiffre":true,"tpm":true,"secours":true,"luks":"f13d674e-3d0b-4d68-b556-5815997bfc3d","le":1797989218}
+  │ Dec 23 02:26:58 barbacane systemd[1]: Finished barbacane-disque.service - Barbacane : état du disque chiffré (TPM, clé de secours) pour l'administration.
+OK : le TPM ouvre le disque dans l'état de démarrage attendu
+OK : PCR 7 modifié : le TPM REFUSE d'ouvrir le disque
+OK : état du disque pour l'administration : chiffré, TPM, clé de secours
+OK : fichier sain de session présent dans l'espace de travail mais illisible sur son support (chiffré)
+OK : fin de session : fichier sain disparu, introuvable en clair sur le disque et la swap
+OK : swap active, dm-crypt à clé éphémère (PLAIN, 512 bits)
+== 5. AUTRE TPM (carte mère remplacée) : clé de secours demandée, saisie, puis rescellement
+tests/iso/qemu-chiffrement.sh: line 120: /travail/v270b-banc/c1/demarrage-3.log: No such file or directory
+OK : autre TPM : disque NON déverrouillé, clé de secours demandée sur la console
+  │ DEMARRAGE 2
+  │ LUKS /dev/vda3
+  │ TPM_AVANT refuse
+  │ ETAT_DISQUE {"chiffre":true,"tpm":false,"secours":true,"luks":"f13d674e-3d0b-4d68-b556-5815997bfc3d","le":1797989439}
+  │ PCR7 modifié
+  │ TPM_PCR7_MODIFIE refuse
+  │ PENDANT_SESSION_FICHIER present
+  │ IMAGE_EN_CLAIR 0
+  │ FIN_SESSION {"ok":true,"message":"Espace de travail recréé."}
+  │ APRES_SESSION_FICHIER absent
+  │ DISQUE_EN_CLAIR 0
+  │ SWAP_BRUTE_EN_CLAIR 0
+  │ SWAP /dev/dm-3   type: PLAIN  cipher: aes-xts-plain64  keysize: 512 bits 
+  │ SWAP_ETAT chiffrée
+  │ AGENT chaine.pem cle.pem pins-administrateurs.json politique.json secours-depose secours.json 
+  │ Dec 23 02:30:38 barbacane systemd[1]: Starting barbacane-disque.service - Barbacane : état du disque chiffré (TPM, clé de secours) pour l'administration...
+  │ Dec 23 02:30:39 barbacane barbacane-disque[1123]: ATTENTION : le TPM n'ouvre plus le disque dans l'état de démarrage actuel (démarré par la clé de secours ?) : re-sceller au TPM
+  │ Dec 23 02:30:39 barbacane barbacane-disque[1044]: barbacane-disque : ATTENTION : le TPM n'ouvre plus le disque dans l'état de démarrage actuel (démarré par la clé de secours ?) : re-sceller au TPM
+  │ Dec 23 02:30:39 barbacane barbacane-disque[1124]: {"chiffre":true,"tpm":false,"secours":true,"luks":"f13d674e-3d0b-4d68-b556-5815997bfc3d","le":1797989439}
+  │ Dec 23 02:30:39 barbacane systemd[1]: Finished barbacane-disque.service - Barbacane : état du disque chiffré (TPM, clé de secours) pour l'administration.
+OK : démarrée avec la clé de secours
+OK : état du disque : le TPM n'ouvre plus le disque (rescellement demandé à l'administration)
+tests/iso/qemu-chiffrement.sh: line 120: /travail/v270b-banc/c1/demarrage-4.log: No such file or directory
+OK : l'ancienne clé de secours (saisie) n'ouvre plus le disque
+OK : la nouvelle clé de secours (remise par le serveur) ouvre le disque
+  │ DEMARRAGE 3
+  │ LUKS /dev/vda3
+  │ TPM_AVANT refuse
+  │ ETAT_DISQUE {"chiffre":true,"tpm":false,"secours":true,"luks":"f13d674e-3d0b-4d68-b556-5815997bfc3d","le":1797989661}
+  │ barbacane-disque : disque f13d674e-3d0b-4d68-b556-5815997bfc3d de nouveau scellé au TPM (PCR 7) ; nouvelle clé de secours demandée
+  │ RESCELLE oui
+  │ TPM_APRES_RESCELLEMENT ouvre
+  │ NOUVEAU_DEPOT oui
+  │ PCR7 modifié
+  │ TPM_PCR7_MODIFIE refuse
+  │ PENDANT_SESSION_FICHIER present
+  │ IMAGE_EN_CLAIR 0
+  │ FIN_SESSION {"ok":true,"message":"Espace de travail recréé."}
+  │ APRES_SESSION_FICHIER absent
+  │ DISQUE_EN_CLAIR 0
+  │ SWAP_BRUTE_EN_CLAIR 0
+  │ SWAP /dev/dm-3   type: PLAIN  cipher: aes-xts-plain64  keysize: 512 bits 
+  │ SWAP_ETAT chiffrée
+  │ AGENT chaine.pem cle.pem pins-administrateurs.json politique.json secours-depose secours.json 
+  │ Dec 23 02:34:21 barbacane barbacane-disque[1086]: ATTENTION : le TPM n'ouvre plus le disque dans l'état de démarrage actuel (démarré par la clé de secours ?) : re-sceller au TPM
+  │ Dec 23 02:34:21 barbacane barbacane-disque[999]: barbacane-disque : ATTENTION : le TPM n'ouvre plus le disque dans l'état de démarrage actuel (démarré par la clé de secours ?) : re-sceller au TPM
+  │ Dec 23 02:34:21 barbacane barbacane-disque[1087]: {"chiffre":true,"tpm":false,"secours":true,"luks":"f13d674e-3d0b-4d68-b556-5815997bfc3d","le":1797989661}
+  │ Dec 23 02:34:21 barbacane systemd[1]: Finished barbacane-disque.service - Barbacane : état du disque chiffré (TPM, clé de secours) pour l'administration.
+  │ Dec 23 02:35:21 barbacane systemd[1]: Starting barbacane-secours.service - Barbacane : création et chiffrement de la clé de secours du disque (root, sans réseau)...
+  │ Dec 23 02:35:22 barbacane barbacane-secours[1434]: barbacane-secours : clé de secours créée pour le disque f13d674e-3d0b-4d68-b556-5815997bfc3d, chiffrée pour le serveur, remise à l'agent
+  │ Dec 23 02:35:22 barbacane systemd[1]: barbacane-secours.service: Deactivated successfully.
+  │ Dec 23 02:35:22 barbacane systemd[1]: Finished barbacane-secours.service - Barbacane : création et chiffrement de la clé de secours du disque (root, sans réseau).
+OK : rescellement avec la clé de secours : le nouveau TPM ouvre le disque
+OK : nouvelle clé de secours créée et déposée après le rescellement (la clé saisie a été vue)
+OK : après rescellement : démarrage par le TPM seul
+  │ DEMARRAGE 4
+  │ LUKS /dev/vda3
+  │ TPM_AVANT ouvre
+  │ ETAT_DISQUE {"chiffre":true,"tpm":true,"secours":true,"luks":"f13d674e-3d0b-4d68-b556-5815997bfc3d","le":1797989844}
+  │ PCR7 modifié
+  │ TPM_PCR7_MODIFIE refuse
+  │ PENDANT_SESSION_FICHIER present
+  │ IMAGE_EN_CLAIR 0
+  │ FIN_SESSION {"ok":true,"message":"Espace de travail recréé."}
+  │ APRES_SESSION_FICHIER absent
+  │ DISQUE_EN_CLAIR 0
+  │ SWAP_BRUTE_EN_CLAIR 0
+  │ SWAP /dev/dm-3   type: PLAIN  cipher: aes-xts-plain64  keysize: 512 bits 
+  │ SWAP_ETAT chiffrée
+  │ AGENT chaine.pem cle.pem pins-administrateurs.json politique.json secours-depose secours.json 
+  │ Dec 23 02:37:23 barbacane systemd[1]: Starting barbacane-disque.service - Barbacane : état du disque chiffré (TPM, clé de secours) pour l'administration...
+  │ Dec 23 02:37:24 barbacane barbacane-disque[1067]: {"chiffre":true,"tpm":true,"secours":true,"luks":"f13d674e-3d0b-4d68-b556-5815997bfc3d","le":1797989844}
+  │ Dec 23 02:37:24 barbacane systemd[1]: Finished barbacane-disque.service - Barbacane : état du disque chiffré (TPM, clé de secours) pour l'administration.
+OK : après rescellement : le TPM ouvre le disque
+TPM : logiciel (swtpm Corp.), banc de test uniquement
+CHIFFREMENT FIN 0 (58 OK)
