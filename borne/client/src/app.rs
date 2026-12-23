@@ -2122,7 +2122,11 @@ impl App {
                         .width(Length::Fixed(900.0)),
                 )
                 // Liste la plus courte : marges réduites, pour montrer au moins un refus en entier.
-                .padding(if hauteur_liste < 56.0 { [8, 16] } else { [16, 16] })
+                .padding(if hauteur_liste < 56.0 {
+                    [8, 16]
+                } else {
+                    [16, 16]
+                })
                 .style(style::carte),
             );
         }
