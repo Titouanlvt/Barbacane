@@ -822,7 +822,7 @@ fn comptes_double_validation_roles_et_certificats() {
         &[("csrf", &s1), ("demande", &dem)],
     );
     assert_eq!(r.statut, 200, "{}", r.texte());
-    assert!(r.texte().contains("2 borne(s)"));
+    assert!(r.texte().contains("2 bornes révoquées"));
     assert!(
         adm.stockage
             .lire()

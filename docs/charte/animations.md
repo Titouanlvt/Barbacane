@@ -140,6 +140,13 @@ Logiciel : trois rectangles qui changent de couleur, ≈ 14 × 80 px redessinés
 - **Changement d'écran** : l'ancien contenu sort de 24 px vers la gauche, le nouveau arrive de 24 px à droite, 300 ms, sans fondu.
 - **Boutons, touches** : voir Bouton et Clavier.
 
-## Animations v1 déjà en place
+## Dans la borne (2.8.0)
 
-Les composants AnimationAnalyse et AnimationBorne (v1) décrivent ce que `anim.rs` et `dessin.rs` font aujourd'hui (formes SVG plates). La v2 garde leurs courbes et leurs durées et remplace progressivement les calques SVG par les séquences 3D.
+`dessin.rs` joue les huit scènes, plus trois que la maquette ne décrit pas : la **copie** (les fichiers sains descendent dans la clé de sortie, un toutes les 600 ms), le **retrait** (la herse retombe, retour à l'accueil) et la **lecture d'un disque** (le disque tourne, la tête va et vient). Différences avec les fiches ci-dessus, voulues :
+
+- **Gravure** : l'anneau gravé est fait de pistes sombres opaques, pas d'un disque translucide (rendu faux dans tiny-skia).
+- **Analyse** : les lignes de fichiers sont rognées une à une au bord de la fenêtre ; le découpage d'iced ne s'applique ni aux images ni aux SVG.
+- **Boutons** : à l'appui, la face s'assombrit ; le bloc ne descend pas de 3 px (iced redessinerait la zone sans rien apporter à la souris).
+- **Veille** : l'emblème s'arrête de face au repos ; il ne reprend qu'à une action.
+
+Contrôle visuel de toutes les scènes d'un coup : `BARBACANE_GALERIE=1` (construction de développement `x11` seulement).

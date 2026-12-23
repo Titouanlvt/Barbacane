@@ -19,7 +19,7 @@
 #                 clé de sortie enrôlée) au lieu d'être installée ; « installation » est alors sautée.
 #                 Peut être la clé de sortie : l'ISO y est écrite avant l'enrôlement, puis effacée.
 #   SERIE_SOURCE  clé inconnue à analyser, puis à blanchir
-#   SERIE_SORTIE  clé de destination enrôlée (export des journaux aussi)
+#   SERIE_SORTIE  clé de sortie enrôlée (export des journaux aussi)
 # MAJ : dossier de paquets préparés par tests/proxmox/paquets-maj.sh (valide, mauvaise signature,
 #       version plus ancienne) ; sans lui, les tests de mise à jour sont « NON TESTÉ ».
 # Écran d'accueil reconnu par « à analyser » (« Insérez la clé [ou le disque] à analyser »).
@@ -411,9 +411,9 @@ if test_actif pin; then
     quitter_admin
 fi
 
-# === enrolement : clé de destination enrôlée, mode activé ================================
+# === enrolement : clé de sortie enrôlée, mode activé ================================
 if test_actif enrolement; then
-    debut enrolement "enrôlement de la clé de destination $SERIE_SORTIE"
+    debut enrolement "enrôlement de la clé de sortie $SERIE_SORTIE"
     admin; cliquer "Clés de sortie enrôlées"
     brancher usb1 "$SERIE_SORTIE"; attendre "Enrôler" 60 "$D/01-cle-branchee.png"
     # Preuves exactes : la clé apparaît dans la liste (bouton « Retirer ») et le texte « ACTIVÉ (seules
@@ -453,9 +453,9 @@ if test_actif captures; then
             voir "Résultat de l'analyse" 2 && break
         done
         attendre "Résultat de l'analyse" 3600 "$D/05-resultat.png"
-        cliquer "Copier vers une clé connue"
+        cliquer "Copier vers une clé de sortie"
         brancher usb2 "$SERIE_AUTRE"; voir "pas enrôlée" 60 && c 07-cle-non-enrolee; debrancher usb2
-        brancher usb2 "$SERIE_SORTIE"; attendre "Clé de destination" 60 "$D/08-cle-destination.png"
+        brancher usb2 "$SERIE_SORTIE"; attendre "Clé de sortie détectée" 60 "$D/08-cle-destination.png"
         # Thème Nuit : texte foncé sur rouge vif, mal lu par l'OCR ; même mise en page qu'en Jour (bouton à
         # y = 684 depuis la ligne « Format de la clé » de la v2.1.0 ; 638 tombait entre deux blocs).
         cliquer "Effacer cette clé" || "${B[@]}" xy 755 684
@@ -495,14 +495,14 @@ if test_actif transfert; then
     lire 02-resultat-analyse >/dev/null
     si grep -qi 'menace' "$D/02-resultat-analyse.txt" -- "écran : menaces détectées" "écran : aucune menace affichée"
     formater "$SERIE_AUTRE" "" AUTRE; echo "témoin non enrôlée" > "$T/m/TEMOIN-AUTRE.txt"; demonter "$D/non-enrolee-avant.sha256"
-    cliquer "Copier vers une clé connue"
+    cliquer "Copier vers une clé de sortie"
     brancher usb2 "$SERIE_AUTRE"
     si voir "pas enrôlée" 60 "$D/03-cle-non-enrolee-refusee.png" -- "clé non enrôlée refusée en sortie" "clé non enrôlée : refus non affiché"
     capture 03-cle-non-enrolee-ecran; lire 03-cle-non-enrolee-ecran >/dev/null
     debrancher usb2
     monter_ro "$SERIE_AUTRE"; liste_sha "$T/m" > "$D/non-enrolee-apres.sha256"; umount "$T/m"
     si cmp -s "$D/non-enrolee-avant.sha256" "$D/non-enrolee-apres.sha256" -- "clé non enrôlée intacte (rien n'y a été écrit)" "la borne a écrit sur la clé non enrôlée"
-    brancher usb2 "$SERIE_SORTIE"; attendre "Clé de destination" 60 "$D/04-cle-destination.png"
+    brancher usb2 "$SERIE_SORTIE"; attendre "Clé de sortie détectée" 60 "$D/04-cle-destination.png"
     cliquer "Effacer cette clé"
     attendre "Vous pouvez retirer les clés" 3600 "$D/05-termine.png"
     debrancher usb2; debrancher usb1
@@ -670,9 +670,9 @@ if test_actif reel; then
         if [ "$npieges" -gt 0 ]; then
             si grep -qiE 'menace|écarté' "$D/02-resultat-analyse.txt" -- "verdict : menace ou écarté affiché ($npieges fichier(s) piégé(s) sur la clé)" "aucune menace affichée"
         fi
-        cliquer "Copier vers une clé connue"
+        cliquer "Copier vers une clé de sortie"
         formater "$SERIE_SORTIE" "" DEST; umount "$T/m"
-        brancher usb2 "$SERIE_SORTIE"; attendre "Clé de destination" 90 "$D/03-cle-destination.png"
+        brancher usb2 "$SERIE_SORTIE"; attendre "Clé de sortie détectée" 90 "$D/03-cle-destination.png"
         cliquer "Effacer cette clé"
         if [ "$(premier "Une erreur est survenue" "Vous pouvez retirer" 14400)" != 2 ]; then
             capture 04-erreur; lire 04-erreur >/dev/null
@@ -750,7 +750,7 @@ if test_actif veille; then
     debut veille "écran de veille (10 min sans activité), réveil par un toucher"
     attendre "à analyser" 120 || true
     sleep 630; capture 01-veille; lire 01-veille >/dev/null
-    si grep -qi "touchez" "$D/01-veille.txt" -- "écran de veille affiché après 10 min (01-veille.png)" "écran de veille absent"
+    si grep -qi "cliquez" "$D/01-veille.txt" -- "écran de veille affiché après 10 min (01-veille.png)" "écran de veille absent"
     "${B[@]}" xy 640 400
     si voir "à analyser" 30 "$D/02-reveil.png" -- "réveil au toucher : accueil de nouveau affiché" "pas de réveil au toucher"
 fi
@@ -831,8 +831,8 @@ if test_actif grandes-iso; then
         capture 02-resultat; lire 02-resultat >/dev/null
         ok "Windows 11 (8,9 Go) : vérification de l'empreinte en $((SECONDS - t0)) s (le refus « Not enough space » de la v2.0.3 venait en 10 s)"
         si grep -q "officielle reconnue" "$D/02-resultat.txt" -- "écran : « Image officielle reconnue »" "image officielle non reconnue"
-        cliquer "Copier vers une clé connue"
-        brancher usb2 "$SERIE_SORTIE"; attendre "Clé de destination" 90 "$D/03-destination.png"; lire 03-destination >/dev/null
+        cliquer "Copier vers une clé de sortie"
+        brancher usb2 "$SERIE_SORTIE"; attendre "Clé de sortie détectée" 90 "$D/03-destination.png"; lire 03-destination >/dev/null
         si grep -q "exFAT" "$D/03-destination.txt" -- "choix du format affiché (exFAT par défaut)" "choix du format absent"
         t1=$SECONDS; cliquer "Effacer cette clé"
         if [ "$(premier "Une erreur est survenue" "Vous pouvez retirer" 10800)" = 2 ]; then
@@ -846,14 +846,14 @@ if test_actif grandes-iso; then
     sortie_vierge 16G
     brancher usb1 "$SERIE_SOURCE"; attendre "Clé détectée" 120; cliquer "Analyser"
     if [ "$(premier "Une erreur est survenue" "Résultat de l'analyse" 3600)" = 2 ]; then
-        cliquer "Copier vers une clé connue"
-        brancher usb2 "$SERIE_SORTIE"; attendre "Clé de destination" 90
+        cliquer "Copier vers une clé de sortie"
+        brancher usb2 "$SERIE_SORTIE"; attendre "Clé de sortie détectée" 90
         cliquer "FAT32"; sleep 2; cliquer "Effacer cette clé"
         si voir "pas les fichiers de plus" 60 "$D/05-fat32-refus.png" -- "FAT32 : fichier de plus de 4 Go refusé avant écriture, message clair" "FAT32 : pas de refus affiché"
         lire 05-fat32-refus >/dev/null
         debrancher usb2
         monter_ro "$SERIE_SORTIE"; si [ -f "$T/m/TEMOIN.txt" ] -- "FAT32 refusé : clé de sortie non modifiée (témoin présent)" "FAT32 refusé : la clé de sortie a été écrite"; umount "$T/m"
-        brancher usb2 "$SERIE_SORTIE"; attendre "Clé de destination" 90
+        brancher usb2 "$SERIE_SORTIE"; attendre "Clé de sortie détectée" 90
         cliquer "NTFS"; sleep 2; capture 06-ntfs-choisi; t1=$SECONDS; cliquer "Effacer cette clé"
         if [ "$(premier "Une erreur est survenue" "Vous pouvez retirer" 10800)" = 2 ]; then
             capture 07-termine; ok "copie en flux vers NTFS : $((SECONDS - t1)) s"
@@ -872,8 +872,8 @@ if test_actif grandes-iso; then
     lire 08-estimation >/dev/null
     if [ "$(premier "Une erreur est survenue" "Résultat de l'analyse" 7200)" = 2 ]; then
         capture 09-resultat; lire 09-resultat >/dev/null; ok "Debian 13 analysée intégralement en $((SECONDS - t0)) s"
-        cliquer "Copier vers une clé connue"
-        brancher usb2 "$SERIE_SORTIE"; attendre "Clé de destination" 90; cliquer "Effacer cette clé"
+        cliquer "Copier vers une clé de sortie"
+        brancher usb2 "$SERIE_SORTIE"; attendre "Clé de sortie détectée" 90; cliquer "Effacer cette clé"
         if [ "$(premier "Une erreur est survenue" "Vous pouvez retirer" 3600)" = 2 ]; then capture 10-termine
         else capture 10-erreur; ko "copie Debian en erreur"; fi
         debrancher usb2; debrancher usb1

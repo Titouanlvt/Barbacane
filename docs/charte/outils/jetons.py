@@ -7,7 +7,8 @@ Produit :
                                défaut, Nuit par [data-theme="nuit"] ou préférence système)
 et vérifie les contrastes WCAG des couples texte / fond déclarés plus bas (échec = code 1).
 
-Usage : python3 docs/charte/outils/jetons.py [--verifier]   (--verifier : n'écrit rien)
+Usage : python3 docs/charte/outils/jetons.py [--verifier]   (--verifier : n'écrit rien, échoue si les fichiers
+générés ne correspondent plus à tokens.json)
 """
 import json
 import pathlib
@@ -162,4 +163,9 @@ if __name__ == "__main__":
         (ICI / "web").mkdir(exist_ok=True)
         (ICI / "web" / "jetons.css").write_text(css(), encoding="utf-8")
         print("écrits : jetons.toml, web/jetons.css")
+    else:
+        for nom, attendu in (("jetons.toml", toml()), ("web/jetons.css", css())):
+            if (ICI / nom).read_text(encoding="utf-8") != attendu:
+                echecs.append(nom)
+                print(f"  ÉCHEC {nom} ne correspond plus à tokens.json : relancer jetons.py")
     sys.exit(1 if echecs else 0)

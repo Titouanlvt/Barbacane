@@ -75,6 +75,6 @@ iced ne dessine qu'**une ombre par conteneur** et **aucune ombre intérieure**. 
 | Tranche nette | conteneur plein de la couleur de tranche, même rayon, décalé de 4 px vers le bas, **derrière** | très faible |
 | Ombre diffuse | `Shadow { color, offset: Vector::new(0.0, 6.0), blur_radius: 10.0 }` sur le conteneur de la tranche | moyen (calcul par pixel) : voir les règles de coût |
 | Ombre intérieure (creusé) | dégradé de 3 arrêts : `ombre_interne` à 0, `surface_creuse` à `4 / hauteur`, `surface_creuse` à 1 | faible |
-| Enfoncé | translation de 3 px du bloc (`padding` haut + 3, bas − 3), tranche réduite à 1 px | nul |
+| Enfoncé | borne : face assombrie, sans déplacement (2.8.0) ; web : translation de 3 px, tranche réduite à 1 px | nul |
 
 Les couleurs translucides (`lumiere`, ombres) se calculent **une fois** par thème en couleur opaque mélangée sur leur fond (fonction `melange` de `style.rs`) : tiny-skia mélange plus vite une couleur opaque.

@@ -386,7 +386,13 @@ pub fn tableau(
             let alertes: Vec<&str> = l.alertes.iter().map(|a| libelle_alerte(*a)).collect();
             format!("{} : {}", l.nom, alertes.join(", "))
         })
-        .chain((demandes > 0).then(|| format!("{demandes} demande(s) d'enrôlement à examiner")))
+        .chain((demandes > 0).then(|| {
+            nombre(
+                demandes,
+                "demande d'enrôlement à examiner",
+                "demandes d'enrôlement à examiner",
+            )
+        }))
         .collect();
     if !a_traiter.is_empty() {
         c.b("<div class=\"b-avis b-avis--alerte\" role=\"status\"><span><b>À traiter :</b> ")
@@ -474,6 +480,12 @@ pub fn tableau(
     )
 }
 
+/// Nombre et nom accordés : « 0 demande », « 1 demande », « 4 demandes ».
+pub fn nombre(n: impl TryInto<u64>, un: &str, plusieurs: &str) -> String {
+    let n = n.try_into().unwrap_or(u64::MAX);
+    format!("{n} {}", if n < 2 { un } else { plusieurs })
+}
+
 // ───────────────────────────── Enrôlement ─────────────────────────────────────────────────────
 
 /// Jeton à afficher une seule fois : (texte, expiration, site).
@@ -525,7 +537,7 @@ pub fn enrolement(
         }
         c.b("</span></div><div class=\"b-formulaire__actions\"><button class=\"b-btn b-btn--principal\" type=\"submit\">Créer le jeton</button></div></form></div>");
     }
-    c.b("<div class=\"b-carte\"><h2>Procédure</h2><p>1. Créez un jeton pour le site de la borne. 2. Saisissez-le sur la borne : elle dépose sa demande et affiche une empreinte. 3. Examinez la demande ici et <b>retapez l'empreinte lue sur l'écran de la borne</b>. Elle n'est pas affichée sur cette page : une empreinte différente signale une demande qui ne vient pas de cette borne.</p></div></div>");
+    c.b("<div class=\"b-carte\"><h2>Procédure</h2><ol><li>Créez un jeton pour le site de la borne.</li><li>Saisissez-le sur la borne : elle dépose sa demande et affiche une empreinte.</li><li>Examinez la demande ici et <b>retapez l'empreinte lue sur l'écran de la borne</b>.</li></ol><p>L'empreinte n'est pas affichée sur cette page : une valeur différente signale une demande qui ne vient pas de cette borne.</p></div></div>");
     c.b("<h2>Demandes en attente</h2><div class=\"b-tableau-cadre\"><table class=\"b-tableau\"><thead><tr><th>Demande</th><th>Site</th><th>Déposée</th><th>Logiciel</th><th>Expire</th>");
     if ctx.admin() {
         c.b("<th>Action</th>");
@@ -985,11 +997,11 @@ pub fn verification(ctx: &Contexte, resultat: Result<Bilan, String>) -> String {
                 &mut c,
                 "b-avis--sain",
                 &format!(
-                    "Chaîne intègre : {} enregistrements (n° {} à {}) dans {} fichier(s), {} points de contrôle signés valides.",
+                    "Chaîne intègre : {} enregistrements (n° {} à {}) dans {}, {} points de contrôle signés valides.",
                     b.enregistrements,
                     b.premier,
                     b.dernier,
-                    b.segments,
+                    nombre(b.segments, "fichier", "fichiers"),
                     b.points.len()
                 ),
             );
@@ -1008,8 +1020,12 @@ pub fn verification(ctx: &Contexte, resultat: Result<Bilan, String>) -> String {
                     &mut c,
                     "b-avis--alerte",
                     &format!(
-                        "{} enregistrement(s) postérieur(s) au dernier point de contrôle : leur troncature ne serait pas détectable avant le prochain scellement.",
-                        b.non_scelles
+                        "{} au dernier point de contrôle : une troncature à cet endroit ne serait pas détectable avant le prochain scellement.",
+                        nombre(
+                            b.non_scelles,
+                            "enregistrement postérieur",
+                            "enregistrements postérieurs"
+                        )
                     ),
                 );
             }

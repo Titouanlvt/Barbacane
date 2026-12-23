@@ -67,16 +67,16 @@ pub fn alertes(actif: Option<&Actif>, etat: Option<&Etat>, t: u64) -> Vec<String
             ));
         } else if e.etat == "injoignable" {
             v.push(format!(
-                "Collecteur Syslog injoignable depuis le {} ({} événement(s) en attente) : {}",
+                "Collecteur Syslog injoignable depuis le {} ({} en attente) : {}",
                 date_utc(e.depuis),
-                e.en_attente,
+                crate::pages::nombre(e.en_attente, "événement", "événements"),
                 e.derniere_erreur.as_deref().unwrap_or("erreur inconnue")
             ));
         }
         if e.pertes > 0 {
             v.push(format!(
-                "{} événement(s) purgé(s) par la conservation avant d'avoir été remis au collecteur (inscrit au journal).",
-                e.pertes
+                "{} par la conservation avant remise au collecteur (inscrit au journal).",
+                crate::pages::nombre(e.pertes, "événement purgé", "événements purgés")
             ));
         }
         if e.maj_le + 300 < t {
@@ -176,8 +176,8 @@ pub fn page(ctx: &Contexte, v: &Vue) -> String {
         &mut c,
         "Journal d'audit",
         &format!(
-            "{} segment(s) rangé(s){}",
-            v.segments,
+            "{}{}",
+            crate::pages::nombre(v.segments, "segment rangé", "segments rangés"),
             v.plus_ancien
                 .map(|p| format!(", plus ancien enregistrement du {}", date_utc(p)))
                 .unwrap_or_default()

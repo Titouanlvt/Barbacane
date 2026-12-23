@@ -18,5 +18,5 @@ Fichiers : `3d/<séquence>-<jour|nuit>.png` et `3d/sequences.json` (côté, nomb
 Règles :
 - Une seule lumière, la même que celle des ombres de l'interface (en haut à gauche) : objets et boutons semblent posés dans la même pièce.
 - La herse reste en laiton, même sur une menace : la couleur d'état est portée par le panneau, pas par l'emblème (règle du logo v1).
-- La clé de destination est en laiton, la clé à analyser en pierre : on distingue la clé de confiance avant même de lire.
+- La clé de sortie est en laiton, la clé à analyser en pierre : on distingue la clé de confiance avant même de lire.
 - Pas de rotation continue de l'emblème hors de la veille : l'objet décoratif ne doit pas concurrencer le verdict.

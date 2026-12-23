@@ -21,6 +21,7 @@ lancer() { local n=$1; shift; ( timeout "${DELAI:-90m}" bash -c "$*" ) > "$J/$n.
 # shellcheck disable=SC2016  # développé par le bash -c de lancer
 lancer shellcheck '${SHELLCHECK:-shellcheck} systeme/*.sh systeme/iso/*.sh systeme/kit/*.sh systeme/secours/barbacane-* systeme/travail/barbacane-* tests/*.sh tests/*/*.sh borne/update/barbacane-update-*'
 lancer fmt 'cargo fmt --all --check'
+lancer charte 'python3 docs/charte/outils/jetons.py --verifier'
 lancer audit 'command -v cargo-audit >/dev/null || cargo install -q --locked cargo-audit; cargo audit'
 [ "${GARDE_FOU:-0}" = 1 ] && lancer garde-fou 'sudo tests/garde-fou/scripts.sh'
 lancer atelier 'sudo tests/atelier/menu.sh'   # tmux dialog minisign xorriso

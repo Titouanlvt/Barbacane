@@ -1,4 +1,4 @@
-# Avancement — Barbacane (état au 23/12/2026 : v1.0.0 à v2.7.0 publiées)
+# Avancement — Barbacane (état au 23/12/2026 : v1.0.0 à v2.8.0 publiées)
 
 ## Versions publiées
 - **v1.0.0** (19/11/2026) : borne hors ligne — [notes](docs/notes-de-version/v1.0.0.md),
@@ -10,14 +10,14 @@
   Console — [notes](docs/notes-de-version/v2.0.1.md), [labo Proxmox](docs/preuves/2026-11-21-labo-proxmox/README.md).
 - **v2.0.2** (21/11), **v2.0.3** (22/11), **v2.1.0** (22/11), **v2.2.0** (22/11), **v2.3.0** (23/11),
   **v2.4.0** (01/12), **v2.5.0** (08/12, sur 3a1d2bd), **v2.5.1** (08/12, sur 1c76adb),
-  **v2.6.0** (22/12), **v2.7.0** (23/12) : détail
+  **v2.6.0** (22/12), **v2.7.0** (23/12), **v2.8.0** (23/12) : détail
   ci-dessous, notes dans [docs/notes-de-version/](docs/notes-de-version/).
 - Vue d'ensemble FAIT/PRÉVU : [docs/suite/README.md](docs/suite/README.md).
 
 ## En cours
 - **Clé de signature de production** : à régler avant la première borne en service (aucune au 22/12).
-- **v2.8.0 borne en charte v2 et animations 3D** : point de départ sur la branche `borne-v2` (code 2.5.1, non
-  testé), images et essais du 20/11 sur `borne-charte-v2`.
+- **v2.9.0 création des ISO et installeur à boutons** : commence par l'inventaire des actions d'administration
+  (écran ou menu, et commande sans question pour une IA : règle du 23/12, `CLAUDE.md`).
 
 ## Chantiers clos
 Socle serveur et PKI de test, Liaison bornes (mTLS, enrôlement, battement), ISO serveur (LUKS2/TPM,
@@ -29,7 +29,7 @@ passage, Quarantaine optionnelle, CI locale (`lab/ci-locale-bu.sh BRANCHE`). Dé
 
 Une version = une seule famille de fonctions ; tests + non-régression 950 si la borne change + preuve labo Proxmox, publication, puis la suivante. Détail, décisions et architecture cible : [docs/suite/point-serveur-2026-11-21.md](docs/suite/point-serveur-2026-11-21.md).
 
-Sécurité d'abord ; porte de sortie de chaque version : revue de sécurité, CI, QEMU, 950, labo Proxmox, mise à jour depuis la précédente, retour arrière, doc. 2.0.1 fiabilité (USB ppoll, ISO serveur complète, banc QEMU, HTTPS, version) · 2.0.2 défauts du labo + noms · E1 étude de conformité (en parallèle, avant 2.4) · 2.1.0 grandes images ISO (Debian 13, Windows 11 : liste officielle ou analyse complète, sortie FAT32/exFAT/NTFS au choix) · 2.2.0 comptes administrateurs + D13 · 2.3.0 journal structuré + Syslog · 2.4.0 TPM serveur, AC hors passerelle, PKI de production · 2.5.0 chiffrement des bornes · 2.6.0 PIN par administrateur · 2.7.0 mises à jour signées du serveur + retour arrière · **2.8.0 borne en charte v2 et 3D** · 2.9.0 création des ISO et installeur à boutons (le menu dans le terminal est livré en 2.7.0) · 2.10.0 premier démarrage du serveur guidé, sauvegardes et réglages dans la Console · 2.11.0 installation modulaire + rôles séparés · 2.12.0 utilisateurs hybride · 2.13.0 liste blanche · 2.14.0 quarantaine par la borne · 2.15.0 dépôt vers le SI · 2.16.0 ergonomie et statistiques · 3.0.0 contrôle postes · ensuite module SOC/SIEM.
+Sécurité d'abord ; porte de sortie de chaque version : revue de sécurité, CI, QEMU, 950, labo Proxmox, mise à jour depuis la précédente, retour arrière, doc. 2.0.1 fiabilité (USB ppoll, ISO serveur complète, banc QEMU, HTTPS, version) · 2.0.2 défauts du labo + noms · E1 étude de conformité (en parallèle, avant 2.4) · 2.1.0 grandes images ISO (Debian 13, Windows 11 : liste officielle ou analyse complète, sortie FAT32/exFAT/NTFS au choix) · 2.2.0 comptes administrateurs + D13 · 2.3.0 journal structuré + Syslog · 2.4.0 TPM serveur, AC hors passerelle, PKI de production · 2.5.0 chiffrement des bornes · 2.6.0 PIN par administrateur · 2.7.0 mises à jour signées du serveur + retour arrière · 2.8.0 borne en charte v2 et 3D · **2.9.0 création des ISO et installeur à boutons, commandes utilisables par une IA** (le menu dans le terminal est livré en 2.7.0) · 2.10.0 premier démarrage du serveur guidé, sauvegardes et réglages dans la Console · 2.11.0 installation modulaire + rôles séparés · 2.12.0 utilisateurs hybride · 2.13.0 liste blanche · 2.14.0 quarantaine par la borne · 2.15.0 dépôt vers le SI · 2.16.0 ergonomie et statistiques · 3.0.0 contrôle postes · ensuite module SOC/SIEM.
 
 ## E1 — étude de conformité (documentaire, fusionnée)
 [docs/suite/etude-conformite-e1.md](docs/suite/etude-conformite-e1.md) : tableaux exigence → état → écart → version ; bloquants avant 2.4 (purge non implémentée, secrets en fichiers, export du journal) ; questions sur le niveau visé.

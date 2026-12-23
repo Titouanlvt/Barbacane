@@ -293,8 +293,12 @@ pub fn comptes(ctx: &Contexte, v: &VueComptes) -> String {
     c.b("</tbody></table></div>");
     if v.demandes_quarantaine > 0 {
         c.b("<p>")
-            .n(v.demandes_quarantaine)
-            .b(" demande(s) de la quarantaine attendent aussi : <a href=\"/quarantaine\">page Quarantaine</a>.</p>");
+            .t(&crate::pages::nombre(
+                v.demandes_quarantaine,
+                "demande de la quarantaine attend aussi",
+                "demandes de la quarantaine attendent aussi",
+            ))
+            .b(" : <a href=\"/quarantaine\">page Quarantaine</a>.</p>");
     }
     c.b("<h2>Comptes</h2><div class=\"b-tableau-cadre\"><table class=\"b-tableau\"><thead><tr><th>Compte</th><th>Rôle</th><th>État</th><th>Certificat</th><th>Dernier accès</th><th>Actions</th></tr></thead><tbody>");
     for k in &v.base.comptes {

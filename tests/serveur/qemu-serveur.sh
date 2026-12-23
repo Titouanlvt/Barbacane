@@ -15,7 +15,7 @@
 #            la passerelle doit être « en attente de PKI » (condition non remplie, pas d'échec).
 #     MDP_WEB fichier du mot de passe du compte web admin-01 (--mdp-web à la construction) : connexion
 #            complète à l'interface web (sinon : page de connexion seulement).
-#   v2.7.0 (MAJ_ISO=ISO 2.7.0 de banc, avec MDP_ADMIN ; ISO = serveur 2.6.0) : tests/serveur/qemu-maj.sh :
+#   v2.7.0 (MAJ_ISO=ISO APRES de banc, avec MDP_ADMIN ; ISO = serveur AVANT) : tests/serveur/qemu-maj.sh :
 #            mises à jour signées et retour arrière, à la place des parcours suivants.
 #   v2.5.0 (avec MDP_ADMIN et AGENT=binaire barbacane-agent) : tests/serveur/qemu-secours.sh : clé
 #            de secours d'une borne de test, remise par double validation dans la Console.

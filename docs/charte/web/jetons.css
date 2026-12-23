@@ -39,9 +39,9 @@
   --sain: #1e6b45;
   --sain-fonce: #124a2e;
   --sain-fond: #ddefe3;
-  --alerte: #8f5300;
-  --alerte-fonce: #5f3700;
-  --alerte-fond: #f7e6c8;
+  --alerte: #a14100;
+  --alerte-fonce: #6b2b00;
+  --alerte-fond: #fbe0cd;
   --menace: #a8231b;
   --menace-fonce: #6e130d;
   --menace-fond: #f6d9d5;
@@ -87,9 +87,9 @@
   --sain: #5cc48f;
   --sain-fonce: #2f8a5c;
   --sain-fond: #15301f;
-  --alerte: #f0a93c;
-  --alerte-fonce: #a86f14;
-  --alerte-fond: #372812;
+  --alerte: #ff9a52;
+  --alerte-fonce: #b35c1e;
+  --alerte-fond: #3b2212;
   --menace: #ff7b6e;
   --menace-fonce: #b8453a;
   --menace-fond: #3d1a17;
@@ -99,9 +99,9 @@
   --hors-service: #9aa0a8;
   --relief-creuse: inset 0 2px 4px rgba(0,0,0,.65), inset 0 -1px 0 rgba(255,255,255,.06);
   --relief-dalle: inset 0 1px 0 rgba(255,255,255,.12), 0 1px 0 rgba(0,0,0,.7), 0 2px 6px rgba(0,0,0,.5);
-  --relief-bloc: inset 0 1px 0 rgba(255,255,255,.12), 0 4px 0 #0d0f11, 0 6px 10px rgba(0,0,0,.6);
-  --relief-appuye: inset 0 2px 4px rgba(0,0,0,.6), 0 1px 0 #0d0f11;
-  --relief-rempart: inset 0 1px 0 rgba(255,255,255,.12), 0 6px 0 #0d0f11, 0 14px 24px rgba(0,0,0,.7);
+  --relief-bloc: inset 0 1px 0 rgba(255,255,255,.12), 0 4px 0 #6b737b, 0 6px 10px rgba(0,0,0,.6);
+  --relief-appuye: inset 0 2px 4px rgba(0,0,0,.6), 0 1px 0 #6b737b;
+  --relief-rempart: inset 0 1px 0 rgba(255,255,255,.12), 0 6px 0 #6b737b, 0 14px 24px rgba(0,0,0,.7);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="jour"]) {
@@ -136,9 +136,9 @@
     --sain: #5cc48f;
     --sain-fonce: #2f8a5c;
     --sain-fond: #15301f;
-    --alerte: #f0a93c;
-    --alerte-fonce: #a86f14;
-    --alerte-fond: #372812;
+    --alerte: #ff9a52;
+    --alerte-fonce: #b35c1e;
+    --alerte-fond: #3b2212;
     --menace: #ff7b6e;
     --menace-fonce: #b8453a;
     --menace-fond: #3d1a17;
@@ -148,9 +148,9 @@
     --hors-service: #9aa0a8;
     --relief-creuse: inset 0 2px 4px rgba(0,0,0,.65), inset 0 -1px 0 rgba(255,255,255,.06);
     --relief-dalle: inset 0 1px 0 rgba(255,255,255,.12), 0 1px 0 rgba(0,0,0,.7), 0 2px 6px rgba(0,0,0,.5);
-    --relief-bloc: inset 0 1px 0 rgba(255,255,255,.12), 0 4px 0 #0d0f11, 0 6px 10px rgba(0,0,0,.6);
-    --relief-appuye: inset 0 2px 4px rgba(0,0,0,.6), 0 1px 0 #0d0f11;
-    --relief-rempart: inset 0 1px 0 rgba(255,255,255,.12), 0 6px 0 #0d0f11, 0 14px 24px rgba(0,0,0,.7);
+    --relief-bloc: inset 0 1px 0 rgba(255,255,255,.12), 0 4px 0 #6b737b, 0 6px 10px rgba(0,0,0,.6);
+    --relief-appuye: inset 0 2px 4px rgba(0,0,0,.6), 0 1px 0 #6b737b;
+    --relief-rempart: inset 0 1px 0 rgba(255,255,255,.12), 0 6px 0 #6b737b, 0 14px 24px rgba(0,0,0,.7);
   }
 }
 :root {

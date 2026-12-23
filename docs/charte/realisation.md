@@ -2,6 +2,8 @@
 
 Note pour les développeurs de la borne (`borne/client`, iced 0.14 en rendu tiny-skia sous cage/pixman) et de l'interface web du serveur.
 
+> **Réalisé dans la borne 2.8.0** : étapes 1 à 7 ci-dessous. Les images des séquences et les calques SVG sont gardés en cache par thème (`sequences.rs`, `dessin.rs`) : rien n'est ré-analysé par image. Les couleurs viennent de `jetons.toml`, par `outils/jetons.py` ; la CI échoue si les fichiers générés ne sont plus à jour. Mesure : `BARBACANE_MESURE_IMAGES=1`.
+
 ## Le budget
 
 - **30 images/s = 33 ms par image**, mais la borne analyse en même temps : ClamAV et YARA occupent jusqu'à 4 fils pendant l'analyse. Visez **20 ms au 95e centile** pour une image d'animation, et moins de **25 % d'un cœur** pour le processus `barbacane-client` pendant une animation qui boucle.
@@ -23,10 +25,10 @@ Les coûts ci-dessous sont des **ordres de grandeur estimés** pour un processeu
 | Dégradé radial (pastilles) | ≈ dégradé linéaire | faible | petites surfaces |
 | Copie d'une image pré-calculée à sa taille | ≈ 0,05 à 0,1 ms pour 240 × 240 | gratuit | **la base de toute la 3D** |
 | Même image mise à l'échelle à chaque trame | 4 à 8 × plus | moyen | utilisez la taille de rendu ou sa moitié |
-| SVG ré-analysé à chaque trame (nouvelle poignée) | ≈ 0,3 à 1 ms par calque | **à corriger** | c'est le cas de `dessin.rs` aujourd'hui, voir plus bas |
+| SVG ré-analysé à chaque trame (nouvelle poignée) | ≈ 0,3 à 1 ms par calque | **à corriger** | corrigé en 2.8.0 : calques gardés en cache |
 | Translation d'un calque | coût du calque | gratuit | |
 | Changement de couleur par palier | coût de la zone | gratuit | remplace les fondus |
-| Fenêtre de découpage (`clip`) | ≈ 0 | gratuit | blanchiment, analyse |
+| Fenêtre de découpage (`clip`) | ≈ 0 | gratuit | conteneurs seulement : iced l'ignore pour les images et les SVG, à rogner à la main |
 | Texte qui change (compteur) | ≈ 0,1 ms par ligne | faible | glyphes en cache |
 | Glissement d'écran (300 ms) | redessin complet × 9 images ≈ 8 à 15 ms/image | moyen, ponctuel | acceptable : 300 ms, hors analyse |
 | Transparence animée (fondu) | composition de toute la couche à chaque image | **élevé** | remplacée par glissement ou palier de couleur |

@@ -18,7 +18,7 @@ scénarios de mise à jour, `cargo audit`.
 | Conteneur Zed | abandonné (décision 6) : traité comme un fichier quelconque | — |
 | vmdk / msi / cab | `disque.vmdk` (FAT dans VMDK), `paquet.msi`, `mixte.cab` | `analyzer/tests/archives.rs` |
 | Systèmes de fichiers source FAT / exFAT / NTFS | parcours complet sur chaque type | `parcours/tests/e2e.rs` |
-| Copie vers clé connue | sortie relue (exFAT) : fichiers sains, `mixte.zip.extrait/`, rapport | `parcours/tests/e2e.rs` ; captures `v1/jour/01`→`10` |
+| Copie vers clé de sortie | sortie relue (exFAT) : fichiers sains, `mixte.zip.extrait/`, rapport | `parcours/tests/e2e.rs` ; captures `v1/jour/01`→`10` |
 | Archive mixte seule (rien de sain à la racine) | contenu sain extrait quand même copié | `parcours/tests/e2e.rs` |
 | Blanchiment | même périphérique effacé puis réécrit, EICAR absent du périphérique brut | `parcours/tests/e2e.rs` ; capture `06` |
 | Mode clés enrôlées | enrôlement, doublons, clé sans série, activation | `admind/src/tests.rs` ; capture `08` |

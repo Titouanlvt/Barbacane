@@ -1,6 +1,6 @@
 # AnimationAnalyse
 
-> **v1, implémentée** dans `borne/client/src/anim.rs` et `dessin.rs` (formes SVG plates). La v2 garde ses courbes et ses durées ; voir les composants Anim* et `animations.md`.
+> **v1, historique** (borne jusqu'à la 2.7.0, formes SVG plates). Depuis la 2.8.0, la borne joue les scènes de `animations.md`, qui gardent ces courbes et ces durées.
 
 Animations des quatre moments de l'analyse, toutes tirées du château : la clé avance vers la porte, un faisceau balaie les fichiers, le bouclier apparaît si tout est sain, la herse tombe sur une menace.
 

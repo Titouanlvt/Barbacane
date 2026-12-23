@@ -7,7 +7,7 @@ Le lecteur optique de la borne devient une source et une destination comme les c
 
 | Direction | Déroulement |
 |---|---|
-| Disque → clé USB | le disque est une source **inconnue** : toutes les sessions sont lues, analysées (ClamAV + YARA, archives), les fichiers sains sont copiés sur une clé de destination (enrôlée si le mode est actif) |
+| Disque → clé USB | le disque est une source **inconnue** : toutes les sessions sont lues, analysées (ClamAV + YARA, archives), les fichiers sains sont copiés sur une clé de sortie (enrôlée si le mode est actif) |
 | Clé USB → disque | la clé inconnue est analysée comme aujourd'hui ; les fichiers sains sont gravés sur un disque réinscriptible, puis relus et comparés (sha256) |
 | Disque → disque | lecture et analyse du disque, puis « retirez le disque, insérez le disque de destination » (lecteur unique), gravure différée, relecture |
 | Blanchiment du disque | lecture et analyse ; effacement **complet** ; relecture prouvant que rien n'est lisible ; gravure des seuls fichiers sains ; relecture |
@@ -16,7 +16,7 @@ Le lecteur optique de la borne devient une source et une destination comme les c
 1. **Une seule modification d'usbsas** ([écart n° 5](noyau/ecarts.md) : en amont, un dossier local
    source n'était jamais analysé ; corrigé, découvert par la campagne du 15/11). usbsas sait déjà lire un **dossier local**
    déclaré dans `[[src_local_dirs]]` ; c'est ainsi que la borne écrit le dossier de préparation
-   sur la clé de destination. Le disque est donc d'abord **extrait** dans un dossier local
+   sur la clé de sortie. Le disque est donc d'abord **extrait** dans un dossier local
    (`/var/lib/barbacane/optique/entree`), puis ce dossier suit exactement le parcours d'une clé
    inconnue : mêmes règles, même analyseur, même rapport. La sortie optique grave le dossier de
    préparation (`/var/lib/barbacane/sortie`), déjà rempli des seuls fichiers sains par l'analyseur.

@@ -332,3 +332,10 @@ Pris sans l'utilisateur, selon la consigne « sécurité d'abord » ; détail : 
   2.8 → 2.11, utilisateurs hybride 2.9 → 2.12, liste blanche 2.10 → 2.13, quarantaine par la borne 2.11 → 2.14,
   dépôt vers le SI 2.12 → 2.15, ergonomie et statistiques 2.13 → 2.16 ; 3.0.0 inchangée. Les entrées
   antérieures de ce fichier et `point-serveur-2026-11-21.md` gardent les anciens numéros.
+
+## 23/12/2026 — utilisable par une personne et par une IA (décision de l'utilisateur)
+
+- Toute la suite doit pouvoir être administrée par une personne **et** par une IA : chaque action existe en écran ou
+  en menu, et en commande sans question (options, résultat lisible par un programme, code de sortie clair).
+- Mise en œuvre à partir de la 2.9.0, qui commence par l'inventaire des actions (choix de Claude, à valider).
+  Aucun accès nouveau à la borne.

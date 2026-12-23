@@ -13,7 +13,7 @@ Vous devez installer et faire vivre **Barbacane** : des **bornes** qui vérifien
 supervise. La borne analyse tous les fichiers (antivirus ClamAV, règles YARA, contenu des
 archives) puis :
 
-- **copie** les seuls fichiers sains vers une clé de destination ;
+- **copie** les seuls fichiers sains vers une clé de sortie ;
 - ou **blanchit** le support : effacement complet, puis réécriture des seuls fichiers sains.
 
 Aucune connaissance du projet n'est nécessaire. Ce manuel correspond à **Barbacane v2.5.1**.
@@ -87,10 +87,10 @@ Les chapitres 2 à 9 décrivent la **Borne autonome**. Ils valent aussi pour la 
 |---|---|
 | Poste borne | PC x86_64 (HP ProDesk, Dell OptiPlex…), UEFI, 16 Go de RAM recommandés (8 Go testés), disque interne de 32 Go minimum. **Le disque sera entièrement effacé.** |
 | Périphériques | écran + **souris USB**. Pas de clavier : la borne n'en gère aucun. |
-| Ports USB | un port « ENTRÉE » (clé à analyser), un port « SORTIE » (clé de destination), un port souris. Préférer des ports USB 3 (bleus) : les clés y sont jusqu'à dix fois plus rapides. |
+| Ports USB | un port « ENTRÉE » (clé à analyser), un port « SORTIE » (clé de sortie), un port souris. Préférer des ports USB 3 (bleus) : les clés y sont jusqu'à dix fois plus rapides. |
 | Clé d'installation | clé USB de 2 Go minimum (son contenu sera effacé). |
 | Poste administrateur | PC sous Debian 13 **connecté à Internet**, droits root, 20 Go libres. Il fabrique l'ISO et signe les mises à jour. Ce n'est jamais la borne. |
-| Clés de destination | clés USB de bonne qualité, avec un numéro de série (nécessaire à l'enrôlement). |
+| Clés de sortie | clés USB de bonne qualité, avec un numéro de série (nécessaire à l'enrôlement). |
 
 ## Réglages BIOS / UEFI de la borne
 
@@ -262,7 +262,7 @@ PIN personnels des administrateurs ; ensuite il est refusé (§12.6).
 clavier, menu de démarrage protégé par un mot de passe que personne ne connaît). Il faut
 **réinstaller** la borne (§4), puis refaire l'enrôlement des clés (§6).
 
-# 6. Gestion des clés de destination
+# 6. Gestion des clés de sortie
 
 Par défaut, n'importe quelle clé peut servir de destination. Le mode **« clés enrôlées »**
 n'accepte en sortie que les clés de la liste : il évite qu'une clé personnelle reçoive des
@@ -289,7 +289,7 @@ retirée tout de suite. Toute clé non enrôlée est refusée en sortie avec un 
 ## Analyser d'abord, décider ensuite
 
 Le parcours est le même pour une clé USB et pour un disque optique : on **analyse** d'abord, sans
-rien écrire ; on choisit ensuite, en connaissant le résultat, de **copier vers une clé connue**,
+rien écrire ; on choisit ensuite, en connaissant le résultat, de **copier vers une clé de sortie**,
 de **graver**, de **blanchir** le support analysé ou d'**arrêter ici**.
 
 1. Brancher la clé à analyser sur le port **ENTRÉE**, cliquer **Analyser**.
@@ -299,17 +299,17 @@ de **graver**, de **blanchir** le support analysé ou d'**arrêter ici**.
 2. Si une archive est protégée par un mot de passe, la borne le demande. Saisir le mot de passe
    au clavier virtuel, ou **Ignorer cette archive**.
 3. Le résultat s'affiche : menaces, fichiers écartés et raison de chaque refus, puis les choix
-   **Arrêter ici**, **Copier vers une clé connue**, **Graver un disque** (si la borne a un
+   **Arrêter ici**, **Copier vers une clé de sortie**, **Graver un disque** (si la borne a un
    graveur) et **Blanchir la clé**.
 
 ![Résultat de l'analyse](captures/v1/jour/05-resultat.png)
 
-4. **Copier vers une clé connue** : brancher la clé de destination sur le port **SORTIE**, puis **Effacer cette
+4. **Copier vers une clé de sortie** : brancher la clé de sortie sur le port **SORTIE**, puis **Effacer cette
    clé et y copier les fichiers**. Le contenu précédent de cette clé est effacé.
 
 ![Fin de la copie](captures/v1/jour/10-termine.png)
 
-Sur la clé de destination, on trouve :
+Sur la clé de sortie, on trouve :
 
 - les fichiers sains, avec leur arborescence ;
 - pour une archive qui contenait une menace : l'archive n'est pas copiée, mais ses fichiers sains
@@ -361,7 +361,7 @@ Le lecteur optique de la borne est une source et une destination comme les ports
 
 - **Disque à analyser** : insérer le disque. L'écran « Disque détecté » propose **Analyser**, ou
   **Ignorer ce disque** (pour utiliser une clé à la place) ; après l'analyse : **Copier vers une
-  clé connue**, **Graver un disque** ou **Blanchir le disque** (réinscriptible seulement).
+  clé de sortie**, **Graver un disque** ou **Blanchir le disque** (réinscriptible seulement).
   **Toutes les sessions** du disque sont lues : un fichier caché dans une ancienne session
   est analysé comme les autres. Les CD audio et les disques illisibles sont refusés.
 
@@ -451,7 +451,7 @@ Sur la borne (v2.1.0), pour un fichier à la racine de la clé dont la taille fi
    cette image est copiée pendant ce passage (les autres fichiers de la clé sont signalés,
    à faire analyser dans un passage séparé) ;
 3. à l'écriture, la borne relit l'image, la hache de nouveau au fil de la copie (une seule copie
-   dans l'espace de travail) et **n'écrit la clé de destination que si l'empreinte correspond
+   dans l'espace de travail) et **n'écrit la clé de sortie que si l'empreinte correspond
    toujours** ; sinon rien n'est écrit ;
 4. empreinte absente de la liste : l'image suit le chemin normal (analyse complète, ci-dessous).
 
@@ -472,7 +472,7 @@ travail sur la borne de mesure). Avant de copier quoi que ce soit, la borne :
 
 ### Format de la clé de sortie
 
-L'écran « Insérez la clé de destination » propose le format : **exFAT (recommandé**, par
+L'écran « Insérez la clé de sortie » propose le format : **exFAT (recommandé**, par
 défaut), **NTFS** ou **FAT32**. FAT32 n'accepte pas les fichiers de plus de 4 Go : si un
 fichier à copier dépasse cette taille, la borne le dit avant toute écriture et propose de choisir
 exFAT ou NTFS ; rien n'est effacé. Le blanchiment (clé source réécrite) reste en exFAT.

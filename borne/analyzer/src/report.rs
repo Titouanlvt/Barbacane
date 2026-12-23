@@ -144,6 +144,16 @@ pub fn text(job: &Job, s: &State, device: &str) -> String {
     t
 }
 
+/// Couleur de la charte (thème Jour) : `docs/charte/jetons.toml` reste la seule source.
+fn jeton(nom: &str) -> &'static str {
+    include_str!("../../../docs/charte/jetons.toml")
+        .lines()
+        .skip_while(|l| *l != "[couleur.jour]")
+        .filter_map(|l| l.split_once(" = "))
+        .find(|(n, _)| *n == nom)
+        .map_or("inherit", |(_, v)| v.trim_matches('"'))
+}
+
 pub fn html(job: &Job, s: &State, device: &str) -> String {
     let ouverts = conteneurs(&s.entries);
     let esc = |x: &str| {
@@ -180,16 +190,19 @@ pub fn html(job: &Job, s: &State, device: &str) -> String {
     }
     format!(
         r#"<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Rapport Barbacane</title>
-<style>body{{font-family:sans-serif;margin:2em;color:#1b1b1b}}h1{{font-size:1.4em}}table{{border-collapse:collapse;width:100%;margin-bottom:2em}}
-td,th{{border:1px solid #ccc;padding:.3em .6em;text-align:left;vertical-align:top}}th{{background:#eee}}.ok{{color:#0a6b2d}}.ko{{color:#b00020}}code{{font-size:.8em}}</style></head>
-<body><h1>Barbacane — rapport de transfert</h1>
+<style>:root{{color-scheme:light}}body{{font:15px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif;margin:0;color:{encre};background:{surface}}}
+header{{background:{bandeau};color:{sur_bandeau};padding:16px 32px;border-bottom:4px solid {laiton}}}main{{padding:16px 32px 32px}}
+h1{{font:600 28px/34px "Barlow Condensed","Arial Narrow",sans-serif;margin:0}}h2{{font:600 20px/26px "Barlow Condensed","Arial Narrow",sans-serif;margin:24px 0 8px}}
+table{{border-collapse:collapse;width:100%;background:{surface_haute}}}td,th{{border:1px solid {trait_};padding:6px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}}
+th{{background:{sol_bas}}}.ok{{color:{sain}}}.ko{{color:{menace}}}code{{font:13px "JetBrains Mono",monospace}}@media print{{body{{background:none}}}}</style></head>
+<body><header><h1>Barbacane — rapport de transfert</h1></header><main>
 <p>Date : {date}<br>Clé source : {dev}<br>Identifiant : {id}<br>Antivirus : ClamAV {av} (base {db} du {dbd}){yara}</p>
-<h2 class="ok">Fichiers copiés</h2><table><tr><th>Fichier</th><th>Taille</th><th>SHA-256</th></tr>
+<h2 class="ok">✓ Fichiers copiés</h2><table><tr><th>Fichier</th><th>Taille</th><th>SHA-256</th></tr>
 {rows_ok}</table>
-<h2 class="ko">Fichiers refusés</h2><table><tr><th>Fichier</th><th>Raison</th></tr>
+<h2 class="ko">✕ Fichiers refusés</h2><table><tr><th>Fichier</th><th>Raison</th></tr>
 {rows_ko}</table>
 <h2>Archives non copiées, remplacées par leur contenu sain</h2><table><tr><th>Archive</th><th>Raison</th></tr>
-{rows_ar}</table></body></html>
+{rows_ar}</table></main></body></html>
 "#,
         date = s.started.strftime("%d/%m/%Y %H:%M:%S"),
         dev = esc(device),
@@ -198,12 +211,41 @@ td,th{{border:1px solid #ccc;padding:.3em .6em;text-align:left;vertical-align:to
         db = esc(&s.antivirus.database_version),
         dbd = esc(&s.antivirus.database_timestamp),
         yara = if s.yara { " + YARA" } else { "" },
+        encre = jeton("encre"),
+        surface = jeton("surface"),
+        surface_haute = jeton("surface_haute"),
+        sol_bas = jeton("sol_bas"),
+        bandeau = jeton("bandeau"),
+        sur_bandeau = jeton("sur_bandeau"),
+        laiton = jeton("laiton"),
+        trait_ = jeton("trait"),
+        sain = jeton("sain"),
+        menace = jeton("menace"),
     )
 }
 
 #[cfg(test)]
 mod tests {
-    use super::lisible;
+    use super::{jeton, lisible};
+
+    #[test]
+    fn couleurs_de_la_charte() {
+        for n in [
+            "encre",
+            "surface",
+            "surface_haute",
+            "sol_bas",
+            "bandeau",
+            "sur_bandeau",
+            "laiton",
+            "trait",
+            "sain",
+            "menace",
+        ] {
+            let v = jeton(n);
+            assert!(v.len() == 7 && v.starts_with('#'), "{n} : {v}");
+        }
+    }
 
     #[test]
     fn noms_affiches_sur_une_ligne() {

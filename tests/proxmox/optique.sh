@@ -120,9 +120,9 @@ if test_actif image; then
     cliquer "Analyser"
     attendre "Résultat de l'analyse" 1800 "$D/02-resultat-analyse.png"; lire 02-resultat-analyse >/dev/null
     si grep -qi 'menace' "$D/02-resultat-analyse.txt" -- "écran : menace détectée sur le disque" "aucune menace affichée"
-    cliquer "Copier vers une clé connue"
+    cliquer "Copier vers une clé de sortie"
     formater "$SERIE_SORTIE" DEST; umount "$T/m"
-    brancher usb1 "$SERIE_SORTIE"; attendre "Clé de destination" 60 "$D/03-cle-destination.png"
+    brancher usb1 "$SERIE_SORTIE"; attendre "Clé de sortie détectée" 60 "$D/03-cle-destination.png"
     cliquer "Effacer cette clé"
     attendre "Vous pouvez retirer" 1800 "$D/04-termine.png"; debrancher usb1
     qm set "$VMID" --ide2 none,media=cdrom >/dev/null
@@ -200,13 +200,13 @@ fi
 
 # === relecture : disque gravé → clé =========================================================
 if test_actif relecture; then
-    debut relecture "disque gravé par la borne → clé de destination"
+    debut relecture "disque gravé par la borne → clé de sortie"
     voir "Disque détecté" 120 "$D/01-disque-detecte.png" || ko "disque gravé non détecté"
     cliquer "Analyser"
     attendre "Résultat de l'analyse" 1800 "$D/02-resultat-analyse.png"
-    cliquer "Copier vers une clé connue"
+    cliquer "Copier vers une clé de sortie"
     formater "$SERIE_SORTIE" DEST; umount "$T/m"
-    brancher usb1 "$SERIE_SORTIE"; attendre "Clé de destination" 60
+    brancher usb1 "$SERIE_SORTIE"; attendre "Clé de sortie détectée" 60
     cliquer "Effacer cette clé"; attendre "Vous pouvez retirer" 1800 "$D/03-termine.png"; debrancher usb1
     monter_ro "$SERIE_SORTIE"; liste_sha "$T/m" > "$D/sortie.sha256"; umount "$T/m"
     for f in docs/note.txt docs/table.csv "docs/sous dossier/binaire.bin"; do

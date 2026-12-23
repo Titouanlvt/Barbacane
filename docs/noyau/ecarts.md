@@ -303,7 +303,7 @@ Ajouts hors code : `docs/`, `.github/workflows/ci.yml` et `iso.yml`, les copies 
   2. `copy = true` (destination clé USB) : contrôles AVANT toute copie (taille présente dans la
      liste, FAT32 et fichier > 4 Gio - 1, place sur la clé, espace de travail pour **une** copie) ;
      copie en flux source → système de fichiers de sortie (files2fs), SHA-256 au fil de la lecture,
-     pas d'archive de session ni d'analyse ; la clé de destination n'est écrite (fs2dev) que si
+     pas d'archive de session ni d'analyse ; la clé de sortie n'est écrite (fs2dev) que si
      l'empreinte figure dans la liste ; sinon erreur et rien n'est écrit. Les octets écrits sont
      ceux qui ont été hachés : une clé source qui renverrait d'autres données à la seconde lecture
      est refusée.

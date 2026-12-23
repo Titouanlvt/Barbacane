@@ -20,7 +20,7 @@
 - **Borne autonome** (v1) : poste dédié sous Debian 13, **jamais relié au réseau**. Elle lit une
   clé USB ou un disque optique **sans le monter** (pile USB en espace utilisateur issue d'usbsas,
   processus isolés par seccomp et Landlock), analyse chaque fichier, archives comprises (ClamAV,
-  YARA, extraction dans bubblewrap), puis **copie** les fichiers sains vers une clé connue, les
+  YARA, extraction dans bubblewrap), puis **copie** les fichiers sains vers une clé de sortie, les
   **grave**, ou **blanchit** le support. Rapport à chaque passage ; en cas de doute, tout est refusé.
 - **Suite en ligne** (v2) : le **Serveur Barbacane** (ISO durcie, PKI, **Liaison bornes** en TLS 1.3
   mutuel, **Console** d'administration web, **Journal** d'audit chaîné, mises à jour centralisées,
@@ -49,6 +49,7 @@ La Borne autonome de la v2 est identique à celle de la v1.0.0.
 | `v2.5.1` | 08/12/2026 | noyau usbsas 0.3.5 (CEA), Syslog « au moins une fois », dependabot | [notes](docs/notes-de-version/v2.5.1.md) · [preuves](docs/preuves/2026-12-08-v2.5.1/) |
 | `v2.6.0` | 22/12/2026 | PIN d'administration par personne (bornes en ligne), sécurité de la borne, noyau usbsas `f5046b0` | [notes](docs/notes-de-version/v2.6.0.md) · [preuves](docs/preuves/2026-12-22-v2.6.0/) |
 | `v2.7.0` | 23/12/2026 | mises à jour signées du serveur, retour arrière, menu de création des ISO | [notes](docs/notes-de-version/v2.7.0.md) · [preuves](docs/preuves/2026-12-22-v2.7.0/) |
+| `v2.8.0` | 23/12/2026 | borne en charte v2 : relief, scènes 3D, textes accordés | [notes](docs/notes-de-version/v2.8.0.md) · [preuves](docs/preuves/2026-12-23-v2.8.0/) |
 
 Suite : la [feuille de route](AVANCEMENT.md).
 

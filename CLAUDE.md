@@ -1,9 +1,10 @@
 # Notes pour Claude Code — projet BARBACANE
 
 Borne autonome de décontamination USB (Debian 13) et suite en ligne (Serveur Barbacane, Borne connectée,
-Console, Liaison bornes, Journal, Quarantaine). Versions publiées : v1.0.0 à v2.7.0 (19/11 – 23/12/2026 ;
+Console, Liaison bornes, Journal, Quarantaine). Versions publiées : v1.0.0 à v2.8.0 (19/11 – 23/12/2026 ;
 v2.4.0 clés dans le TPM, v2.5.0 chiffrement des bornes, v2.5.1 noyau usbsas 0.3.5,
-v2.6.0 PIN par administrateur, v2.7.0 mises à jour signées du serveur) ; feuille de route dans `AVANCEMENT.md`. Dépôt **autonome**
+v2.6.0 PIN par administrateur, v2.7.0 mises à jour signées du serveur,
+v2.8.0 borne en charte v2 et 3D) ; feuille de route dans `AVANCEMENT.md`. Dépôt **autonome**
 `Titouanlvt/Barbacane` (plus de dépôt amont ni de dépendance externe au projet), géré
 par Claude. Le noyau de lecture USB provient d'usbsas (CEA) et vit dans `noyau/`.
 
@@ -13,6 +14,9 @@ par Claude. Le noyau de lecture USB provient d'usbsas (CEA) et vit dans `noyau/`
 - La borne n'est JAMAIS sur le réseau, même à l'installation : seule l'ISO est valable ;
   `systeme/install.sh` = maquette uniquement.
 - Design : charte `docs/charte/` (source : artifact Design System de l'utilisateur).
+- **Utilisable par une personne ET par une IA** (23/12/2026) : chaque action d'administration existe en écran ou en
+  menu, et en commande sans question (options, résultat lisible par un programme, code de sortie clair).
+  Aucun accès nouveau à la borne pour autant.
 - Travail sur une branche, fusion dans `main` quand la CI **locale** est verte
   (22/12/2026 : seule vérification ; `[skip ci]` dans le dernier commit de chaque push, jamais de runner auto-hébergé).
 
@@ -80,8 +84,11 @@ Un seul workspace Cargo ; `.cargo/config.toml` fait pointer `USBSAS_BIN_PATH` su
 - Mises à jour avec paquets Debian : apt/dpkg via `systemd-run --wait` (sous admind,
   `ProtectKernelModules` vidait l'initramfs) ; jamais `--no-download` ; le postinst ne redémarre
   JAMAIS admind.
-- Borne : charte v1 (y compris Borne connectée) jusqu'à la 2.8.0 (charte v2 et 3D) ; branches `borne-v2`
-  (locale, point de départ) et `borne-charte-v2` gardées, non fusionnées.
+- Borne en charte v2 depuis la 2.8.0 : couleurs générées (`docs/charte/outils/jetons.py`, contrôlées par la CI),
+  images 3D en cache ; tiny-skia ignore `clip` sur les images et les SVG et rend mal un SVG translucide
+  (`docs/charte/realisation.md`). Contrôle visuel : `BARBACANE_GALERIE=1`, construction `x11`.
+- Campagne d'une version de la borne : clés émulées ET les deux vraies clés USB du labo (numéros de série
+  dans la mémoire du projet), passées en direct à la 950.
 - CI publique lisible sans `gh` : `curl api.github.com/repos/Titouanlvt/Barbacane/actions/runs`.
 - Journal d'audit (v2.3.0) : schéma chaîné version 2, segments dans `registre/audit-segments/` ;
   lire TOUT le journal avec `Journal::contenus()`/`verifier_tout()`, jamais `lire()` seul (journal actif).

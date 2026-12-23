@@ -404,8 +404,8 @@ impl Web {
                 let uuids = self.admin(validateur)?.revoquer_site(site, m, t)?;
                 (
                     format!(
-                        "{} borne(s) du site {site} révoquée(s) ; CRL republiée.",
-                        uuids.len()
+                        "Site {site} : {} ; CRL republiée.",
+                        crate::pages::nombre(uuids.len(), "borne révoquée", "bornes révoquées")
                     ),
                     None,
                 )

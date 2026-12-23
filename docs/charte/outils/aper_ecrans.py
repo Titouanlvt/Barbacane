@@ -138,14 +138,14 @@ M["EcranIdentification"] = ecran(f"""
   <div style="display:grid;gap:20px">
     <h1 style="margin:0;font:600 48px/52px var(--font-display)">Identifiez-vous</h1>
     <p style="margin:0;font-size:22px;color:var(--encre-douce)">Cette borne enregistre qui analyse quoi.</p>
-    <div class="b-champ"><label for="e-id">Identifiant</label><input id="e-id" class="b-saisie" value="t.lelievre"></div>
+    <div class="b-champ"><label for="e-id">Identifiant</label><input id="e-id" class="b-saisie" value="j.dupont"></div>
     <div class="b-champ"><label for="e-pin">Code PIN Barbacane</label><input id="e-pin" class="b-saisie" type="password" value="1234"><span class="b-aide" style="font-size:18px">4 à 8 chiffres. Ce n'est pas votre mot de passe de session.</span></div>
   </div>
   <div class="b-clavier" style="grid-template-columns:repeat(3,88px);justify-content:center;padding:20px">
     {PAVE}
     <button class="b-touche" style="width:88px;height:64px;font-size:18px">⌫</button><button class="b-touche" style="width:88px;height:64px">0</button><button class="b-touche b-touche--action" style="width:88px;height:64px;font-size:18px">Valider</button>
   </div>
-</main>""", "v2 en ligne : identifiant et PIN au pavé tactile")
+</main>""", "v2 en ligne : identifiant et PIN au pavé")
 
 M["EcranHorsService"] = ecran("""
 <main style="flex:1;display:grid;place-items:center;align-content:center;gap:12px;text-align:center;padding:0 120px">
