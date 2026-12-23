@@ -2,6 +2,8 @@
 # Installe l'ISO dans une machine virtuelle UEFI (ISO branchée comme une clé USB),
 # redémarre sur le disque installé, capture l'écran puis inspecte le journal.
 # Usage : qemu.sh barbacane.iso DOSSIER   (prérequis : qemu-system-x86, ovmf, qemu-utils, KVM)
+#   DISQUE_NVME=2000398934016 : disque interne NVMe virtuel de cette taille (fichier creux) au lieu
+#   de 16 Go en virtio ; vérifie aussi que la racine et l'espace de travail suivent le disque.
 set -euo pipefail
 ISO="$(realpath "$1")"
 W="$(realpath -m "$2")"
@@ -9,9 +11,11 @@ mkdir -p "$W"
 # Garde-fou du profil hors ligne (D12) : aucun agent, aucun paquet réseau, sortie bloquée.
 "$(dirname "$0")/hors-ligne.sh" "$ISO"
 OVMF=/usr/share/ovmf/OVMF.fd
-qemu-img create -q -f qcow2 "$W/disque.qcow2" 16G
+qemu-img create -q -f qcow2 "$W/disque.qcow2" "${DISQUE_NVME:-16G}"
+peripherique=virtio-blk-pci
+[ -z "${DISQUE_NVME:-}" ] || peripherique=nvme,serial=ESSAI
 commun=(-enable-kvm -cpu host -m 4096 -smp 2 -bios "$OVMF" -vga std -display none
-    -drive "file=$W/disque.qcow2,if=none,id=disque" -device "virtio-blk-pci,drive=disque,bootindex=1"
+    -drive "file=$W/disque.qcow2,if=none,id=disque" -device "$peripherique,drive=disque,bootindex=1"
     -device qemu-xhci)
 
 echo "== installation (sans intervention)"
@@ -123,6 +127,17 @@ if grep -q '^set superusers="barbacane"' "$cfg" && grep -q '^password_pbkdf2 bar
     echo "OK : GRUB verrouillé (superusers), entrée par défaut sans mot de passe"
 else
     echo "ÉCHEC : GRUB éditable sans mot de passe (ou entrée par défaut restreinte)" >&2; ko=1
+fi
+# Grand disque : racine sur presque tout le disque, espace de travail ≈ 50 % (barbacane-travail).
+if [ -n "${DISQUE_NVME:-}" ]; then
+    lsblk -o NAME,SIZE,FSTYPE /dev/nbd0
+    racine_gio=$(($(df --output=size -B1 "$W/racine" | tail -1) >> 30))
+    travail_gio=$("${J[@]}" -o cat -u barbacane-travail | sed -n 's/^espace de travail : \([0-9]*\) Gio.*/\1/p' | tail -1)
+    if [ "$racine_gio" -ge $(((DISQUE_NVME >> 30) * 90 / 100)) ] && [ "${travail_gio:-0}" -ge $((racine_gio * 45 / 100)) ]; then
+        echo "OK : NVMe de $((DISQUE_NVME >> 30)) Gio : racine $racine_gio Gio, espace de travail $travail_gio Gio"
+    else
+        echo "ÉCHEC : NVMe de $((DISQUE_NVME >> 30)) Gio : racine $racine_gio Gio, espace de travail ${travail_gio:-absent} Gio" >&2; ko=1
+    fi
 fi
 # L'interface doit réellement s'afficher (écran non noir).
 clair=$(python3 -c '
