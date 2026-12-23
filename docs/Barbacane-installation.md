@@ -131,12 +131,12 @@ Tab et Entrée, ou à la souris si le terminal le permet :
 
 | Entrée du menu | À quoi elle sert |
 |---|---|
-| 1. Par où commencer ? | rappelle les étapes ci-dessous, dans l'ordre |
-| 2. Clé de signature | crée la clé qui signe les mises à jour, puis la copie sur une clé USB pour le coffre |
-| 3. Créer une ISO | fabrique le fichier qui installe un poste : borne autonome, serveur et ses bornes, ou borne connectée de plus |
-| 4. Copier une ISO | met l'ISO sur la clé USB qui démarrera le poste ; ne propose que les clés USB, puis relit la copie |
-| 5. Mettre à jour | pour des bornes déjà en place : antivirus, nouvelle version, règles YARA, images officielles ; signe et copie |
-| 6. Poste sans Internet | facultatif : prépare une clé pour travailler sur un poste sans Internet (§3.5) |
+| 0. Par où commencer ? | rappelle les étapes ci-dessous, dans l'ordre |
+| 1. Clé de signature | crée la clé qui signe les mises à jour, puis la copie sur une clé USB pour le coffre |
+| 2. Créer une ISO | fabrique le fichier qui installe un poste : borne autonome, serveur et ses bornes, ou borne connectée de plus |
+| 3. Copier une ISO | met l'ISO sur la clé USB qui démarrera le poste ; ne propose que les clés USB, puis relit la copie |
+| 4. Mettre à jour | pour des bornes déjà en place : antivirus, nouvelle version, règles YARA, images officielles ; signe et copie |
+| 5. Poste sans Internet | facultatif : prépare une clé pour travailler sur un poste sans Internet (§3.5) |
 
 **Dans quel ordre ?** Le menu indique l'étape suivante et la sélectionne déjà.
 

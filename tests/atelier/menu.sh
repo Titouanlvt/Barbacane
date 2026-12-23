@@ -89,7 +89,7 @@ N=100
 touches() { "${X[@]}" send-keys -t a "$@"; }
 options() { grep -F -- "$1" "$W/options" | tail -1; }
 [ -z "$CAPTURES" ] || mkdir -p "$CAPTURES"
-"${X[@]}" new-session -d -s a -x 100 -y 30 "env HOME=$W/maison LANG=C.UTF-8 bash --norc --noprofile"
+"${X[@]}" new-session -d -s a -x 80 -y 24 "env HOME=$W/maison LANG=C.UTF-8 bash --norc --noprofile"
 touches "$W/depot/systeme/atelier.sh" Enter
 voir "à créer"
 
@@ -97,7 +97,7 @@ echo "- explications"
 touches Enter; voir "Par où commencer ?"; voir "La première fois"; touches Enter; voir "à créer"
 
 echo "- clé de signature"
-touches 2 Enter; voir "Cette clé prouve"; touches Enter
+touches 1 Enter; voir "Cette clé prouve"; touches Enter
 voir "12 caractères au moins"; touches trop Enter; voir "Trop courte"; touches Enter
 voir "12 caractères au moins"; touches "phrase de passe" Enter; voir "Encore une fois"; touches "phrase de passe" Enter
 voir "Clé créée"; voir "Et maintenant"; touches Enter; voir "Étape suivante : créer une ISO"
@@ -105,7 +105,7 @@ voir "Clé créée"; voir "Et maintenant"; touches Enter; voir "Étape suivante 
 
 echo "- ISO de la borne autonome, puis copie sur la clé USB"
 echo 0.3 > "$W/lenteur"
-touches 3 Enter; voir "Que voulez-vous installer"; touches 1 Enter
+touches 2 Enter; voir "Que voulez-vous installer"; touches 1 Enter
 voir "Étape 1 sur 6"; voir "C'est prêt"; echo 0 > "$W/lenteur"; touches Enter
 voir "Et maintenant"; touches Enter; voir "Quelle ISO"; touches Enter
 voir "sera effacé"; absent /dev/sda; touches Enter
@@ -117,7 +117,7 @@ voir "Que voulez-vous faire"
 
 echo "- clé pour le poste sans Internet"
 mkfs.ext4 -qF "$CLE"
-touches 6 Enter; voir "Durée : 1 h"; touches Enter
+touches 5 Enter; voir "Durée : 1 h"; touches Enter
 voir "Son contenu est conservé"; touches Enter; voir "bash installer.sh"; touches Enter
 voir "Que voulez-vous faire"; touches Escape; sleep 1
 mkdir "$W/usb"; mount "$CLE" "$W/usb"
@@ -137,7 +137,7 @@ echo "- serveur et ses bornes, sans Internet"
 openssl req -x509 -newkey rsa:2048 -nodes -keyout /dev/null -out "$W/maison/cles-barbacane/ca-serveur.pem" \
     -days 1 -subj /CN=TEST -addext basicConstraints=critical,CA:TRUE 2>/dev/null
 : > "$W/apt"; echo pub > "$W/maison/cles-barbacane/maj-serveur.pub"
-touches 3 Enter; voir "quelques minutes"; touches 2 Enter; voir "deux cartes réseau"; touches Enter; voir "Réglages du serveur"; touches Enter
+touches 2 Enter; voir "quelques minutes"; touches 2 Enter; voir "deux cartes réseau"; touches Enter; voir "Réglages du serveur"; touches Enter
 voir "SECRET-TEST"; touches Enter; voir "Et maintenant"; touches Tab Enter; voir "Que voulez-vous faire"
 options "--profil en-ligne" | grep -q -- "--debs /opt/barbacane/kit/borne-connectee --paquets /opt/barbacane/kit/borne-connectee --netinst /opt/barbacane/kit/netinst.iso --clamav /opt/barbacane/kit/clamav"
 options borne-autonome.iso | grep -q -- "--paquets /opt/barbacane/kit/"

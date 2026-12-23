@@ -168,7 +168,7 @@ d() {
     return "$code"
 }
 message() { d --title " $1 " --ok-label OK --msgbox "\n$2" "${3:-14}" 74; }
-fichier() { d --title " $1 " --exit-label Fermer --textbox "$2" 22 100; }
+fichier() { d --title " $1 " --exit-label Fermer --textbox "$2" 22 "$(c=$(tput cols); echo $((c > 104 ? 100 : c - 4)))"; }
 
 # ------------------------------------------------------------------ clé de signature
 creer_cle() {
@@ -455,21 +455,21 @@ menu_maj() {
 
 # ------------------------------------------------------------------ menu principal
 guide() {
-    message "Par où commencer ?" "L'Atelier prépare tout sur ce poste. Rien ne s'installe sur ce poste lui-même.\n\n\ZbLa première fois\ZB\n1. \ZbClé de signature\ZB : créez-la, puis copiez-la au coffre.\n2. \ZbCréer une ISO\ZB : choisissez une borne autonome, ou un serveur et ses bornes.\n3. \ZbCopier une ISO\ZB sur une clé USB.\n4. Démarrez le poste à installer sur cette clé. \Z1Son disque est effacé.\Zn\n\n\ZbEnsuite, au moins chaque semaine\ZB\n5. \ZbMettre à jour les bornes\ZB : l'antivirus surtout.\n\n\ZbSi le poste qui garde la clé de signature n'a pas Internet\ZB\nChoisissez « Poste sans Internet » ici, sur un poste connecté : une clé USB y portera tout le nécessaire.\n\nTouches : flèches pour choisir, Tab pour changer de bouton, Entrée pour valider, Échap pour revenir." 28
+    message "Par où commencer ?" "L'Atelier prépare tout ici, sans rien installer sur ce poste.\nLes numéros sont ceux du menu.\n\n\ZbLa première fois\ZB\n1. \ZbClé de signature\ZB : créez-la, puis copiez-la au coffre.\n2. \ZbCréer une ISO\ZB : borne autonome, ou serveur et ses bornes.\n3. \ZbCopier une ISO\ZB sur une clé USB.\nPuis démarrez le poste à installer dessus. \Z1Son disque est effacé.\Zn\n\n\ZbEnsuite, au moins chaque semaine\ZB\n4. \ZbMettre à jour\ZB : l'antivirus surtout.\n\n\ZbSi la clé de signature reste sur un poste sans Internet\ZB\n5. \ZbPoste sans Internet\ZB : remplit ici une clé USB pour ce poste.\n\nTouches : flèches, Tab pour les boutons, Entrée, Échap pour revenir." 23
 }
-entrees=(1 "Par où commencer ?     les étapes, dans l'ordre"
-    2 "Clé de signature       à créer une fois, avant la première ISO"
-    3 "Créer une ISO          pour installer une borne ou un serveur"
-    4 "Copier une ISO         sur la clé USB qui démarrera le poste"
-    5 "Mettre à jour          l'antivirus ou Barbacane, bornes déjà en place")
-[ -d "$KIT" ] || entrees+=(6 "Poste sans Internet    facultatif : tout préparer pour un autre poste")
+entrees=(0 "Par où commencer ?     les étapes, dans l'ordre"
+    1 "Clé de signature       à créer une fois, avant la première ISO"
+    2 "Créer une ISO          pour installer une borne ou un serveur"
+    3 "Copier une ISO         sur la clé USB qui démarrera le poste"
+    4 "Mettre à jour          l'antivirus ou Barbacane, bornes déjà en place")
+[ -d "$KIT" ] || entrees+=(5 "Poste sans Internet    facultatif : tout préparer pour un autre poste")
 [ ! -f "$SUIVI/pid" ] || suivre
 while :; do
     # L'étape suivante est dite en haut et déjà sélectionnée.
-    if en_cours; then suivante=3 etat="Création en cours : choisissez 3 pour la suivre."
-    elif [ ! -f "$PUB" ]; then suivante=1 etat="Clé de signature : \Z1à créer\Zn. Première fois ? Commencez par 1."
-    elif ! compgen -G "$ISOS/*.iso" > /dev/null; then suivante=3 etat="Clé de signature : en place. Étape suivante : créer une ISO."
-    else suivante=4 etat="Clé de signature : en place. ISO prêtes : $(compgen -G "$ISOS/*.iso" | wc -l)."; fi
+    if en_cours; then suivante=2 etat="Création en cours : choisissez 2 pour la suivre."
+    elif [ ! -f "$PUB" ]; then suivante=0 etat="Clé de signature : \Z1à créer\Zn. Première fois ? Commencez par 0."
+    elif ! compgen -G "$ISOS/*.iso" > /dev/null; then suivante=2 etat="Clé de signature : en place. Étape suivante : créer une ISO."
+    else suivante=3 etat="Clé de signature : en place. ISO prêtes : $(compgen -G "$ISOS/*.iso" | wc -l)."; fi
     d --title " Que voulez-vous faire ? " --ok-label Ouvrir --cancel-label Quitter --default-item "$suivante" --menu "\n$etat" 16 78 6 "${entrees[@]}" || break
-    case "$R" in 1) guide ;; 2) menu_cle ;; 3) menu_iso ;; 4) copier_iso ;; 5) menu_maj ;; 6) menu_kit ;; esac
+    case "$R" in 0) guide ;; 1) menu_cle ;; 2) menu_iso ;; 3) copier_iso ;; 4) menu_maj ;; 5) menu_kit ;; esac
 done
