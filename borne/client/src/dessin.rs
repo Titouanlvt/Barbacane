@@ -1,16 +1,15 @@
-//! Dessins en relief de la charte (composants AnimationBorne et AnimationAnalyse) et leurs
-//! scènes animées.
+//! Scènes animées de la charte v2 (docs/charte/animations.md) : objets 3D pré-calculés
+//! (`sequences.rs`) et quelques formes SVG pleines (faisceau, lame, tête laser, ondes).
 //!
-//! Chaque calque est un SVG de formes pleines (face avant, flanc décalé de 45°, laiton), colorié
-//! avec la palette du thème courant ; le mouvement se fait uniquement par placement, échelle
-//! de calques entiers (la rotation du disque est dessinée dans le SVG), ce que tiny-skia rend sans flou ni transparence animée.
-//! Coordonnées dans une scène de 150 × 150 unités, comme les aperçus de la charte.
+//! Le mouvement se fait par choix d'image et par translation, ce que tiny-skia rend sans flou ni
+//! transparence animée. Toutes les cotes sont en pixels d'écran.
 
 use crate::anim;
 use crate::app::Msg;
+use crate::sequences::{self, Cadre, Seq};
 use crate::style::{self, Palette};
-use iced::widget::{container, pin, stack, svg};
-use iced::{Color, Element, Length, Point};
+use iced::widget::{Space, container, pin, stack, svg};
+use iced::{Background, Border, Color, Element, Length, Point};
 
 fn hx(c: Color) -> String {
     let [r, g, b, _] = c.into_rgba8();
@@ -22,16 +21,12 @@ fn calque(viewbox: &str, corps: &str) -> svg::Handle {
     let p: &Palette = style::c();
     let corps = corps
         .replace("{encre}", &hx(p.encre))
-        .replace("{douce}", &hx(p.encre_douce))
-        .replace("{trait}", &hx(p.trait_))
-        .replace("{haute}", &hx(p.surface_haute))
-        .replace("{surface}", &hx(p.surface))
         .replace("{laiton}", &hx(p.laiton))
-        .replace("{pale}", &hx(p.laiton_pale))
+        .replace("{laitonfonce}", &hx(p.laiton_fonce))
         .replace("{analyse}", &hx(p.analyse))
+        .replace("{analysefonce}", &hx(p.analyse_fonce))
         .replace("{sain}", &hx(p.sain))
         .replace("{sainfond}", &hx(p.sain_fond))
-        .replace("{menace}", &hx(p.menace))
         .replace("{alerte}", &hx(p.alerte))
         .replace("{alertefond}", &hx(p.alerte_fond));
     let texte =
@@ -50,34 +45,12 @@ fn calque(viewbox: &str, corps: &str) -> svg::Handle {
     })
 }
 
-/// Au-delà, le cache est vidé (variantes bornées : ~25 calques × 2 thèmes + 360 angles du disque).
+/// Au-delà, le cache est vidé (variantes bornées : ~15 calques × 2 thèmes + 16 états de gravure).
 const LIMITE_CALQUES: usize = 1024;
 
 thread_local! {
     static CALQUES: std::cell::RefCell<std::collections::HashMap<String, svg::Handle>> =
         std::cell::RefCell::new(std::collections::HashMap::new());
-}
-
-/// Calque placé dans la scène : position (x, y) et taille (l, h) en unités de scène.
-struct Pose {
-    h: svg::Handle,
-    x: f32,
-    y: f32,
-    l: f32,
-    ht: f32,
-    /// Fenêtre de découpage (x, y, l, h) : seule la partie du calque qui y tombe est visible.
-    fenetre: Option<(f32, f32, f32, f32)>,
-}
-
-fn pose(h: svg::Handle, x: f32, y: f32, l: f32, ht: f32) -> Pose {
-    Pose {
-        h,
-        x,
-        y,
-        l,
-        ht,
-        fenetre: None,
-    }
 }
 
 /// Place `e` en (x, y) px, décalages négatifs compris, dans une zone de `l` × `h` px découpée.
@@ -94,364 +67,403 @@ fn zone<'a>(e: Element<'a, Msg>, x: f32, y: f32, l: f32, h: f32) -> Element<'a, 
     .into()
 }
 
-/// Assemble les calques dans une scène carrée de `taille` px, découpée à ses bords.
-fn scene<'a>(calques: Vec<Pose>, taille: f32) -> Element<'a, Msg> {
-    let k = taille / 150.0;
+/// Superpose des calques placés en (x, y) dans une scène de `l` × `h` px.
+fn scene<'a>(
+    l: f32,
+    h: f32,
+    calques: impl IntoIterator<Item = (Element<'a, Msg>, f32, f32)>,
+) -> Element<'a, Msg> {
     let mut s = stack![];
-    for c in calques {
-        let image: Element<'a, Msg> = svg(c.h).width(c.l * k).height(c.ht * k).into();
-        let calque = match c.fenetre {
-            None => zone(image, c.x * k, c.y * k, taille, taille),
-            Some((fx, fy, fl, fh)) => {
-                // Calque vu à travers une fenêtre (fx, fy, fl, fh), découpé à ses bords.
-                let f = zone(image, (c.x - fx) * k, (c.y - fy) * k, fl * k, fh * k);
-                zone(f, fx * k, fy * k, taille, taille)
-            }
-        };
-        s = s.push(calque);
+    for (e, x, y) in calques {
+        s = s.push(zone(e, x, y, l, h));
     }
     container(s)
-        .width(Length::Fixed(taille))
-        .height(Length::Fixed(taille))
-        .clip(true)
+        .width(Length::Fixed(l))
+        .height(Length::Fixed(h))
         .into()
 }
 
-// ------------------------------------------------------------------ calques
-
-const VB: &str = "0 0 150 150";
-
-/// Clé USB en relief ; `laiton` : clé de destination (de confiance).
-fn cle(laiton: bool) -> svg::Handle {
-    let (corps, embout) = if laiton {
-        ("{laiton}", "{pale}")
-    } else {
-        ("{encre}", "{douce}")
-    };
-    calque(
-        VB,
-        &format!(
-            "<rect fill=\"{{trait}}\" x=\"44\" y=\"54\" width=\"60\" height=\"44\" rx=\"6\" transform=\"translate(4 -4)\"/>\
-             <rect fill=\"{corps}\" x=\"44\" y=\"54\" width=\"60\" height=\"44\" rx=\"6\"/>\
-             <rect fill=\"{{trait}}\" x=\"104\" y=\"64\" width=\"22\" height=\"24\" transform=\"translate(4 -4)\"/>\
-             <rect fill=\"{embout}\" x=\"104\" y=\"64\" width=\"22\" height=\"24\"/>\
-             <rect fill=\"{{haute}}\" x=\"110\" y=\"70\" width=\"5\" height=\"4\"/><rect fill=\"{{haute}}\" x=\"110\" y=\"78\" width=\"5\" height=\"4\"/>"
-        ),
-    )
+fn forme<'a>(l: f32, h: f32, corps: &str) -> Element<'a, Msg> {
+    svg(calque(&format!("0 0 {l} {h}"), corps))
+        .width(l)
+        .height(h)
+        .into()
 }
 
-/// Disque optique, tourné de `angle` degrés autour de son centre. La rotation est faite DANS le
-/// dessin (pas de rotation d'image : mal rendue par tiny-skia, qui laissait une traînée).
-fn disque(angle: u32) -> svg::Handle {
-    calque(
-        "29 24 92 92",
-        &format!(
-            "<circle fill=\"{{trait}}\" cx=\"75\" cy=\"70\" r=\"46\"/><g transform=\"rotate({angle} 75 70)\">\
-             <circle fill=\"{{haute}}\" cx=\"75\" cy=\"70\" r=\"40\"/>\
-             <path fill=\"{{laiton}}\" d=\"M75 30a40 40 0 0 1 34.6 20L75 70Z\"/>\
-             <path fill=\"{{analyse}}\" d=\"M40.4 90A40 40 0 0 1 35 70h40Z\"/></g>\
-             <circle fill=\"{{trait}}\" cx=\"75\" cy=\"70\" r=\"13\"/><circle fill=\"{{surface}}\" cx=\"75\" cy=\"70\" r=\"6\"/>"
-        ),
-    )
+fn aplat<'a>(l: f32, h: f32, c: Color, rayon: f32) -> Element<'a, Msg> {
+    container(Space::new().width(l).height(h))
+        .style(move |_| container::Style {
+            background: Some(Background::Color(c)),
+            border: Border::default().rounded(rayon),
+            ..Default::default()
+        })
+        .into()
 }
 
-fn tiroir() -> svg::Handle {
-    calque(
-        VB,
-        "<rect fill=\"{trait}\" x=\"18\" y=\"112\" width=\"114\" height=\"22\" rx=\"3\" transform=\"translate(5 -5)\"/>\
-         <rect fill=\"{encre}\" x=\"18\" y=\"112\" width=\"114\" height=\"22\" rx=\"3\"/>\
-         <rect fill=\"{laiton}\" x=\"106\" y=\"120\" width=\"16\" height=\"4\" rx=\"2\"/>",
-    )
+const fn cadre(haut: u32, hauteur: u32) -> Cadre {
+    Cadre {
+        haut,
+        hauteur,
+        blanchi: 0,
+    }
 }
 
-fn tete_laser() -> svg::Handle {
-    calque(
-        VB,
-        "<rect fill=\"{trait}\" x=\"108\" y=\"122\" width=\"26\" height=\"16\" rx=\"3\"/>\
-         <rect fill=\"{encre}\" x=\"106\" y=\"124\" width=\"26\" height=\"16\" rx=\"3\"/>\
-         <path fill=\"{analyse}\" d=\"M117 124 115 70h4Z\"/><circle fill=\"{analyse}\" cx=\"117\" cy=\"70\" r=\"3\"/>",
-    )
-}
-
-fn fichiers_a_analyser() -> svg::Handle {
-    calque(
-        VB,
-        "<rect fill=\"{trait}\" x=\"38\" y=\"38\" width=\"74\" height=\"84\" rx=\"4\" transform=\"translate(5 -5)\"/>\
-         <rect fill=\"{encre}\" x=\"38\" y=\"38\" width=\"74\" height=\"84\" rx=\"4\"/>\
-         <rect fill=\"{haute}\" x=\"48\" y=\"50\" width=\"54\" height=\"8\" rx=\"2\"/><rect fill=\"{haute}\" x=\"48\" y=\"66\" width=\"40\" height=\"8\" rx=\"2\"/>\
-         <rect fill=\"{haute}\" x=\"48\" y=\"82\" width=\"48\" height=\"8\" rx=\"2\"/><rect fill=\"{haute}\" x=\"48\" y=\"98\" width=\"30\" height=\"8\" rx=\"2\"/>",
-    )
-}
-
-fn faisceau() -> svg::Handle {
-    calque(
-        VB,
-        "<rect fill=\"{analyse}\" x=\"34\" y=\"44\" width=\"82\" height=\"4\" rx=\"2\"/>",
-    )
-}
-
-fn bouclier() -> svg::Handle {
-    calque(
-        VB,
-        "<path fill=\"{trait}\" d=\"M75 130s38-18 38-48V48L75 34 37 48v34c0 30 38 48 38 48Z\" transform=\"translate(5 -5)\"/>\
-         <path fill=\"{sain}\" d=\"M75 130s38-18 38-48V48L75 34 37 48v34c0 30 38 48 38 48Z\"/>\
-         <path d=\"m58 82 12 12 24-26\" fill=\"none\" stroke=\"{sainfond}\" stroke-width=\"9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-    )
-}
-
-fn chateau() -> svg::Handle {
-    calque(
-        VB,
-        "<rect fill=\"{trait}\" x=\"35\" y=\"30\" width=\"80\" height=\"100\" transform=\"translate(5 -5)\"/>\
-         <path fill=\"{encre}\" fill-rule=\"evenodd\" d=\"M35 130V30h80v100ZM55 130V80a20 20 0 0 1 40 0v50Z\"/>\
-         <path fill=\"{haute}\" d=\"M55 130V80a20 20 0 0 1 40 0v50Z\"/>",
-    )
-}
-
-/// Herse (barreaux) dans un viewBox limité à la porte ; `couleur` : laiton.
-fn herse(couleur: &str) -> svg::Handle {
-    calque(
-        "55 60 40 72",
-        &format!(
-            "<rect fill=\"{couleur}\" x=\"55\" y=\"78\" width=\"40\" height=\"5\"/><rect fill=\"{couleur}\" x=\"55\" y=\"94\" width=\"40\" height=\"5\"/>\
-             <rect fill=\"{couleur}\" x=\"55\" y=\"110\" width=\"40\" height=\"5\"/><rect fill=\"{couleur}\" x=\"55\" y=\"126\" width=\"40\" height=\"5\"/>\
-             <rect fill=\"{couleur}\" x=\"62\" y=\"60\" width=\"4\" height=\"72\"/><rect fill=\"{couleur}\" x=\"73\" y=\"60\" width=\"4\" height=\"72\"/>\
-             <rect fill=\"{couleur}\" x=\"84\" y=\"60\" width=\"4\" height=\"72\"/>"
-        ),
-    )
-}
-
-fn porte_copie() -> svg::Handle {
-    calque(
-        VB,
-        "<rect fill=\"{trait}\" x=\"50\" y=\"40\" width=\"50\" height=\"80\" transform=\"translate(4 -4)\"/>\
-         <path fill=\"{encre}\" fill-rule=\"evenodd\" d=\"M50 120V40h50v80ZM62 120V84a13 13 0 0 1 26 0v36Z\"/>\
-         <path fill=\"{haute}\" d=\"M62 120V84a13 13 0 0 1 26 0v36Z\"/>",
-    )
-}
-
-fn fichier() -> svg::Handle {
-    calque(
-        VB,
-        "<rect fill=\"{analyse}\" x=\"62\" y=\"100\" width=\"14\" height=\"16\" rx=\"2\"/>",
-    )
-}
-
-fn cle_a_effacer() -> svg::Handle {
-    calque(
-        VB,
-        "<rect fill=\"{trait}\" x=\"40\" y=\"40\" width=\"70\" height=\"70\" rx=\"6\" transform=\"translate(4 -4)\"/>\
-         <rect fill=\"{encre}\" x=\"40\" y=\"40\" width=\"70\" height=\"70\" rx=\"6\"/>\
-         <rect fill=\"{haute}\" x=\"48\" y=\"52\" width=\"54\" height=\"48\" rx=\"2\"/>",
-    )
-}
-
-fn contenu_a_effacer() -> svg::Handle {
-    calque(
-        "48 52 54 48",
-        "<rect fill=\"{douce}\" x=\"54\" y=\"58\" width=\"40\" height=\"5\" rx=\"2\"/>\
-         <rect fill=\"{douce}\" x=\"54\" y=\"70\" width=\"30\" height=\"5\" rx=\"2\"/>\
-         <rect fill=\"{douce}\" x=\"54\" y=\"82\" width=\"36\" height=\"5\" rx=\"2\"/>",
-    )
-}
-
-fn barre_laiton() -> svg::Handle {
-    calque(
-        VB,
-        "<rect fill=\"{laiton}\" x=\"44\" y=\"50\" width=\"62\" height=\"5\" rx=\"2\"/>",
-    )
-}
-
-fn triangle_alerte() -> svg::Handle {
-    calque(
-        "50 20 50 44",
-        "<path fill=\"{alerte}\" d=\"M75 22 98 62H52Z\"/>\
-         <path d=\"M75 36v12M75 54v.5\" stroke=\"{alertefond}\" stroke-width=\"4\" stroke-linecap=\"round\"/>",
-    )
-}
-
-fn porte_fermee() -> svg::Handle {
-    calque(
-        VB,
-        "<rect fill=\"{trait}\" x=\"45\" y=\"34\" width=\"60\" height=\"86\" transform=\"translate(4 -4)\"/>\
-         <path fill=\"{encre}\" fill-rule=\"evenodd\" d=\"M45 120V34h60v86ZM60 120V86a15 15 0 0 1 30 0v34Z\"/>\
-         <path fill=\"{haute}\" d=\"M60 120V86a15 15 0 0 1 30 0v34Z\"/>",
-    )
-}
-
-fn petite_cle(laiton: bool) -> svg::Handle {
-    calque(
-        "0 0 34 22",
-        if laiton {
-            "<rect fill=\"{laiton}\" width=\"34\" height=\"22\" rx=\"4\"/>"
-        } else {
-            "<rect fill=\"{encre}\" width=\"34\" height=\"22\" rx=\"4\"/>"
-        },
-    )
-}
+/// Dernière image des séquences de clés : clé posée, de profil.
+const CLE_POSEE: u32 = 15;
 
 // ------------------------------------------------------------------- scènes
 
-/// Herse descendue de `dy`, visible seulement dans l'ouverture de la porte (x, y, l, h).
-fn herse_dans_porte(couleur: &str, dx: f32, dy: f32, ouverture: (f32, f32, f32, f32)) -> Pose {
-    let mut p = pose(herse(couleur), 55.0 + dx, 60.0 + dy, 40.0, 72.0);
-    p.fenetre = Some((ouverture.0 + dx, ouverture.1, ouverture.2, ouverture.3));
-    p
+/// Clé détectée : elle arrive de la gauche en pivotant vers la porte (600 ms, une fois).
+/// `sortie` : clé de sortie (laiton), qui arrive de la droite.
+pub fn insertion<'a>(sortie: bool, p: f32) -> Element<'a, Msg> {
+    let reste = 165.0 * (1.0 - anim::ease_bezier(p));
+    let (s, x) = if sortie {
+        (Seq::CleDestination, 170.0 + reste)
+    } else {
+        (Seq::Cle, 170.0 - reste)
+    };
+    let i = s.image_avancement(p);
+    scene(
+        580.0,
+        126.0,
+        [(sequences::vue_cadre(s, i, cadre(52, 126)), x, 0.0)],
+    )
 }
 
-/// Disque détecté : le tiroir remonte de 40 px avec le disque (600 ms, une fois).
-pub fn disque_detecte<'a>(p: f32, taille: f32) -> Element<'a, Msg> {
+/// Cadre du disque : son plateau est une ellipse de centre (120, 55), rayons 100 et 44.
+const DISQUE: Cadre = cadre(60, 134);
+
+/// Disque détecté : il monte de 40 px (600 ms, une fois).
+pub fn disque_detecte<'a>(p: f32) -> Element<'a, Msg> {
     let y = 40.0 * (1.0 - anim::ease_bezier(p));
     scene(
-        vec![
-            pose(tiroir(), 0.0, y, 150.0, 150.0),
-            pose(disque(0), 29.0, 24.0 + y, 92.0, 92.0),
-        ],
-        taille,
+        240.0,
+        174.0,
+        [(sequences::vue_cadre(Seq::Disque, 0, DISQUE), 0.0, y)],
     )
 }
 
-/// Lecture du disque : il tourne (1 tour / 1,2 s), la tête laser parcourt les pistes.
-pub fn lecture_disque<'a>(t: f32, taille: f32) -> Element<'a, Msg> {
-    // Un tour par 1,2 s, par pas de 30° (12 images par tour).
-    let angle = ((t / 1.2).rem_euclid(1.0) * 12.0) as u32 * 30;
-    let d = pose(disque(angle), 29.0, 24.0, 92.0, 92.0);
-    let phase = (t / 2.4).rem_euclid(2.0);
-    let laser = -34.0 * anim::ease_bezier(if phase < 1.0 { phase } else { 2.0 - phase });
-    scene(
-        vec![
-            pose(tiroir(), 0.0, 0.0, 150.0, 150.0),
-            d,
-            pose(tete_laser(), laser, -10.0, 150.0, 150.0),
-        ],
-        taille,
+fn tete_laser<'a>() -> Element<'a, Msg> {
+    forme(
+        12.0,
+        45.0,
+        "<rect fill=\"{analyse}\" x=\"4\" width=\"4\" height=\"9\"/>\
+         <rect fill=\"{laitonfonce}\" y=\"11\" width=\"12\" height=\"34\" rx=\"3\"/>\
+         <rect fill=\"{encre}\" y=\"8\" width=\"12\" height=\"34\" rx=\"3\"/>",
     )
 }
 
-/// Analyse : le faisceau balaie les fichiers de haut en bas (1,6 s par aller).
-pub fn analyse<'a>(t: f32, taille: f32) -> Element<'a, Msg> {
-    let y = 64.0 * anim::balayage(t);
-    scene(
-        vec![
-            pose(fichiers_a_analyser(), 0.0, 0.0, 150.0, 150.0),
-            pose(faisceau(), 0.0, y, 150.0, 150.0),
-        ],
-        taille,
-    )
-}
-
-/// Sain : le bouclier s'impose, 60 % → 108 % → 100 % (500 ms, une fois).
-pub fn sain<'a>(p: f32, taille: f32) -> Element<'a, Msg> {
-    let e = anim::echelle_bouclier(p) / 1.08;
-    let l = 150.0 * e;
-    scene(
-        vec![pose(bouclier(), (150.0 - l) / 2.0, (150.0 - l) / 2.0, l, l)],
-        taille,
-    )
-}
-
-/// Menace : la herse tombe, la porte se ferme, léger tremblement (700 ms, une fois).
-pub fn menace<'a>(p: f32, taille: f32) -> Element<'a, Msg> {
-    let (chute, dx) = anim::herse(p);
-    // Herse toujours en laiton (charte) : le panneau de verdict porte déjà le rouge.
-    let l = hx(style::c().laiton);
-    scene(
-        vec![
-            pose(chateau(), dx, 0.0, 150.0, 150.0),
-            herse_dans_porte(&l, dx, -40.0 * (1.0 - chute), (55.0, 60.0, 40.0, 70.0)),
-        ],
-        taille,
-    )
-}
-
-/// Copie : les fichiers sains traversent la porte, un toutes les 600 ms (1,8 s chacun).
-pub fn copie<'a>(t: f32, taille: f32) -> Element<'a, Msg> {
-    let mut c = vec![pose(porte_copie(), 0.0, 0.0, 150.0, 150.0)];
-    for decalage in [0.0, 0.6, 1.2] {
-        let q = ((t + decalage) / 1.8).rem_euclid(1.0);
-        c.push(pose(fichier(), -50.0 + 120.0 * q, 0.0, 150.0, 150.0));
+/// Disque qui tourne (un demi-tour en 600 ms). `grave` : part gravée, les pistes sombres
+/// gagnent du centre vers le bord et la tête laser le suit ; `None` (lecture) : la tête va et
+/// vient. Animations réduites : disque immobile, les pistes suivent la progression.
+pub fn disque<'a>(t: f32, grave: Option<f32>) -> Element<'a, Msg> {
+    const CENTRE: f32 = 0.36;
+    let reduites = style::animations_reduites();
+    let i = if reduites {
+        0
+    } else {
+        Seq::Disque.image_boucle(t, false)
+    };
+    let p = match grave {
+        Some(p) => (p.clamp(0.0, 1.0) * 100.0).round() / 100.0,
+        None if reduites => 0.5,
+        None => anim::balayage(t / 1.5),
+    };
+    let r = CENTRE + (0.97 - CENTRE) * p;
+    let mut c = vec![(sequences::vue_cadre(Seq::Disque, i, DISQUE), 0.0, 0.0)];
+    if grave.is_some() {
+        // Pistes gravées : ellipses opaques serrées (tiny-skia rend mal un SVG translucide).
+        let mut pistes = String::new();
+        let mut q = CENTRE;
+        while q < r {
+            pistes += &format!(
+                "<ellipse fill=\"none\" stroke=\"{{analysefonce}}\" stroke-width=\"1.5\" cx=\"120\" cy=\"55\" rx=\"{:.1}\" ry=\"{:.1}\"/>",
+                100.0 * q,
+                44.0 * q
+            );
+            q += 0.04;
+        }
+        c.push((forme(240.0, 134.0, &pistes), 0.0, 0.0));
     }
-    // La porte repasse devant les fichiers : ils « traversent » l'ouverture.
-    scene(c, taille)
+    c.push((tete_laser(), 114.0 + 100.0 * r, 48.0));
+    scene(240.0, 134.0, c)
 }
 
-/// Effacement : une barre laiton descend par paliers et blanchit le contenu (suit `p`).
-pub fn effacement<'a>(p: f32, taille: f32) -> Element<'a, Msg> {
-    let palier = (p.clamp(0.0, 1.0) * 6.0).floor() / 6.0;
-    let reste = 48.0 * (1.0 - palier);
-    let mut c = vec![pose(cle_a_effacer(), 0.0, 0.0, 150.0, 150.0)];
-    if reste > 0.5 {
-        // Contenu restant : partie basse du dessin, réduite par le haut.
-        c.push(pose(
-            contenu_a_effacer(),
-            48.0,
-            52.0 + 48.0 - reste,
-            54.0,
-            reste,
-        ));
+/// Analyse : les fichiers défilent lentement (32 px/s) derrière le faisceau, qui balaie de haut
+/// en bas (1,6 s par aller).
+pub fn analyse<'a>(t: f32) -> Element<'a, Msg> {
+    const L: f32 = 300.0;
+    const H: f32 = 140.0;
+    const PAS: f32 = 24.0;
+    let largeurs = [212.0, 150.0, 188.0, 120.0, 200.0, 96.0, 168.0, 136.0];
+    let periode = PAS * largeurs.len() as f32;
+    let reduites = style::animations_reduites();
+    let defile = if reduites {
+        0.0
+    } else {
+        (t * 32.0).rem_euclid(periode)
+    };
+    let fond = container(Space::new().width(L).height(H)).style(style::creux);
+    let mut c = vec![(fond.into(), 0.0, 0.0)];
+    // Lignes rognées à la main au bord du creux : le rendu tiny-skia ne découpe ni les images ni
+    // les SVG avec `clip`.
+    let encre = style::c().trait_fort;
+    for k in 0..(((H + periode) / PAS).ceil() as usize) {
+        let y = k as f32 * PAS + 12.0 - defile;
+        let (haut, bas) = (y.max(5.0), (y + 10.0).min(H - 5.0));
+        if bas - haut >= 1.0 {
+            c.push((aplat(12.0, bas - haut, encre, 2.0), 24.0, haut));
+            let l = largeurs[k % largeurs.len()];
+            c.push((aplat(l, bas - haut, encre, 2.0), 48.0, haut));
+        }
     }
-    c.push(pose(barre_laiton(), 0.0, 44.0 * palier, 150.0, 150.0));
-    scene(c, taille)
+    if !reduites {
+        let y = 6.0 + (H - 18.0) * anim::balayage(t);
+        c.push((aplat(L - 24.0, 6.0, style::c().analyse, 3.0), 12.0, y));
+    }
+    scene(L, H, c)
 }
 
-/// Retrait : les deux clés repartent chacune de leur côté, la herse retombe (1,5 s).
-pub fn retrait<'a>(p: f32, taille: f32) -> Element<'a, Msg> {
-    let sortie = anim::ease_bezier(((p - 0.2) / 0.35).clamp(0.0, 1.0));
-    let ferme = anim::ease_bezier(((p - 0.55) / 0.25).clamp(0.0, 1.0));
-    let l = hx(style::c().laiton);
-    scene(
-        vec![
-            pose(petite_cle(false), 6.0 - 50.0 * sortie, 96.0, 34.0, 22.0),
-            pose(petite_cle(true), 110.0 + 50.0 * sortie, 96.0, 34.0, 22.0),
-            pose(porte_fermee(), 0.0, 0.0, 150.0, 150.0),
-            herse_dans_porte(
-                &l,
-                2.0,
-                12.0 - 34.0 * (1.0 - ferme),
-                (60.0, 72.0, 30.0, 48.0),
-            ),
-        ],
-        taille,
+/// Sain : le bouclier pivote de la tranche vers la face (420 ms, une fois), à 120 px.
+pub fn sain<'a>(p: f32) -> Element<'a, Msg> {
+    sequences::vue(
+        Seq::Bouclier,
+        Seq::Bouclier.image_avancement(p),
+        sequences::COTE / 2.0,
     )
+}
+
+/// Durée totale de `sain_ondes` (ms).
+pub const DUREE_ONDES: u64 = 1220;
+
+/// Fin de passage : le bouclier, puis deux ondes qui s'élargissent par paliers et s'éteignent
+/// (`p` : avancement sur `DUREE_ONDES`).
+pub fn sain_ondes<'a>(p: f32) -> Element<'a, Msg> {
+    const L: f32 = 210.0;
+    const PALIERS: f32 = 6.0;
+    let ms = p * DUREE_ONDES as f32;
+    let mut c = Vec::new();
+    for debut in [430.0, 710.0] {
+        let q = (ms - debut) / 510.0;
+        if (0.0..1.0).contains(&q) {
+            let k = (q * PALIERS).floor();
+            let r = 42.0 + (102.0 - 42.0) * k / (PALIERS - 1.0) - 3.0;
+            let couleur = if k < 3.0 { "{sain}" } else { "{sainfond}" };
+            c.push((
+                forme(
+                    L,
+                    L,
+                    &format!(
+                        "<circle fill=\"none\" stroke=\"{couleur}\" stroke-width=\"6\" cx=\"105\" cy=\"105\" r=\"{r}\"/>"
+                    ),
+                ),
+                0.0,
+                0.0,
+            ));
+        }
+    }
+    c.push((sain(ms / 420.0), 45.0, 45.0));
+    scene(L, L, c)
+}
+
+/// Durée totale de `menace` (ms) : 60 % de chute, puis le tremblement amorti.
+pub const DUREE_MENACE: u64 = 900;
+
+/// Menace : la herse tombe (courbe lourde cuite dans les images), puis l'emblème tremble de ±4 px.
+pub fn menace<'a>(p: f32) -> Element<'a, Msg> {
+    let (_, dx) = anim::herse(p);
+    let i = Seq::EmblemeHerse.image_avancement(p / 0.6);
+    let cote = sequences::COTE / 2.0;
+    scene(
+        cote + 8.0,
+        cote,
+        [(sequences::vue(Seq::EmblemeHerse, i, cote), 4.0 + dx, 0.0)],
+    )
+}
+
+/// Borne hors service : porte fermée, immobile (aucune boucle).
+pub fn hors_service<'a>() -> Element<'a, Msg> {
+    sequences::vue(Seq::EmblemeHerse, CLE_POSEE, sequences::COTE / 2.0)
+}
+
+/// Fin de passage, retour à l'accueil : la herse retombe derrière l'utilisateur.
+pub fn retrait<'a>(p: f32) -> Element<'a, Msg> {
+    let i = Seq::EmblemeHerse.image_avancement((p - 0.3) / 0.4);
+    sequences::vue(Seq::EmblemeHerse, i, sequences::COTE)
+}
+
+/// Copie : les fichiers sains descendent dans la clé de sortie, un toutes les 600 ms.
+/// `blanchie` : réécriture sur la clé qui vient d'être blanchie.
+pub fn copie<'a>(t: f32, blanchie: bool) -> Element<'a, Msg> {
+    let s = if blanchie {
+        Seq::CleBlanche
+    } else {
+        Seq::CleDestination
+    };
+    let mut c = Vec::new();
+    if !style::animations_reduites() {
+        for (k, x) in [58.0, 90.0, 122.0].into_iter().enumerate() {
+            let q = ((t + 0.6 * k as f32) / 1.8).rem_euclid(1.0);
+            // La clé, dessinée après, masque le fichier qui entre.
+            c.push((aplat(18.0, 22.0, style::c().analyse, 3.0), x, 62.0 * q));
+        }
+    }
+    c.push((
+        sequences::vue_cadre(s, CLE_POSEE, cadre(70, 100)),
+        0.0,
+        40.0,
+    ));
+    scene(240.0, 140.0, c)
+}
+
+/// Blanchiment : la lame de laiton descend par sixièmes du travail réel et découvre la clé
+/// blanchie. Rien n'est redessiné entre deux paliers.
+pub fn effacement<'a>(p: f32) -> Element<'a, Msg> {
+    const HAUT: u32 = 70;
+    // Corps de la clé dans l'image : lignes 80 à 158.
+    let palier = (p.clamp(0.0, 1.0) * 6.0).floor() as u32;
+    let ligne = 80 + 13 * palier;
+    let vue = Cadre {
+        haut: HAUT,
+        hauteur: 100,
+        blanchi: if palier == 0 { 0 } else { ligne },
+    };
+    let mut c = vec![(sequences::vue_cadre(Seq::Cle, CLE_POSEE, vue), 0.0, 20.0)];
+    if palier < 6 && !style::animations_reduites() {
+        let lame = forme(
+            200.0,
+            8.0,
+            "<rect fill=\"{laitonfonce}\" y=\"2\" width=\"200\" height=\"6\" rx=\"3\"/>\
+             <rect fill=\"{laiton}\" width=\"200\" height=\"6\" rx=\"3\"/>",
+        );
+        c.push((lame, 20.0, 20.0 + (ligne - HAUT) as f32 - 3.0));
+    }
+    scene(240.0, 130.0, c)
 }
 
 /// Support illisible : la clé tremble trois fois, le triangle d'alerte apparaît (600 ms).
-pub fn illisible<'a>(p: f32, taille: f32) -> Element<'a, Msg> {
+pub fn illisible<'a>(p: f32) -> Element<'a, Msg> {
     let dx = if p >= 1.0 {
         0.0
     } else {
         (p * std::f32::consts::PI * 6.0).sin() * 6.0 * (1.0 - p)
     };
     let e = anim::echelle_sceau(p);
-    let (l, h) = (50.0 * e, 44.0 * e);
+    let (l, h) = (56.0 * e, 50.0 * e);
+    let triangle = svg(calque(
+        "50 20 50 44",
+        "<path fill=\"{alerte}\" d=\"M75 22 98 62H52Z\"/>\
+         <path d=\"M75 36v12M75 54v.5\" stroke=\"{alertefond}\" stroke-width=\"4\" stroke-linecap=\"round\"/>",
+    ))
+    .width(l)
+    .height(h);
     scene(
-        vec![
-            pose(cle(false), -4.0 + dx, 10.0, 150.0, 150.0),
-            pose(triangle_alerte(), 75.0 - l / 2.0, 42.0 - h / 2.0, l, h),
+        260.0,
+        140.0,
+        [
+            (
+                sequences::vue_cadre(Seq::Cle, CLE_POSEE, cadre(70, 100)),
+                10.0 + dx,
+                40.0,
+            ),
+            (triangle.into(), 130.0 - l / 2.0, 30.0 - h / 2.0),
         ],
-        taille,
     )
+}
+
+/// Attente du serveur : trois créneaux s'allument l'un après l'autre (1,2 s la boucle).
+pub fn attente_serveur<'a>(t: f32) -> Element<'a, Msg> {
+    let p = style::c();
+    let allume = if style::animations_reduites() {
+        3
+    } else {
+        (t / 0.4).rem_euclid(3.0) as usize + 1
+    };
+    scene(
+        80.0,
+        14.0,
+        (0..3).map(|k| {
+            let c = if k < allume { p.analyse } else { p.trait_ };
+            (aplat(20.0, 14.0, c, 3.0), 30.0 * k as f32, 0.0)
+        }),
+    )
+}
+
+/// Galerie de toutes les scènes, en boucle (variable `BARBACANE_GALERIE`, construction de
+/// développement `x11` seulement) : contrôle visuel des écrans difficiles à provoquer.
+#[cfg(feature = "x11")]
+pub fn galerie<'a>(t: f32) -> Element<'a, Msg> {
+    use iced::widget::{column, row};
+    let p = (t / 4.0).fract();
+    column![
+        row![insertion(false, p), insertion(true, p)].spacing(20),
+        row![
+            disque_detecte(p),
+            disque(t, None),
+            disque(t, Some(p)),
+            effacement(p),
+        ]
+        .spacing(20),
+        row![copie(t, false), copie(t, true), illisible(p), analyse(t)].spacing(20),
+        row![
+            sain_ondes(p),
+            menace(p),
+            hors_service(),
+            retrait(p),
+            attente_serveur(t)
+        ]
+        .spacing(20),
+    ]
+    .spacing(10)
+    .padding(20)
+    .into()
 }
 
 #[cfg(test)]
 mod tests {
     #[test]
     fn calques_mis_en_cache_par_theme() {
+        let c = || {
+            super::calque(
+                "0 0 1 1",
+                "<rect fill=\"{laiton}\" width=\"1\" height=\"1\"/>",
+            )
+        };
         crate::style::set_nuit(false);
-        let a = super::cle(false);
-        let b = super::cle(false);
+        let (a, b) = (c(), c());
         assert_eq!(
             a.id(),
             b.id(),
             "même calque, même thème : même poignée (cache iced)"
         );
         crate::style::set_nuit(true);
-        let c = super::cle(false);
         assert_ne!(
             a.id(),
-            c.id(),
+            c().id(),
             "changement de thème : nouvelle poignée (couleurs différentes)"
         );
         crate::style::set_nuit(false);
+    }
+
+    /// Chaque scène se construit sur toute sa durée (cadres dans l'image, images existantes).
+    #[test]
+    fn scenes_constructibles() {
+        for i in 0..=40 {
+            let p = i as f32 / 40.0;
+            let _ = super::insertion(false, p);
+            let _ = super::insertion(true, p);
+            let _ = super::disque_detecte(p);
+            let _ = super::disque(p * 3.0, Some(p));
+            let _ = super::disque(p * 3.0, None);
+            let _ = super::analyse(p * 7.0);
+            let _ = super::sain_ondes(p);
+            let _ = super::menace(p);
+            let _ = super::retrait(p);
+            let _ = super::copie(p * 2.0, i % 2 == 0);
+            let _ = super::effacement(p);
+            let _ = super::illisible(p);
+            let _ = super::attente_serveur(p * 2.0);
+        }
+        let _ = super::hors_service();
     }
 }

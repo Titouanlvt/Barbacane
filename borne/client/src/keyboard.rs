@@ -2,7 +2,7 @@
 //! le pilote HID d'usbsas ne gère que la souris, protection BadUSB).
 
 use crate::style;
-use iced::widget::{Column, Row, button, text};
+use iced::widget::{Column, Row, button, container, text};
 use iced::{Element, Length};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -84,12 +84,12 @@ impl Input {
             Layout::Digits => DIGITS,
         };
         let size = if self.layout == Layout::Digits {
-            60.0
+            58.0
         } else {
-            54.0
+            50.0
         };
         let key = |label: String, msg: M, w: f32| {
-            button(
+            let touche = button(
                 text(label)
                     .size(24)
                     .center()
@@ -99,7 +99,8 @@ impl Input {
             .width(Length::Fixed(w))
             .height(Length::Fixed(size))
             .style(style::key)
-            .on_press(msg)
+            .on_press(msg);
+            crate::app::en_relief_ep(touche.into(), Some(style::c().trait_fort), 3.0, 8.0, false)
         };
         let mut col = Column::new().spacing(6).align_x(iced::Alignment::Center);
         let digits = self.layout == Layout::Digits;
@@ -144,7 +145,8 @@ impl Input {
             ctl = ctl.push(key("0".into(), on(Key::Char('0')), size));
         }
         ctl = ctl.push(key("tout effacer".into(), on(Key::Clear), 160.0));
-        col.push(ctl).into()
+        // Bac creusé : les touches sont des blocs posés dedans (charte v2, relief.md).
+        container(col.push(ctl)).padding(8).style(style::bac).into()
     }
 }
 

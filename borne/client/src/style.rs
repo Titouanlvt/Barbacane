@@ -193,20 +193,13 @@ pub fn discret(_: &Theme, s: button::Status) -> button::Style {
     st
 }
 
+/// Touche du clavier (bloc, sans ombre floue : charte v2, realisation.md) ; la tranche est posée
+/// derrière par `keyboard`.
 pub fn key(_: &Theme, s: button::Status) -> button::Style {
-    let fond = if matches!(s, button::Status::Hovered) {
-        c().laiton_pale
-    } else {
-        c().surface_haute
-    };
-    let mut st = base(fond, c().encre, button::Status::Active);
-    if matches!(s, button::Status::Pressed) {
-        st.background = Some(Background::Color(c().trait_));
+    let mut st = relief(c().bloc_haut, c().bloc_bas, c().encre, c().trait_fort, s);
+    if matches!(s, button::Status::Hovered) {
+        st.background = Some(Background::Color(c().laiton_pale));
     }
-    st.border = Border::default()
-        .rounded(Radius::new(4))
-        .width(1)
-        .color(c().trait_fort);
     st
 }
 
@@ -237,11 +230,34 @@ pub fn carte(_: &Theme) -> container::Style {
     }
 }
 
-/// Champ de saisie : comme une carte, avec un bord bien visible (contraste ≥ 3).
-pub fn champ(t: &Theme) -> container::Style {
-    let mut st = carte(t);
-    st.border = st.border.rounded(Radius::new(8)).color(c().trait_fort);
-    st
+/// Creusé (niveau −1, charte v2) : « on peut écrire ici », ou une piste. L'ombre intérieure est le
+/// premier arrêt du dégradé (iced n'a pas d'ombre intérieure).
+pub fn creux(_: &Theme) -> container::Style {
+    creuse(0.12)
+}
+
+/// Bac du clavier : creusé, avec la même ombre de quelques pixels sur une surface bien plus haute.
+pub fn bac(_: &Theme) -> container::Style {
+    creuse(0.02)
+}
+
+fn creuse(ombre: f32) -> container::Style {
+    use iced::gradient::{Gradient, Linear};
+    let p = c();
+    container::Style {
+        background: Some(Background::Gradient(Gradient::Linear(
+            Linear::new(iced::Radians(std::f32::consts::PI))
+                .add_stop(0.0, melange_alpha(p.ombre_interne, p.surface_creuse))
+                .add_stop(ombre, p.surface_creuse)
+                .add_stop(1.0, p.surface_creuse),
+        ))),
+        border: Border::default()
+            .rounded(Radius::new(8))
+            .width(1)
+            .color(p.trait_fort),
+        text_color: Some(p.encre),
+        ..Default::default()
+    }
 }
 
 /// Panneau de verdict = rempart (niveau 3, charte v2) : `*-fond` éclairci → `*-fond`, bord 2 px de la
@@ -249,7 +265,11 @@ pub fn champ(t: &Theme) -> container::Style {
 /// Un seul niveau 3 par écran.
 pub fn verdict(fond: Color, bord: Color) -> impl Fn(&Theme) -> container::Style {
     move |_| container::Style {
-        background: Some(degrade(melange(fond, Color::WHITE, 0.6), fond)),
+        // Nuit : à peine éclairci, sinon le titre (couleur d'état claire) perd son contraste.
+        background: Some(degrade(
+            melange(fond, Color::WHITE, if est_nuit() { 0.96 } else { 0.6 }),
+            fond,
+        )),
         border: Border::default()
             .rounded(Radius::new(16))
             .width(2)

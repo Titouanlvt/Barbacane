@@ -41,12 +41,7 @@ pub fn barre<'a>(fraction: Option<f32>, t: f32, largeur: f32) -> Element<'a, Msg
     let reduites = style::animations_reduites();
     // Fond et contour dans la même couche : un contour posé sur le conteneur extérieur était
     // dessiné sous les couches et seul son bord haut dépassait (trait bleu, 17/11/2026).
-    let fond =
-        container(Space::new().width(largeur).height(HAUTEUR)).style(move |_| container::Style {
-            background: Some(Background::Color(p.analyse_fond)),
-            border: Border::default().rounded(8).width(1).color(p.trait_),
-            ..Default::default()
-        });
+    let fond = container(Space::new().width(largeur).height(HAUTEUR)).style(style::creux);
     let mut couches = stack![fond];
     match fraction {
         Some(f) => {

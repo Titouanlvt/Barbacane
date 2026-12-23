@@ -1,9 +1,8 @@
 //! Objets 3D pré-calculés de la charte v2 (`docs/charte/3d/`, composant Objets3D) : une bande PNG
 //! par séquence et par thème, images carrées de 240 px côte à côte.
 //!
-//! Rendu : la bande entière est chargée UNE fois en poignée d'image (iced la décode et la garde en
-//! cache tant que la poignée est la même) ; chaque trame la décale derrière une fenêtre de découpage
-//! de la taille d'une image. Aucune 3D ni mise à l'échelle par trame (charte, realisation.md).
+//! Rendu : chaque bande est décodée et découpée UNE fois ; les poignées d'image sont gardées, donc
+//! iced garde les pixels en cache. Aucune 3D ni mise à l'échelle par trame (charte, realisation.md).
 
 use crate::app::Msg;
 use crate::style;
@@ -13,8 +12,6 @@ use iced::{Element, Length};
 /// Côté d'une image dans les bandes (sequences.json, `cote`).
 pub const COTE: f32 = 240.0;
 
-// Herse (verdict bloqué), clé blanche (blanchiment) et disque (gravure) : étapes 5–6 de la charte.
-#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Seq {
     EmblemePivot,
@@ -78,16 +75,27 @@ impl Seq {
         }
     }
 
-    /// Image `i` pour le thème courant. La bande est décodée une seule fois et découpée en
-    /// images RGBA (le découpage par `clip` n'est pas respecté par le rendu tiny-skia).
-    fn poignee(self, i: u32) -> image::Handle {
+    /// Image `i` pour le thème courant, vue par le cadre `c`. La bande est décodée une seule fois ;
+    /// chaque image demandée est recadrée une fois puis gardée (le découpage par `clip` d'une image
+    /// n'est pas respecté par le rendu tiny-skia).
+    fn poignee(self, i: u32, c: Cadre) -> image::Handle {
         let nuit = style::est_nuit();
-        BANDES.with(|b| {
-            let mut b = b.borrow_mut();
-            let images = b
-                .entry((self, nuit))
-                .or_insert_with(|| decouper(self.octets(nuit)));
-            images[(i as usize).min(images.len().saturating_sub(1))].clone()
+        POIGNEES.with(|p| {
+            p.borrow_mut()
+                .entry((self, nuit, i, c))
+                .or_insert_with(|| {
+                    let mut img = image_de(self, nuit, i);
+                    if c.blanchi > 0 {
+                        // Clé blanchie jusqu'à la ligne `blanchi`, clé d'origine au-dessous.
+                        let blanche = image_de(Seq::CleBlanche, nuit, 0);
+                        let n = (c.blanchi * COTE_PX * 4) as usize;
+                        img[..n].copy_from_slice(&blanche[..n]);
+                    }
+                    let l = (COTE_PX * 4) as usize;
+                    let (d, f) = (c.haut as usize * l, (c.haut + c.hauteur) as usize * l);
+                    image::Handle::from_rgba(COTE_PX, c.hauteur, img[d..f].to_vec())
+                })
+                .clone()
         })
     }
 
@@ -111,22 +119,53 @@ impl Seq {
     }
 }
 
-thread_local! {
-    static BANDES: std::cell::RefCell<std::collections::HashMap<(Seq, bool), Vec<image::Handle>>> =
-        std::cell::RefCell::new(std::collections::HashMap::new());
+const COTE_PX: u32 = 240;
+
+/// Partie visible d'une image : bande horizontale de `hauteur` lignes à partir de `haut`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Cadre {
+    pub haut: u32,
+    pub hauteur: u32,
+    /// Blanchiment : lignes (depuis le haut de l'image) déjà prises dans `cle-blanche`
+    pub blanchi: u32,
 }
 
-/// Découpe une bande PNG horizontale d'images carrées (côté = hauteur) en poignées RGBA.
-fn decouper(png: &'static [u8]) -> Vec<image::Handle> {
-    let Ok(img) = ::image::load_from_memory_with_format(png, ::image::ImageFormat::Png) else {
-        return vec![image::Handle::from_bytes(png)];
-    };
-    let rgba = img.to_rgba8();
-    let cote = rgba.height();
-    (0..rgba.width() / cote.max(1))
+const ENTIER: Cadre = Cadre {
+    haut: 0,
+    hauteur: COTE_PX,
+    blanchi: 0,
+};
+
+type Bandes = std::collections::HashMap<(Seq, bool), Vec<Vec<u8>>>;
+type Poignees = std::collections::HashMap<(Seq, bool, u32, Cadre), image::Handle>;
+
+thread_local! {
+    static BANDES: std::cell::RefCell<Bandes> = std::cell::RefCell::new(Bandes::new());
+    static POIGNEES: std::cell::RefCell<Poignees> = std::cell::RefCell::new(Poignees::new());
+}
+
+/// Pixels RGBA (240 × 240) de l'image `i` d'une bande, décodée au premier appel.
+fn image_de(s: Seq, nuit: bool, i: u32) -> Vec<u8> {
+    BANDES.with(|b| {
+        let mut b = b.borrow_mut();
+        let images = b
+            .entry((s, nuit))
+            .or_insert_with(|| decouper(s.octets(nuit)));
+        images[(i as usize).min(images.len() - 1)].clone()
+    })
+}
+
+/// Découpe une bande PNG horizontale d'images de 240 × 240 (ressource embarquée : format vérifié
+/// par le test `format_conforme_a_sequences_json`).
+fn decouper(png: &'static [u8]) -> Vec<Vec<u8>> {
+    let rgba = ::image::load_from_memory_with_format(png, ::image::ImageFormat::Png)
+        .expect("bande PNG embarquée illisible")
+        .to_rgba8();
+    (0..rgba.width() / COTE_PX)
         .map(|k| {
-            let v = ::image::imageops::crop_imm(&rgba, k * cote, 0, cote, cote).to_image();
-            image::Handle::from_rgba(cote, cote, v.into_raw())
+            ::image::imageops::crop_imm(&rgba, k * COTE_PX, 0, COTE_PX, COTE_PX)
+                .to_image()
+                .into_raw()
         })
         .collect()
 }
@@ -134,9 +173,18 @@ fn decouper(png: &'static [u8]) -> Vec<image::Handle> {
 /// Image `i` de la séquence, affichée à `cote` px (240 ou 120 : taille de rendu ou sa moitié exacte).
 pub fn vue<'a>(s: Seq, i: u32, cote: f32) -> Element<'a, Msg> {
     let (n, _) = s.format();
-    image(s.poignee(i.min(n - 1)))
+    image(s.poignee(i.min(n - 1), ENTIER))
         .width(Length::Fixed(cote))
         .height(Length::Fixed(cote))
+        .into()
+}
+
+/// Image `i` à sa taille de rendu, sans les marges vides au-dessus et au-dessous de l'objet.
+pub fn vue_cadre<'a>(s: Seq, i: u32, c: Cadre) -> Element<'a, Msg> {
+    let (n, _) = s.format();
+    image(s.poignee(i.min(n - 1), c))
+        .width(Length::Fixed(COTE))
+        .height(Length::Fixed(c.hauteur as f32))
         .into()
 }
 
@@ -170,6 +218,21 @@ mod tests {
                 assert_eq!((l, h), (240 * n, 240), "{} nuit={nuit}", s.nom());
             }
         }
+    }
+
+    #[test]
+    fn cadres_dans_l_image_et_gardes_en_cache() {
+        crate::style::set_nuit(false);
+        let c = super::Cadre {
+            haut: 60,
+            hauteur: 120,
+            blanchi: 100,
+        };
+        assert_eq!(Seq::Cle.poignee(15, c).id(), Seq::Cle.poignee(15, c).id());
+        assert_ne!(
+            Seq::Cle.poignee(15, c).id(),
+            Seq::Cle.poignee(15, super::ENTIER).id()
+        );
     }
 
     #[test]

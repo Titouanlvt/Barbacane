@@ -87,7 +87,7 @@ pub enum Msg {
     Reveil,
     /// Bouton « Maintenir pour effacer » enfoncé (true) ou relâché (false)
     Maintien(bool),
-    /// Format de la clé de sortie choisi sur l'écran « Clé de destination »
+    /// Format de la clé de sortie choisi sur l'écran « Clé de sortie »
     Format(FsType),
     /// Borne en ligne : rapport minimal de passage déposé par admind pour l'agent
     Passage(Result<serde_json::Value, String>),
@@ -204,7 +204,7 @@ fn etape(s: Status) -> &'static str {
         Status::ReadSrc => "Lecture de la clé",
         Status::UploadAv => "Envoi des fichiers à l'analyseur",
         Status::Analyze => "Analyse des fichiers",
-        Status::MkFs => "Préparation de la clé de destination",
+        Status::MkFs => "Préparation de la clé de sortie",
         Status::MkArchive | Status::ExecCmd => "Fin de la lecture",
         Status::WriteDst => "Écriture sur la clé",
         Status::Wipe => "Effacement complet de la clé",
@@ -428,7 +428,7 @@ impl App {
                         self.dst = Some(c);
                     } else {
                         self.dst_refused = Some(format!(
-                            "Cette clé ({}) n'est pas enrôlée : elle ne peut pas servir de clé de destination.",
+                            "Cette clé ({}) n'est pas enrôlée : elle ne peut pas servir de clé de sortie.",
                             barbacane_parcours::describe(&c)
                         ));
                     }
@@ -761,6 +761,7 @@ impl App {
         let avant = std::mem::discriminant(&self.screen);
         let etait_fin = matches!(self.screen, Screen::Fin(_));
         let etape_avant = self.progress.map(|(s, _, _)| s);
+        let sans_sortie = self.dst.is_none();
         let mut t = self.maj(m);
         if matches!(self.screen, Screen::Analyse) {
             self.session_sale = true;
@@ -774,6 +775,9 @@ impl App {
             self.depuis = std::time::Instant::now();
             self.retour_fin = etait_fin && matches!(self.screen, Screen::Accueil);
             self.maintien = None;
+        } else if sans_sortie && self.dst.is_some() && matches!(self.screen, Screen::Sortie) {
+            // Clé de sortie branchée : son arrivée se joue maintenant.
+            self.depuis = std::time::Instant::now();
         }
         // Barre : jamais en recul ; repart à chaque écran ou étape ; horodatée à chaque avancée
         // (au-delà de 30 s sans avancée, le message « fichier volumineux » s'affiche).
@@ -788,6 +792,9 @@ impl App {
     }
 
     fn maj(&mut self, m: Msg) -> Task<Msg> {
+        if matches!(m, Msg::Anim) {
+            mesure::image_animee();
+        }
         match m {
             Msg::Worker(ev) => self.on_worker(ev),
             Msg::Choisir(_) if self.travail_ko => {
@@ -1133,7 +1140,7 @@ impl App {
                              Laissez-la branchée et réessayez l'écriture."
                         ),
                         Mode::Copier => format!(
-                            "L'écriture sur la clé de destination a échoué : {e}.\nNe l'utilisez pas en l'état ; réessayez."
+                            "L'écriture sur la clé de sortie a échoué : {e}.\nNe l'utilisez pas en l'état ; réessayez."
                         ),
                         Mode::Graver => format!(
                             "La gravure du disque a échoué : {e}.\nNe l'utilisez pas en l'état ; réessayez, ou essayez un autre disque."
@@ -1151,6 +1158,14 @@ impl App {
     // ---------------------------------------------------------------- vue
 
     fn view(&self) -> Element<'_, Msg> {
+        #[cfg(feature = "x11")]
+        if std::env::var_os("BARBACANE_GALERIE").is_some() {
+            return container(dessin::galerie(self.depuis.elapsed().as_secs_f32()))
+                .style(style::fond)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .into();
+        }
         if self.en_veille() {
             return self.view_veille();
         }
@@ -1183,7 +1198,7 @@ impl App {
                 // Charte : en attente, la clé invite à entrer ; après une copie, les clés
                 // repartent et la herse se referme (1,5 s), puis l'attente reprend.
                 if self.retour_fin && self.depuis.elapsed().as_millis() < 1500 {
-                    dessin::retrait(self.avancement(1500), 170.0)
+                    dessin::retrait(self.avancement(1500))
                 } else {
                     // Charte v2 : l'emblème 3D pivote en aller-retour (15 i/s) puis s'arrête de face
                     // après 2 min sans activité (économie de processeur).
@@ -1226,11 +1241,14 @@ impl App {
                         style::c().menace
                     ),
                     texte(&format!(
-                        "{} fichier(s) seront réécrits.",
-                        self.analysis
-                            .as_ref()
-                            .map(|a| a.report.copied().count())
-                            .unwrap_or(0)
+                        "{} à réécrire.",
+                        nombre(
+                            self.analysis
+                                .as_ref()
+                                .map_or(0, |a| a.report.copied().count()),
+                            "fichier sain",
+                            "fichiers sains"
+                        )
                     )),
                     petit("Les fichiers refusés seront définitivement supprimés de la clé."),
                     petit(
@@ -1264,7 +1282,7 @@ impl App {
                     self.src.as_ref().is_some_and(est_optique) || self.mode == Mode::Graver;
                 self.view_progress(
                     match self.mode {
-                        Mode::Copier => "Écriture sur la clé de destination",
+                        Mode::Copier => "Écriture sur la clé de sortie",
                         Mode::Graver => "Gravure du disque",
                         Mode::Blanchir if disque => "Blanchiment du disque",
                         Mode::Blanchir => "Blanchiment de la clé",
@@ -1277,14 +1295,11 @@ impl App {
                 )
             }
             Screen::Fin(n) => centre(column![
-                sequences::vue(
-                    sequences::Seq::Bouclier,
-                    sequences::Seq::Bouclier.image_avancement(self.avancement(420)),
-                    sequences::COTE / 2.0,
-                ),
+                dessin::sain_ondes(self.avancement(dessin::DUREE_ONDES)),
                 titre("Terminé"),
                 texte(&format!(
-                    "{n} fichier(s) sain(s) écrit(s), avec le rapport (rapport-barbacane-…txt / .html)."
+                    "{}, avec le rapport (rapport-barbacane-…txt / .html).",
+                    nombre(*n as usize, "fichier sain écrit", "fichiers sains écrits")
                 )),
                 texte("Vous pouvez retirer les clés."),
                 Space::new().height(20),
@@ -1305,7 +1320,12 @@ impl App {
                     ));
                 }
                 centre(column![
-                    dessin::illisible(self.avancement(600), 130.0),
+                    // Hors service : porte fermée ; sinon la clé « refuse » (tremblement).
+                    if message.starts_with("Borne hors service") {
+                        dessin::hors_service()
+                    } else {
+                        dessin::illisible(self.avancement(600))
+                    },
                     titre("Une erreur est survenue"),
                     carte(column![texte(message)]),
                     Space::new().height(20),
@@ -1366,9 +1386,12 @@ impl App {
             ),
             Some(a) => {
                 r = r.push(
-                    text(format!("Signatures antivirales : {a} jour(s)"))
-                        .size(style::PETIT)
-                        .color(style::c().sur_bandeau),
+                    text(format!(
+                        "Signatures antivirales : {}",
+                        nombre(a as usize, "jour", "jours")
+                    ))
+                    .size(style::PETIT)
+                    .color(style::c().sur_bandeau),
                 )
             }
             None if self.etat.is_some() => {
@@ -1401,7 +1424,7 @@ impl App {
             .height(120);
         let bloc = column![
             logo,
-            text("Insérez une clé ou touchez l'écran")
+            text("Insérez une clé ou cliquez pour continuer")
                 .size(22)
                 .color(style::c().sur_bandeau)
                 .shaping(text::Shaping::Advanced),
@@ -1480,13 +1503,9 @@ impl App {
         // Charte : la clé glisse vers la porte, ou le tiroir remonte avec le disque (600 ms).
         let mut c = column![
             if disque {
-                dessin::disque_detecte(self.avancement(600), 96.0)
+                dessin::disque_detecte(self.avancement(600))
             } else {
-                sequences::vue(
-                    sequences::Seq::Cle,
-                    sequences::Seq::Cle.image_avancement(self.avancement(600)),
-                    sequences::COTE / 2.0,
-                )
+                dessin::insertion(false, self.avancement(600))
             },
             titre(if disque {
                 "Disque détecté"
@@ -1521,14 +1540,16 @@ impl App {
         // Animation du moment, au centre, au-dessus de la consigne (charte).
         let scene: Element<Msg> = match (&self.screen, self.mode) {
             (Screen::Analyse, _) if disque_source && self.optique_avance.is_some() => {
-                dessin::lecture_disque(temps, 140.0)
+                dessin::disque(temps, None)
             }
-            (Screen::Analyse, _) => dessin::analyse(temps, 140.0),
-            (Screen::Ecriture, Mode::Graver) => dessin::lecture_disque(temps, 140.0),
+            (Screen::Analyse, _) => dessin::analyse(temps),
+            (Screen::Ecriture, Mode::Graver) => {
+                dessin::disque(temps, Some(self.fraction().unwrap_or(0.0)))
+            }
             (Screen::Ecriture, _) if matches!(self.progress, Some((Status::Wipe, _, _))) => {
-                dessin::effacement(self.fraction().unwrap_or(0.0), 140.0)
+                dessin::effacement(self.fraction().unwrap_or(0.0))
             }
-            _ => dessin::copie(temps, 140.0),
+            _ => dessin::copie(temps, self.mode == Mode::Blanchir),
         };
         let mut c = column![scene, titre(t), texte(sub)]
             .spacing(8)
@@ -1684,6 +1705,10 @@ impl App {
         if self.maintien.is_some() {
             return Some(Duration::from_millis(33));
         }
+        #[cfg(feature = "x11")]
+        if std::env::var_os("BARBACANE_GALERIE").is_some() {
+            return Some(Duration::from_millis(33));
+        }
         if style::animations_reduites() {
             return en_cours.then_some(Duration::from_secs(1));
         }
@@ -1692,10 +1717,11 @@ impl App {
             || match self.screen {
                 Screen::Accueil => ms < (VEILLE_EMBLEME * 1000.0) as u128,
                 Screen::Choix => ms < 600,
-                Screen::Resume => ms < 700,
-                Screen::Fin(_) => ms < 500,
+                Screen::Resume => ms < u128::from(dessin::DUREE_MENACE),
+                Screen::Fin(_) => ms < u128::from(dessin::DUREE_ONDES),
                 Screen::Erreur { .. } => ms < 600,
                 Screen::Sortie => ms < 900,
+                Screen::Utilisateur(_) => self.attente_u,
                 _ => false,
             };
         anime.then_some(Duration::from_millis(33))
@@ -1767,20 +1793,20 @@ impl App {
             Screen::Fin(_) => 5,
             _ => return Space::new().height(0).into(),
         };
-        let (dest, ecriture) = match (&self.screen, self.mode) {
-            (Screen::Choix | Screen::Analyse | Screen::MotDePasse(_) | Screen::Resume, _) => {
-                ("Sortie", "Écriture")
-            }
-            (_, Mode::Copier) => ("Clé de destination", "Écriture"),
-            (_, Mode::Graver) => ("Disque de destination", "Gravure"),
-            (_, Mode::Blanchir) => ("Confirmation", "Blanchiment"),
-        };
+        // Libellés fixes, quel que soit le choix : on se repère mieux (review du 22/12/2026).
         let support = if self.src.as_ref().is_some_and(est_optique) {
             "Disque"
         } else {
             "Clé"
         };
-        let noms = [support, "Analyse", "Résultat", dest, ecriture, "Terminé"];
+        let noms = [
+            support,
+            "Analyse",
+            "Résultat",
+            "Sortie",
+            "Écriture",
+            "Terminé",
+        ];
         let pal = style::c();
         let mut r = row![].spacing(6).align_y(Alignment::Center);
         for (i, nom) in noms.iter().enumerate() {
@@ -1809,17 +1835,32 @@ impl App {
                 })
                 .shaping(text::Shaping::Advanced);
             let c = container(t).padding([4, 12]);
+            // Charte v2 : en cours = bloc à tranche laiton, à venir = creusé, faite = à plat.
             r = r.push(if i == actuelle {
-                c.style(move |_| container::Style {
-                    background: Some(iced::Background::Color(pal.laiton_pale)),
-                    border: iced::Border::default()
-                        .rounded(8)
-                        .width(2)
-                        .color(pal.laiton),
-                    ..Default::default()
+                en_relief_ep(
+                    c.style(move |_| container::Style {
+                        background: Some(style::degrade(pal.bloc_haut, pal.laiton_pale)),
+                        border: iced::Border::default()
+                            .rounded(8)
+                            .width(1)
+                            .color(pal.laiton),
+                        ..Default::default()
+                    })
+                    .into(),
+                    Some(pal.laiton),
+                    3.0,
+                    8.0,
+                    false,
+                )
+            } else if i > actuelle {
+                c.style(|t| {
+                    let mut s = style::creux(t);
+                    s.border.color = style::c().trait_;
+                    s
                 })
+                .into()
             } else {
-                c
+                Element::from(c)
             });
         }
         container(r)
@@ -1846,7 +1887,17 @@ impl App {
             Etape::Confirmation => "Confirmez votre nouveau PIN.",
         };
         let msg: Element<Msg> = match &self.msg_u {
-            Some(m) if self.attente_u => container(texte(m)).padding(12).style(style::carte).into(),
+            Some(m) if self.attente_u => container(
+                row![
+                    dessin::attente_serveur(self.depuis.elapsed().as_secs_f32()),
+                    texte(m)
+                ]
+                .spacing(14)
+                .align_y(Alignment::Center),
+            )
+            .padding(12)
+            .style(style::carte)
+            .into(),
             Some(m) => container(texte_c(m, style::c().menace))
                 .padding(12)
                 .style(style::alerte)
@@ -1869,7 +1920,7 @@ impl App {
             } else {
                 360.0
             }))
-            .style(style::champ),
+            .style(style::creux),
         )
         .push(self.input.view(Msg::Key))
         .push(msg)
@@ -1904,7 +1955,7 @@ impl App {
             )
             .padding([6, 14])
             .width(Length::Fixed(700.0))
-            .style(style::champ),
+            .style(style::creux),
             self.input.view(Msg::Key),
             row![
                 bouton("Ignorer cette archive", Msg::Ignorer, style::secondaire),
@@ -1936,9 +1987,9 @@ impl App {
             && !barbacane_parcours::images_officielles(barbacane_parcours::LISTE_IMAGES).is_empty();
         let deux_lignes = !optique_src && (a.ventoy || image_possible);
         let avertissement = !optique_src && a.demarrable_autre;
-        // Ligne « archive(s) contenant des fichiers refusés » (sinon les boutons sont rognés).
+        // Ligne « archives avec des fichiers refusés » (sinon les boutons sont rognés).
         let extraites = a.report.files.iter().any(|f| a.report.is_unpacked(f));
-        let hauteur_liste: f32 = 130.0
+        let hauteur_liste: f32 = 126.0
             - if deux_lignes { 74.0 } else { 0.0 }
             - if avertissement { 46.0 } else { 0.0 }
             - if extraites { 40.0 } else { 0.0 };
@@ -1992,14 +2043,14 @@ impl App {
                 ICONE_MENACE,
                 style::c().menace,
                 style::c().menace_fond,
-                format!("{menaces} menace(s) détectée(s)"),
+                nombre(menaces, "menace détectée", "menaces détectées"),
             )
         } else if ecartes > 0 {
             (
                 ICONE_ALERTE,
                 style::c().alerte,
                 style::c().alerte_fond,
-                format!("{ecartes} fichier(s) écarté(s)"),
+                nombre(ecartes, "fichier écarté", "fichiers écartés"),
             )
         } else {
             (
@@ -2012,17 +2063,18 @@ impl App {
         let verdict = container(
             row![
                 if menaces > 0 {
-                    dessin::menace(self.avancement(700), 72.0)
+                    dessin::menace(self.avancement(dessin::DUREE_MENACE))
                 } else if ecartes > 0 {
                     icone_etat(ic, 48.0, c)
                 } else {
-                    dessin::sain(self.avancement(500), 72.0)
+                    dessin::sain(self.avancement(420))
                 },
                 column![
                     text(titre_v).size(36).font(style::TITRE_POLICE).color(c),
                     texte(&format!(
-                        "{copied} fichier(s) sain(s) à copier · {} refusé(s)",
-                        refused.len() + a.filtered.len()
+                        "{} à copier · {}",
+                        nombre(copied, "fichier sain", "fichiers sains"),
+                        nombre(refused.len() + a.filtered.len(), "refusé", "refusés")
                     )),
                 ]
                 .spacing(2)
@@ -2030,30 +2082,34 @@ impl App {
             .spacing(20)
             .align_y(Alignment::Center),
         )
-        .padding([16, 28])
+        .padding(if menaces > 0 || ecartes == 0 {
+            [2, 28] // objet 3D de 120 px, marges comprises dans l'image
+        } else {
+            [16, 28]
+        })
         .width(Length::Fixed(900.0))
         .style(style::verdict(fond, c));
-        let verdict = en_relief_ep(verdict.into(), Some(style::fonce(c)), 6.0, 16.0);
+        let verdict = en_relief_ep(verdict.into(), Some(style::fonce(c)), 6.0, 16.0, true);
         let mut c = column![titre("Résultat de l'analyse"), verdict]
             .spacing(16)
             .align_x(Alignment::Center);
         if let Some(o) = &a.officielle {
             c = c.push(texte(&format!(
-                "Image officielle reconnue : {} ({}), empreinte présente dans la liste signée de                  l'administrateur. Elle sera copiée intacte, sans analyse de son contenu.",
+                "Image officielle reconnue : {} ({}), empreinte présente dans la liste signée de l'administrateur. Elle sera copiée intacte, sans analyse de son contenu.",
                 o.chemin.trim_start_matches('/'),
                 barbacane_parcours::go(o.taille)
             )));
             if o.ignores > 0 {
                 c = c.push(petit(&format!(
-                    "{} autre(s) élément(s) de la clé ne seront pas copiés pendant ce passage :                      faites-les analyser dans un passage séparé.",
-                    o.ignores
+                    "Non copiés pendant ce passage : {} de la clé. Faites-les analyser dans un passage séparé.",
+                    nombre(o.ignores, "autre élément", "autres éléments")
                 )));
             }
         }
         if !unpacked.is_empty() {
             c = c.push(petit(&format!(
-                "{} archive(s) contenant des fichiers refusés : leurs fichiers sains seront copiés dans un dossier « <archive>.extrait ».",
-                unpacked.len()
+                "{} avec des fichiers refusés : le contenu sain sera copié dans un dossier « <archive>.extrait ».",
+                nombre(unpacked.len(), "archive", "archives")
             )));
         }
         if !refused.is_empty() || !a.filtered.is_empty() {
@@ -2095,7 +2151,7 @@ impl App {
         actions = actions
             .push(bouton("Arrêter ici", Msg::Terminer, style::secondaire))
             .push(bouton(
-                "Copier vers une clé connue",
+                "Copier vers une clé de sortie",
                 Msg::Action(Mode::Copier),
                 style::primaire,
             ));
@@ -2114,7 +2170,12 @@ impl App {
                 style::danger,
             ));
         }
-        centre(c)
+        // Cas le plus haut (clé démarrable, archives, deux lignes de boutons) : resserré, pour tenir
+        // en 1280×768 avec le verdict de la charte v2.
+        container(c.spacing(if deux_lignes { 9 } else { 16 }))
+            .center_x(Length::Fill)
+            .center_y(Length::Fill)
+            .into()
     }
 
     fn view_sortie_disque(&self) -> Element<'_, Msg> {
@@ -2122,11 +2183,11 @@ impl App {
         let mut c = if attente {
             column![
                 titre("Retirez le disque analysé"),
-                texte("puis insérez le disque réinscriptible de destination dans le lecteur."),
+                texte("puis insérez le disque de sortie, réinscriptible, dans le lecteur."),
             ]
         } else {
             column![
-                titre("Insérez le disque de destination"),
+                titre("Insérez le disque de sortie"),
                 texte("CD-RW, DVD-RW, DVD+RW ou BD-RE, dans le lecteur de la borne."),
             ]
         }
@@ -2154,7 +2215,7 @@ impl App {
         .style(style::danger);
         if let Some(d) = &self.dst {
             c = c.push(carte(column![
-                texte(&format!("Disque de destination : {}", d.description)),
+                texte(&format!("Disque de sortie : {}", d.description)),
                 texte_c(
                     "Son contenu actuel sera entièrement effacé (effacement complet), puis les fichiers \
                      gravés à vitesse réduite et relus pour vérification.",
@@ -2189,21 +2250,23 @@ impl App {
         }
         // Charte : la clé de confiance (laiton) arrive de la droite, le sceau vert la confirme.
         let scene = if self.dst.is_some() {
-            sequences::vue(
-                sequences::Seq::CleDestination,
-                sequences::Seq::CleDestination.image_avancement(self.avancement(600)),
-                sequences::COTE / 2.0,
-            )
+            dessin::insertion(true, self.avancement(600))
         } else {
             Space::new().height(0).into()
         };
         let mut c = column![
             scene,
-            titre("Insérez la clé de destination"),
-            texte("sur le port de sortie de la borne.")
+            titre(if self.dst.is_some() {
+                "Clé de sortie détectée"
+            } else {
+                "Insérez la clé de sortie"
+            }),
         ]
         .spacing(14)
         .align_x(Alignment::Center);
+        if self.dst.is_none() {
+            c = c.push(texte("sur le port de sortie de la borne."));
+        }
         if let Some(r) = &self.dst_refused {
             c = c.push(
                 container(texte(r))
@@ -2255,7 +2318,7 @@ impl App {
         if let Some(d) = &self.dst {
             c = c.push(carte(column![
                 texte(&format!(
-                    "Clé de destination : {}",
+                    "Clé de sortie : {}",
                     barbacane_parcours::describe(d)
                 )),
                 texte_c(
@@ -2321,6 +2384,11 @@ fn message_echec_analyse(e: &str) -> String {
             "L'analyse n'a pas pu aboutir : {x}. Aucun fichier n'a été copié, rien n'a été effacé."
         ),
     }
+}
+
+/// Nombre et nom accordés : « 0 menace », « 1 menace », « 4 menaces ».
+pub fn nombre(n: usize, un: &str, plusieurs: &str) -> String {
+    format!("{n} {}", if n < 2 { un } else { plusieurs })
 }
 
 pub fn centre<'a>(c: Column<'a, Msg>) -> Element<'a, Msg> {
@@ -2434,24 +2502,25 @@ pub fn bouton<'a>(
     )
 }
 
-/// Relief de la charte : tranche pleine décalée de 6 px vers le bas à droite, posée derrière.
 /// Relief de la charte v2 (niveau 2, « bloc ») : tranche NETTE de 4 px sous le bloc (la lumière vient
 /// d'en haut à gauche, l'épaisseur se voit dessous), posée derrière, avec l'ombre diffuse
 /// 0 6 px 10 px. Une tranche transparente garde l'encombrement d'un bouton désactivé (à plat).
 pub fn en_relief<'a>(b: Element<'a, Msg>, tranche: Option<iced::Color>) -> Element<'a, Msg> {
-    en_relief_ep(b, tranche, 4.0, 8.0)
+    en_relief_ep(b, tranche, 4.0, 8.0, true)
 }
 
 /// Tranche nette de `epaisseur` px sous `b` (calque dessous, pas une ombre : tiny-skia dessine
 /// une ombre sans flou PAR-DESSUS le fond dégradé du conteneur).
-pub fn en_relief_ep<'a>(
-    b: Element<'a, Msg>,
+/// `ombre` : avec l'ombre diffuse (boutons et panneaux, pas les touches du clavier).
+pub fn en_relief_ep<'a, M: 'a>(
+    b: Element<'a, M>,
     tranche: Option<iced::Color>,
     epaisseur: f32,
     rayon: f32,
-) -> Element<'a, Msg> {
+    ombre: bool,
+) -> Element<'a, M> {
     let Some(t) = tranche else { return b };
-    let ombre = if t.a > 0.0 {
+    let ombre = if ombre && t.a > 0.0 {
         iced::Shadow {
             color: style::c().ombre_diffuse,
             offset: iced::Vector::new(0.0, 6.0),

@@ -453,7 +453,7 @@ pub fn view(app: &App) -> Element<'_, Msg> {
         Page::Identifiant => column![
             titre("Mode administrateur"),
             texte("Saisissez votre identifiant (votre compte de la Console du serveur), puis votre PIN personnel."),
-            container(text(a.input.shown()).size(30).font(style::MONO)).padding(8).width(Length::Fixed(480.0)).style(style::champ),
+            container(text(a.input.shown()).size(30).font(style::MONO)).padding(8).width(Length::Fixed(480.0)).style(style::creux),
             a.input.view(|k| am(AdminMsg::Key(k))),
             msg,
             row![bouton("Annuler", am(AdminMsg::Quitter), style::secondaire), bouton("Suivant", am(AdminMsg::IdentifiantSuivant), style::primaire)].spacing(30),
@@ -464,7 +464,7 @@ pub fn view(app: &App) -> Element<'_, Msg> {
         Page::Pin => column![
             titre("Mode administrateur"),
             texte(&consigne_pin),
-            container(text(a.input.shown()).size(30)).padding(8).width(Length::Fixed(360.0)).style(style::champ),
+            container(text(a.input.shown()).size(30)).padding(8).width(Length::Fixed(360.0)).style(style::creux),
             a.input.view(|k| am(AdminMsg::Key(k))),
             msg,
             row![bouton("Annuler", am(AdminMsg::Quitter), style::secondaire), bouton("Valider", am(AdminMsg::Login), style::primaire)].spacing(30),
@@ -507,8 +507,8 @@ pub fn view(app: &App) -> Element<'_, Msg> {
             c = c.push(line("Version Barbacane", etat["versions"]["barbacane"].as_str().unwrap_or("?").into()));
             c = c.push(line("Version usbsas", etat["versions"]["usbsas"].as_str().unwrap_or("?").into()));
             c = c.push(line("ClamAV", etat["versions"]["clamav"].as_str().unwrap_or("?").into()));
-            c = c.push(line("Âge des signatures", format!("{} jour(s)", etat["signatures_age_days"].as_u64().map(|d| d.to_string()).unwrap_or("?".into()))));
-            c = c.push(line("Règles YARA", etat["yara_rules"].as_u64().map(|n| format!("{n} fichier(s)")).unwrap_or("?".into())));
+            c = c.push(line("Âge des signatures", etat["signatures_age_days"].as_u64().map_or("? jours".into(), |d| crate::app::nombre(d as usize, "jour", "jours"))));
+            c = c.push(line("Règles YARA", etat["yara_rules"].as_u64().map(|n| crate::app::nombre(n as usize, "fichier", "fichiers")).unwrap_or("?".into())));
             c = c.push(line("Version du dernier paquet de mise à jour", etat["update_version"].as_u64().map(|n| n.to_string()).unwrap_or("aucun".into())));
             c = c.push(line("Espace disque libre", etat["disk_free"].as_str().unwrap_or("?").into()));
             c = c.push(line("Espace de travail (analyse)", espace_travail(&etat["espace_travail"])));
@@ -704,7 +704,7 @@ pub fn view(app: &App) -> Element<'_, Msg> {
         Page::NouveauPin => column![
             titre("Changer le PIN"),
             texte(if a.first_pin.is_some() { "Confirmez le nouveau PIN." } else { "Nouveau PIN (6 chiffres minimum)." }),
-            container(text(a.input.shown()).size(30)).padding(8).width(Length::Fixed(360.0)).style(style::champ),
+            container(text(a.input.shown()).size(30)).padding(8).width(Length::Fixed(360.0)).style(style::creux),
             a.input.view(|k| am(AdminMsg::Key(k))),
             msg,
             row![retour, bouton("Valider", am(AdminMsg::EnregistrerPin), style::primaire)].spacing(30),
@@ -716,7 +716,7 @@ pub fn view(app: &App) -> Element<'_, Msg> {
         Page::Jeton => column![
             titre("Jeton d'enrôlement"),
             texte("Saisissez le jeton remis par l'administrateur du serveur (forme 43118-ABCD…)."),
-            container(text(a.input.value.to_uppercase()).size(26).font(style::MONO)).padding(8).width(Length::Fixed(720.0)).style(style::champ),
+            container(text(a.input.value.to_uppercase()).size(26).font(style::MONO)).padding(8).width(Length::Fixed(720.0)).style(style::creux),
             a.input.view(|k| am(AdminMsg::Key(k))),
             msg,
             row![
@@ -732,7 +732,7 @@ pub fn view(app: &App) -> Element<'_, Msg> {
             titre("Sceller de nouveau le disque au TPM"),
             texte("Saisissez la clé de secours remise par le serveur (8 groupes de 8 lettres)."),
             petit("Une nouvelle clé de secours sera ensuite créée et déposée au serveur : celle-ci ne servira plus."),
-            container(text(a.input.value.to_lowercase()).size(22).font(style::MONO)).padding(8).width(Length::Fixed(1000.0)).style(style::champ),
+            container(text(a.input.value.to_lowercase()).size(22).font(style::MONO)).padding(8).width(Length::Fixed(1000.0)).style(style::creux),
             a.input.view(|k| am(AdminMsg::Key(k))),
             msg,
             row![
@@ -802,7 +802,10 @@ fn il_y_a(t: Option<u64>) -> String {
         0..60 => format!("il y a {d} s"),
         60..3600 => format!("il y a {} min", d / 60),
         3600..86400 => format!("il y a {} h", d / 3600),
-        _ => format!("il y a {} jour(s)", d / 86400),
+        _ => format!(
+            "il y a {}",
+            crate::app::nombre((d / 86400) as usize, "jour", "jours")
+        ),
     }
 }
 

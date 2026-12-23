@@ -86,6 +86,39 @@ pub fn duree(d: Duration) -> String {
     }
 }
 
+/// Mesure facultative de la fluidité (charte, realisation.md, « Mesurer ») : avec la variable
+/// d'environnement `BARBACANE_MESURE_IMAGES`, écrit toutes les 100 images d'animation l'écart médian,
+/// au 95e et au 99e centile entre deux images. Sans elle, ne fait rien.
+pub fn image_animee() {
+    use std::cell::RefCell;
+    thread_local! {
+        static ETAT: RefCell<Option<(Option<Instant>, Vec<Duration>)>> = RefCell::new(
+            std::env::var_os("BARBACANE_MESURE_IMAGES").map(|_| (None, Vec::new())),
+        );
+    }
+    ETAT.with_borrow_mut(|e| {
+        let Some((derniere, ecarts)) = e else { return };
+        let t = Instant::now();
+        // Au-delà d'une demi-seconde : l'animation était arrêtée, ce n'est pas un retard.
+        if let Some(d) = derniere.replace(t).map(|a| t - a)
+            && d < Duration::from_millis(500)
+        {
+            ecarts.push(d);
+        }
+        if ecarts.len() == 100 {
+            ecarts.sort_unstable();
+            let ms = |i: usize| ecarts[i].as_millis();
+            eprintln!(
+                "images : médiane {} ms, p95 {} ms, p99 {} ms",
+                ms(50),
+                ms(95),
+                ms(99)
+            );
+            ecarts.clear();
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

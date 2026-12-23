@@ -19,16 +19,6 @@ pub fn ease_out(p: f32) -> f32 {
     1.0 - (1.0 - p.clamp(0.0, 1.0)).powi(3)
 }
 
-/// Bouclier « sain » : 60 % → 108 % → 100 %.
-pub fn echelle_bouclier(p: f32) -> f32 {
-    let p = p.clamp(0.0, 1.0);
-    if p < 0.7 {
-        0.6 + 0.48 * ease_out(p / 0.7)
-    } else {
-        1.08 - 0.08 * ease_out((p - 0.7) / 0.3)
-    }
-}
-
 /// Sceau ou triangle qui apparaît : 0 → 115 % → 100 % (`ease-out`).
 pub fn echelle_sceau(p: f32) -> f32 {
     let p = p.clamp(0.0, 1.0);
@@ -77,18 +67,8 @@ mod tests {
     fn etats_finaux() {
         assert_eq!(ease_bezier(1.0), 1.0);
         assert_eq!(ease_bezier(0.0), 0.0);
-        assert!((echelle_bouclier(0.0) - 0.6).abs() < 1e-6);
-        assert!((echelle_bouclier(1.0) - 1.0).abs() < 1e-6);
         assert_eq!(herse(1.0), (1.0, 0.0));
         assert_eq!(herse(0.0).0, 0.0);
-    }
-
-    #[test]
-    fn bouclier_depasse_puis_revient() {
-        let max = (0..=100)
-            .map(|i| echelle_bouclier(i as f32 / 100.0))
-            .fold(0.0, f32::max);
-        assert!((max - 1.08).abs() < 0.01, "{max}");
     }
 
     #[test]
