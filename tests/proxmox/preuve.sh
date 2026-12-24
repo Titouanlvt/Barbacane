@@ -938,7 +938,7 @@ if test_actif cdusb; then
     cliquer "Copier vers une clé de sortie"; sleep 8; capture 03-lecteur-seul; lire 03-lecteur-seul >/dev/null
     si ! grep -qi 'sortie détectée' "$D/03-lecteur-seul.txt" -- "le lecteur source n'est pas proposé en sortie" "lecteur source proposé en sortie"
     brancher_cd usb3 "$T/autre.iso"
-    si voir "ne peut pas" 60 "$D/04-second-lecteur.png" -- "second lecteur de CD, annoncé comme une clé : refusé en sortie, avec une explication" "second lecteur de CD : refus non affiché"
+    si voir "peut pas écrire" 60 "$D/04-second-lecteur.png" -- "second lecteur de CD, annoncé comme une clé : refusé en sortie, avec une explication" "second lecteur de CD : refus non affiché"
     formater "$SERIE_SORTIE" "" DEST; umount "$T/m"
     brancher usb2 "$SERIE_SORTIE"
     attendre "Clé de sortie détectée" 90 "$D/05-cle-de-sortie.png"; ok "vraie clé proposée à côté des deux lecteurs"
