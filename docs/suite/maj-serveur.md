@@ -106,10 +106,30 @@ d'audit de cette version ne sait pas l'écrire (avertissement à l'écran, retou
 
 **Limites** : l'anti-retour repose sur un fichier du serveur (root peut le modifier, comme tout le reste) ;
 aucune double validation (action locale de root) ; un paquet Debian à moitié installé n'est pas
-rétrogradé, seul `dpkg --configure -a` est rejoué ; pas de lancement depuis la Console.
+rétrogradé, seul `dpkg --configure -a` est rejoué. Le lancement depuis la Console (§9) demande, lui, une double validation.
 
 ## 8. Preuves
 
 `serveur/maj-serveur/tests/maj.rs` (échec forcé à chaque étape, mort du programme pendant l'installation
 puis pendant le retour, paquets refusés, rotation de clé) ; `tests/serveur/qemu-maj.sh` (serveur 2.6.0
 installé depuis son ISO, TPM logiciel) ; résultats dans les [notes de la v2.7.0](../notes-de-version/v2.7.0.md).
+
+## 9. Depuis la Console (v2.10.0)
+
+Page **Serveur → Mise à jour du serveur**, réservée aux administrateurs :
+
+1. **Déposer** le paquet `.bms` et sa signature `.minisig`.
+2. Le serveur le recopie hors de portée de la Console, **contrôle la signature et la version**, puis affiche la version proposée.
+3. Un administrateur **demande** la mise à jour ; un second **valide** (ou le mot de passe est redemandé, en mode administrateur seul).
+4. La Console et la Liaison bornes s'arrêtent quelques minutes. La page Serveur montre ensuite le résultat.
+
+| Risque | Mesure |
+|---|---|
+| Console compromise qui dépose un faux paquet | seule la clé publique `maj-serveur.pub`, gardée par root, fait foi ; la Console ne peut pas la changer |
+| Paquet changé entre le contrôle et l'installation | copie dans un dossier de root ; la demande porte l'empreinte SHA-256 du paquet contrôlé, revérifiée avant d'installer |
+| Disque rempli par un dépôt | place libre contrôlée avant l'écriture, taille bornée, un seul dépôt à la fois |
+| Échec ou coupure | retour automatique, comme au §3 |
+
+Le **retour arrière** (§4) reste à la console du serveur : il peut rendre acceptée une borne révoquée depuis.
+Préparation du paquet : menu de l'Atelier, **Mettre à jour**, puis **Le serveur** ; ou `maj-serveur.preparer` et `maj-serveur.copier`.
+Le passage de la 2.9.0 à la 2.10.0 se fait encore à la console du serveur (§3) : la page n'existe qu'à partir de la 2.10.0.

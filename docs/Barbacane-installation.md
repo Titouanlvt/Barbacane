@@ -135,7 +135,7 @@ Tab et Entrée, ou à la souris si le terminal le permet :
 | 1. Clé de signature | crée la clé qui signe les mises à jour, puis la copie sur une clé USB pour le coffre |
 | 2. Créer une ISO | fabrique le fichier qui installe un poste : borne autonome, serveur et ses bornes, ou borne connectée de plus |
 | 3. Copier une ISO | met l'ISO sur la clé USB qui démarrera le poste ; ne propose que les clés USB, puis relit la copie |
-| 4. Mettre à jour | pour des bornes déjà en place : antivirus, nouvelle version, règles YARA, images officielles ; signe et copie |
+| 4. Mettre à jour | **les bornes** déjà en place (antivirus, nouvelle version, règles YARA, images officielles) ou **le serveur** ; signe et copie |
 | 5. Poste sans Internet | facultatif : prépare une clé pour travailler sur un poste sans Internet (§3.5) |
 
 **Dans quel ordre ?** Le menu indique l'étape suivante et la sélectionne déjà.
@@ -171,6 +171,9 @@ Deux fichiers sont créés :
   faire installer n'importe quoi sur les bornes. Gardez-la sur ce poste ou sur une clé USB
   chiffrée rangée au coffre ; **jamais** sur une borne.
 - `barbacane-maj.pub` : clé publique, intégrée à l'ISO.
+
+**Le serveur a sa propre clé**, distincte de celle des bornes : `maj-serveur.key` et `maj-serveur.pub`. Le menu
+**Clé de signature** propose les deux. Sans serveur, celle des bornes suffit.
 
 ## 3.3 Construire l'ISO
 
@@ -599,6 +602,11 @@ réglages sur un seul écran, contrôle le certificat de l'autorité (`ca-serveu
 les trois ISO à la suite. **Notez le mot de passe initial** affiché à la fin : il n'est montré qu'une fois.
 Sans le menu :
 
+**Fichier de configuration (facultatif, v2.10.0)** : sites, clés USB, durée des journaux, sauvegardes et préréglage peuvent
+être préparés d'avance dans un fichier texte, **sans aucun secret**. `systeme/barbacane executer configuration.exemple` en donne un
+modèle commenté ; `--configuration FICHIER` le contrôle et le place dans l'ISO du serveur. Le serveur ne l'applique
+pas tout seul : il le propose au premier démarrage (§10.4). Détail : `docs/suite/commandes.md` §2.2.
+
 **1. ISO des bornes.** L'ISO en ligne connaît l'adresse du serveur et ses deux ports ; ils sont
 figés dans l'ISO.
 
@@ -643,6 +651,8 @@ sha256sum barbacane-serveur.iso
 | `--iso-borne-en-ligne ISO`, `--iso-borne-hors-ligne ISO`, `--sha256-bornes FICHIER` | ISO des bornes embarquées (les trois ensemble) ; refus si une empreinte manque au fichier, si l'ISO en ligne est déjà personnalisée… |
 | `--cle-maj-bornes PUB` | clé **publique** des mises à jour des bornes (`barbacane-maj.pub`), nécessaire pour déposer des `.bcu` sur le serveur ; peut être déposée plus tard (**v2.0.1**) |
 | `--pki-test DOSSIER`, `--mdp-web FICHIER` | **ISO de TEST seulement** : embarque la PKI de test et le compte web `admin-01` (`--mdp-web` : **v2.0.1**) |
+| `--cle-maj-serveur PUB` | clé **publique** des mises à jour du serveur (`maj-serveur.pub`) ; peut être posée plus tard |
+| `--configuration FICHIER` | réglages proposés au premier démarrage (TOML, sans secret, **v2.10.0**) |
 | `--netinst ISO`, `--paquets DOSSIER`, `--passerelle BIN` | fournir une netinst Debian 13, des paquets ou des binaires déjà prêts |
 | `--console-serie`, `--verbeux` | banc de test (console série) ; détail à l'écran |
 
@@ -666,6 +676,26 @@ corrigé de la v2.0.1 (Console déployée par l'ISO, options `--cle-maj-bornes` 
 3. Retirer la clé ; le serveur redémarre.
 
 ## 10.4 Premier démarrage : TPM, clé de secours, comptes
+
+**Le plus simple (v2.10.0)** : se connecter à la console du serveur avec `barbadmin`, puis taper
+
+```sh
+sudo barbacane
+```
+
+Le serveur montre les étapes restantes et les fait une par une, avec une explication : clé de secours, heure, réglages, clés
+de mise à jour, certificats, premier administrateur, sauvegardes. On peut s'arrêter et reprendre plus tard : les étapes
+faites ne sont plus proposées. Chaque étape est aussi une commande sans question, qui suit les règles du §3.6 :
+
+```sh
+sudo barbacane chercher                              # toutes les actions du serveur
+sudo barbacane executer serveur.etat                 # étapes restantes, sauvegardes, services
+sudo barbacane executer configuration.verifier --fichier usb:serveur.toml
+```
+
+`usb:` désigne la clé USB branchée : inutile de la monter soi-même. La clé de secours, le premier compte, les jetons et les PIN restent
+réservés à une **personne** devant l'écran. Le détail de chaque étape, et les commandes d'origine :
+
 
 - **Déverrouillage** : le disque s'ouvre seul grâce au TPM, sans rien saisir. S'il demande une
   clé (TPM effacé, carte mère changée, démarrage sécurisé modifié), seule la **clé de secours**
@@ -803,10 +833,9 @@ son rôle, son état, son certificat (série, échéance) et son **dernier accè
    au titulaire : personne ne détient les deux. À sa première connexion, le titulaire doit choisir
    son mot de passe avant toute autre page.
 2. **Premier démarrage** : tant qu'il n'existe qu'un administrateur, il crée **seul** le second
-   administrateur (inscrit au Journal) ; ensuite, toute action sensible exige deux administrateurs,
-   pour toujours. Créez le remplaçant d'un administrateur **avant** de supprimer le partant ; seul
-   recours sinon : `sudo runuser -u barbacane-svc -- /usr/local/lib/barbacane-serveur/barbacane-web reamorcer
-   /var/lib/barbacane-serveur/svc/registre.conf` sur la console du serveur (journalisé).
+   administrateur (inscrit au Journal). Ensuite, toute action sensible exige deux administrateurs, sauf en mode
+   administrateur seul (ci-dessous). Créez le remplaçant d'un administrateur **avant** de supprimer le partant ; seul
+   recours sinon, à la console du serveur : `sudo barbacane executer compte.seul` (journalisé).
 3. **Double validation** (demande puis validation par un autre administrateur, dans l'heure ;
    votre propre demande ne peut pas être validée par vous) : création, suppression, réactivation,
    passage au rôle administrateur, nouveau certificat, révocation d'un certificat, révocation de
@@ -818,6 +847,15 @@ son rôle, son état, son certificat (série, échéance) et son **dernier accè
    certificat est refusée dès la poignée de main ; **Nouveau certificat** remplace l'ancien (révoqué).
 
 Tout est inscrit au Journal (demandeur et validateur) ; aucun mot de passe n'y figure.
+
+### Vous êtes le seul administrateur (v2.10.0)
+
+Page **Serveur**, carte « Validation des actions sensibles » : **Désactiver la double validation**. La double validation est alors remplacée par votre **mot de passe**, redemandé à chaque
+action sensible ; tout reste inscrit au Journal, et un bandeau le rappelle sur chaque page.
+
+- Aucun second administrateur n'a jamais existé : le changement est immédiat. Sinon, un second administrateur doit l'accepter.
+- **Rétablir la double validation** : même page, immédiat. À faire dès qu'une deuxième personne est disponible.
+- La comparaison avec les textes (§10.9) montre ce mode comme un écart : il est à justifier dans un dossier d'homologation.
 
 ## 10.7 Journal, conservation et export Syslog (v2.3.0)
 
@@ -922,7 +960,50 @@ barbacane-sauvegarde restaurer --archive FICHIER --cle-privee CLE --signataire s
 
 La restauration contrôle tout (empreinte, déchiffrement, signature, manifeste) **avant** d'écrire ;
 au redémarrage suivant, la tâche de conservation purge ce qui a dépassé la durée.
-La sauvegarde planifiée est prévue (feuille de route) : lancez-la à la main.
+
+### Sauvegardes planifiées (v2.10.0)
+
+À la console du serveur, une fois (le guide `sudo barbacane` le propose) :
+
+```sh
+sudo barbacane executer sauvegarde.destinataire --fichier usb:destinataire.pem
+sudo barbacane executer sauvegarde.lister-disques
+sudo barbacane executer sauvegarde.preparer-support --disque /dev/sdX --nom coffre-1 --confirmer /dev/sdX
+```
+
+La dernière commande **efface** le disque USB. Ensuite, page **Serveur** de la Console : choisir le jour et l'heure, voir la dernière
+et la prochaine sauvegarde, sauvegarder maintenant. Le support n'est monté que pendant la sauvegarde.
+
+- Préparez **deux supports** et échangez-les : l'un reste branché, l'autre est rangé dans un autre bâtiment.
+- Une sauvegarde manquée ou en échec est signalée sur le tableau de bord.
+- Essayez une restauration **une fois par an** (`sauvegarde.verifier`, puis `sauvegarde.restaurer` sur un serveur d'essai).
+
+## 10.9 Préréglages et comparaison avec les textes (v2.10.0)
+
+Page **Serveur → Réglages et textes**. Trois préréglages : **Standard**, **NIS 2 et ISO 27001**, **Diffusion Restreinte (II 901)**. L'aperçu montre
+ce qui va changer (durée des journaux, sauvegardes) avant d'appliquer. Rien de ce qui pourrait bloquer une borne en service n'est
+changé : ces points sont listés comme écarts, avec un lien vers la bonne page.
+
+La même page compare les réglages réels au texte choisi : **respecté**, **écart**, ou **à la charge de l'organisme**. **Exporter l'état daté**
+donne un document à joindre à un dossier d'homologation ou à un audit. Des réglages alignés sur un texte ne valent ni certification ni
+homologation : la décision revient à l'organisme et à son autorité.
+
+## 10.10 Mettre à jour le serveur (v2.10.0)
+
+1. Sur le poste de préparation, avec la nouvelle ISO du serveur : menu **Mettre à jour**, puis **Le serveur**. Le paquet signé est copié
+   sur une clé USB.
+2. Faire une sauvegarde (page Serveur).
+3. Page **Serveur → Mise à jour du serveur** : déposer le fichier `.bms` et sa signature `.minisig`. Le serveur contrôle le paquet et affiche la version.
+4. **Demander** la mise à jour ; un second administrateur **valide**. La Console s'arrête quelques minutes ; les bornes gardent leurs rapports et les
+   renvoient ensuite.
+
+Si un contrôle échoue ou si le courant est coupé, le serveur revient seul à la version précédente. Sans la Console, à la console du serveur :
+`sudo barbacane executer serveur.maj-verifier --fichier usb:FICHIER.bms`, puis `serveur.maj-appliquer … --confirmer VERSION`. Un serveur 2.9.0 passe en
+2.10.0 par `sudo barbacane-maj-serveur appliquer FICHIER.bms`. Détail : `docs/suite/maj-serveur.md`.
+
+## 10.11 En cas d'incident
+
+`docs/suite/modele-incident.md` donne les preuves à garder et les trois déclarations à remplir (24 h, 72 h, un mois).
 
 # 11. Console au quotidien
 
@@ -1207,6 +1288,9 @@ puis redémarrer le serveur (clé d'échange des clés de secours, née dans le 
 | Console : connexion refusée sans page | Certificat d'administrateur absent, révoqué, ou **CRL des administrateurs expirée** : la republier. |
 | « Identifiant ou mot de passe refusé » répété | Compte verrouillé après 5 échecs : attendre, ou vérifier que le certificat est bien celui du compte. |
 | Liaison bornes ou Console arrêtées, « condition non remplie » | PKI (ou CA des administrateurs) pas encore déposée : §10.5. |
+| Bandeau « administrateur seul » | Double validation désactivée : la rétablir page Serveur (§10.6 bis). |
+| « Aucun support de sauvegarde » ou sauvegarde en échec | Support débranché ou plein : le rebrancher, puis **Sauvegarder maintenant**, page Serveur (§10.8). |
+| Configuration refusée | Un champ inconnu ou hors limites est cité : corriger, relancer `configuration.verifier`, reprendre la nouvelle empreinte. |
 | Borne « injoignable » | Câble, réseau des bornes, adresse ou ports du serveur ; la borne réessaie seule. |
 | Borne « horloge dérivée » | Régler l'heure du serveur (§10.4) ; la borne prend l'heure du serveur. |
 | Jeton refusé sur la borne | Jeton expiré (1 h), déjà utilisé, ou d'un autre port d'enrôlement : en créer un nouveau. |
@@ -1268,9 +1352,10 @@ refuse tout certificat de la PKI de TEST.
   serveur sans réinstallation.
 - **Enrôlement** : PostgreSQL.
 - **ISO serveur** : machine physique avec TPM matériel et démarrage sécurisé, re-scellement (shim,
-  `systemd-pcrlock`), faillock, AIDE, GNSS/radio, sauvegarde planifiée.
+  `systemd-pcrlock`), faillock, AIDE, GNSS/radio.
 - **Audit et mises à jour** : export automatique des empreintes, `chattr +a`,
   clé distincte pour le `.bcu` serveur, plancher étendu, diffusion par lot avec double validation.
+- **Conformité** : second antivirus, liste blanche et disque chiffré des bornes hors ligne (2.12.0).
 - **Console** : service systemd durci, pare-feu d'administration, facteur matériel des
   administrateurs, comparaison aux exports d'audit, lecture de la fin
   du journal.

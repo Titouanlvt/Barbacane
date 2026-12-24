@@ -79,8 +79,8 @@ jamais existé** (`second_administrateur_cree`, posé dès qu'un administrateur 
 secrets. L'amorçage ne se rouvre jamais par la Console : sinon un administrateur pourrait
 rétrograder ou désactiver l'autre (actions seules) puis créer seul un complice. Pour remplacer un
 administrateur qui part, créer le remplaçant **avant** de supprimer le partant. Seul recours si un
-seul administrateur reste : `barbacane-web reamorcer /var/lib/barbacane-serveur/svc/registre.conf` (sous `barbacane-svc`) sur la **console locale** du serveur
-(compte d'administration système), refusé s'il reste plusieurs administrateurs, journalisé
+seul administrateur reste : `sudo barbacane executer compte.seul` sur la **console locale** du serveur (`barbacane-web reamorcer` avant la 2.10.0 ;
+compte d'administration système), refusé s'il reste plusieurs administrateurs, journalisé
 `reamorcage-local` (acteur `admin:<compte système>`).
 
 ### 3.2 Séparation des remises
@@ -96,6 +96,22 @@ que le titulaire ne doit détenir les deux.
   son mot de passe provisoire en cours (`mot_de_passe_remis_a`, effacé quand le titulaire choisit le
   sien) : la réinitialisation du mot de passe est refusée au premier, la remise d'un nouveau
   certificat (validation de « Nouveau certificat ») est refusée au second.
+
+### 3.3 Mode administrateur seul (v2.10.0)
+
+Page **Serveur**. Pour un organisme qui n'a qu'un administrateur : la double validation est remplacée par le **mot de passe redemandé** à
+chaque action sensible.
+
+- **Désactiver** la double validation : aussitôt si aucun second administrateur n'a jamais existé ; sinon il faut l'accord d'un second.
+  Un administrateur ne peut donc pas écarter les autres pour décider seul.
+- **Confirmer seul** : la demande est créée comme d'habitude, puis son auteur la valide avec son mot de passe. Un mot de passe faux
+  compte dans le verrouillage du compte. Le Journal note `validation-seul` à côté de l'action.
+- **Bandeau permanent** sur toutes les pages, et point en écart dans la comparaison avec les textes.
+- **Rétablir** la double validation : immédiat, par n'importe quel administrateur.
+- En 2.10.0, la séparation des remises (§3.2) ne s'applique pas à une demande confirmée seul : l'administrateur reçoit les deux secrets.
+
+La marque est le fichier `administrateurs/administrateur-seul` du registre, écrit par la Console. Ce mode est un choix à justifier dans un
+dossier d'homologation (ANSSI, administration sécurisée ; ISO 27001 5.3).
 
 ## 4. Certificats et `.p12`
 

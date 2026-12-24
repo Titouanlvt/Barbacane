@@ -83,6 +83,10 @@ liste blanche, TLS 1.3 mutuel, journalisation centralisée et chaînée, adminis
 | Personnel | habilitation / besoin d'en connaître | — | **HORS PROJET** |
 | Locaux | zone protégée pour serveur et bornes | — | **HORS PROJET** |
 
+**État daté du serveur réel** (v2.10.0) : ce tableau décrit le projet. Pour un serveur installé, joindre le document produit par la Console
+(**Serveur → Réglages et textes → Exporter l'état daté**) ou par `prereglage.comparer --profil dr`, avec la date, la version et le nom de son
+auteur ([preregles.md](preregles.md)). À refaire après chaque changement de réglage et avant chaque revue.
+
 ## 6. Plan pour combler les écarts
 
 | Écart | Action | Porteur | Échéance |

@@ -26,4 +26,11 @@ Internet, la veille et la préparation se font sur un poste extérieur, puis hor
 - **Versions maintenues** : la dernière publiée ; la précédente ne sert que de retour arrière.
 - **Chaque année** : revue de l'homologation, essai de restauration d'une sauvegarde, relecture de ce plan.
 
-Reste à faire : sauvegarde **planifiée** du serveur (E1), aujourd'hui lancée à la main.
+Sauvegarde **planifiée** du serveur (E1) : FAIT en 2.10.0 ([sauvegarde-planifiee.md](sauvegarde-planifiee.md)).
+
+## Avis acceptés au 24/12/2026
+
+`cargo audit` : aucune vulnérabilité bloquante, sept avertissements. Cinq bibliothèques ne sont plus maintenues (`chrono`, `paste`, `pin-utils`,
+`rustybuzz`, `ttf-parser`), sans remplaçant dans l'interface de la borne. Un avis porte sur `lru` 0.16.4 (RUSTSEC-2026-0253, mémoire
+réutilisée si la destruction d'une clé du cache échoue) : elle vient d'`iced`, qui s'en sert pour son cache de caractères, avec des clés
+simples dont la destruction ne peut pas échouer. À lever quand `iced` passera à `lru` 0.18.2 ou plus.

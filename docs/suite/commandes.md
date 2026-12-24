@@ -1,10 +1,10 @@
-# Actions d'administration : écran et commande (inventaire de la 2.9.0)
+# Actions d'administration : écran et commande (inventaire de la 2.10.0)
 
-État du code au 23/12/2026 (v2.8.0). But : tout ce qu'un écran ou un menu permet doit aussi se faire par une commande
+État du code au 24/12/2026 (v2.10.0). But : tout ce qu'un écran ou un menu permet doit aussi se faire par une commande
 **sans question**, pour une personne, un script ou une IA extérieure ([E2 §5](etude-conformite-e2.md)). Aucune IA dans le produit.
 
 **OUI** : une commande suffit. **PARTIEL** : une commande existe, il manque ce qui est noté. **NON** : écran ou menu seulement.
-Manque commun aux commandes du serveur (§2) : résultat en texte (pas de JSON), codes de retour non documentés, simulation rare.
+Poste de préparation et serveur suivent les mêmes règles : `--simuler`, `--json`, mêmes codes de retour (manuel §3.6).
 
 ## 1. Poste de préparation (menu de l'Atelier)
 
@@ -15,33 +15,64 @@ FAIT en 2.9.0 : `systeme/barbacane executer ACTION` (manuel §3.6), et le menu l
 | `iso.creer`, `iso.etat`, `iso.arreter`, `iso.lister` | Créer une ISO | **OUI** |
 | `usb.lister`, `usb.copier-iso` | Copier une ISO | **OUI** |
 | `maj-borne.preparer`, `maj-borne.copier` | Mettre à jour | **OUI**, phrase de passe sur l'entrée standard |
-| `maj-serveur.preparer`, `maj-borne.plancher` | — | **OUI**, absentes du menu |
-| `cle.etat`, `cle.creer`, `cle.copier` | Clé de signature | **OUI**, création réservée à une personne |
+| `maj-serveur.preparer`, `maj-serveur.copier` | Mettre à jour, Le serveur | **OUI**, phrase de passe sur l'entrée standard |
+| `maj-borne.plancher` | — | **OUI**, absente du menu |
+| `configuration.exemple` | — | **OUI**, voir §2.2 |
+| `cle.etat`, `cle.creer`, `cle.copier` (`--pour bornes` ou `serveur`) | Clé de signature | **OUI**, création réservée à une personne |
 | `kit.creer`, `kit.copier` | Poste sans Internet | **OUI** |
 | cérémonie de la racine | — | par `ceremonie-racine.sh` seulement : deux personnes, poste hors ligne |
 
 ## 2. Serveur (Console web, console locale)
 
-Les commandes se lancent à la console du serveur, avec `sudo` : il n'y a pas d'accès SSH, et cela reste ainsi.
+FAIT en 2.10.0 : `sudo barbacane` à la console du serveur. Il n'y a pas d'accès SSH, et cela reste ainsi.
+Sans argument : les étapes de la mise en service, une par une. Avec `chercher` ou `executer` : les actions ci-dessous, sans question.
 
-| Action proposée | Écran | Commande aujourd'hui | État | Manque |
-|---|---|---|---|---|
-| `serveur.etat` | console au démarrage | `barbacane-serveur-etat` | **OUI** | |
-| `borne.lister` | Parc | `barbacane-registre supervision` | **OUI** | |
-| `borne.jeton`, `borne.demandes`, `borne.valider`, `borne.refuser`, `borne.revoquer` | Enrôlement | `barbacane-registre` | **OUI** | |
-| `borne.maj-plancher`, `maj-deposer`, `maj-diffuser`, `maj-etat` | Mises à jour | `barbacane-registre` | **OUI** | |
-| `borne.iso` (ISO personnalisée) | ISO des bornes | `barbacane-iso-borne` | **PARTIEL** | à enchaîner à la main avec `jeton` |
-| `serveur.maj-verifier`, `maj-appliquer`, `maj-revenir`, `maj-etat` | — | `barbacane-maj-serveur` | **OUI** | absent de la Console |
-| `serveur.sauvegarder`, `verifier`, `restaurer` | — | `barbacane-sauvegarde` | **OUI** | planification : 2.10.0 |
-| `serveur.premier-administrateur`, certificats | — | `barbacane-pki` | **OUI** | |
-| `compte.*` (créer, rôle, certificat, retirer) | Comptes | — | **NON** | double validation à garder |
-| `site.mode`, `site.entree` | Sites | — | **NON** | double validation à garder quand elle est exigée |
-| `cle-usb.lister`, `enroler`, `retirer` | Clés Barbacane | — | **NON** | |
-| `utilisateur.*` (synchroniser, PIN, déverrouiller) | Utilisateurs | — | **NON** | le PIN ne passe jamais en argument |
-| `pin-borne.*` | PIN des bornes | — | **NON** | personnel : chacun pose le sien |
-| `journal.lister`, `exporter`, `verifier`, `syslog` | Journal | `barbacane-audit` | **PARTIEL** | réglage Syslog dans la Console seulement |
-| `passage.lister` | Passages | — | **NON** | données personnelles : droit et trace à garder |
-| `quarantaine.*`, `disque.*` (clé de secours) | Quarantaine, Disques | — | **NON** | double validation à garder |
+### 2.1 Actions
+
+| Action | Écran | État |
+|---|---|---|
+| `serveur.etat`, `cle-secours`, `heure`, `source-heure` | guide de premier démarrage | **OUI**, clé de secours réservée à une personne |
+| `serveur.maj-cle`, `maj-verifier`, `maj-appliquer`, `maj-revenir`, `maj-etat` | page Serveur (sauf retour arrière) | **OUI** |
+| `configuration.exemple`, `controler`, `verifier`, `appliquer` | — | **OUI**, voir §2.2 |
+| `prereglage.apercu`, `appliquer`, `comparer` | Réglages et textes | **OUI** ; `appliquer` avant l'ouverture de la Console seulement |
+| `sauvegarde.*` : supports, plan, lancer, vérifier, restaurer | page Serveur (plan, lancer) | **OUI** ; vérifier et restaurer : une personne, avec la clé du coffre |
+| `pki.demandes`, `deposer`, `premier-administrateur` | guide de premier démarrage | **OUI**, premier compte réservé à une personne |
+| `borne.lister`, `jeton`, `demandes`, `valider`, `refuser`, `revoquer`, `maj-*` | Parc, Enrôlement, Mises à jour | **OUI** ; le jeton ne s'affiche qu'à l'écran, devant une personne |
+| `site.lister`, `mode`, `entree` ; `cle-usb.lister`, `enroler`, `retirer` | Sites, Clés Barbacane | **OUI** |
+| `utilisateur.lister`, `deverrouiller`, `pin` | Utilisateurs | **OUI**, PIN réservé à une personne |
+| `journal.verifier`, `conservation.etat` | Journal | **OUI** |
+| `compte.seul` | — | **OUI**, une personne : voir [comptes](comptes-administrateurs.md) §3.1 |
+
+Restent volontairement dans la Console, parce qu'une commande sauterait un contrôle :
+
+| Action | Raison |
+|---|---|
+| comptes, rôles, certificats d'administrateur | double validation |
+| durée de conservation, export Syslog, plan de sauvegarde après l'ouverture de la Console | double validation |
+| quarantaine, clé de secours d'une borne | double validation |
+| consultation des passages | données personnelles : droit et trace nominative |
+| PIN de borne d'un administrateur | personnel : chacun pose le sien |
+| ISO personnalisée d'une borne | construite dans le conteneur de la Console |
+
+`utilisateur.synchroniser` (annuaire) viendra avec la 2.13.0.
+
+### 2.2 Fichier de configuration
+
+Un fichier TOML décrit les réglages d'un serveur : responsable, préréglage, source d'heure, conservation, sauvegarde, sites, clés USB.
+Il ne contient **aucun secret**. Une IA extérieure ou un script peut l'écrire ; une **personne** le relit et l'applique.
+
+```
+sudo barbacane executer configuration.exemple                                              modèle commenté
+sudo barbacane executer configuration.verifier  --fichier usb:serveur.toml                 changements et empreinte
+sudo barbacane executer configuration.appliquer --fichier usb:serveur.toml --confirmer EMPREINTE
+```
+
+- `usb:` désigne la clé USB branchée : elle est montée en lecture, puis démontée.
+- Un champ inconnu ou une valeur hors limites fait refuser tout le fichier. Ce qui est absent n'est pas changé.
+- L'empreinte lie l'accord au texte relu : si le fichier change entre-temps, il est refusé.
+- Le fichier peut aussi être mis dans l'ISO du serveur : `iso.creer … --configuration serveur.toml`, contrôlé avant la construction.
+  Il n'est **pas** appliqué tout seul : le guide de premier démarrage le propose.
+- Une fois la Console ouverte, ce qui demande une double validation (préréglage, conservation, sauvegarde) y est renvoyé.
 
 ## 3. Borne
 
@@ -80,5 +111,5 @@ barbacane executer iso.creer --type autonome --json        lance, résultat stru
 
 1. C1 et C2 : FAIT.
 2. `barbacane` sur le poste de préparation : `iso.*`, `usb.*`, `kit.*`, `maj-*`, menu branché dessus : FAIT.
-3. 2.10.0, `barbacane` sur le serveur : d'abord les commandes qui existent, puis `site.*`, `cle-usb.*`, `utilisateur.*`.
-4. `compte.*`, `quarantaine.*`, `disque.*` : après décision, car elles touchent à la double validation.
+3. 2.10.0, `barbacane` sur le serveur (§2) : FAIT.
+4. `compte.*`, `quarantaine.*`, `disque.*` : restent dans la Console, car elles touchent à la double validation.
