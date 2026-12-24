@@ -1457,3 +1457,146 @@ fn module_retire_puis_remis_a_deux_etapes() {
     assert!(r.statut == 200 && r.texte().contains(menu));
     assert_eq!(get(&b, a, "/quarantaine", Some(&c)).statut, 200);
 }
+
+/// Clé et demande de certificat fabriquées hors de la Console (comme sur une carte à puce).
+fn demande_de(d: &Path, nom: &str, algo: &[&str]) -> (PathBuf, String) {
+    let cle = d.join(format!("{nom}.cle.pem"));
+    let csr = executer(
+        Command::new("openssl")
+            .args(["req", "-new", "-nodes", "-subj", "/CN=admin-01", "-newkey"])
+            .args(algo)
+            .arg("-keyout")
+            .arg(&cle),
+    );
+    (cle, String::from_utf8(csr).unwrap())
+}
+
+#[test]
+fn certificat_sur_support_materiel() {
+    let b = banc();
+    let d = b.dossier.path();
+    let (c1, s1) = connecter(&b, &b.admin01, "admin-01", MDP_ADMIN, "/tableau");
+    let creer = |id: &str, role: &str, csr: &str| {
+        post(
+            &b,
+            &b.admin01,
+            "/comptes/creer",
+            &c1,
+            &[
+                ("csrf", &s1),
+                ("identifiant", id),
+                ("role", role),
+                ("demande_certificat", csr),
+            ],
+        )
+    };
+    let r = creer("admin-02", "administrateur", "");
+    let (prov2, id2) = remise(&b, &b.admin01, &c1, &s1, &r, "admin-02", None);
+    let (c2, s2) = premier_mdp(&b, &id2, "admin-02", &prov2);
+
+    let p256 = ["ec", "-pkeyopt", "ec_paramgen_curve:P-256"];
+    let (cle, csr) = demande_de(d, "ope", &p256);
+    // Refusées dès la demande : RSA, demande altérée, texte quelconque.
+    let mut altere = csr.clone();
+    let i = altere.len() / 2;
+    let autre = if &altere[i..=i] == "A" { "B" } else { "A" };
+    altere.replace_range(i..=i, autre);
+    for mauvaise in [&demande_de(d, "rsa", &["rsa:2048"]).1, &altere, "bonjour"] {
+        let r = creer("ope", "operateur", mauvaise);
+        assert_eq!(r.statut, 400);
+        assert!(r.texte().contains("demande de certificat refusée"));
+    }
+
+    let r = creer("ope", "operateur", &csr);
+    assert_eq!(r.statut, 200, "{}", r.texte());
+    assert!(r.texte().contains("clé née sur son support"));
+    let dem = r.demande("Créer le compte ope");
+    let r = post(
+        &b,
+        &id2,
+        "/validations/valider",
+        &c2,
+        &[("csrf", &s2), ("demande", &dem)],
+    );
+    assert_eq!(r.statut, 200, "{}", r.texte());
+    // Le demandeur a pu garder la clé : le mot de passe provisoire va au validateur seulement.
+    let prov = r.gras_apres("Mot de passe provisoire");
+    assert!(!r.texte().contains("Mot de passe du fichier .p12"));
+    let l = get(&b, &b.admin01, "/comptes", Some(&c1));
+    assert!(!l.texte().contains("action=\"/comptes/remise\""));
+    let p = post(
+        &b,
+        &id2,
+        "/comptes/p12",
+        &c2,
+        &[("csrf", &s2), ("jeton", &r.champ("jeton"))],
+    );
+    assert_eq!(p.statut, 200);
+    assert!(p.entetes.contains("barbacane-ope.pem"));
+    assert!(!p.texte().contains("PRIVATE KEY"));
+    let cert = d.join("ope.cert.pem");
+    std::fs::write(&cert, &p.corps).unwrap();
+    // Le nom vient du compte, jamais de la demande (qui prétendait être admin-01).
+    let sujet = executer(
+        Command::new("openssl")
+            .args(["x509", "-noout", "-subject", "-in"])
+            .arg(&cert),
+    );
+    let sujet = String::from_utf8(sujet).unwrap();
+    assert!(
+        sujet.contains("ope") && !sujet.contains("admin-01"),
+        "{sujet}"
+    );
+    premier_mdp(&b, &ident_pem(&cert, &cle), "ope", &prov);
+    // Et le demandeur ne peut pas obtenir ensuite un mot de passe provisoire de ce compte.
+    let r = post(
+        &b,
+        &b.admin01,
+        "/comptes/reinitialiser",
+        &c1,
+        &[("csrf", &s1), ("identifiant", "ope")],
+    );
+    assert_eq!(r.statut, 400, "{}", r.texte());
+
+    // Compte existant : nouveau certificat sur support ; l'ancien ne passe plus.
+    let (cle2, csr2) = demande_de(d, "admin-02", &p256);
+    let r = post(
+        &b,
+        &b.admin01,
+        "/comptes/emettre",
+        &c1,
+        &[
+            ("csrf", &s1),
+            ("identifiant", "ope"),
+            ("demande_certificat", &csr2),
+        ],
+    );
+    let dem = r.demande("Émettre un nouveau certificat pour ope");
+    let r = post(
+        &b,
+        &id2,
+        "/validations/valider",
+        &c2,
+        &[("csrf", &s2), ("demande", &dem)],
+    );
+    assert_eq!(r.statut, 200, "{}", r.texte());
+    let p = post(
+        &b,
+        &id2,
+        "/comptes/p12",
+        &c2,
+        &[("csrf", &s2), ("jeton", &r.champ("jeton"))],
+    );
+    let cert2 = d.join("ope2.cert.pem");
+    std::fs::write(&cert2, &p.corps).unwrap();
+    let mdp = "Nouvelle phrase de passe 2026, choisie";
+    connecter(&b, &ident_pem(&cert2, &cle2), "ope", mdp, "/tableau");
+    let (_, a) = journal(&b);
+    assert_eq!(
+        a.iter()
+            .filter(|x| x.starts_with("certificat-emis-sur-demande:ope"))
+            .count(),
+        2,
+        "{a:?}"
+    );
+}

@@ -330,15 +330,8 @@ pub fn controles(s: &Stockage, profil: Profil, f: &Faits, t: u64) -> Result<Vec<
         "prévu en 2.12.0 ; bornes connectées et serveur déjà chiffrés",
         None,
     );
-    l.ajouter(
-        "Certificat d'administrateur sur carte à puce",
-        ["", "II 901, EXP-ID-AUTH"],
-        false,
-        "certificat remis en fichier : le placer sur une carte à puce",
-        None,
-    );
     if profil == Profil::Standard {
-        l.v.retain(|c| !c.detail.contains("2.12.0") && !c.point.contains("carte à puce"));
+        l.v.retain(|c| !c.detail.contains("2.12.0"));
     }
 
     // ── Organisme
@@ -376,6 +369,12 @@ pub fn controles(s: &Stockage, profil: Profil, f: &Faits, t: u64) -> Result<Vec<
                 "Produits de sécurité agréés",
                 "II 901",
                 "Barbacane n'est ni agréé ni qualifié : à accepter ou à compenser par l'autorité",
+            );
+            // La Console ne sait pas où est née une clé : constat laissé à l'organisme.
+            l.organisme(
+                "Certificats d'administrateur sur carte à puce",
+                "II 901, EXP-ID-AUTH",
+                "possible depuis la page Comptes, sans fichier .p12 : à vérifier pour chaque administrateur",
             );
             l.organisme(
                 "Postes d'administration dédiés",

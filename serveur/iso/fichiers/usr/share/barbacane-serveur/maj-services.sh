@@ -52,7 +52,7 @@ arreter)
     # appartient, et une demande qu'elle ne connaît pas lui rendrait la liste illisible (à refaire).
     [ ! -d "$H/etat" ] || chown -R -h "$SVC:$SVC" "$H/etat"
     f=$H/etat/registre/administrateurs/validations.json
-    if grep -q '"changer_module"' "$f" 2>/dev/null; then rm -f "$f"; fi
+    if grep -qE '"(changer_module|demande_certificat)"' "$f" 2>/dev/null; then rm -f "$f"; fi
     ;;
 paquets)
     mapfile -t debs < <(find "$2" -maxdepth 1 -name '*.deb' | sort)

@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use anyhow::{Context, Result, bail};
 use barbacane_audit::Evenement;
 use barbacane_audit::conservation::Profil;
-use barbacane_passerelle::ca::{CaBornes, CertificatEmis, EntreeCrl};
+use barbacane_passerelle::ca::{CaBornes, CertificatEmis, CsrVerifiee, EntreeCrl, verifier_csr};
 use barbacane_passerelle::modules::{self, Module};
 use barbacane_passerelle::registre::Motif;
 use rustls::pki_types::CertificateDer;
@@ -23,7 +23,7 @@ use crate::comptes::{
 use crate::http::Reponse;
 use crate::pages::Contexte;
 use crate::pages_comptes::{self, Remise, VueComptes};
-use crate::validations::{self, Operation, RefusValidation};
+use crate::validations::{self, DemandeCertificat, Operation, RefusValidation};
 use crate::{Utilisateur, Web, page, refus};
 
 /// Validité d'un certificat d'administrateur émis par la Console.
@@ -50,6 +50,8 @@ pub struct CaAdmin {
 pub enum Contenu {
     /// `.p12` (son mot de passe a été affiché une fois au destinataire).
     P12(Vec<u8>),
+    /// Certificat d'une clé née sur le support du titulaire : public, sans clé ni mot de passe.
+    Certificat(String),
     /// Mot de passe provisoire d'un compte créé, remis au DEMANDEUR (séparation des remises).
     MotDePasse(String),
     /// Clé de secours du disque d'une borne (v2.5.0), remise au demandeur après validation :
@@ -68,7 +70,8 @@ pub struct RemiseP12 {
 pub(crate) struct Secrets {
     identifiant: String,
     mdp_provisoire: Option<String>,
-    p12: Option<(String, String)>,
+    /// Mot de passe du `.p12` (absent : certificat seul) et jeton du téléchargement.
+    certificat: Option<(Option<String>, String)>,
 }
 
 pub(crate) fn action(nom: &str, parties: &[&str]) -> String {
@@ -79,6 +82,19 @@ pub(crate) fn action(nom: &str, parties: &[&str]) -> String {
     }
     s.truncate(128);
     s
+}
+
+/// Demande de certificat du titulaire (PKCS#10, P-256) : signature vérifiée, donc clé détenue ; le
+/// nom et les extensions qu'elle porte sont ignorés.
+fn lire_demande(pem: &str) -> Result<CsrVerifiee> {
+    if pem.len() > 4096 {
+        bail!("demande de certificat trop longue (4 Kio au plus)");
+    }
+    verifier_csr(pem).map_err(|_| {
+        anyhow::anyhow!(
+            "demande de certificat refusée : fichier PEM « CERTIFICATE REQUEST » attendu, clé ECDSA P-256 (ECCP256), signature SHA-256"
+        )
+    })
 }
 
 impl Web {
@@ -105,7 +121,10 @@ impl Web {
         let remise = secrets.map(|s| Remise {
             identifiant: &s.identifiant,
             mdp_provisoire: s.mdp_provisoire.as_deref(),
-            p12: s.p12.as_ref().map(|(a, b)| (a.as_str(), b.as_str())),
+            certificat: s
+                .certificat
+                .as_ref()
+                .map(|(m, j)| (m.as_deref(), j.as_str())),
         });
         let statut = if message.is_some_and(|(ok, _)| !ok) {
             400
@@ -135,11 +154,24 @@ impl Web {
     fn emettre(
         &self,
         identifiant: &str,
+        demande: Option<&DemandeCertificat>,
         t: u64,
-    ) -> Result<(CertificatEmis, String, Vec<u8>, String)> {
+    ) -> Result<(CertificatEmis, String, Option<String>, Contenu)> {
         let ca = self.ca_admin.as_ref().context(
             "la clé de la CA des administrateurs n'est pas sur ce serveur : émission impossible dans la Console",
         )?;
+        if let Some(d) = demande {
+            let csr = lire_demande(&d.pem)?;
+            let cle = rcgen::SubjectPublicKeyInfo::from_der(&csr.spki)?;
+            let c = ca
+                .ca
+                .emettre_administrateur(&cle, identifiant, VALIDITE_CERTIFICAT_J, t)?;
+            let der =
+                CertificateDer::from_pem_slice(c.pem.as_bytes()).context("certificat émis")?;
+            let e = empreinte_certificat(&der);
+            let pem = c.pem.clone();
+            return Ok((c, e, None, Contenu::Certificat(pem)));
+        }
         let cle = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?;
         let c = ca
             .ca
@@ -155,7 +187,7 @@ impl Web {
             &format!("Barbacane {identifiant}"),
             &mdp,
         )?;
-        Ok((c, empreinte_certificat(&der), p12, mdp))
+        Ok((c, empreinte_certificat(&der), Some(mdp), Contenu::P12(p12)))
     }
 
     /// Ajoute des numéros de série à la CRL gérée (sous le verrou de la CRL).
@@ -205,23 +237,26 @@ impl Web {
         jeton
     }
 
-    /// Lie un nouveau certificat au compte (l'ancien, s'il est connu, est révoqué) ; le `.p12`
-    /// est remis à `acteur`, qui ne doit pas connaître le mot de passe provisoire du compte
-    /// (sauf `amorcage`).
+    /// Lie un nouveau certificat au compte (l'ancien, s'il est connu, est révoqué), téléchargé par
+    /// `acteur`. Celui qui peut détenir la clé (`acteur` avec un `.p12`, `demandeur` quand la clé est
+    /// née ailleurs) ne doit pas connaître le mot de passe provisoire du compte (sauf `amorcage`).
     fn lier_certificat(
         &self,
         k: &mut Compte,
-        acteur: &str,
+        demande: Option<&DemandeCertificat>,
+        (acteur, demandeur): (&str, &str),
         amorcage: bool,
         t: u64,
-    ) -> Result<(String, String)> {
-        if !amorcage && k.mot_de_passe_remis_a.as_deref() == Some(acteur) {
+    ) -> Result<(Option<String>, String)> {
+        let detenteur = if demande.is_some() { demandeur } else { acteur };
+        if !amorcage && k.mot_de_passe_remis_a.as_deref() == Some(detenteur) {
             bail!(
-                "séparation des remises : vous connaissez le mot de passe provisoire de {} ; son certificat doit être remis à un autre administrateur",
+                "séparation des remises : {} connaît le mot de passe provisoire de {} ; son certificat doit passer par un autre administrateur",
+                detenteur.trim_start_matches("web:"),
                 k.identifiant
             );
         }
-        let (c, empreinte, p12, mdp) = self.emettre(&k.identifiant, t)?;
+        let (c, empreinte, mdp, contenu) = self.emettre(&k.identifiant, demande, t)?;
         if let Some(s) = k.serie_certificat.take() {
             self.revoquer_series(&[(s.clone(), MOTIF_REMPLACE)], t)?;
             self.auditer_web(acteur, &action("certificat-revoque", &[&k.identifiant, &s]))?;
@@ -229,12 +264,19 @@ impl Web {
         k.empreinte_certificat = Some(empreinte);
         k.serie_certificat = Some(c.serie.clone());
         k.certificat_expire_le = Some(c.expire_le);
-        k.certificat_remis_a = Some(acteur.into());
+        k.certificat_remis_a = Some(detenteur.into());
         self.auditer_web(
             acteur,
-            &action("certificat-emis", &[&k.identifiant, &c.serie]),
+            &action(
+                if demande.is_some() {
+                    "certificat-emis-sur-demande"
+                } else {
+                    "certificat-emis"
+                },
+                &[&k.identifiant, &c.serie],
+            ),
         )?;
-        let jeton = self.deposer_remise(acteur, &k.identifiant, Contenu::P12(p12), REMISE_S, t);
+        let jeton = self.deposer_remise(acteur, &k.identifiant, contenu, REMISE_S, t);
         Ok((mdp, jeton))
     }
 
@@ -266,9 +308,20 @@ impl Web {
             }
         };
         Ok(match op {
-            Operation::CreerCompte { identifiant, role } => {
+            Operation::CreerCompte {
+                identifiant,
+                role,
+                demande_certificat,
+            } => {
                 let demandeur = format!("web:{}", demande.par);
-                let (m, s) = self.creer(base, identifiant, *role, &a, &demandeur, t)?;
+                let (m, s) = self.creer(
+                    base,
+                    identifiant,
+                    *role,
+                    demande_certificat.as_ref(),
+                    (&a, &demandeur),
+                    t,
+                )?;
                 (m, Some(s))
             }
             Operation::SupprimerCompte {
@@ -307,16 +360,24 @@ impl Web {
             Operation::EmettreCertificat {
                 identifiant,
                 numero,
+                demande_certificat,
             } => {
                 cible(base, identifiant, *numero)?;
                 let k = base.compte_mut(identifiant).context("compte")?;
-                let (mdp, jeton) = self.lier_certificat(k, &a, seul, t)?;
+                let demandeur = format!("web:{}", demande.par);
+                let certificat = self.lier_certificat(
+                    k,
+                    demande_certificat.as_ref(),
+                    (&a, &demandeur),
+                    seul,
+                    t,
+                )?;
                 (
                     format!("Nouveau certificat émis pour {identifiant} ; l'ancien est révoqué."),
                     Some(Secrets {
                         identifiant: identifiant.clone(),
                         mdp_provisoire: None,
-                        p12: Some((mdp, jeton)),
+                        certificat: Some(certificat),
                     }),
                 )
             }
@@ -487,14 +548,15 @@ impl Web {
     /// Création, exécutée par `acteur` (le validateur, ou le seul administrateur à l'amorçage)
     /// à la demande de `demandeur`. Séparation des remises : le `.p12` va à `acteur`, le mot de
     /// passe provisoire au `demandeur` (deux administrateurs distincts : aucun ne peut se
-    /// connecter seul au nouveau compte) ; à l'amorçage, les deux vont au seul administrateur.
+    /// connecter seul au nouveau compte) ; à l'amorçage, les deux vont au seul administrateur. Clé née
+    /// sur le support du titulaire : c'est le `demandeur` qui l'a fournie, le mot de passe va donc à `acteur`.
     fn creer(
         &self,
         base: &mut BaseComptes,
         identifiant: &str,
         role: Role,
-        acteur: &str,
-        demandeur: &str,
+        demande: Option<&DemandeCertificat>,
+        (acteur, demandeur): (&str, &str),
         t: u64,
     ) -> Result<(String, Secrets)> {
         if self.ca_admin.is_none() {
@@ -504,12 +566,14 @@ impl Web {
         }
         let amorcage = acteur == demandeur;
         let provisoire = mot_de_passe_provisoire();
-        base.ajouter(identifiant, role, &provisoire, demandeur, t)?;
+        let mdp_a_acteur = amorcage || demande.is_some();
+        let mdp_a = if mdp_a_acteur { acteur } else { demandeur };
+        base.ajouter(identifiant, role, &provisoire, mdp_a, t)?;
         base.compte_mut(identifiant).context("compte")?.cree_par = acteur.into();
         self.auditer_web(acteur, &action("compte-cree", &[identifiant, role.nom()]))?;
         let k = base.compte_mut(identifiant).context("compte")?;
-        let (mdp, jeton) = self.lier_certificat(k, acteur, amorcage, t)?;
-        let mdp_provisoire = if amorcage {
+        let certificat = self.lier_certificat(k, demande, (acteur, demandeur), amorcage, t)?;
+        let mdp_provisoire = if mdp_a_acteur {
             Some(provisoire)
         } else {
             self.deposer_remise(
@@ -521,7 +585,7 @@ impl Web {
             );
             None
         };
-        let suite = if amorcage {
+        let suite = if mdp_a_acteur {
             String::new()
         } else {
             format!(
@@ -534,7 +598,7 @@ impl Web {
             Secrets {
                 identifiant: identifiant.into(),
                 mdp_provisoire,
-                p12: Some((mdp, jeton)),
+                certificat: Some(certificat),
             },
         ))
     }
@@ -579,6 +643,17 @@ impl Web {
                 .context("compte inconnu")?
                 .numero)
         };
+        // Facultatif : clé née sur le support du titulaire. Vérifiée dès la demande.
+        let demande_certificat = || -> Result<Option<DemandeCertificat>> {
+            let pem = champ("demande_certificat");
+            if pem.is_empty() {
+                return Ok(None);
+            }
+            Ok(Some(DemandeCertificat {
+                empreinte: lire_demande(pem)?.empreinte,
+                pem: pem.into(),
+            }))
+        };
         let mut secrets: Option<Secrets> = None;
         let r: Result<String> = match chemin {
             "/comptes/creer" => (|| {
@@ -590,6 +665,7 @@ impl Web {
                 if base.compte(id).is_some() {
                     bail!("identifiant déjà utilisé");
                 }
+                let demande_certificat = demande_certificat()?;
                 // Amorçage : un seul administrateur utilisable, jamais de second auparavant → il
                 // crée seul le second administrateur.
                 if role == Role::Administrateur && base.amorcage_possible() {
@@ -604,7 +680,7 @@ impl Web {
                                 &[id, "seul-administrateur"],
                             ),
                         )?;
-                        self.creer(b, id, role, &a, &a, t)
+                        self.creer(b, id, role, demande_certificat.as_ref(), (&a, &a), t)
                     })?;
                     secrets = Some(s);
                     return Ok(format!(
@@ -624,6 +700,7 @@ impl Web {
                 demande(Operation::CreerCompte {
                     identifiant: id.into(),
                     role,
+                    demande_certificat,
                 })
             })(),
             "/comptes/supprimer" => numero(id).and_then(|n| {
@@ -646,6 +723,7 @@ impl Web {
                 demande(Operation::EmettreCertificat {
                     identifiant: id.into(),
                     numero: n,
+                    demande_certificat: demande_certificat()?,
                 })
             }),
             "/comptes/revoquer" => numero(id).and_then(|n| {
@@ -722,7 +800,7 @@ impl Web {
                 secrets = Some(Secrets {
                     identifiant: id.into(),
                     mdp_provisoire: Some(provisoire),
-                    p12: None,
+                    certificat: None,
                 });
                 Ok(format!(
                     "Mot de passe de {id} réinitialisé : changement imposé à sa prochaine connexion."
@@ -848,7 +926,12 @@ impl Web {
 
     fn retirer_remise(&self, jeton: &str, u: &Utilisateur, p12: bool, t: u64) -> Option<RemiseP12> {
         if p12 {
-            self.retirer_remise_de(jeton, u, |c| matches!(c, Contenu::P12(_)), t)
+            self.retirer_remise_de(
+                jeton,
+                u,
+                |c| matches!(c, Contenu::P12(_) | Contenu::Certificat(_)),
+                t,
+            )
         } else {
             self.retirer_remise_de(jeton, u, |c| matches!(c, Contenu::MotDePasse(_)), t)
         }
@@ -884,7 +967,7 @@ impl Web {
         let s = Secrets {
             identifiant: identifiant.clone(),
             mdp_provisoire: Some(m),
-            p12: None,
+            certificat: None,
         };
         self.page_comptes(
             u,
@@ -899,25 +982,39 @@ impl Web {
 
     fn telecharger_p12(&self, jeton: &str, u: &Utilisateur, t: u64) -> Result<Reponse> {
         let r = self.retirer_remise(jeton, u, true, t);
-        let Some(RemiseP12 {
-            identifiant,
-            contenu: Contenu::P12(octets),
-            ..
-        }) = r
-        else {
-            self.auditer_web(&u.acteur(), "p12-refuse")?;
-            return Ok(refus(
-                404,
-                "Certificat déjà téléchargé, expiré (10 min) ou réservé à l'administrateur qui l'a obtenu : demandez un nouveau certificat.",
-            ));
+        let (identifiant, octets, extension) = match r {
+            Some(RemiseP12 {
+                identifiant,
+                contenu: Contenu::P12(o),
+                ..
+            }) => (identifiant, o, "p12"),
+            Some(RemiseP12 {
+                identifiant,
+                contenu: Contenu::Certificat(pem),
+                ..
+            }) => (identifiant, pem.into_bytes(), "pem"),
+            _ => {
+                self.auditer_web(&u.acteur(), "p12-refuse")?;
+                return Ok(refus(
+                    404,
+                    "Certificat déjà téléchargé, expiré (10 min) ou réservé à l'administrateur qui l'a obtenu : demandez un nouveau certificat.",
+                ));
+            }
         };
-        self.auditer_web(&u.acteur(), &action("p12-telecharge", &[&identifiant]))?;
+        self.auditer_web(
+            &u.acteur(),
+            &action(&format!("{extension}-telecharge"), &[&identifiant]),
+        )?;
         let mut rep = Reponse::texte(200, "");
-        rep.type_contenu = "application/x-pkcs12";
+        rep.type_contenu = if extension == "p12" {
+            "application/x-pkcs12"
+        } else {
+            "application/x-pem-file"
+        };
         rep.corps = octets;
         rep.entetes.push((
             "Content-Disposition",
-            format!("attachment; filename=\"barbacane-{identifiant}.p12\""),
+            format!("attachment; filename=\"barbacane-{identifiant}.{extension}\""),
         ));
         Ok(rep)
     }

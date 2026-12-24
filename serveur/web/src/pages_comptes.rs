@@ -12,8 +12,8 @@ use crate::validations::{DUREE_S, Demande};
 pub struct Remise<'a> {
     pub identifiant: &'a str,
     pub mdp_provisoire: Option<&'a str>,
-    /// Mot de passe du `.p12` et jeton du téléchargement unique.
-    pub p12: Option<(&'a str, &'a str)>,
+    /// Mot de passe du `.p12` (absent : certificat seul) et jeton du téléchargement unique.
+    pub certificat: Option<(Option<&'a str>, &'a str)>,
 }
 
 pub struct VueComptes<'a> {
@@ -55,6 +55,22 @@ pub(crate) fn bouton(
     .b("</button></form> ");
 }
 
+/// Demande de certificat du titulaire ; `requise` : seule façon de remplir ce formulaire.
+fn champ_demande(c: &mut Html, id: &'static str, requise: bool) {
+    c.b("<div class=\"b-champ\"><label for=\"")
+        .b(id)
+        .b(if requise {
+            "\">Demande de certificat du titulaire (PEM, clé P-256)"
+        } else {
+            "\">Clé déjà sur une carte à puce ou une clé de sécurité : demande de certificat (PEM) ; vide sinon"
+        })
+        .b("</label><textarea class=\"b-saisie b-mono\" id=\"")
+        .b(id)
+        .b("\" name=\"demande_certificat\" rows=\"4\" maxlength=\"4096\" spellcheck=\"false\" placeholder=\"-----BEGIN CERTIFICATE REQUEST-----\"")
+        .b(if requise { " required" } else { "" })
+        .b("></textarea></div>");
+}
+
 fn remise(c: &mut Html, ctx: &Contexte, r: &Remise) {
     c.b("<div class=\"b-carte\"><h2>À remettre à ")
         .t(r.identifiant)
@@ -71,7 +87,18 @@ fn remise(c: &mut Html, ctx: &Contexte, r: &Remise) {
         .t(m)
         .b("</b></p>");
     }
-    if let Some((mdp, jeton)) = r.p12 {
+    if let Some((None, jeton)) = r.certificat {
+        c.b("<p>Certificat de la clé du titulaire : ni clé ni mot de passe dedans. Le titulaire l'importe sur son support.</p>");
+        bouton(
+            c,
+            ctx,
+            "/comptes/p12",
+            &[("jeton", jeton)],
+            "Télécharger le certificat (.pem, une seule fois)",
+            false,
+        );
+    }
+    if let Some((Some(mdp), jeton)) = r.certificat {
         c.b("<p>Mot de passe du fichier .p12 : <b class=\"b-mono\">")
             .t(mdp)
             .b("</b></p>");
@@ -372,7 +399,9 @@ pub fn comptes(ctx: &Contexte, v: &VueComptes) -> String {
                 .b(r.libelle())
                 .b("</option>");
         }
-        c.b("</select></div><div class=\"b-formulaire__actions\"><button class=\"b-btn b-btn--principal\" type=\"submit\">Demander la création</button></div></form>");
+        c.b("</select></div>");
+        champ_demande(&mut c, "demande-creation", false);
+        c.b("<div class=\"b-formulaire__actions\"><button class=\"b-btn b-btn--principal\" type=\"submit\">Demander la création</button></div></form>");
         if !v.ca_presente {
             avis(
                 &mut c,
@@ -381,6 +410,17 @@ pub fn comptes(ctx: &Contexte, v: &VueComptes) -> String {
             );
         }
         c.b("</div>");
+        if v.ca_presente {
+            c.b("<div class=\"b-carte\"><h2>Certificat sur carte à puce ou clé de sécurité</h2><p>La clé naît sur le support de son titulaire et n'en sort pas. Il vous donne sa demande de certificat ; le serveur lui rend un certificat, sans fichier .p12. L'ancien certificat du compte est révoqué.</p><form class=\"b-formulaire\" method=\"post\" action=\"/comptes/emettre\" autocomplete=\"off\">");
+            csrf(&mut c, ctx.csrf);
+            c.b("<div class=\"b-champ\"><label for=\"compte-support\">Compte</label><select class=\"b-saisie\" id=\"compte-support\" name=\"identifiant\">");
+            for k in &v.base.comptes {
+                c.b("<option>").t(&k.identifiant).b("</option>");
+            }
+            c.b("</select></div>");
+            champ_demande(&mut c, "demande-support", true);
+            c.b("<p class=\"b-aide\">La Console vérifie que le titulaire détient la clé. Elle ne peut pas vérifier que la clé est vraiment sur un support matériel : c'est à l'organisme de s'en assurer.</p><div class=\"b-formulaire__actions\"><button class=\"b-btn\" type=\"submit\">Demander le certificat</button></div></form></div>");
+        }
     }
     c.b("<p class=\"b-aide\">Double validation : création, suppression, réactivation, passage au rôle administrateur, émission et révocation de certificat, révocation de toutes les bornes d'un site, activation et export de la quarantaine. Une demande expire après 1 h et ne peut pas être validée par son auteur, sauf en mode administrateur seul (page Serveur), où il la confirme avec son mot de passe. Autre exception : tant qu'il n'existe qu'UN administrateur utilisable, il crée seul le second administrateur (inscrit au journal). Désactivation et rétrogradation d'un compte, réinitialisation d'un mot de passe, désactivation de la quarantaine : un seul administrateur (sens sûr, journalisé), jamais contre le dernier administrateur.</p>");
     pages::coque(

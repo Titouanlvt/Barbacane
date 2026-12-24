@@ -31,6 +31,25 @@ pub fn message_demande(seul: bool) -> &'static str {
     }
 }
 
+/// Clé née sur le support du titulaire (carte à puce, clé de sécurité PIV) : la Console n'en reçoit
+/// que la demande de certificat, déjà vérifiée, et ne remet que le certificat (v2.11.0).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DemandeCertificat {
+    pub pem: String,
+    /// SHA-256 de la demande (DER), à comparer avec celle du titulaire avant de valider.
+    pub empreinte: String,
+}
+
+fn sur_support(d: &Option<DemandeCertificat>) -> String {
+    d.as_ref().map_or_else(String::new, |d| {
+        format!(
+            ", clé née sur son support. Empreinte de la demande, à comparer avec celle du titulaire : {}",
+            crate::pages::grouper(&d.empreinte)
+        )
+    })
+}
+
 /// Actions soumises à la double validation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
@@ -40,6 +59,8 @@ pub enum Operation {
     CreerCompte {
         identifiant: String,
         role: Role,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        demande_certificat: Option<DemandeCertificat>,
     },
     SupprimerCompte {
         identifiant: String,
@@ -58,6 +79,8 @@ pub enum Operation {
     EmettreCertificat {
         identifiant: String,
         numero: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        demande_certificat: Option<DemandeCertificat>,
     },
     RevoquerCertificat {
         identifiant: String,
@@ -130,8 +153,16 @@ impl Operation {
     /// Libellé affiché.
     pub fn libelle(&self) -> String {
         match self {
-            Operation::CreerCompte { identifiant, role } => {
-                format!("Créer le compte {identifiant} ({})", role.libelle())
+            Operation::CreerCompte {
+                identifiant,
+                role,
+                demande_certificat,
+            } => {
+                format!(
+                    "Créer le compte {identifiant} ({}){}",
+                    role.libelle(),
+                    sur_support(demande_certificat)
+                )
             }
             Operation::SupprimerCompte { identifiant, .. } => {
                 format!("Supprimer le compte {identifiant}")
@@ -142,8 +173,15 @@ impl Operation {
             Operation::ReactiverCompte { identifiant, .. } => {
                 format!("Réactiver le compte {identifiant}")
             }
-            Operation::EmettreCertificat { identifiant, .. } => {
-                format!("Émettre un nouveau certificat pour {identifiant}")
+            Operation::EmettreCertificat {
+                identifiant,
+                demande_certificat,
+                ..
+            } => {
+                format!(
+                    "Émettre un nouveau certificat pour {identifiant}{}",
+                    sur_support(demande_certificat)
+                )
             }
             Operation::RevoquerCertificat { identifiant, .. } => {
                 format!("Révoquer le certificat de {identifiant}")
