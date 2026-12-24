@@ -152,7 +152,8 @@ protorequest_async!(
     UserId,
     Wipe,
     RewriteImage,
-    OfficialFile
+    OfficialFile,
+    DeviceType
 );
 
 #[cfg(test)]

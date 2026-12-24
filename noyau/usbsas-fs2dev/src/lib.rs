@@ -65,6 +65,10 @@ const BUFFER_MAX_WRITE_SIZE: u64 = MAX_WRITE_SECTORS as u64 * SECTOR_SIZE;
 
 /// Only 512b sector size supported for now
 fn check_sector_size(mass_storage: &MassStorage) -> Result<()> {
+    // Barbacane (écart n° 16)
+    if mass_storage.optical {
+        return Err(Error::Error("optical drives can't be written".into()));
+    }
     if u64::from(mass_storage.block_size) != SECTOR_SIZE {
         return Err(Error::Error(format!(
             "unsupported sector size {} (only {SECTOR_SIZE} is supported)",

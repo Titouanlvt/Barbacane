@@ -769,10 +769,25 @@ pub fn analyse(
     analyse_source(comm, analyzer, src, sink, true, ev)
 }
 
-/// usbsas (fs2dev) refuse d'écrire sur un support dont les secteurs ne font pas 512 octets. 0 :
-/// taille non communiquée.
-fn est_lecture_seule(block_size: u64) -> bool {
-    !matches!(block_size, 0 | 512)
+/// usbsas (fs2dev) refuse d'écrire sur un lecteur optique, ou sur un support dont les secteurs ne
+/// font pas 512 octets.
+fn est_lecture_seule(block_size: u64, optique: bool) -> bool {
+    optique || block_size != 512
+}
+
+/// La borne peut-elle écrire sur ce périphérique ? Il est ouvert et répond lui-même (type SCSI) :
+/// un lecteur de CD peut s'annoncer en USB comme une clé. Aucun fichier n'est lu. Une erreur
+/// (lecteur vide, clé illisible) vaut refus. La session usbsas est terminée au retour.
+pub fn sortie_possible(comm: &mut impl ProtoReqUsbsas, id: u64) -> bool {
+    let r = comm.devicetype(proto::usbsas::RequestDeviceType { id });
+    let _ = comm.end();
+    match r {
+        Ok(r) => !est_lecture_seule(r.block_size, r.optical),
+        Err(e) => {
+            log::warn!("périphérique refusé en sortie : {e}");
+            false
+        }
+    }
 }
 
 /// Analyse d'un dossier local déclaré dans `[[src_local_dirs]]` (disque optique extrait par
@@ -808,7 +823,7 @@ fn analyse_source(
     let mut lecture_seule = false;
     if usb {
         let rep = comm.partitions(proto::usbsas::RequestPartitions {})?;
-        lecture_seule = est_lecture_seule(rep.block_size);
+        lecture_seule = est_lecture_seule(rep.block_size, rep.optical);
         let parts = rep.partitions;
         ventoy = est_ventoy(&parts);
         demarrable_autre = est_image_demarrable(&parts);

@@ -151,6 +151,8 @@ pub struct ScsiUsb<H: UsbTransport> {
     deadline: Option<Instant>,
     tag: u32,
     lun: u8,
+    /// Barbacane (écart n° 16) : the selected unit is a CD/DVD drive
+    optical: bool,
     use_16: bool,
 }
 
@@ -187,6 +189,7 @@ impl<H: UsbTransport> ScsiUsb<H> {
             deadline: None,
             tag: 0,
             lun: 0,
+            optical: false,
             use_16: false,
         }
     }
@@ -199,6 +202,12 @@ impl<H: UsbTransport> ScsiUsb<H> {
     /// Logical unit commands are sent to.
     pub fn lun(&self) -> u8 {
         self.lun
+    }
+
+    /// Barbacane (écart n° 16) : whether the logical unit selected by
+    /// [`Self::init_mass_storage`] is a CD/DVD drive, from its INQUIRY answer.
+    pub fn is_optical(&self) -> bool {
+        self.optical
     }
 
     /// Whether [`Self::read_blocks`], [`Self::write_blocks`] and
@@ -269,7 +278,7 @@ impl<H: UsbTransport> ScsiUsb<H> {
                     if qualifier == 0
                         && matches!(device_type, PERIPHERAL_DIRECT_ACCESS | PERIPHERAL_CD_DVD)
                     {
-                        candidates.push(lun);
+                        candidates.push((lun, device_type == PERIPHERAL_CD_DVD));
                     }
                 }
                 None => warn!("lun {lun}: INQUIRY failed, skipping"),
@@ -277,9 +286,10 @@ impl<H: UsbTransport> ScsiUsb<H> {
         }
         debug!("candidate luns: {candidates:?}");
 
-        for lun in candidates {
+        for (lun, optical) in candidates {
             debug!("testing lun {lun}");
             self.lun = lun;
+            self.optical = optical;
             self.inquiry()?;
             if self.wait_until_ready()? {
                 return self.detect_capacity();

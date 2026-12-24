@@ -84,6 +84,8 @@ message ResponseOpenDevice {
   uint64 block_size = 1;
   // Device size in bytes
   uint64 dev_size = 2;
+  // Barbacane (écart n° 16) : CD/DVD drive
+  bool optical = 3;
 };
 
 message ResponseOpenLocalDir {

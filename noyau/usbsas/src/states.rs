@@ -313,6 +313,26 @@ impl RunState for InitState {
                         continue;
                     }
                 },
+                // Barbacane (écart n° 16)
+                Msg::DeviceType(req) => match devices.remove(&req.id) {
+                    Some(Device::Usb(dev)) => {
+                        let rep = children.scsi2files.comm.opendevice(
+                            proto::files::RequestOpenDevice {
+                                busnum: dev.busnum,
+                                devnum: dev.devnum,
+                            },
+                        )?;
+                        comm.devicetype(proto::usbsas::ResponseDeviceType {
+                            block_size: rep.block_size,
+                            optical: rep.optical,
+                        })?;
+                        return Ok(State::End(EndState { report: None }));
+                    }
+                    _ => {
+                        comm.error("no matching device")?;
+                        continue;
+                    }
+                },
                 // Barbacane (écart n° 11)
                 Msg::RewriteImage(req) => match devices.remove(&req.id) {
                     Some(Device::Usb(dev)) => {
@@ -571,6 +591,7 @@ impl RunState for OpenSrcUsbState {
                             .partitions,
                         // Barbacane (écart n° 16)
                         block_size: device.block_size,
+                        optical: device.optical,
                     })?;
                 }
                 Msg::OpenPartition(req) => {

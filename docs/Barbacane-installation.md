@@ -434,7 +434,7 @@ Le lecteur optique de la borne est une source et une destination comme les ports
   propose **Copier vers une clé de sortie**. Ni gravure ni blanchiment, même avec un disque
   réinscriptible. Seuls les disques ISO 9660 / Joliet sont lus, et seulement leur première session ;
   un disque au format UDF seul est refusé. Pour analyser un autre disque, débranchez puis rebranchez
-  le lecteur.
+  le lecteur. Le lecteur peut rester branché pendant la copie : il n'est jamais pris pour la clé de sortie.
 
 ## Lire un rapport
 

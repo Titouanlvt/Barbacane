@@ -425,9 +425,20 @@ fn bout_en_bout() {
         s = src.display(),
         o = output.display()
     ));
-    unsafe { std::env::set_var("USBSAS_MOCK_IN_BLOCK_SIZE", "2048") };
+    // Ce que répond le périphérique décide, pas ses droits annoncés (is_dst vrai ici)
+    let sortie_possible = || {
+        let mut s = session(&env);
+        let devs = parcours::devices(&mut s.comm).unwrap();
+        let id = devs.destinations().next().unwrap().0;
+        let r = parcours::sortie_possible(&mut s.comm, id);
+        let _ = s.wait();
+        r
+    };
+    assert!(sortie_possible());
+    unsafe { std::env::set_var("USBSAS_MOCK_IN_OPTICAL", "1") };
+    assert!(!sortie_possible());
     let an = run(&env, false);
-    unsafe { std::env::remove_var("USBSAS_MOCK_IN_BLOCK_SIZE") };
+    unsafe { std::env::remove_var("USBSAS_MOCK_IN_OPTICAL") };
     assert!(an.lecture_seule);
     let refused: Vec<_> = an.report.refused().map(|f| f.path.as_str()).collect();
     assert_eq!(refused, ["eicar.com"]);

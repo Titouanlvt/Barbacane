@@ -122,6 +122,12 @@ message RequestOfficialFile {
   bool copy = 4;
 };
 
+// Barbacane (écart n° 16) : open a USB device to know whether it can be written, whatever its USB
+// descriptors say. Nothing is read from its file systems. Only End can follow.
+message RequestDeviceType {
+  uint64 id = 1;
+};
+
 message Request {
   reserved 4; // removed opendevice
   oneof msg {
@@ -139,6 +145,7 @@ message Request {
     RequestEnd End = 13;
     RequestRewriteImage RewriteImage = 14;
     RequestOfficialFile OfficialFile = 15;
+    RequestDeviceType DeviceType = 16;
   }
 };
 
@@ -160,6 +167,8 @@ message ResponsePartitions {
   repeated common.PartitionInfo partitions = 1;
   // Barbacane (écart n° 16) : sector size of the source device in bytes
   uint64 block_size = 2;
+  // CD/DVD drive
+  bool optical = 3;
 };
 
 message ResponseOpenPartition {
@@ -209,6 +218,13 @@ message ResponseOfficialFile {
   bool matched = 2;
 };
 
+message ResponseDeviceType {
+  // Sector size in bytes
+  uint64 block_size = 1;
+  // CD/DVD drive
+  bool optical = 2;
+};
+
 message Response {
   reserved 4; // removed opendevice
   oneof msg {
@@ -228,5 +244,6 @@ message Response {
     common.ResponseStatus Status = 15;
     ResponseRewriteImage RewriteImage = 16;
     ResponseOfficialFile OfficialFile = 17;
+    ResponseDeviceType DeviceType = 18;
   }
 };

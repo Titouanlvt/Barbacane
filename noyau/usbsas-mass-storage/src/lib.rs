@@ -58,6 +58,8 @@ pub struct MassStorage<H: UsbTransport = DeviceHandle<GlobalContext>> {
     pub block_size: u32,
     /// Device size in bytes
     pub dev_size: u64,
+    /// Barbacane (écart n° 16) : CD/DVD drive
+    pub optical: bool,
     /// Current position for `Read`
     pub pos: u64,
     /// Opened device file, kept open as long as libusb uses it
@@ -81,6 +83,7 @@ impl<H: UsbTransport> MassStorage<H> {
             return Err(Error::Error("Unsupported block size".into()));
         }
         Ok(MassStorage {
+            optical: scsiusb.is_optical(),
             scsiusb: RwLock::new(scsiusb),
             max_lba: capacity.max_lba,
             block_size: capacity.block_size,

@@ -104,6 +104,8 @@ pub struct App {
     pub screen: Screen,
     pub cmd: Option<Sender<Cmd>>,
     pub devices: Devices,
+    /// Clés de sortie candidates interrogées (`None` : réponse attendue), oubliées au retrait
+    sorties: Vec<(UsbDevice, Option<bool>)>,
     src: Option<UsbDevice>,
     dst: Option<UsbDevice>,
     mode: Mode,
@@ -183,6 +185,43 @@ fn cle_a_ecarter(src: Option<&UsbDevice>, devices: &Devices) -> Option<UsbDevice
         .then(|| s.clone())
 }
 
+/// Clé de sortie à l'écran « Insérez la clé de sortie ».
+#[derive(Debug, PartialEq)]
+enum Sortie {
+    Aucune,
+    /// À interroger avant de la proposer : un lecteur de CD peut s'annoncer comme une clé
+    AVerifier(UsbDevice),
+    EnCours,
+    /// Seulement des supports où la borne ne peut pas écrire
+    Refusee,
+    Prete(UsbDevice),
+}
+
+fn choisir_sortie(
+    devices: &Devices,
+    src: Option<&UsbDevice>,
+    sorties: &[(UsbDevice, Option<bool>)],
+) -> Sortie {
+    let candidats: Vec<_> = devices
+        .destinations()
+        .map(|(_, u)| u)
+        .filter(|u| src.is_none_or(|s| !App::same(u, s)))
+        .map(|u| (u, sorties.iter().find(|(d, _)| d == u).map(|(_, r)| *r)))
+        .collect();
+    let premier = |r| candidats.iter().find(|(_, x)| *x == r).map(|(u, _)| *u);
+    if let Some(u) = premier(Some(Some(true))) {
+        Sortie::Prete(u.clone())
+    } else if premier(Some(None)).is_some() {
+        Sortie::EnCours
+    } else if let Some(u) = premier(None) {
+        Sortie::AVerifier(u.clone())
+    } else if candidats.is_empty() {
+        Sortie::Aucune
+    } else {
+        Sortie::Refusee
+    }
+}
+
 /// Source USB que la borne ne sait que lire : lecteur optique externe (jamais une destination pour
 /// usbsas, ou reconnu à ses secteurs lors de l'analyse) ou port réservé à la lecture.
 fn source_lecture_seule(src: Option<&UsbDevice>, a: Option<&Analysis>) -> bool {
@@ -228,6 +267,7 @@ impl App {
             screen: Screen::Connexion,
             cmd: None,
             devices: Devices::default(),
+            sorties: Vec::new(),
             src: None,
             dst: None,
             mode: Mode::Copier,
@@ -390,6 +430,8 @@ impl App {
 
     fn on_devices(&mut self, d: Devices) {
         self.devices = d;
+        self.sorties
+            .retain(|(s, _)| self.devices.usb.iter().any(|(_, u)| u == s));
         // Clé refusée par la politique : oubliée dès qu'elle est retirée.
         if let Some(c) = &self.cle_ecartee
             && !self.devices.sources().any(|(_, u)| Self::same(u, c))
@@ -421,23 +463,28 @@ impl App {
             }
             Screen::Sortie if self.mode == Mode::Graver => (),
             Screen::Sortie => {
-                let src = self.src.clone();
-                let cand = self
-                    .devices
-                    .destinations()
-                    .map(|(_, u)| u.clone())
-                    .find(|u| src.as_ref().is_none_or(|s| !Self::same(u, s)));
                 self.dst_refused = None;
                 self.dst = None;
-                if let Some(c) = cand {
-                    if self.is_enrolled(&c) {
-                        self.dst = Some(c);
-                    } else {
+                match choisir_sortie(&self.devices, self.src.as_ref(), &self.sorties) {
+                    Sortie::Prete(c) if self.is_enrolled(&c) => self.dst = Some(c),
+                    Sortie::Prete(c) => {
                         self.dst_refused = Some(format!(
                             "Cette clé ({}) n'est pas enrôlée : elle ne peut pas servir de clé de sortie.",
                             barbacane_parcours::describe(&c)
                         ));
                     }
+                    Sortie::AVerifier(c) => {
+                        self.sorties.push((c.clone(), None));
+                        self.send(Cmd::Verifier(c));
+                    }
+                    Sortie::Refusee => {
+                        self.dst_refused = Some(
+                            "La borne ne peut pas écrire sur le support branché (lecteur de CD ou DVD, \
+                             ou clé illisible) : branchez une clé USB de sortie."
+                                .into(),
+                        );
+                    }
+                    Sortie::EnCours | Sortie::Aucune => (),
                 }
             }
             Screen::Fin(_) if self.devices.usb.is_empty() => {
@@ -1069,6 +1116,12 @@ impl App {
             }
             Ev::Connected(true) => (),
             Ev::Devices(d) => self.on_devices(d),
+            Ev::Verifie(d, r) => {
+                self.sorties.retain(|(s, _)| *s != d);
+                if r.is_some() {
+                    self.sorties.push((d, r));
+                }
+            }
             Ev::Op(Event::Progress {
                 status,
                 current,
@@ -2294,7 +2347,11 @@ impl App {
         .spacing(14)
         .align_x(Alignment::Center);
         if self.dst.is_none() {
-            c = c.push(texte("sur le port de sortie de la borne."));
+            c = c.push(texte(if self.sorties.iter().any(|(_, r)| r.is_none()) {
+                "Vérification du support branché…"
+            } else {
+                "sur le port de sortie de la borne."
+            }));
         }
         if let Some(r) = &self.dst_refused {
             c = c.push(
@@ -2696,6 +2753,43 @@ mod tests_retour_accueil {
 #[cfg(test)]
 mod tests_lecture_seule {
     use super::*;
+
+    /// Le lecteur DW316 reste branché pendant une copie : jamais proposé, dans les deux cas.
+    #[test]
+    fn lecteur_optique_usb_jamais_cle_de_sortie() {
+        let usb = |devnum, is_dst| UsbDevice {
+            busnum: 1,
+            devnum,
+            is_src: true,
+            is_dst,
+            ..Default::default()
+        };
+        let branches = |l: &[&UsbDevice]| Devices {
+            usb: l.iter().map(|u| (u.devnum.into(), (*u).clone())).collect(),
+            ..Default::default()
+        };
+        let (src, cle) = (usb(1, true), usb(2, true));
+        // Annoncé comme lecteur optique (08:02:50) : pas même candidat
+        let declare = usb(3, false);
+        let d = branches(&[&src, &declare]);
+        assert_eq!(choisir_sortie(&d, Some(&src), &[]), Sortie::Aucune);
+        // Annoncé comme une clé (08:06:50) : interrogé, puis refusé
+        let deguise = usb(4, true);
+        let d = branches(&[&src, &deguise]);
+        let choix = |d: &Devices, s: &[_]| choisir_sortie(d, Some(&src), s);
+        assert_eq!(choix(&d, &[]), Sortie::AVerifier(deguise.clone()));
+        assert_eq!(choix(&d, &[(deguise.clone(), None)]), Sortie::EnCours);
+        let refuse = (deguise.clone(), Some(false));
+        assert_eq!(choix(&d, std::slice::from_ref(&refuse)), Sortie::Refusee);
+        // Une vraie clé branchée à côté est proposée, une fois vérifiée
+        let d = branches(&[&src, &deguise, &cle]);
+        assert_eq!(
+            choix(&d, std::slice::from_ref(&refuse)),
+            Sortie::AVerifier(cle.clone())
+        );
+        let ok = (cle.clone(), Some(true));
+        assert_eq!(choix(&d, &[refuse, ok]), Sortie::Prete(cle));
+    }
 
     fn analyse(lecture_seule: bool) -> Analysis {
         Analysis {
