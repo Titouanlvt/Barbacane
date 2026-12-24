@@ -17,6 +17,8 @@
 #            complète à l'interface web (sinon : page de connexion seulement).
 #   v2.7.0 (MAJ_ISO=ISO APRES de banc, avec MDP_ADMIN ; ISO = serveur AVANT) : tests/serveur/qemu-maj.sh :
 #            mises à jour signées et retour arrière, à la place des parcours suivants.
+#   v2.10.0 (avec MDP_ADMIN) : tests/serveur/qemu-commande.sh : commande « barbacane », sauvegardes sur
+#            disque USB, mise à jour du serveur et administrateur seul depuis la Console.
 #   v2.5.0 (avec MDP_ADMIN et AGENT=binaire barbacane-agent) : tests/serveur/qemu-secours.sh : clé
 #            de secours d'une borne de test, remise par double validation dans la Console.
 #   v2.6.0 (avec MDP_ADMIN) : tests/serveur/qemu-pins.sh : PIN de borne nominatifs (Console, cache
@@ -144,7 +146,13 @@ tpm
 # Disque « support » (ext4) : sauvegardes du parcours v2.3.0.
 qemu-img create -q -f raw "$W/support.img" 128M
 mkfs.ext4 -q -F "$W/support.img"
-MAJ=()
+MAJ=() USB=()
+if [ -z "${MAJ_ISO:-}" ] && [ -n "${MDP_ADMIN:-}" ]; then
+    ISO_BANC=$ISO
+    # shellcheck source=tests/serveur/qemu-commande.sh
+    . "$(dirname "$0")/qemu-commande.sh"
+    preparer_commande
+fi
 if [ -n "${MAJ_ISO:-}" ]; then
     # shellcheck source=tests/serveur/qemu-maj.sh
     . "$(dirname "$0")/qemu-maj.sh"
@@ -154,7 +162,7 @@ if [ -n "${MAJ_ISO:-}" ]; then
 fi
 qemu-system-x86_64 "${commun[@]}" "${AVEC_TPM[@]}" \
     -chardev "socket,id=serie,path=$W/serie.sock,server=on,wait=off,logfile=$W/demarrage.log" -serial chardev:serie \
-    -drive "file=$W/support.img,if=none,id=support,format=raw" -device virtio-blk-pci,drive=support "${MAJ[@]}" \
+    -drive "file=$W/support.img,if=none,id=support,format=raw" -device virtio-blk-pci,drive=support "${MAJ[@]}" "${USB[@]}" \
     -monitor "unix:$W/mon.sock,server,nowait" &
 PID=$!
 lu=0
@@ -365,6 +373,8 @@ if [ -n "$PKI" ]; then
             # shellcheck source=tests/serveur/qemu-pins.sh
             . "$(dirname "$0")/qemu-pins.sh"
             parcours_pins || echec "parcours PIN interrompu"
+            # v2.10.0 : commande barbacane, sauvegardes, mise à jour et administrateur seul depuis la Console.
+            parcours_commande || echec "parcours commande interrompu"
         fi
     fi
 fi
