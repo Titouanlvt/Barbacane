@@ -48,9 +48,13 @@ PY
 j() { python3 -Ic "import json,sys; t=open('$SORTIE').read(); r=json.loads(t[t.index('{'):]); sys.exit(0 if ($1) else 1)" 2>/dev/null; }
 sortie() { tail -n 8 "$SORTIE" | tr '\n' ' ' | cut -c1-500; }
 page_serveur() { requete "${A1[@]}" "$W/serveur.html" /serveur; }
-attendre_page() { # MOTIF DÉLAI_S : la page Serveur finit par le montrer
-    local _
-    for _ in $(seq $(($2 / 5))); do page_serveur >/dev/null; grep -q "$1" "$W/serveur.html" 2>/dev/null && return 0; sleep 5; done
+attendre_page() { # MOTIF DÉLAI_S [MDP] : la page Serveur finit par le montrer ; avec MDP, admin-01 se reconnecte
+    local _ code   # si la Console a redémarré (sessions fermées : redirection vers la connexion)
+    for _ in $(seq $(($2 / 5))); do
+        code=$(page_serveur)
+        [ -n "${3:-}" ] && [ "$code" = 303 ] && { S1=$(reconnecter "${A1[@]}" admin-01 "$3"); page_serveur >/dev/null; }
+        grep -q "$1" "$W/serveur.html" 2>/dev/null && return 0; sleep 5
+    done
     return 1
 }
 # a_deux ROUTE CHAMPS… : demandé par admin-01, validé par admin-02 (code dans CV, page dans v.html)
@@ -126,7 +130,7 @@ parcours_commande() {
     attendre_page 'Signature vérifiée' 300 && [ "$code" = 200 ] && ok "paquet $ESSAI déposé, signature vérifiée par root" || echec "dépôt ($code)"
     a_deux /serveur/maj "sha256=$(champ "$W/serveur.html" sha256)"
     [ "$CV" = 200 ] || echec "validation de la mise à jour : $CV"
-    attendre_page "Dernière mise à jour : $ESSAI" 1500 && ok "serveur mis à jour en $ESSAI depuis la Console, qui est revenue seule" \
+    attendre_page "Dernière mise à jour : $ESSAI" 1500 "$mdp" && ok "serveur mis à jour en $ESSAI depuis la Console, revenue seule (reconnexion demandée)" \
         || echec "mise à jour : $(sed 's/<[^>]*>/ /g' "$W/serveur.html" | tr -s ' \n' ' ' | cut -c1-800)"
     racine "barbacane-maj-serveur etat; systemctl --failed --no-legend"
     grep -q "^logiciel : $ESSAI" "$SORTIE" && ! grep -q '●\|failed' "$SORTIE" && ok "version $ESSAI en service, aucune unité en échec" || echec "après la mise à jour : $(sortie)"
