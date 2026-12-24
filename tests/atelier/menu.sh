@@ -47,10 +47,19 @@ case "$3" in
 esac
 FIN
 # Dépôt minimal : vrais menu et installeur, scripts de construction simulés qui notent leurs options.
-mkdir -p "$W"/depot/{systeme/{iso,kit,mkosi/paquets},serveur/iso,borne/update,target/release}
+mkdir -p "$W"/depot/{systeme/{iso,kit,mkosi/paquets},serveur/{iso,maj,commande},borne/update,target/release}
 cp "$SRC"/systeme/{atelier.sh,barbacane} "$W/depot/systeme/"; cp "$SRC/systeme/kit/installer.sh" "$W/depot/systeme/kit/"
 cp "$SRC"/borne/update/barbacane-update-{keygen,prepare} "$W/depot/borne/update/"
-for b in passerelle registre syslog web audit cles maj-serveur; do echo "$b" > "$W/depot/target/release/barbacane-$b"; done
+for b in passerelle registre syslog web audit cles maj-serveur serveur; do echo "$b" > "$W/depot/target/release/barbacane-$b"; done
+cp "$SRC/serveur/commande/configuration-exemple.toml" "$W/depot/serveur/commande/"
+# Paquet du serveur : contenu simulé, vraie signature (donc vraie phrase de passe).
+cat > "$W/depot/serveur/maj/barbacane-maj-serveur-prepare" <<'FIN'
+#!/bin/bash
+set -e
+[ "$1 $3 $5" = "--cle --iso --sortie" ] && [ -f "$4" ]
+mkdir -p "$6"; f="$6/barbacane-serveur-$(date +%s%N).bms"; echo paquet > "$f"; minisign -S -s "$2" -m "$f"
+FIN
+chmod +x "$W/depot/serveur/maj/barbacane-maj-serveur-prepare"
 cat > "$W/depot/systeme/iso/build-iso.sh" <<FIN
 #!/bin/bash
 echo "\$(basename "\$0") \$*" >> "$W/options"
@@ -126,6 +135,25 @@ grep -F -- "--profil en-ligne" "$W/options" | tail -1 | grep -q -- "--port-servi
 # shellcheck disable=SC2016  # empreinte, pas une variable
 echo '$6$sel$empreinte' > "$W/hache"; code 0 executer iso.creer --type serveur --hache-admin "$W/hache" --attendre
 grep -F build-iso-serveur "$W/options" | tail -1 | grep -q -- "--hache-admin $W/hache"
+echo "- commandes : fichier de configuration du serveur"
+code 0 executer configuration.exemple --json; python3 -Ic "import json; open('$W/serveur.toml','w').write(json.load(open('$W/sortie'))['resultat']['fichier'])"
+code 0 executer iso.creer --type serveur --hache-admin "$W/hache" --configuration "$W/serveur.toml" --attendre --remplacer
+grep -F build-iso-serveur "$W/options" | tail -1 | grep -q -- "--configuration $W/serveur.toml"
+echo 'x = ' > "$W/faux.toml"; code 2 executer iso.creer --type serveur --configuration "$W/faux.toml"
+code 2 executer iso.creer --type autonome --configuration "$W/serveur.toml"
+echo "- commandes : mise à jour du serveur, avec sa propre clé"
+code 3 executer maj-serveur.preparer
+echo "PHRASE-SERVEUR-1" > "$W/phrase2"; ENTREE="$W/phrase2" code 0 executer cle.creer --pour serveur
+ENTREE="$W/phrase2" code 3 executer cle.creer --pour serveur
+code 0 executer cle.etat --pour serveur --json; json 'r["resultat"]["publique"].endswith("/maj-serveur.pub")'
+[ "$(stat -c %a "$W/maison2/cles-barbacane/maj-serveur.key")" = 600 ]
+code 0 executer maj-serveur.preparer --simuler; [ ! -e "$W/maison2/iso-barbacane/mises-a-jour-serveur" ]
+ENTREE="$W/phrase" code 1 executer maj-serveur.preparer          # phrase de l'autre clé
+rm -rf "$W/maison2/iso-barbacane/mises-a-jour-serveur"
+code 2 executer maj-serveur.copier --cle "$CLE"
+ENTREE="$W/phrase2" code 0 executer maj-serveur.preparer --json; json 'r["resultat"]["fichiers"][1].endswith(".bms.minisig")'
+mkfs.ext4 -qF "$CLE"; code 0 executer maj-serveur.copier --cle "$CLE"
+code 0 executer cle.copier --pour serveur --publique-seule --cle "$CLE" --json; json 'r["resultat"]["fichiers"] == ["maj-serveur.pub"]'
 rm -f /run/barbacane-atelier/*; mkfs.ext4 -qF "$CLE"
 
 # ------------------------------------------------------------------ conduite du menu
@@ -202,4 +230,14 @@ options build-iso-serveur | grep -q -- "--cle-maj-serveur .*/maj-serveur.pub"
 [ ! -s "$W/apt" ]                                       # aucun recours à apt, donc au réseau
 [ -s /opt/barbacane/kit/clamav/main.cvd ]
 [ ! -e /run/barbacane-atelier/sortie ]                  # le mot de passe initial n'est pas conservé
+
+echo "- mise à jour du serveur"
+rm -f "$W/maison/cles-barbacane/maj-serveur.pub"
+touches 4 Enter; voir "Que voulez-vous mettre à jour"; touches 2 Enter
+voir "sa propre clé de signature"; touches Enter
+voir "12 caractères au moins"; touches "phrase du serveur" Enter; voir "Encore une fois"; touches "phrase du serveur" Enter
+voir "Clé créée"; touches Tab Enter; voir "signe une mise à jour"; touches Enter
+voir "clé de signature du serveur"; touches "phrase du serveur" Enter; voir "Mise à jour prête"; voir "page Serveur"; touches Tab Enter
+voir "Que voulez-vous faire"
+[ "$(find "$W/maison/iso-barbacane/mises-a-jour-serveur" -name '*.minisig' | wc -l)" = 1 ]
 echo "OK : Atelier et poste sans Internet"

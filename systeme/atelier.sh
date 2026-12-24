@@ -42,6 +42,7 @@ if [ "${1:-}" = --travail ]; then
             [ ! -d "$KIT" ] || heure+=(--netinst "$KIT/netinst.iso" --paquets "$KIT/serveur" --passerelle "$KIT/programmes/barbacane-passerelle")
             # Clé des mises à jour du serveur (docs/suite/maj-serveur.md), si elle est là ; sinon posée plus tard.
             [ -z "${BARBACANE_HACHE_ADMIN:-}" ] || heure+=(--hache-admin "$BARBACANE_HACHE_ADMIN")
+            [ -z "${BARBACANE_CONFIGURATION:-}" ] || heure+=(--configuration "$BARBACANE_CONFIGURATION")
             [ ! -f "$CLES/maj-serveur.pub" ] || heure+=(--cle-maj-serveur "$CLES/maj-serveur.pub")
             "$REPO/serveur/iso/build-iso-serveur.sh" --sortie "$ISOS/barbacane-serveur.iso" \
                 --if-bornes "$IF_BORNES" --ip-bornes "$IP_BORNES" --if-admin "$IF_ADMIN" --ip-admin "$IP_ADMIN" \
@@ -179,9 +180,7 @@ echec() { # titre
 fichier() { d --title " $1 " --exit-label Fermer --textbox "$2" 22 "$(c=$(tput cols); echo $((c > 104 ? 100 : c - 4)))"; }
 
 # ------------------------------------------------------------------ clé de signature
-creer_cle() {
-    d --title " Clé de signature " --yes-label Créer --no-label Retour --yesno \
-        "\nCette clé prouve aux bornes que les mises à jour viennent de vous. Ce n'est pas une clé USB, mais deux petits fichiers.\n\nUne seule suffit pour toutes vos bornes, et elle se crée avant la première ISO.\n\nElle sera protégée par une phrase de passe. Sans elle, plus aucune mise à jour possible : notez-la et rangez-la en lieu sûr." 17 74 || return 1
+phrase_double() { # phrase de passe saisie deux fois, dans $R
     local a
     while :; do
         d --title " Phrase de passe " --insecure --passwordbox "\nPhrase de passe (12 caractères au moins) :" 10 74 || return 1
@@ -192,7 +191,12 @@ creer_cle() {
         message "Différentes" "Les deux saisies ne sont pas identiques. Recommencez."
     done
     : > "$T/reponse"
-    if printf '%s\n' "$a" | agir cle.creer; then
+}
+creer_cle() {
+    d --title " Clé de signature " --yes-label Créer --no-label Retour --yesno \
+        "\nCette clé prouve aux bornes que les mises à jour viennent de vous. Ce n'est pas une clé USB, mais deux petits fichiers.\n\nUne seule suffit pour toutes vos bornes, et elle se crée avant la première ISO.\n\nElle sera protégée par une phrase de passe. Sans elle, plus aucune mise à jour possible : notez-la et rangez-la en lieu sûr." 17 74 || return 1
+    phrase_double || return 1
+    if printf '%s\n' "$R" | agir cle.creer; then
         message "Clé créée" "Clé secrète : $SECRETE\nClé publique : $PUB\n\n\ZbEt maintenant\ZB\n1. Rouvrez « Clé de signature » pour en copier une sauvegarde sur une clé USB, à garder au coffre.\n2. Puis créez une ISO : la clé publique y sera ajoutée toute seule." 18
     else echec "La création a échoué"; return 1; fi
 }
@@ -374,6 +378,43 @@ copier_iso() {
 
 # ------------------------------------------------------------------ mises à jour
 menu_maj() {
+    d --title " Mettre à jour " --menu "\nQue voulez-vous mettre à jour ?" 12 74 2 \
+        1 "Les bornes     antivirus, Barbacane, règles, images" \
+        2 "Le serveur     nouvelle version de Barbacane et de Debian" || return
+    case "$R" in 1) maj_bornes ;; 2) maj_serveur ;; esac
+}
+maj_serveur() {
+    local phrase f
+    en_cours && { message "Création en cours" "Attendez la fin de la création de l'ISO."; return; }
+    if [ ! -f "$CLES/maj-serveur.key" ]; then
+        [ ! -f "$CLES/maj-serveur.pub" ] || { message "Clé secrète absente" "Il faut la clé secrète pour signer :\n$CLES/maj-serveur.key\n\nRecopiez-la ici depuis le coffre."; return; }
+        d --title " Clé du serveur " --yes-label Créer --no-label Retour --yesno \
+            "\nLe serveur a sa propre clé de signature, différente de celle des bornes. Elle se crée une seule fois.\n\nElle sera ajoutée toute seule aux prochaines ISO du serveur. Un serveur déjà installé sans elle doit recevoir la clé publique, par clé USB." 14 74 || return
+        phrase_double || return
+        if printf '%s\n' "$R" | agir cle.creer --pour serveur; then
+            : > "$T/reponse"
+            d --title " Clé créée " --yes-label "Copier sur une clé USB" --no-label "Plus tard" --yesno \
+                "\nClé secrète : $CLES/maj-serveur.key\nClé publique : $CLES/maj-serveur.pub\n\nCopiez-les sur une clé USB à garder au coffre, avec la phrase de passe à part." 12 74 \
+                && choisir_cle "Clé USB à garder au coffre. Son contenu est conservé." && copier cle.copier --pour serveur \
+                && message "Copie faite" "Rangez cette clé USB au coffre.\n\nServeur déjà installé : apportez-lui maj-serveur.pub sur une autre clé USB, puis à sa console :\n\n\Z4sudo barbacane executer serveur.maj-cle --fichier usb:maj-serveur.pub\Zn" 16
+        else echec "La création a échoué"; return; fi
+    fi
+    agir maj-serveur.preparer --simuler || { echec "Impossible pour l'instant"; return; }
+    d --title " Mettre à jour le serveur " --yes-label Préparer --no-label Retour --yesno \
+        "\nL'Atelier signe une mise à jour à partir de l'ISO du serveur créée ici le $(date -r "$ISOS/barbacane-serveur.iso" '+%d/%m/%Y à %H:%M').\n\nCette ISO doit être celle de la nouvelle version : sinon, créez-la d'abord (menu 2)." 12 74 || return
+    d --title " Signature " --insecure --passwordbox "\nPhrase de passe de la clé de signature du serveur :" 10 74 || return
+    phrase=$R; : > "$T/reponse"
+    clear; echo "Préparation de la mise à jour du serveur..."
+    printf '%s\n' "$phrase" | "$REPO/systeme/barbacane" executer maj-serveur.preparer 2>&1 | tee "$T/journal"
+    [ "${PIPESTATUS[1]}" -eq 0 ] || { fichier "La préparation a échoué" "$T/journal"; return; }
+    f=$(find "$ISOS/mises-a-jour-serveur" -name '*.bms' -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)
+    d --title " Mise à jour prête " --yes-label "Copier sur une clé USB" --no-label "Plus tard" --yesno \
+        "\n$(basename "$f"), signée et vérifiée.\n\nDossier : $ISOS/mises-a-jour-serveur\n\nDéposez ce fichier et sa signature dans la Console, page Serveur. Ou apportez-les au serveur sur une clé USB." 14 74 || return
+    choisir_cle "Sur quelle clé ? Son contenu est conservé." || return
+    copier maj-serveur.copier --fichier "$f" \
+        && message "Clé prête" "Retirez la clé. Sur le poste d'administration : Console, page Serveur, puis déposez les deux fichiers.\n\nOu branchez-la sur le serveur, puis à sa console :\n\n\Z4sudo barbacane\Zn" 16
+}
+maj_bornes() {
     local options=() choix phrase f version="Nouvelle version de Barbacane (10 à 40 min)"
     [ ! -d "$KIT" ] || version="Version de Barbacane apportée par la clé"
     [ -f "$SECRETE" ] || { message "Clé secrète absente" "Il faut la clé secrète pour signer :\n$SECRETE\n\nRecopiez-la ici, ou créez-la avec le menu « Clé de signature »."; return; }
@@ -414,7 +455,7 @@ entrees=(0 "Par où commencer ?     les étapes, dans l'ordre"
     1 "Clé de signature       à créer une fois, avant la première ISO"
     2 "Créer une ISO          pour installer une borne ou un serveur"
     3 "Copier une ISO         sur la clé USB qui démarrera le poste"
-    4 "Mettre à jour          l'antivirus ou Barbacane, bornes déjà en place")
+    4 "Mettre à jour          les bornes (antivirus surtout) ou le serveur")
 [ -d "$KIT" ] || entrees+=(5 "Poste sans Internet    facultatif : tout préparer pour un autre poste")
 [ ! -f "$SUIVI/pid" ] || suivre
 while :; do

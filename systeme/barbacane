@@ -12,7 +12,7 @@ interdit), 4 occupé (une création est en cours). Le déroulement va sur la sor
 Un secret n'est jamais une option ni un résultat : il est lu sur l'entrée standard, ou saisi au clavier.
 Le menu (systeme/atelier.sh) lance ces mêmes actions. Manuel, §3.6.
 """
-import getpass, json, os, random, re, shlex, shutil, signal, subprocess, sys, tempfile, time, unicodedata
+import getpass, json, os, random, re, shlex, shutil, signal, subprocess, sys, tempfile, time, tomllib, unicodedata
 from pathlib import Path
 
 DEPOT = Path(__file__).resolve().parent.parent
@@ -237,6 +237,13 @@ def iso_creer(o):
             if not f.is_file() or not re.match(r"\$(6|y|5|2b)\$", f.read_text()):
                 raise incorrect("--hache-admin : fichier contenant l'empreinte du mot de passe, faite par « openssl passwd -6 »")
             env["BARBACANE_HACHE_ADMIN"] = str(f)
+        if o["configuration"]:
+            f = Path(o["configuration"]).resolve()
+            try:
+                tomllib.loads(f.read_text())
+            except (OSError, ValueError) as e:
+                raise incorrect(f"--configuration : {e}. Un modèle : configuration.exemple") from e
+            env["BARBACANE_CONFIGURATION"] = str(f)
     else:
         if genre == "connectee" and not REGLAGES.exists():
             raise refus(f"serveur inconnu : créer d'abord un serveur (--type serveur), ou recopier {REGLAGES} du poste qui l'a créé")
@@ -376,19 +383,33 @@ def kit_copier(o):
     return copier_fichiers(o, fichiers)
 
 
-def cle_etat(_):
-    return {"publique": str(PUB) if PUB.exists() else None, "secrete_presente": SECRETE.exists(),
-            "empreinte": PUB.read_text().split("\n")[1] if PUB.exists() else None}
+def paire(o):
+    """Clé secrète et clé publique : celle des bornes, ou celle du serveur."""
+    return (CLES / "maj-serveur.key", CLES / "maj-serveur.pub") if o["pour"] == "serveur" else (SECRETE, PUB)
+
+
+def cle_etat(o):
+    secrete, publique = paire(o)
+    return {"publique": str(publique) if publique.exists() else None, "secrete_presente": secrete.exists(),
+            "empreinte": publique.read_text().split("\n")[1] if publique.exists() else None}
 
 
 def cle_creer(o):
-    if SECRETE.exists() or PUB.exists():
-        raise refus(f"une clé de signature existe déjà dans {CLES}")
-    simuler(o, [f"créer {SECRETE} et {PUB}"])
+    secrete, publique = paire(o)
+    if secrete.exists() or publique.exists():
+        raise refus(f"cette clé de signature existe déjà dans {CLES}")
+    simuler(o, [f"créer {secrete} et {publique}"])
     phrase = secret("Phrase de passe", 12, True)
     outils("minisign")
     dossier_prive(CLES)
-    lancer([DEPOT / "borne/update/barbacane-update-keygen", CLES], f"{phrase}\n{phrase}\n")
+    if o["pour"] == "serveur":
+        ancien = os.umask(0o077)
+        try:
+            lancer(["minisign", "-G", "-p", publique, "-s", secrete], f"{phrase}\n{phrase}\n")
+        finally:
+            os.umask(ancien)
+    else:
+        lancer([DEPOT / "borne/update/barbacane-update-keygen", CLES], f"{phrase}\n{phrase}\n")
     return cle_etat(o)
 
 
@@ -398,7 +419,9 @@ def cle_secrete(chemin):
     return chemin
 
 
-def cle_copier(o): return copier_fichiers(o, [Path(cle_secrete(SECRETE)), PUB])
+def cle_copier(o):
+    secrete, publique = paire(o)
+    return copier_fichiers(o, [publique] if o["publique-seule"] else [Path(cle_secrete(secrete)), publique])
 
 
 def maj_borne_preparer(o):
@@ -447,13 +470,43 @@ def maj_borne_copier(o):
     return copier_fichiers(o, [f, Path(f"{f}.minisig")])
 
 
+MAJ_SERVEUR = ISOS / "mises-a-jour-serveur"
+
+
+def maj_serveur_preparer(o):
+    libre()
+    iso, sortie = Path(o["iso"] or ISOS / "barbacane-serveur.iso"), Path(o["sortie"] or MAJ_SERVEUR)
+    if not iso.is_file():
+        raise incorrect(f"ISO introuvable : {iso}. Créer d'abord celle de la nouvelle version (iso.creer --type serveur).")
+    cle = cle_secrete(o["cle-secrete"] or CLES / "maj-serveur.key")
+    simuler(o, [f"créer et signer un fichier .bms dans {sortie}, à partir de {iso} ; phrase de passe lue sur l'entrée standard"])
+    phrase = secret("Phrase de passe de la clé de signature du serveur")
+    outils("minisign", "zstd", "xorriso")
+    dossier_prive(ISOS)
+    avant = set(sortie.glob("*.bms"))
+    lancer([DEPOT / "serveur/maj/barbacane-maj-serveur-prepare", "--cle", cle, "--iso", iso, "--sortie", sortie], phrase + "\n")
+    nouveau = sorted(set(sortie.glob("*.bms")) - avant)
+    if not nouveau:
+        raise Arret(f"aucun fichier .bms dans {sortie}")
+    return {"etat": "signee", "fichiers": [str(nouveau[-1]), f"{nouveau[-1]}.minisig"]}
+
+
+def maj_serveur_copier(o):
+    fichiers = sorted(MAJ_SERVEUR.glob("*.bms"), key=lambda f: f.stat().st_mtime)
+    f = Path(o["fichier"]) if o["fichier"] else fichiers[-1] if fichiers else None
+    if not f or not f.is_file() or not Path(f"{f}.minisig").is_file():
+        raise incorrect("mise à jour signée introuvable : maj-serveur.preparer d'abord")
+    return copier_fichiers(o, [f, Path(f"{f}.minisig")])
+
+
+def configuration_exemple(_):
+    return {"fichier": (DEPOT / "serveur/commande/configuration-exemple.toml").read_text()}
+
+
 def signer_avec(script, noms, cle, cible):
     """Script de signature existant : mêmes options, phrase de passe sur l'entrée standard."""
     def action(o):
         cle_secrete(o["cle-secrete"] or cle)
-        for n in noms:
-            if n == "iso" and not Path(o[n]).is_file():
-                raise incorrect(f"ISO introuvable : {o[n]}")
         if n_faux := [n for n in noms if n == "version-min" and not re.fullmatch(r"\d{1,19}", o[n])]:
             raise incorrect(f"--{n_faux[0]} : entier attendu")
         simuler(o, [f"créer et signer {cible} dans {o['sortie']} ; phrase de passe lue sur l'entrée standard"])
@@ -473,6 +526,7 @@ class Option:
 ATTENDRE = Option("attendre", "ne rend la main qu'à la fin")
 REMPLACER = Option("remplacer", "abandonne le mot de passe initial du serveur précédent s'il n'a pas été lu")
 CLE = Option("cle", "clé USB, donnée par usb.lister", "/dev/sdX", True)
+POUR = Option("pour", "clé des mises à jour des bornes (par défaut) ou du serveur", "CIBLE", False, ("bornes", "serveur"))
 SECRET_CLE = Option("cle-secrete", "clé secrète de signature, si elle est ailleurs", "FICHIER")
 SERVEUR = [
     Option("ip-bornes", "adresse du serveur côté bornes (10.20.0.1/24)", "IP/N"),
@@ -484,6 +538,7 @@ SERVEUR = [
     Option("port", "port de service (tiré au hasard la première fois)", "N"),
     Option("port-enrolement", "port d'enrôlement (tiré au hasard la première fois)", "N"),
     Option("ca", "certificat de l'autorité (cles-barbacane/ca-serveur.pem)", "FICHIER"),
+    Option("configuration", "réglages du serveur en TOML, sans secret, proposés à son premier démarrage (modèle : configuration.exemple)", "FICHIER"),
     Option("hache-admin", "empreinte du mot de passe initial ; sans elle, il est tiré au hasard et lu dans le menu", "FICHIER"),
 ]
 # nom : (fonction, ce que ça fait, options, exemple, autres mots pour la recherche, nature)
@@ -499,9 +554,10 @@ ACTIONS = {
     "usb.copier-iso": (usb_copier_iso, "Copier une ISO sur une clé USB, en l'effaçant, puis la relire",
                        [Option("iso", "nom donné par iso.lister, ou chemin", "ISO", True), CLE, Option("confirmer", "numéro de la clé donné par usb.lister : tout son contenu est effacé", "NUMERO")],
                        "usb.copier-iso --iso barbacane-borne-autonome.iso --cle /dev/sdb --confirmer 0123456789", "graver écrire flasher démarrer", "efface"),
-    "cle.etat": (cle_etat, "Dire si la clé de signature des mises à jour est en place", [], "cle.etat", "voir empreinte publique", "lecture"),
-    "cle.creer": (cle_creer, "Créer la clé de signature des mises à jour, une seule fois", [], "cle.creer", "signer générer phrase passe", "personne"),
-    "cle.copier": (cle_copier, "Copier la clé de signature sur une clé USB à garder au coffre", [CLE], "cle.copier --cle /dev/sdb", "sauvegarder sauvegarde coffre", ""),
+    "cle.etat": (cle_etat, "Dire si la clé de signature des mises à jour est en place", [POUR], "cle.etat", "voir empreinte publique", "lecture"),
+    "cle.creer": (cle_creer, "Créer la clé de signature des mises à jour, une seule fois", [POUR], "cle.creer", "signer générer phrase passe", "personne"),
+    "cle.copier": (cle_copier, "Copier la clé de signature sur une clé USB à garder au coffre",
+                   [CLE, POUR, Option("publique-seule", "seulement la clé publique, à poser sur un serveur installé sans elle")], "cle.copier --cle /dev/sdb", "sauvegarder sauvegarde coffre", ""),
     "maj-borne.preparer": (maj_borne_preparer, "Préparer et signer une mise à jour des bornes : antivirus, Barbacane, règles YARA, images officielles",
                            [Option("sans-antivirus", "sans la base antivirus du jour"), Option("version-barbacane", "avec cette version de Barbacane"),
                             Option("yara", "dossier de règles .yar", "DOSSIER"), Option("images", "dossier d'ISO téléchargées chez l'éditeur", "DOSSIER")],
@@ -512,10 +568,13 @@ ACTIONS = {
                            "Signer la plus petite version de mise à jour que le serveur acceptera",
                            [Option("version-min", "numéro de version", "N", True), Option("sortie", "dossier du résultat", "DOSSIER", True), SECRET_CLE],
                            "maj-borne.plancher --version-min 202612230800 --sortie plancher", "retour arrière minimum refuser", "personne"),
-    "maj-serveur.preparer": (signer_avec("serveur/maj/barbacane-maj-serveur-prepare", ["iso"], CLES / "maj-serveur.key", "la mise à jour du serveur"),
-                             "Préparer et signer une mise à jour du serveur, à partir de sa nouvelle ISO",
-                             [Option("iso", "ISO du serveur", "FICHIER", True), Option("sortie", "dossier du résultat", "DOSSIER", True), SECRET_CLE],
-                             "maj-serveur.preparer --iso barbacane-serveur.iso --sortie maj", "mettre jour actualiser", "personne"),
+    "maj-serveur.preparer": (maj_serveur_preparer, "Préparer et signer une mise à jour du serveur, à partir de sa nouvelle ISO",
+                             [Option("iso", "ISO du serveur ; par défaut celle créée ici", "FICHIER"), Option("sortie", "dossier du résultat", "DOSSIER"), SECRET_CLE],
+                             "maj-serveur.preparer", "mettre jour actualiser paquet", "personne"),
+    "maj-serveur.copier": (maj_serveur_copier, "Copier une mise à jour du serveur sur une clé USB, sans l'effacer",
+                           [CLE, Option("fichier", "fichier .bms ; par défaut le dernier préparé", "FICHIER")], "maj-serveur.copier --cle /dev/sdb", "mettre jour apporter paquet", ""),
+    "configuration.exemple": (configuration_exemple, "Afficher un fichier de réglages du serveur commenté, pour iso.creer --configuration", [],
+                              "configuration.exemple", "toml modèle régler préréglage", "lecture"),
     "kit.creer": (kit_creer, "Réunir tout ce qu'il faut pour créer les ISO sur un poste sans Internet", [ATTENDRE, REMPLACER], "kit.creer --attendre", "hors ligne déconnecté préparer réseau", ""),
     "kit.copier": (kit_copier, "Copier le kit sans Internet sur une clé USB, sans l'effacer", [CLE], "kit.copier --cle /dev/sdb", "hors ligne déconnecté réseau", ""),
 }
