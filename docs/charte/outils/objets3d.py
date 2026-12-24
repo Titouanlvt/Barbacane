@@ -48,7 +48,7 @@ def box(c,d,m,bev=.02,par=None):
 def coupe(o,k):
     m=o.modifiers.new('x','BOOLEAN'); m.object=k; m.operation='DIFFERENCE'; m.solver='EXACT'
     # la coupe avant le chanfrein
-    while o.modifiers.find('x')>0 and o.modifiers[0]!=m: 
+    while o.modifiers.find('x')>0 and o.modifiers[0]!=m:
         bpy.context.view_layer.objects.active=o; bpy.ops.object.modifier_move_up(modifier='x')
     m.name='coupe'; k.hide_render=True; k.hide_set(True)
 def aire(loc,vers,e,t,col='#ffffff'):
@@ -101,8 +101,8 @@ if quoi=='embleme':
     for sx in(-1.12,1.12):
         for z_ in(.42,.98,1.54): box((sx,-.74,z_),(.34,.12,.5),CO,.035)
     groupe(eC,vus); g=vide()
-    for i in range(5): 
-        o=box((-.7+i*.35,-.42,1.62),(.11,.11,2.6),LAITON,.03,g); 
+    for i in range(5):
+        o=box((-.7+i*.35,-.42,1.62),(.11,.11,2.6),LAITON,.03,g);
         bpy.ops.mesh.primitive_cone_add(vertices=4,radius1=.078,radius2=0,depth=.2,location=(-.7+i*.35,-.42,.22),rotation=(math.pi,0,math.pi/4)); q=bpy.context.object; q.data.materials.append(LAITON); q.parent=g
     for i in range(4): box((0,-.42,.62+i*.62),(1.86,.1,.1),LAITON,.03,g)
     aire((-7,-9,10),(0,0,2.4),2300,3.4,'#fff1dc'); aire((9,-7,5),(0,0,2),620,6,'#dfe8f5'); aire((0,5.5,2),(0,0,1),420,2,'#ffdfa8')
