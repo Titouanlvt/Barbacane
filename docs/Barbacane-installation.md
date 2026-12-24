@@ -430,6 +430,11 @@ Le lecteur optique de la borne est une source et une destination comme les ports
   blanchiment de 190 Mo, 15 min. Ne retirez pas le disque pendant l'opération.
 - La borne **éjecte** le disque à la fin. Un lecteur portable (tiroir sans moteur) doit être
   refermé à la main avant d'insérer ou de réinsérer un disque.
+- **Lecteur USB externe** (Dell DW316 par exemple) : la borne ne fait que **lire** le disque, puis
+  propose **Copier vers une clé de sortie**. Ni gravure ni blanchiment, même avec un disque
+  réinscriptible. Seuls les disques ISO 9660 / Joliet sont lus, et seulement leur première session ;
+  un disque au format UDF seul est refusé. Pour analyser un autre disque, débranchez puis rebranchez
+  le lecteur.
 
 ## Lire un rapport
 

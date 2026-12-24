@@ -376,6 +376,9 @@ pub struct Analysis {
     /// Autre clé démarrable (image Rufus/Etcher : ISO hybride, partition EFI) : sa partie
     /// démarrage n'est pas vérifiable ; un blanchiment ne la garde pas démarrable.
     pub demarrable_autre: bool,
+    /// Support que la borne ne sait que lire (secteurs autres que 512 octets : CD ou DVD dans un
+    /// lecteur USB) : ni effacé, ni réécrit.
+    pub lecture_seule: bool,
     /// Image officielle (fichier à la racine, empreinte et taille dans la liste signée) : copiée
     /// intacte sans analyse (écart n° 14) ; rien d'autre n'est copié pendant ce passage.
     pub officielle: Option<Officielle>,
@@ -766,6 +769,12 @@ pub fn analyse(
     analyse_source(comm, analyzer, src, sink, true, ev)
 }
 
+/// usbsas (fs2dev) refuse d'écrire sur un support dont les secteurs ne font pas 512 octets. 0 :
+/// taille non communiquée.
+fn est_lecture_seule(block_size: u64) -> bool {
+    !matches!(block_size, 0 | 512)
+}
+
 /// Analyse d'un dossier local déclaré dans `[[src_local_dirs]]` (disque optique extrait par
 /// barbacane-optique) : même parcours qu'une clé inconnue, sans choix de partition.
 pub fn analyse_dossier(
@@ -796,10 +805,11 @@ fn analyse_source(
     })?;
     let mut ventoy = false;
     let mut demarrable_autre = false;
+    let mut lecture_seule = false;
     if usb {
-        let parts = comm
-            .partitions(proto::usbsas::RequestPartitions {})?
-            .partitions;
+        let rep = comm.partitions(proto::usbsas::RequestPartitions {})?;
+        lecture_seule = est_lecture_seule(rep.block_size);
+        let parts = rep.partitions;
         ventoy = est_ventoy(&parts);
         demarrable_autre = est_image_demarrable(&parts);
         let Some(index) = default_partition(&parts) else {
@@ -843,6 +853,7 @@ fn analyse_source(
             filtered: Vec::new(),
             ventoy,
             demarrable_autre,
+            lecture_seule,
             officielle: Some(o),
         });
     }
@@ -922,6 +933,7 @@ fn analyse_source(
         filtered,
         ventoy,
         demarrable_autre,
+        lecture_seule,
         officielle: None,
     })
 }

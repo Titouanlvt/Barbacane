@@ -158,6 +158,8 @@ message ResponseInitTransfer {
 
 message ResponsePartitions {
   repeated common.PartitionInfo partitions = 1;
+  // Barbacane (écart n° 16) : sector size of the source device in bytes
+  uint64 block_size = 2;
 };
 
 message ResponseOpenPartition {

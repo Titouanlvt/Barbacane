@@ -569,6 +569,8 @@ impl RunState for OpenSrcUsbState {
                             .comm
                             .partitions(proto::files::RequestPartitions {})?
                             .partitions,
+                        // Barbacane (écart n° 16)
+                        block_size: device.block_size,
                     })?;
                 }
                 Msg::OpenPartition(req) => {

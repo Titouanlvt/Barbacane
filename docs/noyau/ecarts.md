@@ -118,7 +118,7 @@ Leurs sections ci-dessous sont gardées pour l'historique.
 autre, le nôtre reste nécessaire), 7 (ISO hybride), 9 (Ventoy ; champ `bootable` ajouté aux tests
 amont qui construisent `RequestInitTransfer`), 11 (RewriteImage), 12 (http de bouclage, réécrit en
 v2.5.1 : constructeur `HttpClient::for_url`), 14 (image officielle portée comme fichier ; son test
-gardé à côté du module de tests amont de `usbsas-config`).
+gardé à côté du module de tests amont de `usbsas-config`), 16 (taille des secteurs de la source).
 
 Le code usbsas n'est modifié que par les écarts listés ci-dessous (commits dédiés). Le noyau est dans `noyau/`, le code de la borne dans `borne/`.
 Ajouts hors code : `docs/`, `.github/workflows/ci.yml` et `iso.yml`, les copies `noyau/fscommon`,
@@ -323,3 +323,13 @@ Ajouts hors code : `docs/`, `.github/workflows/ci.yml` et `iso.yml`, les copies 
   branches git de l'amont : le fuzzing n'aurait pas porté sur le code embarqué dans la borne.
 - Correctif : `[patch.crates-io]` vers `../../<crate>`, `Cargo.lock` régénérés. Code des cibles inchangé.
 - Lancement : `tests/fuzz.sh` (`docs/tests.md`). Spécifique à Barbacane.
+
+### 16. Taille des secteurs de la source transmise au client (`usbsas`, protocole)
+- Constat : un CD ou DVD dans un lecteur USB externe (Dell DW316) est lu par usbsas, comme une clé. La
+  borne proposait donc « Blanchir la clé », qui échouait : usbsas n'écrit que sur des secteurs de 512
+  octets, ceux d'un disque optique en font 2048. Rien n'était écrit sur le disque.
+- Correctif : champ `block_size` dans `ResponsePartitions` (`usbsas.proto3`), rempli par
+  `OpenSrcUsbState`. L'interface ne propose plus le blanchiment si la taille n'est pas 512. Le
+  périphérique simulé accepte `USBSAS_MOCK_IN_BLOCK_SIZE` (transmise par `usbsas-process`, tests seulement).
+- Tests : `parcours` (e2e : CD simulé lu, analysé, copié, signalé en lecture seule), `client`
+  (`lecteur_optique_usb_jamais_blanchi`). Spécifique à Barbacane.
