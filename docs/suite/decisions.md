@@ -356,3 +356,7 @@ Quatre modifications proposées par Claude, acceptées par l'utilisateur (« Ajo
 
 Le même jour, l'utilisateur retire le **module SOC/SIEM** prévu après la 3.0.0 (« Ne le fait pas »). L'export Syslog du
 journal, déjà livré, est conservé : le serveur continue d'envoyer ses événements au collecteur de l'organisme.
+
+Il accepte aussi deux ajouts à la **2.10.0** : la **mise à jour du serveur lancée depuis la Console**, avec double validation,
+et la **préparation du paquet du serveur dans le menu de l'Atelier**. La clé de signature de production reste à l'étape
+« première borne réelle ».

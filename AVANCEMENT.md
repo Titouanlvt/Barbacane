@@ -18,7 +18,9 @@
 ## En cours
 - **Clé de signature de production** : à créer pour l'étape « première borne réelle », avant toute mise en service.
 - **v2.10.0** : premier démarrage du serveur guidé, sauvegardes et réglages dans la Console, réglages du serveur par
-  commande sans question ([inventaire](docs/suite/commandes.md)), journaux gardés 12 mois au moins pour le niveau DR.
+  commande sans question ([inventaire](docs/suite/commandes.md)), journaux gardés 12 mois au moins pour le niveau DR ;
+  mise à jour du serveur lancée depuis la Console, avec double validation ; paquet de mise à jour du serveur dans le menu
+  de l'Atelier (ajoutés le 24/12).
 - **Installateur graphique** (maquette du 23/12) : non validé par l'utilisateur ; la 2.9.0 garde l'installateur Debian,
   sans question, au style de l'Atelier.
 
