@@ -35,7 +35,7 @@ m["fichiers"] = {str(f.relative_to(p)): hashlib.sha256(f.read_bytes()).hexdigest
 PY
     tar -C "$X/p" --owner=0 --group=0 --numeric-owner -cf - . | zstd -q -f -o "$X/bon.bms"
     cp "$X/bon.bms" "$X/autre.bms"
-    minisign -S -s "$X/maj.key" -m "$X/bon.bms" >/dev/null; minisign -S -s "$X/autre.key" -m "$X/autre.bms" >/dev/null
+    for s in maj:bon autre:autre; do minisign -S -s "$X/${s%:*}.key" -m "$X/${s#*:}.bms" -t "barbacane-maj-serveur version 21" >/dev/null; done
     openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-384 -nodes -days 30 -subj "/CN=Sauvegardes TEST" \
         -addext "keyUsage=critical,keyAgreement" -keyout "$X/destinataire.cle.pem" -out "$X/apport/destinataire.pem" 2>/dev/null
     mkfs.ext4 -q -F -d "$X/apport" "$W/apport.img"
