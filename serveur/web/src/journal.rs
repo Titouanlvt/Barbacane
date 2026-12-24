@@ -171,10 +171,7 @@ pub fn page(ctx: &Contexte, v: &Vue) -> String {
     ligne(
         &mut c,
         "Profil du serveur",
-        match v.profil {
-            Profil::Standard => "standard",
-            Profil::Dr => "Diffusion Restreinte (journaux gardés un an au moins)",
-        },
+        v.profil.libelle(),
     );
     ligne(
         &mut c,

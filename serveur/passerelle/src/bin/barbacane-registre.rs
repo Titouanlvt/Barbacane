@@ -23,10 +23,12 @@
 //! barbacane-registre CONFIG utilisateurs           (consultation journalisée)
 //! barbacane-registre CONFIG utilisateur-deverrouiller IDENTIFIANT
 //! barbacane-registre CONFIG utilisateur-pin IDENTIFIANT   nouveau PIN provisoire, à remettre en main propre
-//! barbacane-registre CONFIG profil [standard|dr]
+//! barbacane-registre CONFIG profil [(apercu|appliquer) (standard|nis2|dr)]
+//! barbacane-registre CONFIG ecarts [PROFIL [ADMINISTRATEURS]]   configuration réelle comparée au texte
 //! barbacane-registre CONFIG conservation-initiale JOURS   avant le premier compte de la Console seulement
 //! barbacane-registre CONFIG sauvegarde-plan [FREQUENCE HH:MM GARDER]   ne remplace jamais un plan
 //! barbacane-registre CONFIG maj-cle                première clé publique des bornes (entrée standard)
+//! barbacane-registre CONFIG maj-serveur-demande    (root) demande validée dans la Console, prise une seule fois
 //! barbacane-registre CONFIG etat-serveur           état écrit par root pour la Console (entrée standard)
 //! barbacane-registre CONFIG noter ACTION           action de la console locale, au journal d'audit
 //! ```
@@ -48,13 +50,13 @@ use barbacane_passerelle::outils::{date_utc, maintenant};
 use barbacane_passerelle::registre::{Motif, StatutBorne};
 use barbacane_passerelle::sauvegarde::{self, Plan, Reglage};
 use barbacane_passerelle::utilisateurs::{Utilisateurs, nom_mode};
-use barbacane_passerelle::{Config, conservation};
+use barbacane_passerelle::{Config, conservation, preregles};
 use barbacane_protocole::utilisateurs::{
     EntreeNonEnrolees, ModeUtilisateurs, normaliser_identifiant,
 };
 use serde_json::{Value, json};
 
-const USAGE: &str = "usage : barbacane-registre CONFIG (jeton SITE | demandes | valider ID EMPREINTE [NOM | --remplace UUID] | refuser ID | revoquer UUID MOTIF | crl | supervision | maj-plancher FICHIER | maj-deposer FICHIER.bcu | maj-diffuser VERSION | maj-etat | conservation | conservation-etat | sites | site-mode SITE MODE | site-entree SITE (autorisee|interdite) | cles-usb | cle-usb-enroler FABRICANT SERIE LIBELLE (SITE|tous) (entree|sortie|entree+sortie) | cle-usb-retirer ID | utilisateurs | utilisateur-deverrouiller ID | utilisateur-pin ID | profil [standard|dr] | conservation-initiale JOURS | sauvegarde-plan [FREQUENCE HH:MM GARDER] | maj-cle | etat-serveur | noter ACTION)";
+const USAGE: &str = "usage : barbacane-registre CONFIG (jeton SITE | demandes | valider ID EMPREINTE [NOM | --remplace UUID] | refuser ID | revoquer UUID MOTIF | crl | supervision | maj-plancher FICHIER | maj-deposer FICHIER.bcu | maj-diffuser VERSION | maj-etat | conservation | conservation-etat | sites | site-mode SITE MODE | site-entree SITE (autorisee|interdite) | cles-usb | cle-usb-enroler FABRICANT SERIE LIBELLE (SITE|tous) (entree|sortie|entree+sortie) | cle-usb-retirer ID | utilisateurs | utilisateur-deverrouiller ID | utilisateur-pin ID | profil [(apercu|appliquer) (standard|nis2|dr)] | ecarts [PROFIL [ADMINISTRATEURS]] | conservation-initiale JOURS | sauvegarde-plan [FREQUENCE HH:MM GARDER] | maj-cle | maj-serveur-demande | etat-serveur | noter ACTION)";
 
 /// Empreinte lisible : groupes de 4 caractères.
 fn grouper(h: &str) -> String {
@@ -480,21 +482,55 @@ fn executer(args: &[String]) -> Result<Reponse> {
             json!({"identifiant": id, "pin": pin})
         }
         "profil" => {
-            let change = match reste.first() {
-                None => false,
-                Some(p) => {
-                    let p = Profil::analyser(p).context("profil : standard ou dr")?;
-                    conservation::definir_profil(&admin.stockage, p, t, admin.acteur())?
-                }
+            let actuel = Profil::lire(admin.stockage.dossier())?;
+            let (mode, demande) = match reste {
+                [] => ("", actuel),
+                [m, p] if m == "apercu" || m == "appliquer" => (
+                    m.as_str(),
+                    Profil::analyser(p).context("profil : standard, nis2 ou dr")?,
+                ),
+                _ => bail!(USAGE),
             };
-            let p = Profil::lire(admin.stockage.dossier())?;
-            dire!(
-                s,
-                "Profil {} : journaux gardés {} jours au moins.",
-                p.nom(),
-                p.jours_min()
-            );
-            json!({"profil": p.nom(), "jours_min": p.jours_min(), "change": change})
+            let mut changements = Vec::new();
+            if mode == "apercu" {
+                changements = preregles::apercu(&admin.stockage, demande)?;
+            } else if mode == "appliquer" {
+                if demande != actuel && console_ouverte(&admin) {
+                    bail!("la Console a déjà un compte : le préréglage s'y change (page Serveur)");
+                }
+                changements =
+                    preregles::appliquer(&admin.stockage, demande, admin.acteur(), admin.acteur(), t)?;
+            }
+            dire!(s, "Profil : {}", demande.libelle());
+            for c in &changements {
+                dire!(s, "  - {c}");
+            }
+            json!({"profil": demande.nom(), "libelle": demande.libelle(), "changements": changements})
+        }
+        "ecarts" => {
+            let profil = match reste.first() {
+                None => Profil::lire(admin.stockage.dossier())?,
+                Some(p) => Profil::analyser(p).context("profil : standard, nis2 ou dr")?,
+            };
+            let administrateurs = reste.get(1).map_or(Ok(0), |n| n.parse()).context(USAGE)?;
+            let etat = sauvegarde::lire_etat(&admin.stockage)?;
+            let seul = admin
+                .stockage
+                .dossier()
+                .join("administrateurs")
+                .join(preregles::FICHIER_SEUL)
+                .exists();
+            let faits = preregles::Faits {
+                etat: etat.as_ref(),
+                administrateurs,
+                seul,
+            };
+            let v = preregles::controles(&admin.stockage, profil, &faits, t)?;
+            for c in &v {
+                dire!(s, "{:?}  {} ({}) : {}", c.constat, c.point, c.reference, c.detail);
+            }
+            json!({"profil": profil.nom(), "libelle": profil.libelle(), "controles": v,
+                "avertissement": preregles::AVERTISSEMENT})
         }
         "conservation-initiale" => {
             if console_ouverte(&admin) {
@@ -551,6 +587,11 @@ fn executer(args: &[String]) -> Result<Reponse> {
             }
             dire!(s, "Clé publique des mises à jour des bornes en place.");
             json!({"posee": posee})
+        }
+        "maj-serveur-demande" => {
+            let d = barbacane_passerelle::maj_serveur::prendre_demande(&admin.stockage)?;
+            dire!(s, "{}", d.as_deref().unwrap_or("aucune"));
+            json!({"sha256": d})
         }
         "etat-serveur" => {
             let mut o = Vec::new();

@@ -37,18 +37,24 @@ pub const FICHIER: &str = "conservation.json";
 /// Nom du fichier du profil dans le dossier du registre (absent : standard).
 pub const FICHIER_PROFIL: &str = "profil";
 
-/// Niveau du système d'information servi (v2.10.0) : fixe la durée minimale des journaux.
+/// Niveau du système d'information servi (v2.10.0) : préréglage choisi, et durée minimale des
+/// journaux.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Profil {
     Standard,
-    /// Diffusion Restreinte.
+    /// NIS 2 et ISO/IEC 27001.
+    Nis2,
+    /// Diffusion Restreinte (II 901).
     Dr,
 }
+
+pub const PROFILS: [Profil; 3] = [Profil::Standard, Profil::Nis2, Profil::Dr];
 
 impl Profil {
     pub fn analyser(s: &str) -> Option<Profil> {
         match s {
             "standard" => Some(Profil::Standard),
+            "nis2" => Some(Profil::Nis2),
             "dr" => Some(Profil::Dr),
             _ => None,
         }
@@ -57,13 +63,22 @@ impl Profil {
     pub fn nom(self) -> &'static str {
         match self {
             Profil::Standard => "standard",
+            Profil::Nis2 => "nis2",
             Profil::Dr => "dr",
+        }
+    }
+
+    pub fn libelle(self) -> &'static str {
+        match self {
+            Profil::Standard => "Standard",
+            Profil::Nis2 => "NIS 2 et ISO 27001",
+            Profil::Dr => "Diffusion Restreinte (II 901)",
         }
     }
 
     pub fn jours_min(self) -> u32 {
         match self {
-            Profil::Standard => JOURS_MIN,
+            Profil::Standard | Profil::Nis2 => JOURS_MIN,
             Profil::Dr => JOURS_MIN_DR,
         }
     }

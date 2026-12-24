@@ -169,6 +169,7 @@ pub struct EtatServeur {
     pub supports: Vec<Support>,
     /// Dernier échec, effacé par une réussite.
     pub echec: Option<Echec>,
+    pub maj: crate::maj_serveur::EtatMaj,
 }
 
 impl EtatServeur {

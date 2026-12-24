@@ -8,6 +8,7 @@ use barbacane_maj_serveur::{Issue, Serveur};
 
 const USAGE: &str = "usage : barbacane-maj-serveur (root)
   verifier PAQUET.bms       contrôle le paquet et sa signature, sans rien changer
+  manifeste PAQUET.bms      mêmes contrôles, manifeste du paquet en JSON
   appliquer PAQUET.bms      met le serveur à jour ; retour automatique en cas d'échec
   revenir --confirmer [--restaurer-donnees]   revient à la version précédente
   etat                      versions installée et précédente
@@ -41,6 +42,10 @@ fn executer(args: &[&str]) -> Result<()> {
                 m.fichiers.len(),
                 m.depuis_min
             );
+        }
+        ["manifeste", p] => {
+            let m = s.verifier(Path::new(p))?;
+            println!("{}", serde_json::to_string(&m)?);
         }
         ["appliquer", p] => {
             let Issue::Appliquee {
