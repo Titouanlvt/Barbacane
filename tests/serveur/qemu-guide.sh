@@ -41,7 +41,7 @@ qemu-system-x86_64 -enable-kvm -cpu host -m 4096 -smp 2 -bios /usr/share/ovmf/OV
     -monitor "unix:$W/mon.sock,server,nowait" &
 PID=$!
 # shellcheck disable=SC2329 # appelée par trap
-fin() { kill "$PID" 2>/dev/null || true; }
+fin() { kill "$PID" 2>/dev/null || true; umount "$W/coffre1" "$W/coffre2" "$W/m/t" 2>/dev/null || true; }
 trap fin EXIT
 # shellcheck source=tests/serveur/qemu-journal.sh
 . "$DEPOT/tests/serveur/qemu-journal.sh" # connexion_console, racine, serie
@@ -99,6 +99,8 @@ mon mon.sock "device_del cletr"; sleep 3
 mon mon.sock "drive_del tr"; sleep 1
 M=$W/m; mkdir -p "$M/t" "$W/coffre1" "$W/coffre2"
 mount -o loop "$W/transfert.img" "$M/t"
+# La cérémonie exige deux supports distincts.
+mount -t tmpfs coffre1 "$W/coffre1"; mount -t tmpfs coffre2 "$W/coffre2"
 P1=$(openssl rand -hex 12); P2=$(openssl rand -hex 12)
 for a in "initialiser 'Banc 2026' $W/coffre1 $W/coffre2 $M/t" "signer $W/coffre1 $M/t"; do
     printf '%s\n%s\n' "$P1" "$P2" | DETENTEURS='Détenteur A (banc), Détenteur B (banc)' unshare -n -m sh -c \
