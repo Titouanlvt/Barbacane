@@ -6,6 +6,8 @@ Note pour les développeurs de la borne (`borne/client`, iced 0.14 en rendu tiny
 >
 > **Mesuré le 23/12/2026** (borne simulée, client en `release` et rendu tiny-skia, limité à un cœur, pendant une vraie analyse) : écart entre images de 33 ms au 95e centile, 18 % d'un cœur. Deux pièges trouvés : un dégradé plein écran est recalculé en entier à chaque image, même si une petite zone bouge (d'où le sol en 16 bandes unies, `style::sol`) ; chaque élément d'une pile (`stack!`) coûte un masque plein écran par zone redessinée (d'où les lignes de l'analyse dans une seule couche). Toujours mesurer avec `ICED_BACKEND=tiny-skia`, comme sur la borne.
 
+> **Objets redessinés (2.10.0), mesuré le 24/12/2026** dans les mêmes conditions : 33 ms au 95e centile et 16 % d'un cœur pendant l'analyse, 0 % à l'accueil au repos.
+
 ## Le budget
 
 - **30 images/s = 33 ms par image**, mais la borne analyse en même temps : ClamAV et YARA occupent jusqu'à 4 fils pendant l'analyse. Visez **20 ms au 95e centile** pour une image d'animation, et moins de **25 % d'un cœur** pour le processus `barbacane-client` pendant une animation qui boucle.
