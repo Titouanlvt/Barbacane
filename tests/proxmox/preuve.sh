@@ -166,6 +166,15 @@ brancher() {
     fi
     disque "$2" >/dev/null; qm set "$VMID" "-$1" "host=$(port "$2"),usb3=1" >/dev/null; sleep 4
 }
+# Lecteur de CD USB émulé (usb-bot + scsi-cd) : annoncé en USB comme une clé (08:06:50), type optique en SCSI.
+brancher_cd() { # EMPLACEMENT ISO
+    local n="cv$1"
+    qmp blockdev-add "{\"driver\": \"raw\", \"node-name\": \"$n\", \"read-only\": true, \"file\": {\"driver\": \"file\", \"filename\": \"$2\", \"read-only\": true}}" \
+        device_add "{\"driver\": \"usb-bot\",$(bus_virt) \"id\": \"${n}dev\", \"serial\": \"BBCDUSB$1\"}" \
+        device_add "{\"driver\": \"scsi-cd\", \"bus\": \"${n}dev.0\", \"id\": \"${n}cd\", \"drive\": \"$n\"}" \
+        qom-set "{\"path\": \"/machine/peripheral/${n}dev\", \"property\": \"attached\", \"value\": true}"
+    VSLOT[$1]=$n; sleep 4
+}
 debrancher() {
     if [ -n "${VSLOT[$1]:-}" ]; then
         local n=${VSLOT[$1]}
@@ -913,6 +922,34 @@ if test_actif clavier; then
     si ! grep -q '●' "$D/01-apres-frappes.txt" -- "aucun chiffre saisi dans le champ PIN" "des chiffres ont été saisis"
     cliquer "Annuler"
     echo "device_del clavier_test" | qm monitor "$VMID" >/dev/null
+fi
+
+# === cdusb : lecteur de CD USB externe (Dell DW316), jamais une clé de sortie ni à blanchir =======
+if test_actif cdusb; then
+    debut cdusb "lecteur de CD USB annoncé comme une clé (émulé : usb-bot et scsi-cd QEMU)"
+    mkdir -p "$T/cd/dossier"; echo Bonjour > "$T/cd/sain.txt"; echo doc > "$T/cd/dossier/doc.txt"; printf '%s' "$EICAR" > "$T/cd/eicar.com"
+    genisoimage -quiet -J -R -V CDUSB -o "$D/disque.iso" "$T/cd"; cp "$D/disque.iso" "$T/autre.iso"
+    avant=$(sha256sum < "$D/disque.iso")
+    brancher_cd usb1 "$D/disque.iso"; attendre "Clé détectée" 90 "$D/01-support-detecte.png"
+    cliquer "Analyser"; attendre "Résultat de l'analyse" 900 "$D/02-resultat.png"; lire 02-resultat >/dev/null
+    si grep -qi 'menace' "$D/02-resultat.txt" -- "CD lu et analysé, menace détectée" "CD : aucune menace affichée"
+    si ! grep -qi 'Blanchir' "$D/02-resultat.txt" -- "blanchiment non proposé pour un CD" "blanchiment proposé pour un CD"
+    si grep -qi 'que lire' "$D/02-resultat.txt" -- "l'écran dit que la borne ne peut que lire ce support" "aucune explication à l'écran"
+    cliquer "Copier vers une clé de sortie"; sleep 8; capture 03-lecteur-seul; lire 03-lecteur-seul >/dev/null
+    si ! grep -qi 'sortie détectée' "$D/03-lecteur-seul.txt" -- "le lecteur source n'est pas proposé en sortie" "lecteur source proposé en sortie"
+    brancher_cd usb3 "$T/autre.iso"
+    si voir "ne peut pas" 60 "$D/04-second-lecteur.png" -- "second lecteur de CD, annoncé comme une clé : refusé en sortie, avec une explication" "second lecteur de CD : refus non affiché"
+    formater "$SERIE_SORTIE" "" DEST; umount "$T/m"
+    brancher usb2 "$SERIE_SORTIE"
+    attendre "Clé de sortie détectée" 90 "$D/05-cle-de-sortie.png"; ok "vraie clé proposée à côté des deux lecteurs"
+    cliquer "Effacer cette clé"; attendre "Vous pouvez retirer" 900 "$D/06-termine.png"
+    debrancher usb2; debrancher usb3; debrancher usb1
+    monter_ro "$SERIE_SORTIE"; liste_sha "$T/m" > "$D/sortie.sha256"
+    si diff -q "$T/cd/sain.txt" "$T/m/sain.txt" -- "fichier sain du CD copié à l'identique" "fichier sain absent ou modifié"
+    si diff -q "$T/cd/dossier/doc.txt" "$T/m/dossier/doc.txt" -- "fichier d'un sous-dossier copié à l'identique" "fichier du sous-dossier absent ou modifié"
+    si [ ! -e "$T/m/eicar.com" ] -- "fichier piégé du CD non copié" "fichier piégé copié"
+    umount "$T/m"; [ "$avant" = "$(sha256sum < "$D/disque.iso")" ] && ok "CD inchangé"; rm -f "$D/disque.iso"
+    attendre "à analyser" 120
 fi
 
 # === clés hostiles ======================================================================
