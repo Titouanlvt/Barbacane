@@ -77,9 +77,10 @@ deposer)
     install -o "$SVC" -g "$SVC" -m 444 "$D/serveur-chaine.pem" "$H/pki/chaine.pem"
     install -o "$SVC" -g "$SVC" -m 444 "$D/ca-administrateurs.pem" "$H/web/ca-administrateurs.pem"
     systemctl restart barbacane-cles.service
-    for _ in $(seq 50); do [ -S /run/barbacane-cles/console/socket ] && break; sleep 0.2; done
-    # CRL initiales, signées par les CA du TPM (le service tient ensuite les révocations).
-    svc "$CL" crl "$CONF" bornes > "$T/crl-bornes.pem"
+    # CRL initiales, signées par les CA du TPM (le service tient ensuite les révocations). La présence de la
+    # socket ne prouve rien : son dossier survit au redémarrage du service (RuntimeDirectoryPreserve).
+    for _ in $(seq 60); do svc "$CL" crl "$CONF" bornes > "$T/crl-bornes.pem" 2>/dev/null && break; sleep 1; done
+    [ -s "$T/crl-bornes.pem" ] || { journalctl -u barbacane-cles.service -n 5 -o cat --no-pager >&2; erreur "service des clés arrêté ou trop lent"; }
     install -o "$SVC" -g "$SVC" -m 600 "$T/crl-bornes.pem" "$H/etat/crl-bornes.pem"
     svc "$CL" crl "$CONF" administrateurs > "$T/crl-administrateurs.pem"
     install -o "$SVC" -g "$SVC" -m 444 "$T/crl-administrateurs.pem" "$H/web/crl-administrateurs.pem"

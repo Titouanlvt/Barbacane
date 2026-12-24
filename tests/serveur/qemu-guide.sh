@@ -114,6 +114,10 @@ mon mon.sock "device_add usb-storage,id=cletr2,drive=tr2,serial=TRANSFERT-0001";
 echo "== guide, seconde partie"
 marquer_pos; serie "barbacane"
 dire "$INVITE" 60 ""; dire 'Copier maintenant les demandes' 30 "n"; dire 'usb:signes' 30 ""; fait "certificats de la cérémonie déposés" 180
+if [ "$ko" != 0 ]; then # sans certificats, la suite n'a pas de sens
+    dire "$INVITE" 30 "q"; sleep 1; racine "journalctl -u barbacane-cles -n 40 -o cat --no-pager; systemctl status barbacane-cles --no-pager"
+    cat "$SORTIE"; exit 1
+fi
 MDPC="Phrase du premier administrateur, banc"
 dire "$INVITE" 60 ""; dire 'Identifiant' 30 "a.martin"; dire 'Dossier du certificat' 30 ""
 dire 'Mot de passe de la Console' 30 "$MDPC"; dire 'Encore une fois' 30 "$MDPC"
