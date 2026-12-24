@@ -341,3 +341,15 @@ Pris sans l'utilisateur, selon la consigne « sécurité d'abord » ; détail : 
   résultat lisible par un programme, code de sortie clair).
 - Mise en œuvre à partir de la 2.9.0, qui commence par l'inventaire des actions (choix de Claude, à valider).
   Aucun accès nouveau à la borne.
+
+## 24/12/2026 — feuille de route révisée (décision de l'utilisateur)
+
+Quatre modifications proposées par Claude, acceptées par l'utilisateur (« Ajouté ça a la roadmap ») :
+- **Étape « première borne réelle »** après la 2.10.0, sans numéro : poste physique fourni par l'utilisateur, clé de
+  signature neuve créée hors ligne par lui.
+- **Deuxième antivirus et liste blanche avancés** en 2.12.0, avant les utilisateurs hybride (2.13.0) : l'ANSSI demande
+  plusieurs moteurs pour qualifier une station blanche (E2, C4).
+- **Journaux gardés 12 mois au moins pour le niveau DR**, en 2.10.0 (E2, C3).
+- **Chiffrement du disque des bornes hors ligne**, en 2.12.0 (E2, C4).
+
+2.11.0 (installation modulaire, rôles séparés), 2.14.0 et suivantes inchangées. Les entrées antérieures gardent les anciens numéros.

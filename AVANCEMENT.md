@@ -16,9 +16,9 @@
 - Vue d'ensemble FAIT/PRÉVU : [docs/suite/README.md](docs/suite/README.md).
 
 ## En cours
-- **Clé de signature de production** : à régler avant la première borne en service (aucune au 22/12).
+- **Clé de signature de production** : à créer pour l'étape « première borne réelle », avant toute mise en service.
 - **v2.10.0** : premier démarrage du serveur guidé, sauvegardes et réglages dans la Console, réglages du serveur par
-  commande sans question ([inventaire](docs/suite/commandes.md)).
+  commande sans question ([inventaire](docs/suite/commandes.md)), journaux gardés 12 mois au moins pour le niveau DR.
 - **Installateur graphique** (maquette du 23/12) : non validé par l'utilisateur ; la 2.9.0 garde l'installateur Debian,
   sans question, au style de l'Atelier.
 
@@ -28,11 +28,21 @@ nftables, Podman), Borne connectée, Journal d'audit chaîné et mises à jour c
 (charte v2, sans JS), utilisateurs et clés USB, ISO des bornes depuis le serveur, rapports de
 passage, Quarantaine optionnelle, CI locale (`lab/ci-locale-bu.sh BRANCHE`). Détail : notes de version.
 
-## Feuille de route (décidée le 21/11/2026, révisée le 23/12/2026)
+## Feuille de route (décidée le 21/11/2026, révisée le 24/12/2026)
 
 Une version = une seule famille de fonctions ; tests + non-régression 950 si la borne change + preuve labo Proxmox, publication, puis la suivante. Détail, décisions et architecture cible : [docs/suite/point-serveur-2026-11-21.md](docs/suite/point-serveur-2026-11-21.md).
 
-Sécurité d'abord ; porte de sortie de chaque version : revue de sécurité, CI, QEMU, 950, labo Proxmox, mise à jour depuis la précédente, retour arrière, doc. 2.0.1 fiabilité (USB ppoll, ISO serveur complète, banc QEMU, HTTPS, version) · 2.0.2 défauts du labo + noms · E1 étude de conformité (en parallèle, avant 2.4) · 2.1.0 grandes images ISO (Debian 13, Windows 11 : liste officielle ou analyse complète, sortie FAT32/exFAT/NTFS au choix) · 2.2.0 comptes administrateurs + D13 · 2.3.0 journal structuré + Syslog · 2.4.0 TPM serveur, AC hors passerelle, PKI de production · 2.5.0 chiffrement des bornes · 2.6.0 PIN par administrateur · 2.7.0 mises à jour signées du serveur + retour arrière · 2.8.0 borne en charte v2 et 3D · 2.9.0 Atelier expliqué, commande `barbacane` sans question, installation au style de l'Atelier · **2.10.0 premier démarrage du serveur guidé, sauvegardes et réglages dans la Console, réglages du serveur par commande** · 2.11.0 installation modulaire + rôles séparés · 2.12.0 utilisateurs hybride · 2.13.0 liste blanche · 2.14.0 quarantaine par la borne · 2.15.0 dépôt vers le SI · 2.16.0 ergonomie et statistiques · 3.0.0 contrôle postes · ensuite module SOC/SIEM.
+Sécurité d'abord ; porte de sortie de chaque version : revue de sécurité, CI, QEMU, 950, labo Proxmox, mise à jour depuis la précédente, retour arrière, doc. 2.0.1 fiabilité (USB ppoll, ISO serveur complète, banc QEMU, HTTPS, version) · 2.0.2 défauts du labo + noms · E1 étude de conformité (en parallèle, avant 2.4) · 2.1.0 grandes images ISO (Debian 13, Windows 11 : liste officielle ou analyse complète, sortie FAT32/exFAT/NTFS au choix) · 2.2.0 comptes administrateurs + D13 · 2.3.0 journal structuré + Syslog · 2.4.0 TPM serveur, AC hors passerelle, PKI de production · 2.5.0 chiffrement des bornes · 2.6.0 PIN par administrateur · 2.7.0 mises à jour signées du serveur + retour arrière · 2.8.0 borne en charte v2 et 3D · 2.9.0 Atelier expliqué, commande `barbacane` sans question, installation au style de l'Atelier · **2.10.0 premier démarrage du serveur guidé, sauvegardes et réglages dans la Console, réglages du serveur par commande, journaux gardés 12 mois au moins pour le niveau DR** · **étape « première borne réelle »** (sans numéro, ci-dessous) · 2.11.0 installation modulaire + rôles séparés · **2.12.0 deuxième antivirus, liste blanche et chiffrement du disque des bornes hors ligne** · 2.13.0 utilisateurs hybride · 2.14.0 quarantaine par la borne · 2.15.0 dépôt vers le SI · 2.16.0 ergonomie et statistiques · 3.0.0 contrôle postes · ensuite module SOC/SIEM.
+
+### Étape « première borne réelle », après la 2.10.0
+
+Tout est testé en machine virtuelle : c'est le plus gros risque restant. À réunir avant de commencer :
+- un **poste physique** fourni par l'utilisateur, dont le disque sera effacé (matériel : manuel, §2) ;
+- une **clé de signature de production neuve**, créée hors ligne par l'utilisateur seul (`cle.creer` ou menu de l'Atelier), sauvegardée au coffre.
+
+À vérifier sur le poste : installation depuis la clé, démarrage sécurisé et TPM matériel, écran tactile, ports USB, vraies
+clés, disque NVMe et espace de travail, lecteur de disques s'il y en a un, fluidité, mise à jour signée avec la clé de production,
+coupure de courant. La 2.11.0 peut avancer en parallèle si le poste tarde ; aucune mise en service avant cette étape.
 
 ## E1 — étude de conformité (documentaire, fusionnée)
 [docs/suite/etude-conformite-e1.md](docs/suite/etude-conformite-e1.md) : tableaux exigence → état → écart → version ; bloquants avant 2.4 (purge non implémentée, secrets en fichiers, export du journal) ; questions sur le niveau visé.
@@ -133,7 +143,7 @@ Choix à valider : `docs/suite/decisions.md` (22/12) et délais du [plan de MCS]
 - **Interface web** : service systemd durci, pare-feu d'administration, facteur matériel
   des administrateurs, comparaison aux exports d'audit, fin du journal.
 - **Utilisateurs et clés USB** : rattachement aux rapports, synchronisation de l'annuaire, mode par borne, rôles de site ; LDAPS sur un vrai annuaire (D13 raccordée en 2.2.0).
-- **Borne en ligne** : clé de la borne dans le TPM, session jointe aux rapports, captures des nouveaux écrans ; chiffrement du disque des bornes hors ligne (à décider, `chiffrement-bornes.md` §6), re-chiffrement en place.
+- **Borne en ligne** : clé de la borne dans le TPM, session jointe aux rapports, captures des nouveaux écrans ; chiffrement du disque des bornes hors ligne (2.12.0, `chiffrement-bornes.md` §6), re-chiffrement en place.
 - **Rapports de passage** : analyse en échec, signature par la borne, analyse
   réelle de bout en bout.
 - **Quarantaine** : chiffrement sur la borne pour une clé d'analyste hors serveur,

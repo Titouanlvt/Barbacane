@@ -100,7 +100,7 @@ Pour un audit, l'organisme peut s'appuyer sur la matrice des rôles
 | **C1** | `sudo barbacane-registre` s'exécute sous le compte de service : `acteur_local()` (`serveur/passerelle/src/admin.rs`) inscrit donc le même `admin:uid-…` quelle que soit la personne. Le nom n'est que dans `/var/log/sudo.log` et `auditd`, hors du journal chaîné et de l'export Syslog. | II 901, EXP-GEST-ADMIN : actions d'administration imputables individuellement [S8] ; ReCyF 10.A, 11.A ; ISO 8.15 | **élevée** |
 | **C2** | Chaque borne transmet l'âge de ses signatures (`age_signatures_s`), mais le serveur ne s'en sert pas : ni affichage, ni alerte. Seule la borne prévient, à l'écran. | ReCyF 5.B.2 ; ISO 8.7 | **moyenne**, correction simple |
 | **C3** | La Console accepte de 180 à 730 jours. L'II 901 (EXP-CONS-JOUR) demande **douze mois glissants**, sauf contrainte légale [S8]. La valeur par défaut (365) convient. | II 901 | **moyenne** : ne pas descendre sous 365 jours pour un SI DR |
-| **C4** | Le profil ANSSI des sas et stations blanches (PG-076) demande plusieurs moteurs antivirus (FS5) et le chiffrement complet du disque (FS6) [S9]. Barbacane a ClamAV et des règles YARA ; le disque de la borne **hors ligne** est en clair. | recommandation ; exigée pour présenter un produit à la **qualification** | à décider ; bloquant seulement si une qualification est visée |
+| **C4** | Le profil ANSSI des sas et stations blanches (PG-076) demande plusieurs moteurs antivirus (FS5) et le chiffrement complet du disque (FS6) [S9]. Barbacane a ClamAV et des règles YARA ; le disque de la borne **hors ligne** est en clair. | recommandation ; exigée pour présenter un produit à la **qualification** | retenu pour la 2.12.0 (24/12/2026) ; bloquant seulement si une qualification est visée |
 | **C5** | Sauvegarde du serveur lancée à la main. | ReCyF 13 ; ISO 8.13 | moyenne |
 | **C6** | Ni nomenclature des composants (SBOM), ni `SECURITY.md`, ni durée de support annoncée. | ReCyF 3 et 5.B ; ISO 5.21, 8.8 ; CRA en cas de vente | moyenne |
 | **C7** | Pas d'extrait « incident » (une période, une borne, un support) ni de modèle de déclaration 24 h / 72 h / 1 mois. | loi NIS 2, art. 17 ; ISO 5.24 à 5.28 | faible |
@@ -173,17 +173,16 @@ mises à jour, contrôle des accès. De même, le rôle d'autorité d'homologati
 
 ## 6. Versions proposées
 
-La 2.8.0 garde son périmètre (charte v2 et 3D). L'ordre des versions suivantes ne change pas.
+La 2.8.0 garde son périmètre (charte v2 et 3D). Ordre des versions suivantes révisé le 24/12/2026 ([decisions.md](decisions.md)).
 
 | Version | Ajout proposé |
 |---|---|
 | **2.9.0** création des ISO et installeur | C1 ; C2 ; C6 ; création des ISO sans question, sortie JSON et vérification à blanc (IA-3), secrets toujours saisis par une personne (IA-2) ; règles du §5 dans le manuel |
 | **2.10.0** premier démarrage, sauvegardes, réglages | fichier de configuration du serveur, vérifié puis appliqué par une personne (§5.2) ; C5 ; C3 (minimum de 365 jours pour un profil DR) ; modèle de déclaration d'incident (C7) |
 | **2.11.0** installation modulaire, rôles séparés | C8 ; C9 |
-| **2.13.0** liste blanche | C4 : second moteur, ou justification écrite |
+| **2.12.0** deuxième antivirus, liste blanche, chiffrement des bornes hors ligne | C4 (retenu le 24/12/2026) |
 | **2.15.0** dépôt vers le SI | analyse d'interconnexion II 901 **avant** la conception (E1, P7) |
 | **2.16.0** ergonomie et statistiques | extrait « incident » du journal (C7) |
-| À décider | chiffrement du disque de la borne hors ligne (C4) |
 
 ## 7. Sources et limites
 

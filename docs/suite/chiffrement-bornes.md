@@ -137,7 +137,8 @@ saisir à chaque démarrage, ou une clé de secours à conserver hors système, 
 l'organisme) ; le TPM n'y est pas exigé ; la borne hors ligne ne garde que ses journaux et rapports
 (noms de fichiers) entre deux sessions, les contenus étant dans l'espace de travail et la swap,
 désormais tous deux à clé éphémère. Évolution possible : option de construction
-`--chiffrement` (TPM + clé de secours imprimée à l'installation), à décider.
+`--chiffrement` (TPM + clé de secours remise à l'installation). **Retenu le 24/12/2026 pour la 2.12.0**
+([decisions.md](decisions.md)) ; la forme de la clé de secours reste à choisir.
 
 ## 7. Migration d'une borne en ligne 2.4.0
 
