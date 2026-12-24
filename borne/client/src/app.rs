@@ -1538,12 +1538,14 @@ impl App {
     fn view_progress(&self, t: &str, sub: &str) -> Element<'_, Msg> {
         let temps = self.depuis.elapsed().as_secs_f32();
         let disque_source = self.src.as_ref().is_some_and(est_optique);
+        // Même avancement pour l'objet et pour la barre
+        let avance = self.fraction().map(|f| f.max(self.barre_val));
         // Animation du moment, au centre, au-dessus de la consigne (charte).
         let scene: Element<Msg> = match (&self.screen, self.mode) {
             (Screen::Analyse, _) if disque_source && self.optique_avance.is_some() => {
                 dessin::disque(temps, None)
             }
-            (Screen::Analyse, _) => dessin::analyse(temps),
+            (Screen::Analyse, _) => dessin::analyse(avance.unwrap_or(0.0)),
             (Screen::Ecriture, Mode::Graver) => {
                 dessin::disque(temps, Some(self.fraction().unwrap_or(0.0)))
             }
@@ -1603,11 +1605,7 @@ impl App {
             c = c.push(petit(e));
         }
         // Barre vivante + chronomètre (charte : la borne montre qu'elle travaille).
-        c = c.push(barre::barre(
-            self.fraction().map(|f| f.max(self.barre_val)),
-            temps,
-            700.0,
-        ));
+        c = c.push(barre::barre(avance, temps, 700.0));
         c = c.push(
             row![
                 text(details.unwrap_or_default())

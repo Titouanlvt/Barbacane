@@ -4,10 +4,10 @@
   "embleme-pivot": {
    "images": 24,
    "ips": 15,
-   "note": "Veille : l'emblème pivote de -22° à +22° puis revient (lecture aller-retour).",
+   "note": "Veille : l'emblème pivote de 24° à -24° puis revient (lecture aller-retour).",
    "poids": {
-    "jour": 50215,
-    "nuit": 55984
+    "jour": 406119,
+    "nuit": 404919
    }
   },
   "embleme-herse": {
@@ -15,8 +15,8 @@
    "ips": 30,
    "note": "Verdict bloqué : la herse tombe (courbe lourde).",
    "poids": {
-    "jour": 10700,
-    "nuit": 11323
+    "jour": 92752,
+    "nuit": 90688
    }
   },
   "embleme-construction": {
@@ -24,26 +24,26 @@
    "ips": 15,
    "note": "Démarrage : les tours puis la courtine montent du sol, la herse se lève.",
    "poids": {
-    "jour": 24636,
-    "nuit": 28181
+    "jour": 209343,
+    "nuit": 208371
    }
   },
   "cle": {
    "images": 16,
    "ips": 30,
-   "note": "Insertion : la clé à analyser pivote de 62° vers la porte.",
+   "note": "Insertion : la clé à analyser pivote de 60° vers sa position posée.",
    "poids": {
-    "jour": 19289,
-    "nuit": 21936
+    "jour": 101791,
+    "nuit": 97354
    }
   },
   "cle-destination": {
    "images": 16,
    "ips": 30,
-   "note": "Clé de destination (laiton) : pivote de -62° à 0°.",
+   "note": "Clé de destination (laiton) : pivote de 60° vers sa position posée.",
    "poids": {
-    "jour": 20738,
-    "nuit": 21964
+    "jour": 89033,
+    "nuit": 91746
    }
   },
   "cle-blanche": {
@@ -51,8 +51,8 @@
    "ips": 1,
    "note": "Blanchiment : la clé une fois blanchie (une seule image), révélée par une fenêtre qui descend.",
    "poids": {
-    "jour": 1606,
-    "nuit": 1486
+    "jour": 7506,
+    "nuit": 7674
    }
   },
   "bouclier": {
@@ -60,17 +60,39 @@
    "ips": 30,
    "note": "Verdict sain : le bouclier pivote de la tranche vers la face.",
    "poids": {
-    "jour": 22598,
-    "nuit": 23293
+    "jour": 124289,
+    "nuit": 123278
    }
   },
   "disque": {
    "images": 18,
    "ips": 30,
-   "note": "Disque : 18 images = un demi-tour (reflets symétriques). Boucle 0,6 s.",
+   "note": "Disque : 18 images = un demi-tour (deux repères opposés sur le moyeu). Boucle 0,6 s.",
    "poids": {
-    "jour": 13424,
-    "nuit": 12909
+    "jour": 44680,
+    "nuit": 43586
+   }
+  },
+  "analyse": {
+   "images": 12,
+   "ips": 1,
+   "largeur": 400,
+   "hauteur": 140,
+   "note": "Analyse : la lumière descend avec l'avancement réel, les lignes passées deviennent vertes.",
+   "poids": {
+    "jour": 110847,
+    "nuit": 112966
+   }
+  },
+  "fichier": {
+   "images": 1,
+   "ips": 1,
+   "largeur": 28,
+   "hauteur": 28,
+   "note": "Copie : un fichier sain qui descend dans la clé.",
+   "poids": {
+    "jour": 1757,
+    "nuit": 1750
    }
   }
  }

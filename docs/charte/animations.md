@@ -52,14 +52,13 @@ Logiciel : une image de la bande + une translation par trame, zone redessinée �
 
 | Temps | Ce qui se passe |
 | --- | --- |
-| boucle 1 600 ms | Le faisceau `analyse` descend puis remonte sur la pile de fichiers (`anim::balayage`). |
-| boucle 6 s | Parallaxe : les lignes de fichiers, au plan arrière, défilent vers le haut à 32 px/s. |
+| avancement réel | La lumière bleue descend sur la liste des fichiers (bande `analyse`, 12 images) ; les lignes passées deviennent vertes. |
 | boucle 900 / 1 200 ms | Barre : rayures, tête laiton (BarreProgression). |
 | à chaque fichier | Le compteur sains / bloqués / écartés et le nom du fichier changent. |
 
-Réduite : pas de faisceau ni de défilement ; barre et compteurs avancent.
+Réduite : identique, la lumière suit l'avancement.
 
-Logiciel : trois couches dans une fenêtre découpée de 300 × 190 px (lignes translatées, faisceau = rectangle), plus la barre. Les lignes sont des rectangles pleins, pas du texte.
+Logiciel : une image de 400 × 140 px, changée douze fois au plus, plus la barre.
 
 ### 3. Verdict sain (AnimSain)
 
@@ -102,7 +101,7 @@ Logiciel : deux images fixes et une fenêtre de découpage (`dessin.rs` sait dé
 
 | Temps | Ce qui se passe |
 | --- | --- |
-| boucle 600 ms | Le disque tourne : bande `disque`, 18 images = un demi-tour (reflets symétriques). |
+| boucle 600 ms | Le disque tourne : bande `disque`, 18 images = un demi-tour (deux repères sur le moyeu). |
 | avancement réel | L'anneau gravé (`analyse-fonce`) s'élargit du centre vers le bord ; la tête laser le suit. |
 | fin | Le disque s'arrête, anneau plein, « Gravure terminée. Le tiroir va s'ouvrir. » |
 
@@ -145,7 +144,7 @@ Logiciel : trois rectangles qui changent de couleur, ≈ 14 × 80 px redessinés
 `dessin.rs` joue les huit scènes, plus trois que la maquette ne décrit pas : la **copie** (les fichiers sains descendent dans la clé de sortie, un toutes les 600 ms), le **retrait** (la herse retombe, retour à l'accueil) et la **lecture d'un disque** (le disque tourne, la tête va et vient). Différences avec les fiches ci-dessus, voulues :
 
 - **Gravure** : l'anneau gravé est fait de pistes sombres opaques, pas d'un disque translucide (rendu faux dans tiny-skia).
-- **Analyse** : les lignes de fichiers sont rognées une à une au bord de la fenêtre ; le découpage d'iced ne s'applique ni aux images ni aux SVG.
+- **Analyse** : la liste des fichiers est un objet 3D (bande `analyse`, 12 images) ; la lumière descend avec l'avancement réel, le même que la barre, au lieu de balayer en boucle.
 - **Boutons** : à l'appui, la face s'assombrit ; le bloc ne descend pas de 3 px (iced redessinerait la zone sans rien apporter à la souris).
 - **Veille** : l'emblème s'arrête de face au repos ; il ne reprend qu'à une action.
 

@@ -1,5 +1,5 @@
 //! Objets 3D pré-calculés de la charte v2 (`docs/charte/3d/`, composant Objets3D) : une bande PNG
-//! par séquence et par thème, images carrées de 240 px côte à côte.
+//! par séquence et par thème, images de même taille côte à côte (240 × 240 px, sauf `Seq::taille`).
 //!
 //! Rendu : chaque bande est décodée et découpée UNE fois ; les poignées d'image sont gardées, donc
 //! iced garde les pixels en cache. Aucune 3D ni mise à l'échelle par trame (charte, realisation.md).
@@ -22,6 +22,8 @@ pub enum Seq {
     CleBlanche,
     Bouclier,
     Disque,
+    Analyse,
+    Fichier,
 }
 
 impl Seq {
@@ -36,6 +38,18 @@ impl Seq {
             Seq::CleBlanche => (1, 1),
             Seq::Bouclier => (14, 30),
             Seq::Disque => (18, 30),
+            // Image choisie par l'avancement, pas par le temps
+            Seq::Analyse => (12, 1),
+            Seq::Fichier => (1, 1),
+        }
+    }
+
+    /// (largeur, hauteur) d'une image, en pixels — sequences.json (vérifié par un test).
+    const fn taille(self) -> (u32, u32) {
+        match self {
+            Seq::Analyse => (400, 140),
+            Seq::Fichier => (28, 28),
+            _ => (COTE_PX, COTE_PX),
         }
     }
 
@@ -50,6 +64,8 @@ impl Seq {
             Seq::CleBlanche => "cle-blanche",
             Seq::Bouclier => "bouclier",
             Seq::Disque => "disque",
+            Seq::Analyse => "analyse",
+            Seq::Fichier => "fichier",
         }
     }
 
@@ -72,6 +88,8 @@ impl Seq {
             Seq::CleBlanche => bande!("cle-blanche"),
             Seq::Bouclier => bande!("bouclier"),
             Seq::Disque => bande!("disque"),
+            Seq::Analyse => bande!("analyse"),
+            Seq::Fichier => bande!("fichier"),
         }
     }
 
@@ -91,9 +109,10 @@ impl Seq {
                         let n = (c.blanchi * COTE_PX * 4) as usize;
                         img[..n].copy_from_slice(&blanche[..n]);
                     }
-                    let l = (COTE_PX * 4) as usize;
+                    let (largeur, _) = self.taille();
+                    let l = (largeur * 4) as usize;
                     let (d, f) = (c.haut as usize * l, (c.haut + c.hauteur) as usize * l);
-                    image::Handle::from_rgba(COTE_PX, c.hauteur, img[d..f].to_vec())
+                    image::Handle::from_rgba(largeur, c.hauteur, img[d..f].to_vec())
                 })
                 .clone()
         })
@@ -144,26 +163,26 @@ thread_local! {
     static POIGNEES: std::cell::RefCell<Poignees> = std::cell::RefCell::new(Poignees::new());
 }
 
-/// Pixels RGBA (240 × 240) de l'image `i` d'une bande, décodée au premier appel.
+/// Pixels RGBA de l'image `i` d'une bande, décodée au premier appel.
 fn image_de(s: Seq, nuit: bool, i: u32) -> Vec<u8> {
     BANDES.with(|b| {
         let mut b = b.borrow_mut();
         let images = b
             .entry((s, nuit))
-            .or_insert_with(|| decouper(s.octets(nuit)));
+            .or_insert_with(|| decouper(s.octets(nuit), s.taille()));
         images[(i as usize).min(images.len() - 1)].clone()
     })
 }
 
-/// Découpe une bande PNG horizontale d'images de 240 × 240 (ressource embarquée : format vérifié
+/// Découpe une bande PNG horizontale d'images de `l` × `h` (ressource embarquée : format vérifié
 /// par le test `format_conforme_a_sequences_json`).
-fn decouper(png: &'static [u8]) -> Vec<Vec<u8>> {
+fn decouper(png: &'static [u8], (l, h): (u32, u32)) -> Vec<Vec<u8>> {
     let rgba = ::image::load_from_memory_with_format(png, ::image::ImageFormat::Png)
         .expect("bande PNG embarquée illisible")
         .to_rgba8();
-    (0..rgba.width() / COTE_PX)
+    (0..rgba.width() / l)
         .map(|k| {
-            ::image::imageops::crop_imm(&rgba, k * COTE_PX, 0, COTE_PX, COTE_PX)
+            ::image::imageops::crop_imm(&rgba, k * l, 0, l, h)
                 .to_image()
                 .into_raw()
         })
@@ -188,6 +207,21 @@ pub fn vue_cadre<'a>(s: Seq, i: u32, c: Cadre) -> Element<'a, Msg> {
         .into()
 }
 
+/// Image `i` entière, à sa taille de rendu.
+pub fn vue_pleine<'a>(s: Seq, i: u32) -> Element<'a, Msg> {
+    let (n, _) = s.format();
+    let (l, h) = s.taille();
+    let c = Cadre {
+        haut: 0,
+        hauteur: h,
+        blanchi: 0,
+    };
+    image(s.poignee(i.min(n - 1), c))
+        .width(Length::Fixed(l as f32))
+        .height(Length::Fixed(h as f32))
+        .into()
+}
+
 #[cfg(test)]
 mod tests {
     use super::Seq;
@@ -206,16 +240,22 @@ mod tests {
             Seq::CleBlanche,
             Seq::Bouclier,
             Seq::Disque,
+            Seq::Analyse,
+            Seq::Fichier,
         ] {
             let (n, ips) = s.format();
             assert_eq!(j["sequences"][s.nom()]["images"], n, "{}", s.nom());
             assert_eq!(j["sequences"][s.nom()]["ips"], ips, "{}", s.nom());
-            // Largeur de la bande PNG = n × 240 (en-tête IHDR)
+            let (l, h) = s.taille();
+            let e = &j["sequences"][s.nom()];
+            assert_eq!(e["largeur"].as_u64().unwrap_or(240), u64::from(l));
+            assert_eq!(e["hauteur"].as_u64().unwrap_or(240), u64::from(h));
+            // Taille de la bande PNG = n images côte à côte (en-tête IHDR)
             for nuit in [false, true] {
                 let o = s.octets(nuit);
-                let l = u32::from_be_bytes([o[16], o[17], o[18], o[19]]);
-                let h = u32::from_be_bytes([o[20], o[21], o[22], o[23]]);
-                assert_eq!((l, h), (240 * n, 240), "{} nuit={nuit}", s.nom());
+                let lb = u32::from_be_bytes([o[16], o[17], o[18], o[19]]);
+                let hb = u32::from_be_bytes([o[20], o[21], o[22], o[23]]);
+                assert_eq!((lb, hb), (l * n, h), "{} nuit={nuit}", s.nom());
             }
         }
     }

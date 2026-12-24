@@ -8,7 +8,7 @@ use crate::anim;
 use crate::app::Msg;
 use crate::sequences::{self, Cadre, Seq};
 use crate::style::{self, Palette};
-use iced::widget::{Space, column, container, pin, row, stack, svg};
+use iced::widget::{Space, container, pin, stack, svg};
 use iced::{Background, Border, Color, Element, Length, Point};
 
 fn hx(c: Color) -> String {
@@ -189,48 +189,10 @@ pub fn disque<'a>(t: f32, grave: Option<f32>) -> Element<'a, Msg> {
     scene(240.0, 134.0, c)
 }
 
-/// Analyse : les fichiers défilent lentement (32 px/s) derrière le faisceau, qui balaie de haut
-/// en bas (1,6 s par aller).
-pub fn analyse<'a>(t: f32) -> Element<'a, Msg> {
-    const L: f32 = 300.0;
-    const H: f32 = 140.0;
-    const PAS: f32 = 24.0;
-    let largeurs = [212.0, 150.0, 188.0, 120.0, 200.0, 96.0, 168.0, 136.0];
-    let periode = PAS * largeurs.len() as f32;
-    let reduites = style::animations_reduites();
-    let defile = if reduites {
-        0.0
-    } else {
-        (t * 32.0).rem_euclid(periode)
-    };
-    let fond = container(Space::new().width(L).height(H)).style(style::creux);
-    let mut c = vec![(fond.into(), 0.0, 0.0)];
-    // Lignes rognées à la main au bord du creux : le rendu tiny-skia ne découpe ni les images ni
-    // les SVG avec `clip`.
-    // Une seule couche pour toutes les lignes : chaque élément d'une pile coûte un masque plein écran
-    // par zone redessinée.
-    let encre = style::c().trait_fort;
-    let mut lignes = column![];
-    let mut fin = 0.0;
-    for k in 0..(((H + periode) / PAS).ceil() as usize) {
-        let y = k as f32 * PAS + 12.0 - defile;
-        let (haut, bas) = (y.max(5.0), (y + 10.0).min(H - 5.0));
-        if bas - haut >= 1.0 {
-            let l = largeurs[k % largeurs.len()];
-            lignes = lignes.push(Space::new().height(haut - fin)).push(row![
-                aplat(12.0, bas - haut, encre, 2.0),
-                Space::new().width(12),
-                aplat(l, bas - haut, encre, 2.0)
-            ]);
-            fin = bas;
-        }
-    }
-    c.push((lignes.into(), 24.0, 0.0));
-    if !reduites {
-        let y = 6.0 + (H - 18.0) * anim::balayage(t);
-        c.push((aplat(L - 24.0, 6.0, style::c().analyse, 3.0), 12.0, y));
-    }
-    scene(L, H, c)
+/// Analyse : la lumière descend sur la liste des fichiers avec l'avancement réel (`p`, le même que
+/// la barre) ; les lignes déjà passées deviennent vertes. Rien n'est redessiné entre deux images.
+pub fn analyse<'a>(p: f32) -> Element<'a, Msg> {
+    sequences::vue_pleine(Seq::Analyse, Seq::Analyse.image_avancement(p))
 }
 
 /// Sain : le bouclier pivote de la tranche vers la face (420 ms, une fois), à 120 px.
@@ -314,7 +276,7 @@ pub fn copie<'a>(t: f32, blanchie: bool) -> Element<'a, Msg> {
         for (k, x) in [58.0, 90.0, 122.0].into_iter().enumerate() {
             let q = ((t + 0.6 * k as f32) / 1.8).rem_euclid(1.0);
             // La clé, dessinée après, masque le fichier qui entre.
-            c.push((aplat(18.0, 22.0, style::c().analyse, 3.0), x, 62.0 * q));
+            c.push((sequences::vue_pleine(Seq::Fichier, 0), x - 5.0, 62.0 * q));
         }
     }
     c.push((
@@ -413,7 +375,7 @@ pub fn galerie<'a>(t: f32) -> Element<'a, Msg> {
             effacement(p),
         ]
         .spacing(20),
-        row![copie(t, false), copie(t, true), illisible(p), analyse(t)].spacing(20),
+        row![copie(t, false), copie(t, true), illisible(p), analyse(p)].spacing(20),
         row![
             sain_ondes(p),
             menace(p),
@@ -464,7 +426,7 @@ mod tests {
             let _ = super::disque_detecte(p);
             let _ = super::disque(p * 3.0, Some(p));
             let _ = super::disque(p * 3.0, None);
-            let _ = super::analyse(p * 7.0);
+            let _ = super::analyse(p);
             let _ = super::sain_ondes(p);
             let _ = super::menace(p);
             let _ = super::retrait(p);

@@ -12,11 +12,13 @@ Les objets en volume de Barbacane : l'emblème (porte fortifiée), la clé USB, 
 | `cle-blanche` | 1 | — | blanchiment (révélée par une fenêtre) |
 | `bouclier` | 14 | 30 i/s | verdict sain |
 | `disque` | 18 | 30 i/s, boucle | lecture et gravure |
+| `analyse` | 12 (400 × 140 px) | avancement réel | analyse |
+| `fichier` | 1 (28 × 28 px) | — | copie |
 
-Fichiers : `3d/<séquence>-<jour|nuit>.png` et `3d/sequences.json` (côté, nombre d'images, cadence, poids). Méthode de production, passage à Blender et budget de poids : section **Éléments 3D** (`3d.md`).
+Fichiers : `3d/<séquence>-<jour|nuit>.png` et `3d/sequences.json` (côté, nombre d'images, cadence, poids). Méthode de production et poids : section **Éléments 3D** (`3d.md`).
 
 Règles :
 - Une seule lumière, la même que celle des ombres de l'interface (en haut à gauche) : objets et boutons semblent posés dans la même pièce.
 - La herse reste en laiton, même sur une menace : la couleur d'état est portée par le panneau, pas par l'emblème (règle du logo v1).
-- La clé de sortie est en laiton, la clé à analyser en pierre : on distingue la clé de confiance avant même de lire.
+- La clé de sortie est en laiton, la clé à analyser est sombre : on distingue la clé de confiance avant même de lire.
 - Pas de rotation continue de l'emblème hors de la veille : l'objet décoratif ne doit pas concurrencer le verdict.

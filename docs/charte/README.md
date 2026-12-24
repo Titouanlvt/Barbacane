@@ -122,8 +122,8 @@ Même charte, densité de bureau : texte 15 px, boutons 40 px, tableaux 14 px. U
 | `3d/` | Séquences PNG Jour et Nuit, `sequences.json`. |
 | `logos/`, `fonts/` | Symbole plat et relief v1, polices. |
 | `maquettes/` | Captures PNG des maquettes (borne et serveur), Jour et Nuit, 1280 px de large. |
-| `outils/` | `jetons.py` (génération + contrastes), `sequences3d.py`, `aper_anims.py`, `aper_ecrans.py`, `captures.py`. |
+| `outils/` | `jetons.py` (génération + contrastes), `objets3d.py` et `bandes3d.py` (objets 3D, voir `3d.md`), `aper_anims.py`, `aper_ecrans.py`, `captures.py`. |
 
 La CI locale vérifie les contrastes et que `jetons.toml` et `web/jetons.css` correspondent à `tokens.json` (`jetons.py --verifier`).
 
-Après toute modification de `tokens.json` : `python3 docs/charte/outils/jetons.py && python3 docs/charte/outils/sequences3d.py && python3 docs/charte/outils/captures.py`.
+Après toute modification de `tokens.json` : `python3 docs/charte/outils/jetons.py && python3 docs/charte/outils/captures.py`.
