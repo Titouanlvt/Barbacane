@@ -14,20 +14,46 @@
 //! barbacane-registre CONFIG maj-etat
 //! barbacane-registre CONFIG conservation          passe quotidienne : réglage posé si absent, purge des passages
 //! barbacane-registre CONFIG conservation-etat     durée, date d'effet, passages conservés
+//! barbacane-registre CONFIG sites                  réglages de chaque site
+//! barbacane-registre CONFIG site-mode SITE (aucun|identification|authentification)
+//! barbacane-registre CONFIG site-entree SITE (autorisee|interdite)
+//! barbacane-registre CONFIG cles-usb
+//! barbacane-registre CONFIG cle-usb-enroler FABRICANT SERIE LIBELLE (SITE|tous) (entree|sortie|entree+sortie)
+//! barbacane-registre CONFIG cle-usb-retirer ID
+//! barbacane-registre CONFIG utilisateurs           (consultation journalisée)
+//! barbacane-registre CONFIG utilisateur-deverrouiller IDENTIFIANT
+//! barbacane-registre CONFIG utilisateur-pin IDENTIFIANT   nouveau PIN provisoire, à remettre en main propre
+//! barbacane-registre CONFIG profil [standard|dr]
+//! barbacane-registre CONFIG conservation-initiale JOURS   avant le premier compte de la Console seulement
+//! barbacane-registre CONFIG sauvegarde-plan [FREQUENCE HH:MM GARDER]   ne remplace jamais un plan
+//! barbacane-registre CONFIG etat-serveur           état écrit par root pour la Console (entrée standard)
+//! barbacane-registre CONFIG noter ACTION           action de la console locale, au journal d'audit
 //! ```
+//! `--json` avant CONFIG : résultat en JSON sur la sortie standard (v2.10.0).
 //! Chaque opération est inscrite au journal d'audit chaîné (`audit.jsonl` du registre).
 #![forbid(unsafe_code)]
 
+use std::collections::BTreeSet;
+use std::fmt::Write as _;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context, Result, bail};
-use barbacane_passerelle::Config;
+use barbacane_audit::Evenement;
+use barbacane_audit::conservation::Profil;
 use barbacane_passerelle::admin::Admin;
 use barbacane_passerelle::outils::{date_utc, maintenant};
-use barbacane_passerelle::registre::Motif;
+use barbacane_passerelle::registre::{Motif, StatutBorne};
+use barbacane_passerelle::sauvegarde::{self, Plan, Reglage};
+use barbacane_passerelle::utilisateurs::{Utilisateurs, nom_mode};
+use barbacane_passerelle::{Config, conservation};
+use barbacane_protocole::utilisateurs::{
+    EntreeNonEnrolees, ModeUtilisateurs, normaliser_identifiant,
+};
+use serde_json::{Value, json};
 
-const USAGE: &str = "usage : barbacane-registre CONFIG (jeton SITE | demandes | valider ID EMPREINTE [NOM | --remplace UUID] | refuser ID | revoquer UUID MOTIF | crl | supervision | maj-plancher FICHIER | maj-deposer FICHIER.bcu | maj-diffuser VERSION | maj-etat | conservation | conservation-etat)";
+const USAGE: &str = "usage : barbacane-registre CONFIG (jeton SITE | demandes | valider ID EMPREINTE [NOM | --remplace UUID] | refuser ID | revoquer UUID MOTIF | crl | supervision | maj-plancher FICHIER | maj-deposer FICHIER.bcu | maj-diffuser VERSION | maj-etat | conservation | conservation-etat | sites | site-mode SITE MODE | site-entree SITE (autorisee|interdite) | cles-usb | cle-usb-enroler FABRICANT SERIE LIBELLE (SITE|tous) (entree|sortie|entree+sortie) | cle-usb-retirer ID | utilisateurs | utilisateur-deverrouiller ID | utilisateur-pin ID | profil [standard|dr] | conservation-initiale JOURS | sauvegarde-plan [FREQUENCE HH:MM GARDER] | etat-serveur | noter ACTION)";
 
 /// Empreinte lisible : groupes de 4 caractères.
 fn grouper(h: &str) -> String {
@@ -38,76 +64,129 @@ fn grouper(h: &str) -> String {
         .join(" ")
 }
 
-fn executer(args: &[String]) -> Result<ExitCode> {
+/// Résultat d'une commande, en clair et en JSON.
+struct Reponse {
+    texte: String,
+    json: Value,
+    code: u8,
+}
+
+macro_rules! dire {
+    ($s:ident, $($x:tt)*) => {{ let _ = writeln!($s, $($x)*); }};
+}
+
+fn noter(admin: &Admin, action: &str) -> Result<()> {
+    let action = action.to_owned();
+    admin
+        .stockage
+        .auditer(admin.acteur(), Evenement::Administration { action })
+}
+
+/// Un compte de la Console existe : les réglages sensibles passent par elle (double validation).
+fn console_ouverte(admin: &Admin) -> bool {
+    let registre = admin.stockage.dossier();
+    registre.join("administrateurs/comptes.json").exists()
+}
+
+fn executer(args: &[String]) -> Result<Reponse> {
     let [config, commande, reste @ ..] = args else {
         bail!(USAGE);
     };
     let admin = Admin::ouvrir(Config::lire(&PathBuf::from(config))?)?;
     let t = maintenant();
+    let mut s = String::new();
+    let mut code = 0;
     let arg = |i: usize| reste.get(i).map(String::as_str).context(USAGE);
-    match commande.as_str() {
+    let json = match commande.as_str() {
         "jeton" => {
             let j = admin.creer_jeton(arg(0)?, t)?;
-            println!(
+            dire!(
+                s,
                 "Jeton d'enrôlement (usage unique, valable jusqu'à {}) :",
                 date_utc(t + barbacane_protocole::DUREE_JETON_S)
             );
-            println!("{}", j.formater());
+            dire!(s, "{}", j.formater());
+            json!({"jeton": j.formater(), "expire_le": date_utc(t + barbacane_protocole::DUREE_JETON_S)})
         }
         "demandes" => {
             let d = admin.demandes(t)?;
             if d.is_empty() {
-                println!("Aucune demande en attente.");
+                dire!(s, "Aucune demande en attente.");
             }
+            let liste: Vec<Value> = d
+                .iter()
+                .map(|d| {
+                    json!({"id": d.id, "site": d.site, "deposee_le": date_utc(d.deposee_le),
+                        "logiciel": d.version_logiciel, "empreinte": grouper(&d.empreinte)})
+                })
+                .collect();
             for d in d {
-                println!("demande  {}", d.id);
-                println!("  site       {}", d.site);
-                println!("  déposée    {}", date_utc(d.deposee_le));
-                println!("  logiciel   {}", d.version_logiciel);
-                println!("  empreinte  {}", grouper(&d.empreinte));
+                dire!(s, "demande  {}", d.id);
+                dire!(s, "  site       {}", d.site);
+                dire!(s, "  déposée    {}", date_utc(d.deposee_le));
+                dire!(s, "  logiciel   {}", d.version_logiciel);
+                dire!(s, "  empreinte  {}", grouper(&d.empreinte));
             }
-            println!("Comparer l'empreinte à celle affichée par la borne AVANT de valider.");
+            dire!(
+                s,
+                "Comparer l'empreinte à celle affichée par la borne AVANT de valider."
+            );
+            json!({"demandes": liste})
         }
         "valider" if reste.get(2).map(String::as_str) == Some("--remplace") => {
             let uuid = reste.get(3).context("--remplace UUID")?;
             admin.valider_remplacement(arg(0)?, arg(1)?, uuid, t)?;
-            println!(
+            dire!(
+                s,
                 "Demande validée : borne {uuid} RÉINSTALLÉE (même enrôlement, ancien certificat révoqué)."
             );
+            json!({"borne": uuid, "remplacee": true})
         }
         "valider" => {
             let nom = reste.get(2).map(String::as_str);
             let uuid = admin.valider(arg(0)?, arg(1)?, nom, t)?;
-            println!("Demande validée : borne {uuid} (certificat de 90 jours émis).");
+            dire!(
+                s,
+                "Demande validée : borne {uuid} (certificat de 90 jours émis)."
+            );
+            json!({"borne": uuid})
         }
         "refuser" => {
             admin.refuser(arg(0)?, t)?;
-            println!("Demande refusée.");
+            dire!(s, "Demande refusée.");
+            json!({"refusee": arg(0)?})
         }
         "revoquer" => {
             let motif = Motif::analyser(arg(1)?)
                 .filter(|m| *m != Motif::Remplace)
                 .context("motif : volee, reformee, cle-suspecte, changement-site ou fin-de-vie")?;
             admin.revoquer(arg(0)?, motif, t)?;
-            println!("Borne révoquée ; CRL republiée (refus à la prochaine connexion).");
+            dire!(
+                s,
+                "Borne révoquée ; CRL republiée (refus à la prochaine connexion)."
+            );
+            json!({"revoquee": arg(0)?})
         }
         "crl" => {
             let n = admin.publier_crl(t)?;
-            println!(
+            dire!(
+                s,
                 "CRL n° {n} publiée, valable jusqu'à {}.",
                 date_utc(t + barbacane_passerelle::ca::VALIDITE_CRL_S)
             );
+            json!({"crl": n})
         }
         "supervision" => {
             let lignes = admin.supervision(t)?;
             let mut alertes = 0;
-            println!("Heure du serveur : {}", date_utc(t));
+            dire!(s, "Heure du serveur : {}", date_utc(t));
             for l in &lignes {
                 let vue = l
                     .derniere_vue
                     .map(date_utc)
                     .unwrap_or_else(|| "jamais".into());
-                println!(
+                dire!(
+                    s,
                     "{}  {:<12} {:<8} {:<9} version={} état={} vue={} écart={} antivirus={} expire={}{}",
                     l.uuid,
                     l.nom,
@@ -134,32 +213,56 @@ fn executer(args: &[String]) -> Result<ExitCode> {
                 alertes += l.alertes.len();
             }
             if lignes.is_empty() {
-                println!("Aucune borne enrôlée.");
+                dire!(s, "Aucune borne enrôlée.");
             }
             if alertes > 0 {
-                return Ok(ExitCode::from(3));
+                code = 3;
             }
+            let bornes: Vec<Value> = lignes
+                .iter()
+                .map(|l| {
+                    json!({"uuid": l.uuid, "nom": l.nom, "site": l.site, "active": l.active,
+                        "logiciel": l.version_logiciel, "etat": l.etat,
+                        "derniere_vue": l.derniere_vue.map(date_utc), "ecart_horloge_s": l.ecart_horloge_s,
+                        "antivirus_jours": l.signatures_jours, "certificat_expire_le": date_utc(l.expire_le),
+                        "alertes": l.alertes})
+                })
+                .collect();
+            json!({"heure": date_utc(t), "bornes": bornes})
         }
         "maj-plancher" => {
             let n = admin.maj_plancher(Path::new(arg(0)?))?;
-            println!("Plancher signé installé : aucune version inférieure à {n} ne sera acceptée.");
+            dire!(
+                s,
+                "Plancher signé installé : aucune version inférieure à {n} ne sera acceptée."
+            );
+            json!({"plancher": n})
         }
         "maj-deposer" => {
             let p = admin.maj_deposer(Path::new(arg(0)?))?;
-            println!(
+            dire!(
+                s,
                 "Paquet {} accepté (signature des bornes vérifiée) : sha256 {}, {} octets.",
-                p.version_maj, p.sha256, p.taille
+                p.version_maj,
+                p.sha256,
+                p.taille
             );
-            println!("Le proposer aux bornes : maj-diffuser {}", p.version_maj);
+            dire!(s, "Le proposer aux bornes : maj-diffuser {}", p.version_maj);
+            json!(p)
         }
         "maj-diffuser" => {
             let n: u64 = arg(0)?.parse().context("VERSION : entier attendu")?;
             admin.maj_diffuser(n)?;
-            println!("Paquet {n} proposé aux bornes à leur prochain battement.");
+            dire!(
+                s,
+                "Paquet {n} proposé aux bornes à leur prochain battement."
+            );
+            json!({"diffuse": n})
         }
         "maj-etat" => {
             let e = admin.maj_etat()?;
-            println!(
+            dire!(
+                s,
                 "plancher {}  diffusé {}",
                 e.plancher
                     .map(|p| p.to_string())
@@ -169,7 +272,8 @@ fn executer(args: &[String]) -> Result<ExitCode> {
                     .unwrap_or_else(|| "aucun".into())
             );
             for p in &e.paquets {
-                println!(
+                dire!(
+                    s,
                     "paquet {}  {} octets  sha256 {}  déposé {}",
                     p.version_maj,
                     p.taille,
@@ -177,37 +281,43 @@ fn executer(args: &[String]) -> Result<ExitCode> {
                     date_utc(p.depose_le)
                 );
             }
-            for (uuid, s) in &e.bornes {
-                println!(
+            for (uuid, x) in &e.bornes {
+                dire!(
+                    s,
                     "{uuid}  paquet {}  {}  depuis {}",
-                    s.version_maj,
-                    serde_json::to_string(&s.etat)?.trim_matches('"'),
-                    date_utc(s.le)
+                    x.version_maj,
+                    serde_json::to_string(&x.etat)?.trim_matches('"'),
+                    date_utc(x.le)
                 );
             }
+            json!({"plancher": e.plancher, "diffuse": e.diffusee, "paquets": e.paquets, "bornes": e.bornes})
         }
         "conservation" => {
             let p = barbacane_passerelle::conservation::passe(&admin.stockage, t, "conservation")?;
             match p.limite {
-                None => println!(
+                None => dire!(
+                    s,
                     "Conservation : {} jours, en préavis jusqu'au {} : aucune purge d'ici là.",
                     p.reglage.jours,
                     date_utc(p.reglage.effective_le)
                 ),
-                Some(avant) => println!(
+                Some(avant) => dire!(
+                    s,
                     "Conservation : {} jours appliqués (limite {}) ; {} rapport(s) de passage purgé(s).",
                     p.reglage.effectifs(t).unwrap_or(0),
                     date_utc(avant),
                     p.passages
                 ),
             }
+            json!({"jours": p.reglage.jours, "passages_purges": p.passages})
         }
         "conservation-etat" => {
             let r = barbacane_passerelle::conservation::lire(&admin.stockage)?;
             let n = barbacane_passerelle::passages::Passages::ouvrir(&admin.stockage)?.nombre()?;
             match r {
-                None => println!("conservation : non réglée (posée à la première passe)"),
-                Some(r) => println!(
+                None => dire!(s, "conservation : non réglée (posée à la première passe)"),
+                Some(ref r) => dire!(
+                    s,
                     "conservation : {} jours, effective le {}, appliquée aujourd'hui : {}",
                     r.jours,
                     date_utc(r.effective_le),
@@ -216,17 +326,255 @@ fn executer(args: &[String]) -> Result<ExitCode> {
                         .unwrap_or_else(|| "aucune purge (préavis)".into())
                 ),
             }
-            println!("passages : {n}");
+            dire!(s, "passages : {n}");
+            json!({"profil": Profil::lire(admin.stockage.dossier())?.nom(), "jours": r.as_ref().map(|r| r.jours),
+                "effective_le": r.as_ref().map(|r| date_utc(r.effective_le)),
+                "appliques": r.as_ref().and_then(|r| r.effectifs(t)), "passages": n})
+        }
+        "sites" => {
+            let base = Utilisateurs::ouvrir(&admin.stockage)?.lire()?;
+            let bornes = admin.stockage.lire()?.bornes;
+            let mut noms: BTreeSet<String> = base.sites.keys().cloned().collect();
+            noms.extend(bornes.iter().map(|b| b.site.clone()));
+            noms.extend(base.cles_usb.iter().filter_map(|c| c.site.clone()));
+            let mut liste = Vec::new();
+            for site in noms {
+                let r = base.reglage(&site);
+                let n = bornes
+                    .iter()
+                    .filter(|b| b.site == site && b.statut == StatutBorne::Active)
+                    .count();
+                let cles = base.cles_du_site(&site).count();
+                let entree = match r.entree_non_enrolees {
+                    EntreeNonEnrolees::Autorisee => "autorisee",
+                    EntreeNonEnrolees::Interdite => "interdite",
+                };
+                dire!(
+                    s,
+                    "{site}  mode={}  clés non enrôlées={entree}  bornes={n}  clés={cles}",
+                    nom_mode(r.mode)
+                );
+                liste.push(json!({"site": site, "mode": nom_mode(r.mode), "entree": entree, "bornes": n, "cles": cles}));
+            }
+            if liste.is_empty() {
+                dire!(s, "Aucun site.");
+            }
+            json!({"sites": liste})
+        }
+        "site-mode" => {
+            let mode = match arg(1)? {
+                "aucun" => ModeUtilisateurs::Aucun,
+                "identification" => ModeUtilisateurs::Identification,
+                "authentification" => ModeUtilisateurs::Authentification,
+                _ => bail!("mode : aucun, identification ou authentification"),
+            };
+            Utilisateurs::ouvrir(&admin.stockage)?.definir_mode_d13(
+                arg(0)?,
+                mode,
+                admin.acteur(),
+                t,
+            )?;
+            dire!(s, "Site {} : mode {} appliqué.", arg(0)?, nom_mode(mode));
+            json!({"site": arg(0)?, "mode": nom_mode(mode)})
+        }
+        "site-entree" => {
+            let entree = match arg(1)? {
+                "autorisee" => EntreeNonEnrolees::Autorisee,
+                "interdite" => EntreeNonEnrolees::Interdite,
+                _ => bail!("clés non enrôlées : autorisee ou interdite"),
+            };
+            Utilisateurs::ouvrir(&admin.stockage)?.definir_entree(
+                arg(0)?,
+                entree,
+                admin.acteur(),
+                t,
+            )?;
+            dire!(s, "Site {} : politique d'entrée appliquée.", arg(0)?);
+            json!({"site": arg(0)?, "entree": arg(1)?})
+        }
+        "cles-usb" => {
+            let base = Utilisateurs::ouvrir(&admin.stockage)?.lire()?;
+            for c in &base.cles_usb {
+                dire!(
+                    s,
+                    "{}  {}:{}  {}  site={}  entrée={}  sortie={}",
+                    c.id,
+                    c.fabricant,
+                    c.serie,
+                    c.libelle,
+                    c.site.as_deref().unwrap_or("tous"),
+                    c.entree,
+                    c.sortie
+                );
+            }
+            if base.cles_usb.is_empty() {
+                dire!(s, "Aucune clé enrôlée.");
+            }
+            json!({"cles": base.cles_usb})
+        }
+        "cle-usb-enroler" => {
+            let site = Some(arg(3)?).filter(|x| *x != "tous");
+            let (entree, sortie) = match arg(4)? {
+                "entree" => (true, false),
+                "sortie" => (false, true),
+                "entree+sortie" => (true, true),
+                _ => bail!("usage de la clé : entree, sortie ou entree+sortie"),
+            };
+            let id = Utilisateurs::ouvrir(&admin.stockage)?.enroler_cle(
+                arg(0)?,
+                arg(1)?,
+                arg(2)?,
+                site,
+                entree,
+                sortie,
+                admin.acteur(),
+                t,
+            )?;
+            dire!(s, "Clé enrôlée ({id}).");
+            json!({"id": id})
+        }
+        "cle-usb-retirer" => {
+            Utilisateurs::ouvrir(&admin.stockage)?.retirer_cle(arg(0)?, admin.acteur(), t)?;
+            dire!(s, "Clé {} retirée.", arg(0)?);
+            json!({"retiree": arg(0)?})
+        }
+        "utilisateurs" => {
+            noter(&admin, "consultation-utilisateurs")?;
+            let base = Utilisateurs::ouvrir(&admin.stockage)?.lire()?;
+            let mut liste = Vec::new();
+            for u in &base.utilisateurs {
+                dire!(
+                    s,
+                    "{}  {}  pin={}  verrouillé={}",
+                    u.identifiant,
+                    if u.actif { "actif" } else { "retiré" },
+                    if u.pin.is_none() {
+                        "aucun"
+                    } else if u.pin_a_changer {
+                        "provisoire"
+                    } else {
+                        "choisi"
+                    },
+                    u.verrouille_le.is_some()
+                );
+                liste.push(json!({"identifiant": u.identifiant, "actif": u.actif, "pin_pose": u.pin.is_some(),
+                    "pin_a_changer": u.pin_a_changer, "verrouille": u.verrouille_le.is_some()}));
+            }
+            if liste.is_empty() {
+                dire!(s, "Aucun utilisateur.");
+            }
+            json!({"utilisateurs": liste})
+        }
+        "utilisateur-deverrouiller" => {
+            let id = normaliser_identifiant(arg(0)?).context("identifiant invalide")?;
+            Utilisateurs::ouvrir(&admin.stockage)?.deverrouiller(&id, admin.acteur(), t)?;
+            dire!(s, "Compte {id} déverrouillé.");
+            json!({"deverrouille": id})
+        }
+        "utilisateur-pin" => {
+            let id = normaliser_identifiant(arg(0)?).context("identifiant invalide")?;
+            let pin =
+                Utilisateurs::ouvrir(&admin.stockage)?.reinitialiser_pin(&id, admin.acteur(), t)?;
+            dire!(s, "{pin}");
+            json!({"identifiant": id, "pin": pin})
+        }
+        "profil" => {
+            let change = match reste.first() {
+                None => false,
+                Some(p) => {
+                    let p = Profil::analyser(p).context("profil : standard ou dr")?;
+                    conservation::definir_profil(&admin.stockage, p, t, admin.acteur())?
+                }
+            };
+            let p = Profil::lire(admin.stockage.dossier())?;
+            dire!(
+                s,
+                "Profil {} : journaux gardés {} jours au moins.",
+                p.nom(),
+                p.jours_min()
+            );
+            json!({"profil": p.nom(), "jours_min": p.jours_min(), "change": change})
+        }
+        "conservation-initiale" => {
+            if console_ouverte(&admin) {
+                bail!(
+                    "la Console a déjà un compte : la durée s'y change, avec deux administrateurs"
+                );
+            }
+            let jours: u32 = arg(0)?.parse().context("JOURS : nombre attendu")?;
+            conservation::lire_ou_initialiser(&admin.stockage, t, admin.acteur())?;
+            let actuel = conservation::lire(&admin.stockage)?.map(|r| r.jours);
+            if actuel != Some(jours) {
+                conservation::changer(&admin.stockage, jours, t, admin.acteur(), admin.acteur())?;
+            }
+            dire!(s, "Durée de conservation : {jours} jours.");
+            json!({"jours": jours, "change": actuel != Some(jours)})
+        }
+        "sauvegarde-plan" => {
+            if let [f, h, g] = reste {
+                let p = Plan::nouveau(f, h, g.parse().context("GARDER : nombre attendu")?)?;
+                match sauvegarde::lire(&admin.stockage)? {
+                    Reglage::Actif(x) if x == p => {}
+                    // Changer ou arrêter un plan réduit une protection : deux administrateurs.
+                    r if r != Reglage::Absent && console_ouverte(&admin) => {
+                        bail!(
+                            "un plan existe déjà : il se change dans la Console, avec deux administrateurs"
+                        )
+                    }
+                    _ => sauvegarde::regler(&admin.stockage, Some(&p), admin.acteur())?,
+                }
+            } else if !reste.is_empty() {
+                bail!(USAGE);
+            }
+            match sauvegarde::lire(&admin.stockage)? {
+                Reglage::Absent => {
+                    dire!(s, "absent");
+                    json!({"etat": "absent"})
+                }
+                Reglage::Arrete => {
+                    dire!(s, "aucun");
+                    json!({"etat": "arrete"})
+                }
+                Reglage::Actif(p) => {
+                    dire!(s, "{}", p.ligne());
+                    json!({"etat": "actif", "plan": p, "calendrier": p.calendrier()})
+                }
+            }
+        }
+        "etat-serveur" => {
+            let mut o = Vec::new();
+            std::io::stdin().take(65536).read_to_end(&mut o)?;
+            sauvegarde::ecrire_etat(&admin.stockage, &o)?;
+            json!({})
+        }
+        "noter" => {
+            noter(&admin, arg(0)?)?;
+            json!({"note": arg(0)?})
         }
         _ => bail!(USAGE),
-    }
-    Ok(ExitCode::SUCCESS)
+    };
+    Ok(Reponse {
+        texte: s,
+        json,
+        code,
+    })
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let en_json = args.first().is_some_and(|a| a == "--json");
+    if en_json {
+        args.remove(0);
+    }
     match executer(&args) {
-        Ok(code) => code,
+        Ok(r) => {
+            if en_json {
+                println!("{}", r.json);
+            } else {
+                print!("{}", r.texte);
+            }
+            ExitCode::from(r.code)
+        }
         Err(e) => {
             eprintln!("barbacane-registre : {e:#}");
             ExitCode::from(1)

@@ -19,6 +19,7 @@ pub mod passages;
 pub mod pins_admin;
 pub mod quarantaine;
 pub mod registre;
+pub mod sauvegarde;
 pub mod secours;
 pub mod syslog;
 pub mod utilisateurs;

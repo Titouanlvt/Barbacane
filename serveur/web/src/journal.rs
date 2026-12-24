@@ -11,7 +11,7 @@ use std::net::Ipv4Addr;
 
 use anyhow::{Context, Result, bail};
 use barbacane_audit::conservation::{
-    JOURS_DEFAUT, JOURS_MAX, JOURS_MIN, JOURS_SANS_JUSTIFICATION, Reglage,
+    JOURS_DEFAUT, JOURS_MAX, JOURS_SANS_JUSTIFICATION, Profil, Reglage,
 };
 use barbacane_audit::{Enregistrement, structure};
 use barbacane_passerelle::outils::date_utc;
@@ -34,6 +34,7 @@ pub const ROUTE_CERTIFICAT: &str = "/journal/syslog/certificat";
 /// Données de la page.
 pub struct Vue<'a> {
     pub reglage: Option<&'a Reglage>,
+    pub profil: Profil,
     pub passages: u64,
     pub segments: usize,
     pub plus_ancien: Option<u64>,
@@ -169,6 +170,14 @@ pub fn page(ctx: &Contexte, v: &Vue) -> String {
     }
     ligne(
         &mut c,
+        "Profil du serveur",
+        match v.profil {
+            Profil::Standard => "standard",
+            Profil::Dr => "Diffusion Restreinte (journaux gardés un an au moins)",
+        },
+    );
+    ligne(
+        &mut c,
         "Rapports de passage conservés",
         &v.passages.to_string(),
     );
@@ -184,7 +193,7 @@ pub fn page(ctx: &Contexte, v: &Vue) -> String {
         ),
     );
     c.b("</dl><p class=\"b-aide\">S'applique aux rapports de passage, au journal d'audit (segments quotidiens scellés ; la chaîne restante reste vérifiable), aux correspondances identifiant ↔ pseudonyme et aux sauvegardes présentes sur le support monté. Purge chaque nuit (tâche barbacane-conservation) et au démarrage. Bornes : ")
-        .n(JOURS_MIN)
+        .n(v.profil.jours_min())
         .b(" à ")
         .n(JOURS_MAX)
         .b(" jours. Une réduction prend effet après un préavis de 7 jours ; au-delà de ")
@@ -196,7 +205,7 @@ pub fn page(ctx: &Contexte, v: &Vue) -> String {
             .b("\">");
         pages::csrf(&mut c, ctx.csrf);
         c.b("<div class=\"b-champ\"><label for=\"jours\">Nouvelle durée (jours)</label><input class=\"b-saisie b-mono\" id=\"jours\" name=\"jours\" type=\"number\" required min=\"")
-            .n(JOURS_MIN)
+            .n(v.profil.jours_min())
             .b("\" max=\"")
             .n(JOURS_MAX)
             .b("\"></div><div class=\"b-formulaire__actions\"><button class=\"b-btn b-btn--principal\" type=\"submit\">Demander le changement (second administrateur)</button></div></form>");
@@ -441,6 +450,7 @@ impl Web {
                 &u.contexte(t),
                 &Vue {
                     reglage: reglage.as_ref(),
+                    profil: Profil::lire(s.dossier())?,
                     passages,
                     segments: segments.len(),
                     plus_ancien,
@@ -525,7 +535,7 @@ impl Web {
                 let actuel = barbacane_passerelle::conservation::lire(&s)?
                     .unwrap_or_else(|| Reglage::initial(t, "essai"));
                 // Contrôle anticipé (bornes, valeur inchangée) : refus immédiat et lisible.
-                actuel.changer(jours, t, "essai")?;
+                actuel.changer(jours, Profil::lire(s.dossier())?, t, "essai")?;
                 demande(Operation::ChangerConservation { jours })
             })(),
             ROUTE_SYSLOG => (|| {

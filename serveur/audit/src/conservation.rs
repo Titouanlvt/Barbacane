@@ -8,6 +8,7 @@
 //! - **Défaut 365 jours** (CNIL, recommandation journalisation, 6 mois à 1 an) ;
 //! - **minimum 180 jours** (6 mois : bas de la fourchette de la CNIL ; en deçà, un incident
 //!   découvert tardivement ne pourrait plus être instruit) ;
+//! - **minimum 365 jours au profil « dr »** (v2.10.0, II 901 EXP-CONS-JOUR : douze mois glissants) ;
 //! - **plafond 730 jours** (2 ans : au-delà d'1 an, la CNIL demande une justification que
 //!   l'organisme consigne dans son AIPD ; au-delà de 2 ans, aucune finalité de sécurité
 //!   courante ne le justifie pour ces données). Choix de Claude, à valider (`decisions.md`).
@@ -24,12 +25,62 @@ use serde::{Deserialize, Serialize};
 
 pub const JOURS_DEFAUT: u32 = 365;
 pub const JOURS_MIN: u32 = 180;
+/// Minimum d'un serveur au profil « dr » (Diffusion Restreinte, v2.10.0).
+pub const JOURS_MIN_DR: u32 = 365;
 pub const JOURS_MAX: u32 = 730;
 /// Seuil au-delà duquel la Console rappelle la justification à consigner (CNIL).
 pub const JOURS_SANS_JUSTIFICATION: u32 = 365;
 pub const PREAVIS_S: u64 = 7 * 86400;
 /// Nom du fichier dans le dossier du registre.
 pub const FICHIER: &str = "conservation.json";
+
+/// Nom du fichier du profil dans le dossier du registre (absent : standard).
+pub const FICHIER_PROFIL: &str = "profil";
+
+/// Niveau du système d'information servi (v2.10.0) : fixe la durée minimale des journaux.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Profil {
+    Standard,
+    /// Diffusion Restreinte.
+    Dr,
+}
+
+impl Profil {
+    pub fn analyser(s: &str) -> Option<Profil> {
+        match s {
+            "standard" => Some(Profil::Standard),
+            "dr" => Some(Profil::Dr),
+            _ => None,
+        }
+    }
+
+    pub fn nom(self) -> &'static str {
+        match self {
+            Profil::Standard => "standard",
+            Profil::Dr => "dr",
+        }
+    }
+
+    pub fn jours_min(self) -> u32 {
+        match self {
+            Profil::Standard => JOURS_MIN,
+            Profil::Dr => JOURS_MIN_DR,
+        }
+    }
+
+    /// Profil du serveur ; un contenu inattendu compte pour le plus strict.
+    pub fn lire(dossier_registre: &Path) -> Result<Profil> {
+        let chemin = dossier_registre.join(FICHIER_PROFIL);
+        match std::fs::read(&chemin) {
+            Ok(o) => Ok(std::str::from_utf8(&o)
+                .ok()
+                .and_then(|s| Profil::analyser(s.trim()))
+                .unwrap_or(Profil::Dr)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Profil::Standard),
+            Err(e) => Err(e).with_context(|| format!("{}", chemin.display())),
+        }
+    }
+}
 
 /// Réglage en vigueur.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -77,9 +128,13 @@ impl Reglage {
     }
 
     /// Nouveau réglage : bornes contrôlées ; réduction avec préavis, augmentation immédiate.
-    pub fn changer(&self, jours: u32, t: u64, par: &str) -> Result<Reglage> {
-        if !(JOURS_MIN..=JOURS_MAX).contains(&jours) {
-            bail!("durée de conservation : de {JOURS_MIN} à {JOURS_MAX} jours");
+    pub fn changer(&self, jours: u32, profil: Profil, t: u64, par: &str) -> Result<Reglage> {
+        let min = profil.jours_min();
+        if !(min..=JOURS_MAX).contains(&jours) {
+            bail!(
+                "durée de conservation : de {min} à {JOURS_MAX} jours (profil {})",
+                profil.nom()
+            );
         }
         if jours == self.jours {
             bail!("durée de conservation inchangée ({jours} jours)");
@@ -113,6 +168,14 @@ impl Reglage {
         Ok(())
     }
 
+    /// Le même réglage, jamais sous `min` jours : le minimum du profil s'applique à toute purge,
+    /// quel que soit le contenu du fichier.
+    fn releve(mut self, min: u32) -> Reglage {
+        self.jours = self.jours.max(min);
+        self.precedent = self.precedent.map(|p| p.max(min));
+        self
+    }
+
     /// Lit le réglage (`None` s'il n'existe pas encore) ; contenu hors bornes refusé.
     pub fn lire(dossier_registre: &Path) -> Result<Option<Reglage>> {
         let chemin = dossier_registre.join(FICHIER);
@@ -127,13 +190,31 @@ impl Reglage {
         let r: Reglage = serde_json::from_slice(&o)
             .with_context(|| format!("{} illisible", chemin.display()))?;
         r.valider()?;
-        Ok(Some(r))
+        Ok(Some(r.releve(Profil::lire(dossier_registre)?.jours_min())))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn profil_dr_jamais_sous_un_an() {
+        let d = tempfile::tempdir().unwrap();
+        let t = 1_000_000_000;
+        let mut r = Reglage::initial(t, "x");
+        r.jours = 200;
+        r.precedent = Some(180);
+        std::fs::write(d.path().join(FICHIER), serde_json::to_vec(&r).unwrap()).unwrap();
+        assert_eq!(Reglage::lire(d.path()).unwrap().unwrap().jours, 200);
+        for contenu in ["dr\n", "autre", ""] {
+            std::fs::write(d.path().join(FICHIER_PROFIL), contenu).unwrap();
+            let lu = Reglage::lire(d.path()).unwrap().unwrap();
+            assert_eq!((lu.jours, lu.precedent), (365, Some(365)), "{contenu:?}");
+        }
+        assert!(r.changer(364, Profil::Dr, t, "x").is_err());
+        assert_eq!(r.changer(365, Profil::Dr, t, "x").unwrap().jours, 365);
+    }
 
     #[test]
     fn preavis_et_bornes() {
@@ -144,7 +225,7 @@ mod tests {
         assert_eq!(r.effectifs(t + PREAVIS_S), Some(365));
         let t2 = t + PREAVIS_S + 10;
         // Réduction : préavis de 7 jours, l'ancienne durée s'applique d'ici là.
-        let r2 = r.changer(200, t2, "web:a+b").unwrap();
+        let r2 = r.changer(200, Profil::Standard, t2, "web:a+b").unwrap();
         assert_eq!(r2.effectifs(t2), Some(365));
         assert_eq!(r2.effectifs(t2 + PREAVIS_S), Some(200));
         assert_eq!(
@@ -152,16 +233,18 @@ mod tests {
             Some(t2 + PREAVIS_S - 200 * 86400)
         );
         // Augmentation : immédiate.
-        let r3 = r2.changer(400, t2 + 1, "web:a+b").unwrap();
+        let r3 = r2
+            .changer(400, Profil::Standard, t2 + 1, "web:a+b")
+            .unwrap();
         assert_eq!(r3.effectifs(t2 + 1), Some(400));
         // Réduction pendant le préavis de migration : toujours aucune purge avant la date.
-        let r4 = r.changer(180, t + 5, "web:a+b").unwrap();
+        let r4 = r.changer(180, Profil::Standard, t + 5, "web:a+b").unwrap();
         assert_eq!(r4.effectifs(t + 5), None);
         assert_eq!(r4.effectifs(t + 5 + PREAVIS_S), Some(180));
         for j in [0, 179, 731, 10_000] {
-            assert!(r.changer(j, t, "x").is_err(), "{j}");
+            assert!(r.changer(j, Profil::Standard, t, "x").is_err(), "{j}");
         }
-        assert!(r.changer(365, t, "x").is_err());
+        assert!(r.changer(365, Profil::Standard, t, "x").is_err());
         let mut mauvais = r.clone();
         mauvais.jours = 5;
         assert!(mauvais.valider().is_err());

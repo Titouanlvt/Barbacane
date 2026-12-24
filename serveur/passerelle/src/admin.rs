@@ -82,6 +82,11 @@ impl Admin {
         Ok(admin)
     }
 
+    /// Acteur inscrit au journal.
+    pub fn acteur(&self) -> &str {
+        &self.acteur
+    }
+
     fn auditer(&self, evenement: Evenement) -> Result<()> {
         self.stockage.auditer(&self.acteur, evenement)
     }

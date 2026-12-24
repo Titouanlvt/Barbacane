@@ -4,7 +4,7 @@
 
 use anyhow::{Context, Result};
 use barbacane_audit::Evenement;
-use barbacane_audit::conservation::{FICHIER, Reglage};
+use barbacane_audit::conservation::{FICHIER, FICHIER_PROFIL, Profil, Reglage};
 
 use crate::outils::ecrire_atomique;
 use crate::passages::Passages;
@@ -66,7 +66,7 @@ pub fn changer(
 ) -> Result<Reglage> {
     let _v = verrou(stockage)?;
     let actuel = Reglage::lire(stockage.dossier())?.unwrap_or_else(|| Reglage::initial(t, par));
-    let r = actuel.changer(jours, t, par)?;
+    let r = actuel.changer(jours, Profil::lire(stockage.dossier())?, t, par)?;
     stockage.auditer(
         acteur,
         Evenement::ConservationReglee {
@@ -76,6 +76,42 @@ pub fn changer(
     )?;
     ecrire(stockage, &r)?;
     Ok(r)
+}
+
+/// Change le profil du serveur (console locale, v2.10.0). Une durée trop courte pour le profil
+/// « dr » est relevée pour de bon : le retour au profil standard ne la raccourcit pas.
+pub fn definir_profil(stockage: &Stockage, profil: Profil, t: u64, acteur: &str) -> Result<bool> {
+    let _v = verrou(stockage)?;
+    let avant = Profil::lire(stockage.dossier())?;
+    let chemin = stockage.dossier().join(FICHIER_PROFIL);
+    if avant == profil && chemin.exists() {
+        return Ok(false);
+    }
+    stockage.auditer(
+        acteur,
+        Evenement::Administration {
+            action: format!("profil:{}", profil.nom()),
+        },
+    )?;
+    // Réglage lu avec le minimum de l'ancien profil, puis relevé si le nouveau l'exige.
+    if let Some(r) = Reglage::lire(stockage.dossier())? {
+        let r = if r.jours < profil.jours_min() {
+            let r = r.changer(profil.jours_min(), profil, t, acteur)?;
+            stockage.auditer(
+                acteur,
+                Evenement::ConservationReglee {
+                    jours: r.jours,
+                    effective_le: r.effective_le,
+                },
+            )?;
+            r
+        } else {
+            r
+        };
+        ecrire(stockage, &r)?;
+    }
+    ecrire_atomique(&chemin, format!("{}\n", profil.nom()).as_bytes())?;
+    Ok(true)
 }
 
 /// Durée de conservation des correspondances identifiant ↔ pseudonyme : celle des journaux
