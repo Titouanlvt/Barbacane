@@ -90,7 +90,8 @@ deposer)
 premier-administrateur)
     I=${2:?IDENT} D=${3:?DOSSIER}
     [[ "$I" =~ ^[a-z0-9._-]{1,32}$ ]] || erreur "identifiant : a-z, 0-9, « . _ - », 1 à 32"
-    [ ! -e "$H/etat/registre/administrateurs" ] || erreur "comptes déjà créés : utiliser la Console (double validation)"
+    # Le dossier seul ne suffit pas : la Console, démarrée au dépôt des certificats, le crée déjà.
+    [ ! -e "$H/etat/registre/administrateurs/comptes.json" ] || erreur "comptes déjà créés : utiliser la Console (double validation)"
     [ ! -s "$H/web/comptes" ] || erreur "$H/web/comptes existe déjà"
     IFS= read -r MDP || erreur "mot de passe attendu sur l'entrée standard"
     [ "${#MDP}" -ge 12 ] || erreur "mot de passe : 12 caractères au moins"
@@ -105,6 +106,8 @@ premier-administrateur)
         -name "Barbacane $I" -passout "pass:$P12" -out "$D/$I.p12"
     printf '%s\n' "$MDP" | /usr/local/lib/barbacane-serveur/barbacane-web compte "$I" administrateur "$T/cert.pem" > "$T/comptes"
     install -o "$SVC" -g "$SVC" -m 600 "$T/comptes" "$H/web/comptes"
+    # Sans compte, la Console s'est arrêtée plusieurs fois : la limite de redémarrage est peut-être atteinte.
+    utilisateur systemctl --user reset-failed barbacane-web.service 2>/dev/null || true
     utilisateur systemctl --user restart barbacane-web.service 2>/dev/null || true
     info "$D/$I.p12 créé (clé tirée en mémoire, jamais écrite sur le disque du serveur) ; mot de passe du .p12 (affiché UNE fois) : $P12"
     ;;
