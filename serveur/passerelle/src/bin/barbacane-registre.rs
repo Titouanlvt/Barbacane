@@ -26,6 +26,7 @@
 //! barbacane-registre CONFIG profil [standard|dr]
 //! barbacane-registre CONFIG conservation-initiale JOURS   avant le premier compte de la Console seulement
 //! barbacane-registre CONFIG sauvegarde-plan [FREQUENCE HH:MM GARDER]   ne remplace jamais un plan
+//! barbacane-registre CONFIG maj-cle                première clé publique des bornes (entrée standard)
 //! barbacane-registre CONFIG etat-serveur           état écrit par root pour la Console (entrée standard)
 //! barbacane-registre CONFIG noter ACTION           action de la console locale, au journal d'audit
 //! ```
@@ -53,7 +54,7 @@ use barbacane_protocole::utilisateurs::{
 };
 use serde_json::{Value, json};
 
-const USAGE: &str = "usage : barbacane-registre CONFIG (jeton SITE | demandes | valider ID EMPREINTE [NOM | --remplace UUID] | refuser ID | revoquer UUID MOTIF | crl | supervision | maj-plancher FICHIER | maj-deposer FICHIER.bcu | maj-diffuser VERSION | maj-etat | conservation | conservation-etat | sites | site-mode SITE MODE | site-entree SITE (autorisee|interdite) | cles-usb | cle-usb-enroler FABRICANT SERIE LIBELLE (SITE|tous) (entree|sortie|entree+sortie) | cle-usb-retirer ID | utilisateurs | utilisateur-deverrouiller ID | utilisateur-pin ID | profil [standard|dr] | conservation-initiale JOURS | sauvegarde-plan [FREQUENCE HH:MM GARDER] | etat-serveur | noter ACTION)";
+const USAGE: &str = "usage : barbacane-registre CONFIG (jeton SITE | demandes | valider ID EMPREINTE [NOM | --remplace UUID] | refuser ID | revoquer UUID MOTIF | crl | supervision | maj-plancher FICHIER | maj-deposer FICHIER.bcu | maj-diffuser VERSION | maj-etat | conservation | conservation-etat | sites | site-mode SITE MODE | site-entree SITE (autorisee|interdite) | cles-usb | cle-usb-enroler FABRICANT SERIE LIBELLE (SITE|tous) (entree|sortie|entree+sortie) | cle-usb-retirer ID | utilisateurs | utilisateur-deverrouiller ID | utilisateur-pin ID | profil [standard|dr] | conservation-initiale JOURS | sauvegarde-plan [FREQUENCE HH:MM GARDER] | maj-cle | etat-serveur | noter ACTION)";
 
 /// Empreinte lisible : groupes de 4 caractères.
 fn grouper(h: &str) -> String {
@@ -540,6 +541,16 @@ fn executer(args: &[String]) -> Result<Reponse> {
                     json!({"etat": "actif", "plan": p, "calendrier": p.calendrier()})
                 }
             }
+        }
+        "maj-cle" => {
+            let mut o = String::new();
+            std::io::stdin().take(4096).read_to_string(&mut o)?;
+            let posee = admin.maj.poser_cle(&o)?;
+            if posee {
+                noter(&admin, "cle-bornes-posee")?;
+            }
+            dire!(s, "Clé publique des mises à jour des bornes en place.");
+            json!({"posee": posee})
         }
         "etat-serveur" => {
             let mut o = Vec::new();

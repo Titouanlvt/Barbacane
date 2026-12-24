@@ -1,0 +1,21 @@
+[package]
+name = "barbacane-serveur"
+description = "Commande « barbacane » du serveur : premier démarrage guidé, réglages et sauvegardes, sans question"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+# Toutes déjà présentes dans Cargo.lock.
+anyhow = "1.0.104"
+barbacane-audit = { path = "../audit" }
+barbacane-passerelle = { path = "../passerelle" }
+barbacane-protocole = { path = "../protocole" }
+libc = "0.2.191"
+minisign-verify = "0.3.0"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+toml = { version = "1.2", default-features = false, features = ["std", "serde", "parse"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"

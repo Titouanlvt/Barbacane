@@ -202,6 +202,24 @@ impl DepotMaj {
             .map_err(|e| anyhow::anyhow!("clé publique des bornes illisible : {e}"))
     }
 
+    /// Pose la PREMIÈRE clé publique des bornes (v2.10.0). `false` : la même est déjà en place ;
+    /// une autre clé est refusée (son remplacement ferait accepter des paquets étrangers).
+    pub fn poser_cle(&self, texte: &str) -> Result<bool> {
+        let neuve = minisign_verify::PublicKey::decode(texte)
+            .map_err(|e| anyhow::anyhow!("clé publique minisign attendue : {e}"))?;
+        let _v = self.verrou()?;
+        if self.chemin_cle().exists() {
+            let ancienne = minisign_verify::PublicKey::from_file(self.chemin_cle())
+                .map_err(|e| anyhow::anyhow!("clé publique des bornes illisible : {e}"))?;
+            if ancienne == neuve {
+                return Ok(false);
+            }
+            bail!("une autre clé des bornes est déjà en place : elle ne se remplace pas ici");
+        }
+        ecrire_atomique(&self.chemin_cle(), texte.as_bytes())?;
+        Ok(true)
+    }
+
     fn verrou(&self) -> Result<File> {
         let f = OpenOptions::new()
             .create(true)

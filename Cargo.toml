@@ -37,7 +37,8 @@ members = [
   "serveur/audit",
   "serveur/web",
   "serveur/cles",
-  "serveur/maj-serveur"
+  "serveur/maj-serveur",
+  "serveur/commande"
 ]
 # Copie externe (licence MIT), non membre : ni fmt ni clippy du projet, dépendances de test non résolues
 exclude = ["noyau/fscommon", "noyau/ntfs", "noyau/ext4-view", "noyau/fatfs", "noyau/rusb"]
@@ -74,7 +75,8 @@ default-members = [
   "serveur/audit",
   "serveur/web",
   "serveur/cles",
-  "serveur/maj-serveur"
+  "serveur/maj-serveur",
+  "serveur/commande"
 ]
 resolver = "3"
 
