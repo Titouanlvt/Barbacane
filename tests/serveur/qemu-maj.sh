@@ -74,7 +74,7 @@ sain() {
         || echec "$1 : Console : connexion $code, comptes $code2"
     # shellcheck disable=SC2016 # développé dans la VM
     # Le binaire qui tourne est celui des fichiers installés (pas une ancienne image de même étiquette).
-    racine 'cd /; for n in passerelle web; do c=barbacane-svc; [ $n = web ] || c=barbacane-bornes; p=$(pgrep -u $c -x "$(printf "barbacane-$n" | cut -c1-15)" | head -1); a=$(sha256sum < /proc/$p/exe); b=$(tar -xOf /usr/share/barbacane-serveur/images/$n.tar $(tar -tf /usr/share/barbacane-serveur/images/$n.tar | grep "barbacane-$n$") | sha256sum); [ "$a" = "$b" ] || { echo "$n : $a / $b"; exit 1; }; done'
+    racine 'cd /; for n in passerelle web; do c=barbacane-svc; [ $n = web ] || ! grep -q "BORNES=barbacane-bornes" /usr/local/sbin/barbacane-serveur-etat || c=barbacane-bornes; p=$(pgrep -u $c -x "$(printf "barbacane-$n" | cut -c1-15)" | head -1); a=$(sha256sum < /proc/$p/exe); b=$(tar -xOf /usr/share/barbacane-serveur/images/$n.tar $(tar -tf /usr/share/barbacane-serveur/images/$n.tar | grep "barbacane-$n$") | sha256sum); [ "$a" = "$b" ] || { echo "$n : $a / $b"; exit 1; }; done'
     [ "$RC" = 0 ] || { etat=0; echec "$1 : binaire en service différent des fichiers installés : $(cat "$SORTIE")"; }
     racine "barbacane-registre supervision; barbacane-audit verifier /var/lib/barbacane-serveur/svc/etat/registre/audit.jsonl /etc/barbacane-serveur/audit/cle-audit.pub" 300
     [ "$RC" = 0 ] && grep -q borne-banc "$SORTIE" && [ "$etat$vu$code2" = 11200 ] \

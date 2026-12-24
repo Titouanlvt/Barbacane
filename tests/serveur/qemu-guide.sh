@@ -48,6 +48,7 @@ trap fin EXIT
 attendre_console '=== BARBACANE-ETAT FIN' 600 0 || { echec "démarrage"; lisible "$W/demarrage.log" | tail -40; exit 1; }
 n=$(lignes_console)
 connexion_console || exit 1
+printf '%s\n' "$NOUVEAU" > "$W/mdp-suite"; chmod 600 "$W/mdp-suite" # repris par qemu-durcissement.sh
 lisible "$W/demarrage.log" | tail -n +"$n" | grep -q 'sudo barbacane' && ok "à la connexion : le serveur rappelle « sudo barbacane »" || echec "rappel à la connexion absent"
 racine "cat /etc/barbacane-serveur/mode; ls /etc/barbacane-serveur/configuration.toml; systemctl --failed --no-legend"
 grep -q '^production' "$SORTIE" && ! grep -q '●' "$SORTIE" && ok "serveur de production, configuration de l'ISO présente, aucune unité en échec" || echec "état initial : $(cat "$SORTIE")"
@@ -122,6 +123,7 @@ if [ "$ko" != 0 ]; then # sans certificats, la suite n'a pas de sens
     cat "$SORTIE"; exit 1
 fi
 MDPC="Phrase du premier administrateur, banc"
+printf '%s\n' "$MDPC" > "$W/mdp-console"
 dire "$INVITE" 60 ""; dire 'Identifiant' 30 "a.martin"; dire 'Dossier du certificat' 30 ""
 dire 'Mot de passe de la Console' 30 "$MDPC"; dire 'Encore une fois' 30 "$MDPC"
 fait "premier administrateur et son certificat" 90

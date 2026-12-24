@@ -1,4 +1,4 @@
-# shellcheck shell=bash disable=SC2034,SC2154
+# shellcheck shell=bash disable=SC1091,SC2015,SC2034,SC2154
 # Rôles séparés (v2.11.0, docs/suite/roles-separes.md), sourcé par agent-bout-en-bout.sh (ROLES=1).
 # Deux comptes d'essai créés puis supprimés ; le registre commence comme celui d'une version
 # antérieure (tout à un compte, registre.json et CRL à leur ancienne place), puis roles.sh le migre.

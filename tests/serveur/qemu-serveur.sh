@@ -434,7 +434,9 @@ s=$(section services)
 for u in nftables chrony systemd-networkd systemd-journald auditd; do
     grep -q "^$u active$" <<<"$s" && ok "service $u actif" || echec "service $u : $(grep "^$u " <<<"$s")"
 done
-[ "$(grep -c '^user@[0-9]* active$' <<<"$s")" = 2 ] && ok "gestionnaires systemd de barbacane-svc et barbacane-bornes actifs (linger)" || echec "sessions des comptes de service : $(grep '^user@' <<<"$s")"
+# Un serveur antérieur à la 2.11.0 (banc de mise à jour) n'a qu'un compte, et son état tronque les noms.
+ROLES=1; tar -xOf "$W/fichiers.tar" ./usr/share/barbacane-serveur/roles.sh >/dev/null 2>&1 || ROLES=0
+[ "$(grep -c '^user@[0-9]* active$' <<<"$s")" = $((1 + ROLES)) ] && ok "gestionnaires systemd des $((1 + ROLES)) compte(s) de service actifs (linger)" || echec "sessions des comptes de service : $(grep '^user@' <<<"$s")"
 grep -q '^utilisateur:barbacane-images active' <<<"$s" && ok "images chargées depuis l'ISO" || echec "images non chargées : $(grep images <<<"$s")"
 if [ -n "$PKI" ]; then
     grep -q '^utilisateur:barbacane-passerelle active' <<<"$s" && ok "passerelle active (Podman sans root)" || echec "passerelle : $(grep passerelle <<<"$s")"
@@ -449,6 +451,7 @@ if [ -n "$PKI" ]; then
     for n in passerelle web; do
         u=$(section "processus-$n" | awk 'NR == 1 { print $1 }')
         attendu=barbacane-svc; [ "$n" = web ] || attendu=barbacane-bornes
+        [ "$ROLES" = 1 ] || attendu=barbaca+
         [ "$u" = "$attendu" ] && ok "processus barbacane-$n exécuté par « $u » (pas root)" || echec "processus barbacane-$n : « $u »"
     done
     section registre | grep -q '^Aucune demande en attente\.$' && ok "barbacane-registre utilisable (sudo, sous barbacane-svc) : aucune demande en attente" \

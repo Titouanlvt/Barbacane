@@ -3,6 +3,8 @@
 # (bu, Debian 13, cargo, shellcheck). La CI GitHub n'est plus qu'une confirmation.
 #   tests/ci-locale.sh [--iso]      → résumé, code 0 si tout passe ; journaux dans $CI_JOURNAUX
 # SHELLCHECK : binaire à utiliser (même version que la CI GitHub : 0.11 sur ubuntu-latest au 20/11/2026).
+# CI_ISO_OPTIONS : options de plus pour build-iso.sh (« --clamav /var/lib/clamav » : base déjà téléchargée,
+#   le miroir ClamAV limite le nombre de téléchargements).
 # --iso : construit aussi l'ISO (profil hors-ligne) puis tests/iso/hors-ligne.sh et tests/iso/qemu.sh.
 # Sur la VM de lab : clamd (AppArmor) doit pouvoir lire le dossier des sources ; pour /travail sur bu :
 #   /etc/apparmor.d/local/usr.sbin.clamd ← « /travail/** r, » et « /travail/tmp/** rwk, ». target/ doit être
@@ -36,7 +38,7 @@ lancer cargo 'set -e
   tests/serveur/sauvegarde.sh
   tests/serveur/tpm.sh'
 if [ "${1:-}" = --iso ]; then
-  lancer iso "set -e; systeme/iso/build-iso.sh --sortie '$J/ci.iso' && bash tests/iso/hors-ligne.sh '$J/ci.iso' && bash tests/iso/qemu.sh '$J/ci.iso' '$J/qemu'"
+  lancer iso "set -e; systeme/iso/build-iso.sh ${CI_ISO_OPTIONS:-} --sortie '$J/ci.iso' && bash tests/iso/hors-ligne.sh '$J/ci.iso' && bash tests/iso/qemu.sh '$J/ci.iso' '$J/qemu'"
 fi
 
 ko=0
