@@ -158,6 +158,20 @@ fn analyser_reglages(t: &str) -> BTreeMap<String, String> {
         .collect()
 }
 
+/// Source d'heure du réseau d'administration, ou « aucune » : chrony et pare-feu.
+pub fn source_heure(s: &str) -> Result<()> {
+    lancer(
+        &[
+            "bash",
+            "/usr/share/barbacane-serveur/maj-services.sh",
+            "source-heure",
+            s,
+        ],
+        None,
+    )?;
+    registre(&["noter", &format!("source-heure:{s}")]).map(drop)
+}
+
 // ───────────────────────────── une personne devant la console ─────────────────────────────
 
 fn terminal() -> Result<std::fs::File> {

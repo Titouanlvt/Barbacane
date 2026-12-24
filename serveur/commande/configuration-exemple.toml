@@ -1,0 +1,36 @@
+# Configuration du serveur Barbacane. Aucun secret ici : ni mot de passe, ni PIN, ni clé privée.
+# Tout est facultatif, sauf « format » et « responsable ». Ce qui est absent n'est pas changé.
+#   sudo barbacane executer configuration.verifier --fichier usb:serveur.toml
+#   sudo barbacane executer configuration.appliquer --fichier usb:serveur.toml --confirmer EMPREINTE
+
+format = 1
+# Personne ou service qui répond de ces réglages.
+responsable = "Service informatique"
+
+# Préréglage : standard, nis2 (NIS 2 et ISO 27001) ou dr (Diffusion Restreinte).
+profil = "dr"
+
+# Serveur d'heure du réseau d'administration (adresse IPv4), ou "aucune".
+source_heure = "10.99.0.5"
+
+[conservation]
+jours = 365                 # 180 à 730 ; 365 au moins avec le profil dr
+
+[sauvegarde]
+frequence = "quotidien"     # ou un jour : lundi à dimanche
+heure = "02:30"
+garder = 14                 # par support
+
+# Un bloc par site. mode : aucun, identification ou authentification.
+# entree : clés USB non enrôlées, autorisee ou interdite.
+[sites.accueil]
+mode = "identification"
+entree = "autorisee"
+
+# Un bloc par clé USB enrôlée. usages : entree, sortie ou entree+sortie.
+[[cles_usb]]
+fabricant = "0781"
+serie = "EXEMPLE0001"
+libelle = "Clé du service courrier"
+site = "accueil"            # absent : tous les sites
+usages = "entree+sortie"

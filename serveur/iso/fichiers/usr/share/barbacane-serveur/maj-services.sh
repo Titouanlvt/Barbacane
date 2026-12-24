@@ -3,6 +3,7 @@
 # par barbacane-maj-serveur, qui a déjà vérifié la signature et fait la sauvegarde.
 #   maj-services.sh arreter | paquets DOSSIER | configurer IDENTIFIANT | demarrer | controler
 #                   | consigner RÉSULTAT LOGICIEL VERSION
+#   maj-services.sh source-heure (IPV4|aucune)   appelé par « barbacane » (v2.10.0)
 set -Eeuo pipefail
 export LC_ALL=C.UTF-8
 trap 'echo "maj-services : ÉCHEC ligne $LINENO : $BASH_COMMAND" >&2' ERR
@@ -140,10 +141,37 @@ controler)
         | while read -r i; do utilisateur podman rmi "$i" >/dev/null 2>&1 || true; done || true
     echo "contrôle : OK ($v)"
     ;;
+source-heure)
+    s=${2:-}
+    [ "$s" != aucune ] || s=''
+    [[ "$s" =~ ^([0-9]{1,3}(\.[0-9]{1,3}){3})?$ ]] || { echo "source d'heure : IPv4 ou « aucune »" >&2; exit 2; }
+    # shellcheck source=/dev/null
+    . "$C/serveur.conf"
+    # shellcheck disable=SC2034 # lues par rendu.sh
+    SOURCE_HEURE=$s PORT=$(cat "$C/port-passerelle") PORT_ENROLEMENT=$(cat "$C/port-enrolement")
+    # shellcheck source=/dev/null
+    . "$M/rendu.sh"
+    # Contrôlé avant de toucher au fichier en service.
+    ecrire_pare_feu /etc/nftables.conf.neuf
+    nft -c -f /etc/nftables.conf.neuf
+    ligne="# aucune source : horloge locale (sudo barbacane executer serveur.heure)"
+    [ -z "$s" ] || ligne="server $s iburst"
+    sed "s|@SOURCE_HEURE@|$ligne|" "$M/chrony.conf.modele" > /etc/chrony/chrony.conf.neuf
+    if grep -q '^SOURCE_HEURE=' "$C/serveur.conf"; then sed -i "s|^SOURCE_HEURE=.*|SOURCE_HEURE='$s'|" "$C/serveur.conf"
+    else echo "SOURCE_HEURE='$s'" >> "$C/serveur.conf"; fi
+    mv /etc/nftables.conf.neuf /etc/nftables.conf
+    mv /etc/chrony/chrony.conf.neuf /etc/chrony/chrony.conf
+    chmod 644 /etc/chrony/chrony.conf
+    systemctl reload-or-restart nftables.service
+    # L'ensemble Syslog, vidé par le rechargement, est rempli de nouveau.
+    systemctl restart barbacane-syslog-pare-feu.service || true
+    systemctl restart chrony.service
+    echo "source d'heure : ${s:-aucune}"
+    ;;
 consigner)
     A=$H/etat/registre/audit.jsonl
     [ -e "$A" ] || exit 0
     timeout 60 /usr/local/sbin/barbacane-audit consigner-maj-serveur "$A" "$2" "$3" "$4"
     ;;
-*) echo "usage : $0 arreter|paquets|configurer|demarrer|controler|consigner" >&2; exit 2 ;;
+*) echo "usage : $0 arreter|paquets|configurer|demarrer|controler|consigner|source-heure" >&2; exit 2 ;;
 esac

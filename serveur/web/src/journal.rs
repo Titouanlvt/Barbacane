@@ -168,11 +168,7 @@ pub fn page(ctx: &Contexte, v: &Vue) -> String {
             );
         }
     }
-    ligne(
-        &mut c,
-        "Profil du serveur",
-        v.profil.libelle(),
-    );
+    ligne(&mut c, "Profil du serveur", v.profil.libelle());
     ligne(
         &mut c,
         "Rapports de passage conservés",

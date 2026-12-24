@@ -91,7 +91,10 @@ pub fn controler_depot() -> Result<Value> {
     // Contenu déposé par la Console : inutile après la copie, réussie ou non.
     for f in ["paquet.bms", "paquet.bms.minisig"] {
         let f = format!("{REGISTRE}/serveur/depot/{f}");
-        let _ = lire(&["runuser", "-u", "barbacane-svc", "--", "rm", "-f", &f], None);
+        let _ = lire(
+            &["runuser", "-u", "barbacane-svc", "--", "rm", "-f", &f],
+            None,
+        );
     }
     (e.paquet, e.refus) = match r {
         Ok(p) => (Some(p), None),
@@ -140,7 +143,14 @@ pub fn appliquer_demande() -> Result<Value> {
     let s = lire(&[OUTIL, "appliquer", &copie.to_string_lossy()], None);
     let (reussie, texte) = match s {
         Ok(s) if s.code == 0 => (true, s.texte),
-        Ok(s) => (false, if s.erreur.is_empty() { s.texte } else { s.erreur }),
+        Ok(s) => (
+            false,
+            if s.erreur.is_empty() {
+                s.texte
+            } else {
+                s.erreur
+            },
+        ),
         Err(x) => (false, x.to_string()),
     };
     eprintln!("{texte}");

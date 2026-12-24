@@ -8,11 +8,30 @@ use barbacane_passerelle::sauvegarde::EtatServeur;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::outils::{CONF, DONNEES, MAISON, REGISTRE, lire, reglages, registre, registre_entree};
+use crate::outils::{CONF, DONNEES, MAISON, REGISTRE, lire, registre, registre_entree, reglages};
 use crate::sauvegarde::{self, Memoire};
 
 pub const CLE_SECOURS: &str = "/root/cle-de-secours-luks.txt";
 const MARQUES: &str = "mise-en-service";
+
+/// Étapes possibles, pour contrôler que le guide les connaît toutes.
+#[cfg(test)]
+pub const CLES_ETAPES: &[&str] = &[
+    "serveur.cle-secours",
+    "serveur.heure",
+    "configuration.appliquer",
+    "prereglage.appliquer",
+    "serveur.maj-cle",
+    "borne.maj-cle",
+    "pki.deposer",
+    "pki.premier-administrateur",
+    "console.second-administrateur",
+    "sauvegarde.destinataire",
+    "sauvegarde.exporter-signature",
+    "sauvegarde.preparer-support",
+    "sauvegarde.planifier",
+    "sauvegarde.lancer",
+];
 
 /// Une étape de la mise en service. `cle` : même nom que l'action qui la fait.
 #[derive(Debug, Clone, Serialize)]
@@ -82,6 +101,11 @@ pub fn etapes() -> Result<Vec<Etape>> {
         ));
     }
     v.extend([
+        (
+            "prereglage.appliquer",
+            "Préréglage choisi : standard, NIS 2 ou DR",
+            Path::new(&format!("{REGISTRE}/profil")).exists(),
+        ),
         (
             "serveur.maj-cle",
             "Clé publique des mises à jour du serveur",

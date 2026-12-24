@@ -498,8 +498,13 @@ fn executer(args: &[String]) -> Result<Reponse> {
                 if demande != actuel && console_ouverte(&admin) {
                     bail!("la Console a déjà un compte : le préréglage s'y change (page Serveur)");
                 }
-                changements =
-                    preregles::appliquer(&admin.stockage, demande, admin.acteur(), admin.acteur(), t)?;
+                changements = preregles::appliquer(
+                    &admin.stockage,
+                    demande,
+                    admin.acteur(),
+                    admin.acteur(),
+                    t,
+                )?;
             }
             dire!(s, "Profil : {}", demande.libelle());
             for c in &changements {
@@ -527,10 +532,19 @@ fn executer(args: &[String]) -> Result<Reponse> {
             };
             let v = preregles::controles(&admin.stockage, profil, &faits, t)?;
             for c in &v {
-                dire!(s, "{:?}  {} ({}) : {}", c.constat, c.point, c.reference, c.detail);
+                dire!(
+                    s,
+                    "{:?}  {} ({}) : {}",
+                    c.constat,
+                    c.point,
+                    c.reference,
+                    c.detail
+                );
             }
+            let logiciel = etat.as_ref().map_or("inconnue", |e| e.version.as_str());
             json!({"profil": profil.nom(), "libelle": profil.libelle(), "controles": v,
-                "avertissement": preregles::AVERTISSEMENT})
+                "avertissement": preregles::AVERTISSEMENT,
+                "document": preregles::document(profil, &v, logiciel, admin.acteur(), t)})
         }
         "conservation-initiale" => {
             if console_ouverte(&admin) {

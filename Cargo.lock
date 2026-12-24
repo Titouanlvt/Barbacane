@@ -947,6 +947,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "barbacane-serveur"
+version = "2.9.0"
+dependencies = [
+ "anyhow",
+ "barbacane-audit",
+ "barbacane-passerelle",
+ "barbacane-protocole",
+ "libc",
+ "minisign-verify",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
 name = "barbacane-web"
 version = "2.9.0"
 dependencies = [

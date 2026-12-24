@@ -64,7 +64,13 @@ pub fn apercu(s: &Stockage, profil: Profil) -> Result<Vec<String>> {
 }
 
 /// Applique le préréglage ; renvoie ce qui a changé. Rejouable sans effet.
-pub fn appliquer(s: &Stockage, profil: Profil, acteur: &str, par: &str, t: u64) -> Result<Vec<String>> {
+pub fn appliquer(
+    s: &Stockage,
+    profil: Profil,
+    acteur: &str,
+    par: &str,
+    t: u64,
+) -> Result<Vec<String>> {
     let faits = apercu(s, profil)?;
     if profil != Profil::Standard {
         let r = conservation::lire_ou_initialiser(s, t, par)?;
@@ -134,7 +140,11 @@ impl Liste {
         self.v.push(Controle {
             point: point.into(),
             reference,
-            constat: if ok { Constat::Respecte } else { Constat::Ecart },
+            constat: if ok {
+                Constat::Respecte
+            } else {
+                Constat::Ecart
+            },
             detail: detail.into(),
             lien: lien.filter(|_| !ok),
         });
@@ -186,7 +196,10 @@ pub fn controles(s: &Stockage, profil: Profil, f: &Faits, t: u64) -> Result<Vec<
     let jours = conservation::lire(s)?.map_or(JOURS, |r| r.jours);
     l.ajouter(
         "Durée de conservation des journaux",
-        ["ReCyF 20.5 ; ISO 27001 8.15", "II 901, EXP-CONS-JOUR : douze mois"],
+        [
+            "ReCyF 20.5 ; ISO 27001 8.15",
+            "II 901, EXP-CONS-JOUR : douze mois",
+        ],
         jours >= if profil == Profil::Dr { 365 } else { 180 },
         format!("{jours} jours"),
         Some("/journal"),
@@ -194,7 +207,10 @@ pub fn controles(s: &Stockage, profil: Profil, f: &Faits, t: u64) -> Result<Vec<
     let export = syslog::lire_actif(s)?.and_then(|a| a.config);
     l.ajouter(
         "Copie des journaux sur un collecteur",
-        ["ReCyF 20.4 ; ISO 27001 8.15 et 8.16", "ANSSI, journalisation"],
+        [
+            "ReCyF 20.4 ; ISO 27001 8.15 et 8.16",
+            "ANSSI, journalisation",
+        ],
         export.as_ref().is_some_and(|c| !c.mode.clair()),
         match &export {
             None => "export Syslog désactivé",
@@ -277,7 +293,10 @@ pub fn controles(s: &Stockage, profil: Profil, f: &Faits, t: u64) -> Result<Vec<
         .count();
     l.ajouter(
         "Antivirus des bornes à jour",
-        ["ReCyF 5.B.2 ; ISO 27001 8.7", "II 901, maintien en condition"],
+        [
+            "ReCyF 5.B.2 ; ISO 27001 8.7",
+            "II 901, maintien en condition",
+        ],
         perimees == 0,
         if perimees == 0 {
             "aucune borne connectée en retard".into()
@@ -326,19 +345,86 @@ pub fn controles(s: &Stockage, profil: Profil, f: &Faits, t: u64) -> Result<Vec<
     match profil {
         Profil::Standard => {}
         Profil::Nis2 => {
-            l.organisme("Gouvernance, analyse de risques, fournisseurs", "ReCyF 1 à 4 ; ISO 27001 chapitres 4 à 10", "à tenir par l'organisme, hors du logiciel");
-            l.organisme("Déclaration des incidents", "loi NIS 2, art. 17 ; ISO 27001 5.24 à 5.28", "24 h, 72 h, puis rapport final : modèle dans le manuel");
-            l.organisme("Essai annuel de restauration et copie hors site", "ReCyF 13", "faire tourner deux supports et en garder un ailleurs");
-            l.organisme("Revue annuelle des comptes", "ReCyF 10.C", "la page Comptes donne le dernier accès de chacun");
+            l.organisme(
+                "Gouvernance, analyse de risques, fournisseurs",
+                "ReCyF 1 à 4 ; ISO 27001 chapitres 4 à 10",
+                "à tenir par l'organisme, hors du logiciel",
+            );
+            l.organisme(
+                "Déclaration des incidents",
+                "loi NIS 2, art. 17 ; ISO 27001 5.24 à 5.28",
+                "24 h, 72 h, puis rapport final : modèle dans le manuel",
+            );
+            l.organisme(
+                "Essai annuel de restauration et copie hors site",
+                "ReCyF 13",
+                "faire tourner deux supports et en garder un ailleurs",
+            );
+            l.organisme(
+                "Revue annuelle des comptes",
+                "ReCyF 10.C",
+                "la page Comptes donne le dernier accès de chacun",
+            );
         }
         Profil::Dr => {
-            l.organisme("Homologation avant la mise en service", "II 901", "décision de l'autorité d'homologation de l'organisme");
-            l.organisme("Produits de sécurité agréés", "II 901", "Barbacane n'est ni agréé ni qualifié : à accepter ou à compenser par l'autorité");
-            l.organisme("Postes d'administration dédiés", "II 901 ; ANSSI", "n'ouvrir la Console que depuis ces postes");
-            l.organisme("Locaux, personnes, besoin d'en connaître", "II 901", "à tenir par l'organisme, hors du logiciel");
+            l.organisme(
+                "Homologation avant la mise en service",
+                "II 901",
+                "décision de l'autorité d'homologation de l'organisme",
+            );
+            l.organisme(
+                "Produits de sécurité agréés",
+                "II 901",
+                "Barbacane n'est ni agréé ni qualifié : à accepter ou à compenser par l'autorité",
+            );
+            l.organisme(
+                "Postes d'administration dédiés",
+                "II 901 ; ANSSI",
+                "n'ouvrir la Console que depuis ces postes",
+            );
+            l.organisme(
+                "Locaux, personnes, besoin d'en connaître",
+                "II 901",
+                "à tenir par l'organisme, hors du logiciel",
+            );
         }
     }
     Ok(l.v)
+}
+
+/// État daté à joindre à un dossier d'homologation ou à un audit (Markdown).
+pub fn document(profil: Profil, v: &[Controle], logiciel: &str, par: &str, t: u64) -> String {
+    let nombre = |c: Constat| v.iter().filter(|x| x.constat == c).count();
+    let mut s = format!(
+        "# État des réglages de Barbacane\n\n\
+         - Texte de référence : {}\n- Date : {}\n- Version du serveur : {logiciel}\n- Établi par : {par}\n\
+         - Bilan : {} point(s) respecté(s), {} écart(s), {} à la charge de l'organisme\n\n{AVERTISSEMENT}\n\n\
+         | Point | Référence | Constat | Détail |\n|---|---|---|---|\n",
+        profil.libelle(),
+        crate::outils::date_utc(t),
+        nombre(Constat::Respecte),
+        nombre(Constat::Ecart),
+        nombre(Constat::Organisme),
+    );
+    for c in v {
+        let constat = match c.constat {
+            Constat::Respecte => "respecté",
+            Constat::Ecart => "ÉCART",
+            Constat::Organisme => "organisme",
+        };
+        // Un nom de site ne contient ni « | » ni saut de ligne ; le reste est du texte fixe.
+        s.push_str(&format!(
+            "| {} | {} | {constat} | {} |\n",
+            c.point,
+            c.reference,
+            c.detail.replace('|', "/")
+        ));
+    }
+    s.push_str(
+        "\nIGI 1300 : non couverte. Ce texte concerne le classifié ; seule la borne autonome hors ligne pourrait \
+         être étudiée pour ce niveau, sur décision de l'autorité d'homologation.\n",
+    );
+    s
 }
 
 #[cfg(test)]
@@ -361,7 +447,10 @@ mod tests {
         assert!(apercu(&s, Profil::Dr).unwrap().is_empty());
         assert_eq!(conservation::lire(&s).unwrap().unwrap().jours, 365);
         // Retour au profil standard : la durée et le plan restent.
-        assert_eq!(appliquer(&s, Profil::Standard, "x", "x", t).unwrap().len(), 1);
+        assert_eq!(
+            appliquer(&s, Profil::Standard, "x", "x", t).unwrap().len(),
+            1
+        );
         assert_eq!(conservation::lire(&s).unwrap().unwrap().jours, 365);
 
         let f = Faits {
@@ -375,6 +464,8 @@ mod tests {
         assert_eq!(constat(&v, "Sauvegardes"), Constat::Ecart);
         assert_eq!(constat(&v, "Plusieurs moteurs"), Constat::Ecart);
         assert_eq!(constat(&v, "Homologation"), Constat::Organisme);
+        let d = document(Profil::Dr, &v, "2.10.0", "admin:x", t);
+        assert!(d.contains("| ÉCART |") && d.contains("2001-09-09") && d.contains("2.10.0"));
         // Limites propres au DR absentes des autres profils.
         for p in [Profil::Standard, Profil::Nis2] {
             let v = controles(&s, p, &f, t).unwrap();
