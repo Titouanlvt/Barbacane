@@ -128,6 +128,12 @@ Un seul workspace Cargo ; `.cargo/config.toml` fait pointer `USBSAS_BIN_PATH` su
   propre. Couleurs de l'installateur Debian : `systeme/iso/couleurs-installateur.sh` (palette de la console ; `fb=false`
   indispensable, sinon bterm garde son bleu ; cdebconf ignore `NEWT_COLORS`). Écrans du menu : 80 × 24 au plus.
 
+- v2.10.0 : commande `barbacane` du serveur (crate `serveur/commande`, table `ACTIONS` de `actions.rs`, guide sans argument). La Console
+  n'agit jamais en root : elle écrit un fichier strict dans `registre/serveur/`, une unité `.path` lance `barbacane service …`, qui relit
+  tout et répond dans `etat.json`. Bancs : `tests/serveur/qemu-commande.sh` (dans `qemu-serveur.sh`), `tests/serveur/qemu-guide.sh`
+  (production sans PKI de test, guide répondu à la console série, cérémonie). Après un changement de dépendance ou de version :
+  régénérer `Cargo.lock` (`--locked` partout). `tests/atelier/menu.sh` : lancer sans `CARGO_TARGET_DIR`.
+
 ## Travail autonome (règles de l'utilisateur, 17/11/2026)
 - Toute commande longue : `timeout`, en arrière-plan avec journal dans `/root/BARBACANE/logs/`,
   attente par `lab/attendre.sh JOURNAL MOTIF ÉCHÉANCE [BLOCAGE]` (jamais `pgrep -f` : se trouve lui-même).
