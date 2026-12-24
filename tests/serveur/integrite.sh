@@ -9,7 +9,7 @@ F=serveur/iso/fichiers/usr
 sed -E "s#^(D|CONF)=(/var/lib/barbacane-serveur/integrite|/usr/share/barbacane-serveur/aide.conf)#\1=$T/\1#; s#'/etc/#'$T/etc/#" \
     "$F/local/sbin/barbacane-integrite" > "$T/integrite"
 sed -E "s#file:/var/lib/barbacane-serveur/integrite#file:$T/D#; s#^(!?)/#\1$T/#" "$F/share/barbacane-serveur/aide.conf" > "$T/CONF"
-mkdir -p "$T"/etc/barbacane-serveur "$T"/etc/sudoers.d "$T"/usr/bin "$T"/boot/grub "$T"/var/spool/cron "$T"/root
+mkdir -p "$T"/etc/barbacane-serveur "$T"/etc/sudoers.d "$T"/usr/bin "$T"/boot/{grub,efi} "$T"/var/spool/cron "$T"/root
 echo a > "$T/usr/bin/outil"; echo a > "$T/etc/barbacane-serveur/serveur.conf"; echo a > "$T/etc/shadow"; echo a > "$T/etc/hosts"
 v() { local r=0; bash "$T/integrite" "$@" > "$T/sortie" 2>&1 || r=$?; echo "$r"; }
 attendre() { [ "$2" = "$3" ] || { echo "ÉCHEC : $1 : code $2, attendu $3" >&2; cat "$T/sortie" >&2; exit 1; }; echo "ok : $1"; }
@@ -18,6 +18,11 @@ attendre "première référence" "$(v verifier)" 0
 attendre "rien n'a changé" "$(v verifier)" 0
 echo b > "$T/etc/shadow"
 attendre "mot de passe changé : ignoré" "$(v verifier)" 0
+echo a > "$T/boot/efi/NvVars"
+attendre "variables UEFI d'une VM apparues : vu" "$(v verifier)" 3
+attendre "variables UEFI admises" "$(v reference)" 0
+echo bb > "$T/boot/efi/NvVars"
+attendre "variables UEFI réécrites : ignoré" "$(v verifier)" 0
 chmod 666 "$T/etc/shadow"
 attendre "mots de passe ouverts à tous : vu" "$(v verifier)" 3
 chmod 644 "$T/etc/shadow"

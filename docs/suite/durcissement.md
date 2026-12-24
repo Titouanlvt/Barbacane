@@ -14,6 +14,8 @@ Les comptes de la Console web ont leur propre verrouillage depuis la 2.1.0.
 
 AIDE compare chaque nuit, et 10 minutes après chaque démarrage, `/usr`, `/boot`, `/etc`, les tâches planifiées et les accès de root à une
 référence (contenu SHA-256, droits, propriétaire). Règles : `/usr/share/barbacane-serveur/aide.conf`.
+Dans une VM sans mémoire UEFI persistante, le micrologiciel réécrit `/boot/efi/NvVars` à chaque démarrage : son contenu est ignoré, mais son
+apparition, son retrait ou un changement de droits sont signalés.
 
 - **Écart** : alerte dans la Console (tableau et page Serveur), ligne `integrite-ecarts:N` au journal d'audit, donc aussi dans l'export Syslog.
 - **Voir le détail** : `sudo barbacane executer serveur.integrite`.
