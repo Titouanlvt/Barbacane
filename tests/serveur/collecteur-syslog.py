@@ -40,6 +40,8 @@ def servir(conn, contexte, sortie, verrou):
             if not o:
                 break
             tampon = trames(tampon + o, sortie, verrou)
+        if contexte is not None:
+            conn.unwrap()  # close_notify : exigé par le serveur pour confirmer la remise
     except (OSError, ssl.SSLError) as e:
         with verrou, open(sortie + ".erreurs", "a") as f:
             f.write(f"{e}\n")

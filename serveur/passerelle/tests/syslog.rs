@@ -3,7 +3,7 @@
 //! doublons marqués), remise non confirmée, débordement de la file, perte après purge.
 
 use std::collections::BTreeMap;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -124,14 +124,18 @@ impl Collecteur {
                 match &tls {
                     None => {
                         let _ = c.read_to_end(&mut o);
+                        trames(&o, &r);
                     }
                     Some(t) => {
                         let conn = rustls::ServerConnection::new(t.clone()).unwrap();
                         let mut s = rustls::StreamOwned::new(conn, c.try_clone().unwrap());
                         let _ = s.read_to_end(&mut o);
+                        // Noté avant de confirmer : l'exportateur continue dès close_notify.
+                        trames(&o, &r);
+                        s.conn.send_close_notify();
+                        let _ = s.flush();
                     }
                 }
-                trames(&o, &r);
                 if ne_ferme_pas {
                     std::thread::sleep(Duration::from_secs(12));
                 }
@@ -318,13 +322,13 @@ fn tls_avec_mtls_puis_coupure_et_reprise_sans_perte() {
     col.arreter();
 }
 
-/// Collecteur qui lit UNE connexion jusqu'au bout, ferme, puis s'arrête sans rien avoir
-/// enregistré (arrêté juste après avoir lu) ; son port refuse ensuite toute connexion.
+/// Collecteur qui lit UNE connexion jusqu'au bout, ferme (avec ou sans close_notify), puis
+/// s'arrête sans rien avoir enregistré ; son port refuse ensuite toute connexion.
 fn collecteur_qui_meurt_apres_lecture(
-    port: u16,
+    l: TcpListener,
     tls: Arc<rustls::ServerConfig>,
+    close_notify: bool,
 ) -> std::thread::JoinHandle<()> {
-    let l = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).unwrap();
     std::thread::spawn(move || {
         let (c, _) = l.accept().unwrap();
         c.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
@@ -333,6 +337,10 @@ fn collecteur_qui_meurt_apres_lecture(
         let mut o = Vec::new();
         let _ = s.read_to_end(&mut o);
         assert!(!o.is_empty());
+        if close_notify {
+            s.conn.send_close_notify();
+            s.flush().unwrap();
+        }
         // lu, jamais enregistré ; l'écoute est fermée en sortant
         drop(s);
         drop(l);
@@ -366,7 +374,8 @@ fn collecteur_arrete_apres_lecture_lot_renvoye_marque() {
     // 2. Un événement sensible, lu par un collecteur qui s'arrête aussitôt : « remis » à tort.
     evenement(&b.s, 71);
     let sensible = dernier(&b.s);
-    let mort = collecteur_qui_meurt_apres_lecture(c.port, tls.clone());
+    let l = TcpListener::bind((Ipv4Addr::LOCALHOST, c.port)).unwrap();
+    let mort = collecteur_qui_meurt_apres_lecture(l, tls.clone(), true);
     assert_eq!(b.e.passe(10).unwrap(), Passe::Remis(1));
     mort.join().unwrap();
     // 3. Événement suivant : collecteur absent, premier échec de l'épisode.
@@ -392,6 +401,33 @@ fn collecteur_arrete_apres_lecture_lot_renvoye_marque() {
         "sans trou ni doublon"
     );
     col.arreter();
+}
+
+/// Un FIN sans close_notify (forgé sur le chemin, ou collecteur qui refuse le certificat client)
+/// ne confirme rien : le curseur ne bouge pas.
+#[test]
+fn tls_ferme_sans_close_notify_remise_non_confirmee() {
+    let b = banc();
+    let ac = ac();
+    let h_ac = deposer_pem(&b.s, "ac", ac.pem.as_bytes()).unwrap();
+    let l = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let c = ConfigSyslog {
+        mode: Mode::Tls,
+        adresse: Ipv4Addr::LOCALHOST,
+        port: l.local_addr().unwrap().port(),
+        nom: Some("collecteur.barbacane.invalid".into()),
+        ac: Some(h_ac),
+        certificat_client: None,
+    };
+    let tls = config_serveur(&ac, "collecteur.barbacane.invalid", false);
+    let fil = collecteur_qui_meurt_apres_lecture(l, tls, false);
+    ecrire_actif(&b.s, &c);
+    match b.e.passe(1).unwrap() {
+        Passe::Echec(m) => assert!(m.contains("close_notify"), "{m}"),
+        p => panic!("{p:?}"),
+    }
+    fil.join().unwrap();
+    assert_eq!(lire_etat(&b.s).unwrap().unwrap().curseur, 0);
 }
 
 fn ecrire_actif(s: &Stockage, c: &ConfigSyslog) {

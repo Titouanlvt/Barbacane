@@ -924,12 +924,68 @@ Page **Journal → Conservation et export** (administrateur ; l'auditeur la cons
 5. **Exporter tout le journal conservé** (format structuré, une ligne JSON par événement ;
    consultation journalisée).
 
-Le collecteur doit fermer la connexion quand le serveur ferme la sienne (rsyslog et syslog-ng le
-font) : c'est ce qui confirme la remise. **Remise « au moins une fois »** (v2.5.1) : après une
+Le collecteur doit fermer la connexion quand le serveur ferme la sienne, et en TLS le faire par un
+`close_notify` (syslog-ng le fait ; rsyslog aussi avec son pilote `ossl`, **pas** avec `gtls`) :
+c'est ce qui confirme la remise. **Remise « au moins une fois »** (v2.5.1) : après une
 coupure, le dernier lot déjà confirmé est renvoyé avec la marque `reprise="1"` et le même `id` ;
 le collecteur peut donc recevoir des doublons marqués (à dédoublonner sur `id`), jamais une perte
 silencieuse. Référence : `docs/suite/journal-syslog.md`,
 `journal-conservation.md`, `journal-structure.md`.
+
+### Exemples de collecteur : rsyslog et syslog-ng
+
+Barbacane ne fournit pas de collecteur. Les deux exemples ci-dessous ont été essayés avec l'export
+réel, en TLS 1.3 avec certificat client (mTLS) ; ils écrivent un objet JSON par ligne. À adapter :
+les trois fichiers PEM (AC du collecteur, son certificat, sa clé) et le fichier de sortie. Le nom
+saisi dans la Console doit figurer dans le certificat du collecteur (`subjectAltName`).
+
+**rsyslog** (paquets `rsyslog` et `rsyslog-openssl`), `/etc/rsyslog.d/barbacane.conf` :
+
+```
+global(
+  DefaultNetstreamDriverCAFile="/etc/rsyslog.d/tls/ac.pem"
+  DefaultNetstreamDriverCertFile="/etc/rsyslog.d/tls/collecteur.pem"
+  DefaultNetstreamDriverKeyFile="/etc/rsyslog.d/tls/collecteur.cle"
+)
+module(load="imtcp")
+input(type="imtcp" port="6514" ruleset="barbacane"
+      StreamDriver.Name="ossl" StreamDriver.Mode="1"
+      StreamDriver.AuthMode="x509/certvalid")
+template(name="barbacane-json" type="string" string="%$.json%\n")
+ruleset(name="barbacane") {
+  # Le message commence par la marque UTF-8 (BOM, RFC 5424) : ne garder que l'objet JSON.
+  set $.json = re_extract($msg, "(\\{.*\\})", 0, 1, "");
+  action(type="omfile" file="/var/log/barbacane.jsonl" template="barbacane-json")
+}
+```
+
+Sans certificat client : `StreamDriver.AuthMode="anon"`. Avec `x509/certvalid`, tout certificat signé
+par l'AC est accepté : utiliser une AC réservée au collecteur. Ne pas compter sur `x509/name` et
+`PermittedPeer` avec `ossl` : rsyslog 8.2312 et 8.2512 ont accepté un nom non autorisé pendant l'essai.
+
+**syslog-ng** (paquet `syslog-ng-core`), `/etc/syslog-ng/conf.d/barbacane.conf` :
+
+```
+source s_barbacane {
+  syslog(ip("0.0.0.0") port(6514) transport("tls")
+    tls(key-file("/etc/syslog-ng/tls/collecteur.cle")
+        cert-file("/etc/syslog-ng/tls/collecteur.pem")
+        ca-file("/etc/syslog-ng/tls/ac.pem") peer-verify(required-trusted)));
+};
+destination d_barbacane { file("/var/log/barbacane.jsonl" template("${MSG}\n")); };
+log { source(s_barbacane); destination(d_barbacane); };
+```
+
+Sans certificat client : `peer-verify(optional-untrusted)`.
+
+**Wazuh** : son entrée Syslog ne connaît ni TLS ni le cadrage par longueur ; l'export en TCP y échoue,
+seul l'UDP en clair passe. Placer plutôt un rsyslog ou un syslog-ng devant lui.
+
+| Message dans la Console | Cause à chercher |
+|---|---|
+| `certificat client absent ou refusé par lui ?` | le collecteur exige un certificat client, ou ne reconnaît pas son AC |
+| `connexion coupée sans fermeture TLS (close_notify)` | rsyslog avec le pilote `gtls`, collecteur qui refuse le certificat client, ou coupure sur le réseau |
+| `invalid peer certificate` | AC collée dans la Console ou nom attendu différents de ceux du collecteur |
 
 ### Mise à jour d'un serveur 2.2.0 en 2.3.0
 
