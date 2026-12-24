@@ -7,6 +7,14 @@
 # version), événement d'administration nominatif inscrit au journal d'audit, rejeu sans doublon,
 # aucun PIN en clair sur le serveur. Variables : W, PKI, A1, A2, AL, S1, S2, requete(), racine().
 
+reconnecter() { # CERT CLE JAR IDENTIFIANT MOT_DE_PASSE → jeton anti-CSRF (sessions du parcours journal expirées)
+    rm -f "$3"
+    requete "$1" "$2" "$3" "$W/cx-pin.html" /connexion >/dev/null
+    requete "$1" "$2" "$3" /dev/null /connexion "csrf=$(champ "$W/cx-pin.html" csrf)" "identifiant=$4" "mot_de_passe=$5" >/dev/null
+    requete "$1" "$2" "$3" "$W/tb-pin.html" /tableau >/dev/null
+    champ "$W/tb-pin.html" csrf
+}
+
 parcours_pins() {
     local B=$W/borne-test hote=passerelle.barbacane.invalid R=/var/lib/barbacane-serveur/svc/etat/registre
     local CURL_P=(--silent --max-time 30 --cacert "$PKI/racine/cert.pem" --cert "$B/cert.pem" --key "$B/cle.pem")
@@ -21,13 +29,6 @@ parcours_pins() {
         printf '%s' "$r"
     }
     version() { sed -n 's/.*"version_cache":\([0-9]*\).*/\1/p' <<<"$1"; }
-    reconnecter() { # CERT CLE JAR IDENTIFIANT MOT_DE_PASSE → jeton anti-CSRF (sessions du parcours journal expirées)
-        rm -f "$3"
-        requete "$1" "$2" "$3" "$W/cx-pin.html" /connexion >/dev/null
-        requete "$1" "$2" "$3" /dev/null /connexion "csrf=$(champ "$W/cx-pin.html" csrf)" "identifiant=$4" "mot_de_passe=$5" >/dev/null
-        requete "$1" "$2" "$3" "$W/tb-pin.html" /tableau >/dev/null
-        champ "$W/tb-pin.html" csrf
-    }
     local MDP1; MDP1=$(head -n 1 "$MDP_WEB" | tr -d '\r\n')
     S1=$(reconnecter "${A1[@]}" admin-01 "$MDP1")
     S2=$(reconnecter "${A2[@]}" admin-02 "Phrase de passe du banc, deuxième administrateur")

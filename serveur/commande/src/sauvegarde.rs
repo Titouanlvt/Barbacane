@@ -274,8 +274,11 @@ pub fn planifier(
 
 fn plan() -> Result<Option<Plan>> {
     let v = registre(&["sauvegarde-plan"])?;
-    if v["etat"] != "actif" {
-        return Ok(None);
+    match v["etat"].as_str() {
+        Some("actif") => {}
+        Some("absent" | "arrete") => return Ok(None),
+        // La minuterie garde le dernier plan valable.
+        _ => bail!("plan de sauvegarde illisible"),
     }
     // Relu et contrôlé ici : la Console n'écrit que cette ligne, rien d'autre n'entre dans systemd.
     let p: Plan = serde_json::from_value(v["plan"].clone())?;

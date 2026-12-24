@@ -77,7 +77,7 @@ fn chercher(mots: &str) -> Vec<&'static Action> {
             let forts = simple(a.nom);
             let faibles = simple(&format!("{} {}", a.but, a.mots));
             let dans = |v: &[String], m: &str| v.iter().any(|x| x.starts_with(m));
-            let n = cherche
+            let n: i32 = cherche
                 .iter()
                 .map(|m| match (dans(&forts, m), dans(&faibles, m)) {
                     (true, _) => 3,
@@ -85,7 +85,11 @@ fn chercher(mots: &str) -> Vec<&'static Action> {
                     _ => -1,
                 })
                 .sum();
-            (n, a)
+            // À égalité : l'action dont la description commence par le mot cherché.
+            let verbe = simple(a.but)
+                .first()
+                .is_some_and(|v| v.starts_with(&cherche[0]));
+            (n + i32::from(verbe), a)
         })
         .filter(|(n, _)| *n > 0)
         .collect();
@@ -424,6 +428,7 @@ mod tests {
         }
         assert_eq!(chercher("").len(), ACTIONS.len());
         assert!(chercher("zzzz").is_empty());
+        assert_eq!(chercher("sauvegarder")[0].nom, "sauvegarde.lancer");
     }
 
     #[test]

@@ -372,9 +372,10 @@ if [ -n "$PKI" ]; then
             # v2.6.0 : PIN de borne nominatifs (Console, distribution, révocation, audit).
             # shellcheck source=tests/serveur/qemu-pins.sh
             . "$(dirname "$0")/qemu-pins.sh"
-            parcours_pins || echec "parcours PIN interrompu"
-            # v2.10.0 : commande barbacane, sauvegardes, mise à jour et administrateur seul depuis la Console.
+            # v2.10.0 : commande barbacane, sauvegardes, mise à jour et administrateur seul depuis la Console ;
+            # avant les PIN, qui se terminent par la désactivation d'admin-02.
             parcours_commande || echec "parcours commande interrompu"
+            parcours_pins || echec "parcours PIN interrompu"
         fi
     fi
 fi

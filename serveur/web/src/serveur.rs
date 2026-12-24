@@ -113,6 +113,7 @@ fn carte_sauvegardes(c: &mut Html, ctx: &Contexte, v: &Vue) {
     let plan = match &v.reglage {
         Reglage::Absent => "aucune planifiée".into(),
         Reglage::Arrete => "arrêtées".into(),
+        Reglage::Illisible => "plan illisible".into(),
         Reglage::Actif(p) => format!(
             "{} à {}, {} gardées par support",
             p.frequence, p.heure, p.garder

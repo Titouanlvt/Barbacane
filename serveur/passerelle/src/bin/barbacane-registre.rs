@@ -586,6 +586,10 @@ fn executer(args: &[String]) -> Result<Reponse> {
                     dire!(s, "aucun");
                     json!({"etat": "arrete"})
                 }
+                Reglage::Illisible => {
+                    dire!(s, "illisible");
+                    json!({"etat": "illisible"})
+                }
                 Reglage::Actif(p) => {
                     dire!(s, "{}", p.ligne());
                     json!({"etat": "actif", "plan": p, "calendrier": p.calendrier()})

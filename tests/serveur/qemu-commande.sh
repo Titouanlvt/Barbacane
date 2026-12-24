@@ -67,6 +67,8 @@ deposer() { # PAQUET → code HTTP
 parcours_commande() {
     local X=$W/commande-paquet code dsauv dapport mdp
     echo "== commande barbacane"
+    mdp=$(head -n 1 "$MDP_WEB" | tr -d '\r\n') # reconnecter : qemu-pins.sh
+    S1=$(reconnecter "${A1[@]}" admin-01 "$mdp"); S2=$(reconnecter "${A2[@]}" admin-02 "Phrase de passe du banc, deuxième administrateur")
     racine "barbacane executer serveur.etat --json"
     [ "$RC" = 0 ] && j "r['resultat']['version'] == '$LOGICIEL'" && ok "barbacane : état du serveur lu en JSON ($LOGICIEL)" || echec "serveur.etat ($RC) : $(sortie)"
     racine "barbacane chercher sauvegarder; barbacane executer inconnue; echo code=\$?"
@@ -77,6 +79,9 @@ parcours_commande() {
     j "len(r['resultat']['disques']) == 2 and not any('vda' in d['disque'] for d in r['resultat']['disques'])" \
         && ok "seuls les disques USB sont proposés ($dsauv, $dapport)" || echec "disques : $(sortie)"
     racine "barbacane executer serveur.maj-cle --fichier usb:maj-serveur.pub --cle $dapport && barbacane executer sauvegarde.destinataire --fichier usb:destinataire.pem --cle $dapport"
+    # Le parcours journal en a déjà posé un : remplacement refusé sans l'empreinte de l'ancien.
+    code=$(sed -n 's/.*--confirmer \([0-9a-f]*\).*/\1/p' "$SORTIE" | head -1)
+    [ "$RC" = 3 ] && racine "barbacane executer sauvegarde.destinataire --fichier usb:destinataire.pem --cle $dapport --confirmer $code"
     [ "$RC" = 0 ] && ok "clé publique des mises à jour et certificat de sauvegarde posés depuis une clé USB" || echec "clé USB ($RC) : $(sortie)"
     racine "barbacane executer sauvegarde.preparer-support --disque $dsauv --nom coffre-1"
     [ "$RC" = 3 ] && ok "support : sans confirmation, rien n'est effacé (code 3)" || echec "support sans confirmation : $RC $(sortie)"
@@ -127,9 +132,6 @@ parcours_commande() {
     grep -q "^logiciel : $ESSAI" "$SORTIE" && ! grep -q '●\|failed' "$SORTIE" && ok "version $ESSAI en service, aucune unité en échec" || echec "après la mise à jour : $(sortie)"
 
     echo "== administrateur seul"
-    # shellcheck source=tests/serveur/qemu-pins.sh
-    . "$(dirname "${BASH_SOURCE[0]}")/qemu-pins.sh" # reconnecter
-    mdp=$(head -n 1 "$MDP_WEB" | tr -d '\r\n')
     S1=$(reconnecter "${A1[@]}" admin-01 "$mdp"); S2=$(reconnecter "${A2[@]}" admin-02 "Phrase de passe du banc, deuxième administrateur")
     requete "${A1[@]}" "$W/d.html" /serveur/administrateur-seul "csrf=$S1" "mot_de_passe=$mdp" >/dev/null
     page_serveur >/dev/null; code=$(champ "$W/d.html" demande)

@@ -128,6 +128,8 @@ pub enum Reglage {
     /// Arrêté depuis la Console.
     Arrete,
     Actif(Plan),
+    /// Fichier abîmé : la Console doit rester ouverte pour le régler à nouveau.
+    Illisible,
 }
 
 /// Résumé d'une sauvegarde réussie.
@@ -211,11 +213,11 @@ pub fn lire(s: &Stockage) -> Result<Reglage> {
     let Some(o) = lire_fichier(s, "plan", 64)? else {
         return Ok(Reglage::Absent);
     };
-    let t = std::str::from_utf8(&o).context("plan de sauvegarde illisible")?;
-    match t.trim_end() {
-        "aucun" => Ok(Reglage::Arrete),
-        l => Ok(Reglage::Actif(Plan::analyser(l)?)),
-    }
+    let t = String::from_utf8_lossy(&o);
+    Ok(match t.trim_end() {
+        "aucun" => Reglage::Arrete,
+        l => Plan::analyser(l).map_or(Reglage::Illisible, Reglage::Actif),
+    })
 }
 
 /// Applique un plan (`None` : arrêt) ; trace d'abord. root le relit ensuite.
@@ -279,6 +281,11 @@ pub fn alertes(reglage: &Reglage, etat: Option<&EtatServeur>, t: u64) -> Vec<Str
         }
         Reglage::Arrete => {
             return vec!["Sauvegardes planifiées arrêtées depuis la Console.".into()];
+        }
+        Reglage::Illisible => {
+            return vec![
+                "Plan de sauvegarde illisible : réglez-le à nouveau, page Serveur.".into(),
+            ];
         }
         Reglage::Actif(p) => p,
     };
@@ -379,5 +386,10 @@ mod tests {
         regler(&s, None, "admin:a").unwrap();
         assert_eq!(lire(&s).unwrap(), Reglage::Arrete);
         assert_eq!(alertes(&Reglage::Arrete, Some(&e), 0).len(), 1);
+        for abime in [&b""[..], b"\xff\xfe", b"quotidien 02:30 14; id"] {
+            std::fs::write(s.dossier().join("serveur/plan"), abime).unwrap();
+            assert_eq!(lire(&s).unwrap(), Reglage::Illisible);
+        }
+        assert_eq!(alertes(&Reglage::Illisible, Some(&e), 0).len(), 1);
     }
 }
