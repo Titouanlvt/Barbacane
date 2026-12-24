@@ -16,7 +16,7 @@ archives) puis :
 - **copie** les seuls fichiers sains vers une clé de sortie ;
 - ou **blanchit** le support : effacement complet, puis réécriture des seuls fichiers sains.
 
-Aucune connaissance du projet n'est nécessaire. Ce manuel correspond à **Barbacane v2.5.1**.
+Aucune connaissance du projet n'est nécessaire. Ce manuel correspond à **Barbacane v2.11.0**.
 
 ## Les noms utilisés
 
@@ -1096,6 +1096,31 @@ Si un contrôle échoue ou si le courant est coupé, le serveur revient seul à 
 ## 10.11 En cas d'incident
 
 `docs/suite/modele-incident.md` donne les preuves à garder et les trois déclarations à remplir (24 h, 72 h, un mois).
+
+## 10.12 Modules, carte à puce et protection du serveur (v2.11.0)
+
+**Modules.** Page **Serveur**, carte « Modules » : retirez la quarantaine, l'export Syslog ou les ISO des bornes si vous ne vous en servez
+pas. Leurs pages se ferment, aucune donnée n'est effacée, et un module se remet quand vous voulez. Désactivez d'abord la quarantaine ou
+l'export s'ils servent. Tout est présent par défaut.
+
+**Certificat sur carte à puce ou clé de sécurité.** La clé d'un administrateur peut naître sur son support et n'en sort alors jamais.
+
+1. Le titulaire crée sur son support une clé ECDSA P-256 et une **demande de certificat** (fichier PEM), avec l'outil du fabricant.
+2. Il calcule l'empreinte : `openssl req -in demande.pem -outform DER | sha256sum`.
+3. Page **Comptes** : un administrateur colle la demande, à la création du compte ou dans « Certificat sur carte à puce ou clé de sécurité ».
+4. Le second administrateur **compare l'empreinte** avec celle que donne le titulaire, valide, puis télécharge le certificat (`.pem`, sans secret).
+5. Le titulaire l'importe sur son support. L'ancien certificat du compte est révoqué.
+
+La Console ne peut pas vérifier que la clé est vraiment sur un support matériel : c'est à vous de vous en assurer. Exemple de commandes :
+`docs/suite/comptes-administrateurs.md`, §4.1.
+
+**Compte verrouillé.** À la console du serveur, cinq mots de passe faux en 15 minutes bloquent le compte 15 minutes. Il se rouvre seul.
+
+**Alerte « Fichiers du serveur modifiés ».** Le serveur compare chaque nuit ses programmes et réglages à une référence.
+
+1. Voir les fichiers en cause : `sudo barbacane executer serveur.integrite`.
+2. Un écart que vous ne savez pas expliquer se traite comme un incident (§10.11).
+3. Chaque écart expliqué : `sudo barbacane executer serveur.integrite-accepter`.
 
 # 11. Console au quotidien
 
