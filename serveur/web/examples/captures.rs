@@ -11,26 +11,36 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use barbacane_audit::conservation::Profil;
+use barbacane_audit::conservation::{Profil, Reglage as ReglageJournal};
 use barbacane_audit::{Bilan, Enregistrement, Evenement, PointExporte, empreinte_initiale};
 use barbacane_passerelle::maj::{EtatMaj, EtatMajBorne, Paquet, SuiviBorne};
+use barbacane_passerelle::passages::{Resume, Stocke};
 use barbacane_passerelle::preregles;
+use barbacane_passerelle::quarantaine::{self, Action, Element, Statut};
 use barbacane_passerelle::registre::{
     Alerte, Borne, Demande, LigneSupervision, StatutBorne, StatutDemande,
 };
 use barbacane_passerelle::sauvegarde::{EtatServeur, Plan, Reglage};
 use barbacane_passerelle::secours::FicheSecours;
+use barbacane_passerelle::syslog::{Actif, ConfigSyslog, Etat as EtatSyslog, Mode};
 use barbacane_passerelle::utilisateurs::{
     BaseUtilisateurs, CleUsb, EchecsBorne, Import, ReglageSite, Utilisateur,
 };
 use barbacane_protocole::EtatBorne;
+use barbacane_protocole::passage::{FichierPassage, RapportPassage, Verdict};
 use barbacane_protocole::secours::{CleSecoursChiffree, DepotSecours};
 use barbacane_protocole::utilisateurs::{EntreeNonEnrolees, ModeUtilisateurs};
-use barbacane_web::comptes::Role;
+use barbacane_web::comptes::{BaseComptes, Role};
 use barbacane_web::disques::{self, LigneDisque};
+use barbacane_web::iso_bornes;
+use barbacane_web::journal;
 use barbacane_web::pages::{self, Contexte, JetonAffiche};
+use barbacane_web::pages_comptes::{self, Remise, VueComptes};
+use barbacane_web::pages_passages;
 use barbacane_web::pages_utilisateurs::{self as pu, LigneSite, VueUtilisateurs};
+use barbacane_web::quarantaine as page_quarantaine;
 use barbacane_web::serveur;
+use barbacane_web::validations::{self, Operation};
 
 const T: u64 = 1_795_600_000;
 
@@ -260,7 +270,7 @@ fn main() {
             },
         ),
     ];
-    let journal: Vec<Result<Enregistrement, String>> = evenements
+    let evenements_journal: Vec<Result<Enregistrement, String>> = evenements
         .into_iter()
         .enumerate()
         .rev()
@@ -472,7 +482,279 @@ fn main() {
         .unwrap()
     };
     let apercu = preregles::apercu(&stock, Profil::Dr).unwrap();
+    // Comptes de la Console (v2.2.0) : empreintes et hachages fictifs.
+    let compte = |n: u64, id: &str, role: &str, reste: serde_json::Value| {
+        let mut k = serde_json::json!({
+            "numero": n, "identifiant": id, "role": role, "actif": true,
+            "empreinte_certificat": "4f1e92c07ab35d68".repeat(4),
+            "serie_certificat": "4c1d9e0a7b3f52866d01e9a4c2b7f310",
+            "certificat_expire_le": T + 300 * 86400, "hachage": "(dérivé)",
+            "changer_mot_de_passe": false, "cree_le": T - 90 * 86400,
+            "cree_par": "web:admin.site-1", "dernier_acces": T - 3600 * n,
+            "mot_de_passe_change_le": T - 80 * 86400
+        });
+        for (c, v) in reste.as_object().unwrap() {
+            k[c] = v.clone();
+        }
+        k
+    };
+    let pin = serde_json::json!({"sel": "00", "empreinte": "00", "defini_le": T - 5 * 86400});
+    let base_comptes: BaseComptes = serde_json::from_value(serde_json::json!({
+        "version": 2, "prochain_numero": 6, "second_administrateur_cree": true,
+        "comptes": [
+            compte(1, "admin.site-1", "administrateur", serde_json::json!({"pin_borne": pin})),
+            compte(2, "admin.site-2", "administrateur", serde_json::json!({})),
+            compte(3, "marie-antoinette.de-la-tour", "operateur", serde_json::json!({"pin_borne": pin})),
+            compte(4, "bob", "auditeur", serde_json::json!({
+                "changer_mot_de_passe": true, "empreinte_certificat": null,
+                "serie_certificat": null, "certificat_expire_le": null, "dernier_acces": null
+            })),
+            compte(5, "ancien", "lecture", serde_json::json!({"actif": false})),
+        ]
+    }))
+    .unwrap();
+    let comptes_demandes = [
+        validations::Demande {
+            id: "d-2".into(),
+            operation: Operation::CreerCompte {
+                identifiant: "c.leroy".into(),
+                role: Role::Operateur,
+            },
+            par: "admin.site-2".into(),
+            par_numero: 2,
+            le: T - 600,
+        },
+        validations::Demande {
+            id: "d-3".into(),
+            operation: Operation::RevoquerSite {
+                site: "site-3".into(),
+                motif: "volee".into(),
+            },
+            par: "admin.site-1".into(),
+            par_numero: 1,
+            le: T - 120,
+        },
+    ];
+    let recuperer = [("jeton".to_owned(), "c.leroy".to_owned())];
+    let vue_comptes = |remise| VueComptes {
+        base: &base_comptes,
+        demandes: &comptes_demandes,
+        demandes_quarantaine: 1,
+        ca_presente: true,
+        message: None,
+        remise,
+        a_recuperer: &recuperer,
+    };
+    // Passages : tous les verdicts, un rapport en plusieurs parties.
+    let verdicts = [
+        Verdict::Sain,
+        Verdict::Menace,
+        Verdict::Refuse,
+        Verdict::Erreur,
+    ];
+    let passages: Vec<Resume> = (0..12usize)
+        .map(|i| Resume {
+            borne: lignes[i % 5].uuid.clone(),
+            id: format!("{:08x}-6a43-4c8e-9a51-2f7d0f3c9e11", 0x1c6f_4b0e + i * 977),
+            partie: 1,
+            parties: if i == 3 { 12 } else { 1 },
+            verdict: verdicts[if i < 4 { i } else { 0 }],
+            support: "c41d9e0a7b3f5286".repeat(4),
+            horodatage: T - 700 * i as u64,
+            recu_le: T - 690 * i as u64,
+            fichiers: 1 + 4211 * i as u64,
+            menaces: u64::from(i == 1),
+            refuses: u64::from(i == 2) * 3,
+        })
+        .collect();
+    let passage = Stocke {
+        recu_le: T - 690,
+        rapport: RapportPassage {
+            version: 1,
+            id: passages[1].id.clone(),
+            horodatage: T - 700,
+            verdict: Verdict::Menace,
+            support: passages[1].support.clone(),
+            partie: 1,
+            parties: 1,
+            fichiers: verdicts
+                .iter()
+                .enumerate()
+                .map(|(i, v)| FichierPassage {
+                    taille: 68 + 7_340_032_123 * i as u64,
+                    sha256: "9a1b7d02c4e85f31".repeat(4),
+                    verdict: *v,
+                })
+                .collect(),
+        },
+    };
+    // Conservation et export Syslog.
+    let reglage = ReglageJournal {
+        version: 1,
+        jours: 365,
+        precedent: None,
+        effective_le: T - 20 * 86400,
+        regle_le: T - 27 * 86400,
+        par: "web:admin.site-1+admin.site-2".into(),
+    };
+    let config_syslog = ConfigSyslog {
+        mode: Mode::Tls,
+        adresse: "10.0.3.100".parse().unwrap(),
+        port: 6514,
+        nom: Some("collecteur.exemple.fr".into()),
+        ac: Some("5d".repeat(32)),
+        certificat_client: Some("7e".repeat(32)),
+    };
+    let actif: Actif = serde_json::from_value(serde_json::json!({
+        "version": 1, "config": config_syslog, "regle_le": T - 9 * 86400,
+        "par": "web:admin.site-1+admin.site-2"
+    }))
+    .unwrap();
+    let etat_syslog: EtatSyslog = serde_json::from_value(serde_json::json!({
+        "etat": "injoignable", "cible": "tls:10.0.3.100:6514", "depuis": T - 7200, "curseur": 18_204,
+        "dernier": 18_377, "en_attente": 173, "debordement": false, "pertes": 0,
+        "remis_le": T - 7200, "maj_le": T - 20,
+        "derniere_erreur": "connexion à 10.0.3.100:6514 : Connection refused (os error 111)"
+    }))
+    .unwrap();
+    let resumes = BTreeMap::from([
+        (
+            "5d".repeat(32),
+            "CN=AC interne du collecteur, O=Exemple, expire le 2030-01-01".to_owned(),
+        ),
+        (
+            "7e".repeat(32),
+            "CN=barbacane-syslog, expire le 2028-01-01".to_owned(),
+        ),
+    ]);
+    let csr = format!(
+        "-----BEGIN CERTIFICATE REQUEST-----\n{}-----END CERTIFICATE REQUEST-----\n",
+        format!("{}\n", "MIIBHTCBpAIBADAlMSMwIQYDVQQDDBpi".repeat(2)).repeat(6)
+    );
+    let demandes_journal = [validations::Demande {
+        id: "d-4".into(),
+        operation: Operation::ConfigurerSyslog {
+            config: Some(config_syslog.clone()),
+        },
+        par: "admin.site-2".into(),
+        par_numero: 2,
+        le: T - 300,
+    }];
+    let iso = [
+        (
+            "generique",
+            "Borne connectée — générique (enrôlement par jeton saisi)",
+            true,
+            Some("3ee0fcec9a1b7d02".repeat(4)),
+        ),
+        ("hors-ligne", "Borne autonome — sans serveur", false, None),
+    ];
+    let element = |i: u64| Element {
+        id: format!("{:032x}", 0x3f9c_2a7e_51b0_4d8e_u64.wrapping_mul(i + 7)),
+        borne: lignes[1].uuid.clone(),
+        recu_le: T - 86400 * i,
+        expire_le: T + 86400 * (30 - i),
+        sha256: "ab".repeat(32),
+        taille: 48_234_112 * (i + 1),
+        cle_enveloppee: String::new(),
+    };
+    let elements = [element(0), element(1)];
+    let quarantaine_active = Statut {
+        active: true,
+        raison: None,
+        demandes: vec![quarantaine::Demande {
+            id: "q-1".into(),
+            action: Action::Export {
+                element: elements[0].id.clone(),
+            },
+            par: "web:admin.site-2".into(),
+            le: T - 300,
+        }],
+    };
+    let quarantaine_inactive = Statut {
+        active: false,
+        raison: Some("Désactivée par défaut.".into()),
+        demandes: vec![],
+    };
     let pages_rendues = [
+        ("comptes", pages_comptes::comptes(&ctx, &vue_comptes(None))),
+        (
+            "comptes-seul",
+            pages_comptes::comptes(
+                &ctx_seul,
+                &vue_comptes(Some(Remise {
+                    identifiant: "c.leroy",
+                    mdp_provisoire: Some("K7QF2M9XWA4R6TB3NC5P"),
+                    p12: Some(("DYHJEU43218K7QF2M9XW", "jeton")),
+                })),
+            ),
+        ),
+        (
+            "mot-de-passe",
+            pages_comptes::mot_de_passe(&ctx, true, None),
+        ),
+        (
+            "pin-borne",
+            pages_comptes::pin_borne(&ctx, Some(T - 5 * 86400), true, None),
+        ),
+        ("passages", pages_passages::liste(&ctx, &passages, &noms)),
+        (
+            "passage",
+            pages_passages::detail(&ctx, &passages[1].borne, &passage, &noms),
+        ),
+        (
+            "journal",
+            journal::page(
+                &ctx,
+                &journal::Vue {
+                    reglage: Some(&reglage),
+                    profil: Profil::Dr,
+                    passages: 1204,
+                    segments: 41,
+                    plus_ancien: Some(T - 41 * 86400),
+                    actif: Some(&actif),
+                    etat: Some(&etat_syslog),
+                    demandes: &demandes_journal,
+                    csr: Some(&csr),
+                    certificat_client: config_syslog.certificat_client.as_deref(),
+                    resumes: &resumes,
+                    message: None,
+                },
+            ),
+        ),
+        (
+            "iso-bornes",
+            iso_bornes::page(
+                &ctx,
+                &iso,
+                &[iso_bornes::Personnalisee {
+                    id: "0".repeat(32),
+                    site: "site-2".into(),
+                    expire_le: T + 3000,
+                }],
+                None,
+            ),
+        ),
+        (
+            "quarantaine",
+            page_quarantaine::page(&ctx, &quarantaine_active, &elements, None),
+        ),
+        (
+            "quarantaine-inactive",
+            page_quarantaine::page(&ctx, &quarantaine_inactive, &[], None),
+        ),
+        ("erreur", pages::erreur(403, "Rôle non autorisé.")),
+        (
+            "resultat",
+            pages::resultat(
+                &ctx,
+                pages::Rubrique::Enrolement,
+                "Borne enrôlée",
+                true,
+                "Borne b-s2-03 enrôlée sur le site site-2.",
+                "/tableau",
+            ),
+        ),
         ("serveur", serveur::page_serveur(&ctx, &vue(&[]))),
         (
             "serveur-seul",
@@ -491,6 +773,11 @@ fn main() {
                     message: None,
                 },
             ),
+        ),
+        ("tableau-vide", pages::tableau(&ctx, &[], 0, &[], &[])),
+        (
+            "maj-vide",
+            pages::maj(&ctx, &EtatMaj::default(), &BTreeMap::new(), None),
         ),
         ("connexion", pages::connexion("exemple", None)),
         ("tableau", pages::tableau(&ctx, &lignes, 1, &[], &[])),
@@ -532,7 +819,7 @@ fn main() {
                 )),
             ),
         ),
-        ("audit", pages::audit(&ctx, &journal, 1, 1)),
+        ("audit", pages::audit(&ctx, &evenements_journal, 1, 1)),
         ("verification", pages::verification(&ctx, Ok(bilan))),
         (
             "utilisateurs",

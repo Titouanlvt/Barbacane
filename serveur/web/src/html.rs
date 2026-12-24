@@ -4,6 +4,8 @@
 //! littéraux (`&'static str`) écrits dans le code : une donnée venue d'une borne, d'un fichier
 //! ou d'une requête ne peut pas y entrer sans une conversion volontaire et visible.
 
+use barbacane_passerelle::outils::date_utc;
+
 /// Échappe un texte pour un contenu d'élément ou une valeur d'attribut entre guillemets.
 pub fn echapper(s: &str) -> String {
     let mut o = String::with_capacity(s.len());
@@ -63,6 +65,17 @@ impl Html {
         self.t(&n.to_string())
     }
 
+    /// Date et heure : le retour à la ligne ne tombe qu'entre les deux.
+    pub fn date(&mut self, t: u64) -> &mut Html {
+        let d = date_utc(t);
+        let (jour, heure) = d.split_once(' ').unwrap_or((&d, ""));
+        self.b("<span class=\"b-net\">")
+            .t(jour)
+            .b("</span> <span class=\"b-net\">")
+            .t(heure)
+            .b("</span>")
+    }
+
     /// Paramètre d'URL (encodé puis échappé).
     pub fn u(&mut self, composant: &str) -> &mut Html {
         self.t(&url(composant))
@@ -100,6 +113,16 @@ mod tests {
         assert_eq!(
             h.fin(),
             "<p title=\"&quot; onmouseover=&quot;x\">&lt;b&gt;</p>"
+        );
+    }
+
+    #[test]
+    fn date_en_deux_blocs() {
+        let mut h = Html::new();
+        h.date(0);
+        assert_eq!(
+            h.fin(),
+            "<span class=\"b-net\">1970-01-01</span> <span class=\"b-net\">00:00:00 UTC</span>"
         );
     }
 

@@ -141,7 +141,10 @@ const NAV: &[(Rubrique, &str, &str, &str)] = &[
 pub(crate) fn tete(h: &mut Html, titre: &str) {
     h.b("<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>")
         .t(titre)
-        .b(" — Console Barbacane</title><link rel=\"stylesheet\" href=\"/statique/barbacane.css\"><link rel=\"icon\" href=\"/statique/symbole.svg\" type=\"image/svg+xml\"></head>");
+        .b(" — Console Barbacane</title><link rel=\"stylesheet\" href=\"/statique/barbacane.css?v=")
+        // Feuille gardée un jour par le navigateur : nouvelle adresse à chaque version.
+        .b(env!("CARGO_PKG_VERSION"))
+        .b("\"><link rel=\"icon\" href=\"/statique/symbole.svg\" type=\"image/svg+xml\"></head>");
 }
 
 /// Champ caché du jeton anti-CSRF (toujours le premier champ du formulaire).
@@ -442,9 +445,10 @@ pub fn tableau(
             .b("</td><td>");
         match l.derniere_vue {
             Some(v) => {
-                c.t(&depuis(ctx.maintenant, v))
-                    .b("<br><span class=\"b-douce\">")
-                    .t(&date_utc(v))
+                c.b("<span class=\"b-net\">")
+                    .t(&depuis(ctx.maintenant, v))
+                    .b("</span><br><span class=\"b-douce\">")
+                    .date(v)
                     .b("</span>");
             }
             None => {
@@ -472,7 +476,7 @@ pub fn tableau(
         } else {
             c.b("révoqué");
         }
-        c.b("</td><td>");
+        c.b("</td><td class=\"b-alertes\">");
         if l.alertes.is_empty() {
             c.b("<span class=\"b-douce\">aucune</span>");
         }
@@ -495,7 +499,7 @@ pub fn tableau(
         c.b("</tr>");
     }
     c.b("</tbody></table></div><p class=\"b-aide\">Heure du serveur : ")
-        .t(&date_utc(ctx.maintenant))
+        .date(ctx.maintenant)
         .b(". Chaque consultation est inscrite au Journal.</p>");
     coque(
         ctx,
@@ -576,14 +580,14 @@ pub fn enrolement(
     for d in demandes {
         c.b("<tr><td class=\"b-mono\">")
             .t(d.id.get(..12).unwrap_or(&d.id))
-            .b("</td><td>")
+            .b("</td><td class=\"b-net\">")
             .t(&d.site)
             .b("</td><td>")
             .t(&depuis(ctx.maintenant, d.deposee_le))
             .b("</td><td class=\"b-mono\">")
             .t(&d.version_logiciel)
             .b("</td><td>")
-            .t(&date_utc(d.expire_le))
+            .date(d.expire_le)
             .b("</td>");
         if ctx.admin() {
             c.b("<td><a class=\"b-btn b-btn--petit\" href=\"/enrolement/demande?id=")
@@ -619,11 +623,11 @@ pub fn demande(
         .b("</dd><dt>Site</dt><dd>")
         .t(&d.site)
         .b("</dd><dt>Déposée</dt><dd>")
-        .t(&date_utc(d.deposee_le))
+        .date(d.deposee_le)
         .b("</dd><dt>Logiciel</dt><dd class=\"b-mono\">")
         .t(&d.version_logiciel)
         .b("</dd><dt>Expire</dt><dd>")
-        .t(&date_utc(d.expire_le))
+        .date(d.expire_le)
         .b("</dd></dl></div><div class=\"b-carte\"><h2>Valider</h2><form class=\"b-formulaire\" method=\"post\" action=\"/enrolement/valider\" autocomplete=\"off\">");
     csrf(&mut c, ctx.csrf);
     c.b("<input type=\"hidden\" name=\"id\" value=\"")
@@ -818,7 +822,7 @@ pub fn maj(
             .b("</td><td class=\"b-mono b-coupe\">")
             .t(&grouper(&p.sha256))
             .b("</td><td>")
-            .t(&date_utc(p.depose_le))
+            .date(p.depose_le)
             .b("</td><td>");
         let diffusable = e.plancher.is_some_and(|pl| p.version_maj >= pl)
             && e.diffusee.is_none_or(|d| p.version_maj > d);
@@ -841,13 +845,13 @@ pub fn maj(
     }
     for (uuid, s) in &e.bornes {
         let (classe, mot) = libelle_maj(s.etat);
-        c.b("<tr><td class=\"b-mono\">")
+        c.b("<tr><td class=\"b-mono b-net\">")
             .t(noms.get(uuid).map(String::as_str).unwrap_or(uuid))
             .b("</td><td class=\"num b-mono\">")
             .n(s.version_maj)
             .b("</td><td>");
         etat(&mut c, classe, mot);
-        c.b("</td><td>").t(&date_utc(s.le)).b("</td></tr>");
+        c.b("</td><td>").date(s.le).b("</td></tr>");
     }
     c.b("</tbody></table></div>");
     if ctx.admin() {
@@ -971,8 +975,8 @@ pub fn audit(
                 c.b("<tr><td class=\"num b-mono\">")
                     .n(e.n)
                     .b("</td><td>")
-                    .t(&date_utc(e.le))
-                    .b("</td><td class=\"b-mono\">")
+                    .date(e.le)
+                    .b("</td><td class=\"b-mono b-net\">")
                     .t(&e.acteur)
                     .b("</td><td>")
                     .b(libelle_evenement(&cle))
@@ -1024,12 +1028,16 @@ pub fn verification(ctx: &Contexte, resultat: Result<Bilan, String>) -> String {
                 &mut c,
                 "b-avis--sain",
                 &format!(
-                    "Chaîne intègre : {} enregistrements (n° {} à {}) dans {}, {} points de contrôle signés valides.",
+                    "Chaîne intègre : {} enregistrements (n° {} à {}) dans {}, {}.",
                     b.enregistrements,
                     b.premier,
                     b.dernier,
                     nombre(b.segments, "fichier", "fichiers"),
-                    b.points.len()
+                    nombre(
+                        b.points.len() as u64,
+                        "point de contrôle signé valide",
+                        "points de contrôle signés valides"
+                    )
                 ),
             );
             if b.purges > 0 {
@@ -1063,7 +1071,7 @@ pub fn verification(ctx: &Contexte, resultat: Result<Bilan, String>) -> String {
                 c.b("<dt>Dernier point de contrôle</dt><dd>n° ")
                     .n(p.n)
                     .b(", ")
-                    .t(&date_utc(p.le))
+                    .date(p.le)
                     .b("</dd>");
             }
             c.b("</dl></div>");
@@ -1132,6 +1140,8 @@ mod tests {
         assert!(p.contains("value=\"j&quot;x\""));
         assert!(!p.contains("style="), "attribut style interdit par la CSP");
         assert!(p.contains("il y a 30 s"));
+        let feuille = concat!("/statique/barbacane.css?v=", env!("CARGO_PKG_VERSION"));
+        assert!(p.contains(feuille), "feuille relue après une mise à jour");
     }
 
     #[test]
