@@ -146,6 +146,12 @@ code 0 executer iso.creer --type serveur --hache-admin "$W/hache" --configuratio
 grep -F build-iso-serveur "$W/options" | tail -1 | grep -q -- "--configuration $W/serveur.toml"
 echo 'x = ' > "$W/faux.toml"; code 2 executer iso.creer --type serveur --configuration "$W/faux.toml"
 code 2 executer iso.creer --type autonome --configuration "$W/serveur.toml"
+code 0 executer configuration.verifier --fichier "$W/serveur.toml"
+printf 'format = 1\nresponsable = "Essai"\nprofil = "dr"\ninconnu = 1\n' > "$W/faux.toml"
+code 2 executer configuration.verifier --fichier "$W/faux.toml" --json; json '"inconnu : réglage inconnu" in r["erreur"]'
+printf 'format = 1\nresponsable = "Essai"\nprofil = "dr"\nconservation.jours = 200\n[sauvegarde]\nfrequence = "jour"\nheure = "25:00"\ngarder = 999\n[sites.Atelier]\nmode = "x"\n' > "$W/faux.toml"
+code 2 executer iso.creer --type serveur --configuration "$W/faux.toml" --json
+json 'all(m in r["erreur"] for m in ("365 au moins", "frequence", "heure", "garder", "site « Atelier »", "mode"))'
 echo "- commandes : mise à jour du serveur, avec sa propre clé"
 code 3 executer maj-serveur.preparer
 echo "PHRASE-SERVEUR-1" > "$W/phrase2"; ENTREE="$W/phrase2" code 0 executer cle.creer --pour serveur

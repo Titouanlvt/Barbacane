@@ -616,7 +616,7 @@ La commande `iso.creer --type serveur` (§3.6) fait la même chose. Les scripts 
 
 **Fichier de configuration (facultatif, v2.10.0)** : sites, clés USB, durée des journaux, sauvegardes et préréglage peuvent
 être préparés d'avance dans un fichier texte, **sans aucun secret**. `systeme/barbacane executer configuration.exemple` en donne un
-modèle commenté ; `--configuration FICHIER` le contrôle et le place dans l'ISO du serveur. Le serveur ne l'applique
+modèle commenté, `configuration.verifier --fichier FICHIER` le contrôle, et `--configuration FICHIER` le place dans l'ISO du serveur. Le serveur ne l'applique
 pas tout seul : il le propose au premier démarrage (§10.4). Détail : `docs/suite/commandes.md` §2.2.
 
 **1. ISO des bornes.** L'ISO en ligne connaît l'adresse du serveur et ses deux ports ; ils sont
@@ -757,6 +757,8 @@ Puis, sur le poste de préparation, copier le certificat **public** de l'autorit
 ```sh
 cp /media/transfert/signes/ca-serveur.pem ~/cles-barbacane/
 ```
+
+(ou dans `DOSSIER/cles-barbacane/` si les commandes sont lancées avec `--dossier DOSSIER`).
 
 **Étape B — après l'installation du serveur**
 

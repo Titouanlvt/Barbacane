@@ -251,12 +251,7 @@ def iso_creer(o):
                 raise incorrect("--hache-admin : fichier contenant l'empreinte du mot de passe, faite par « openssl passwd -6 »")
             env["BARBACANE_HACHE_ADMIN"] = str(f)
         if o["configuration"]:
-            f = Path(o["configuration"]).resolve()
-            try:
-                tomllib.loads(f.read_text())
-            except (OSError, ValueError) as e:
-                raise incorrect(f"--configuration : {e}. Un modèle : configuration.exemple") from e
-            env["BARBACANE_CONFIGURATION"] = str(f)
+            env["BARBACANE_CONFIGURATION"] = str(configuration_valide(o["configuration"]))
     else:
         if genre == "connectee" and not REGLAGES.exists():
             raise refus(f"serveur inconnu : créer d'abord un serveur (--type serveur), ou recopier {REGLAGES} du poste qui l'a créé")
@@ -269,7 +264,7 @@ def iso_creer(o):
     if reglages and not autorite_valide(reglages["CA"]):
         manques.append(f"il manque le certificat de l'autorité ({reglages['CA']}). {AUTORITE}")
     if manques:
-        raise refus("\n".join([*manques, *(["Les options données sont correctes."] if reglages else []), f"Étapes dans l'ordre : barbacane executer etapes --type {'autonome' if genre == 'autonome' else 'serveur'}"]))
+        raise refus("\n".join([*manques, *(["Les options données, fichier de réglages compris, sont correctes."] if reglages else []), f"Étapes dans l'ordre : barbacane executer etapes --type {'autonome' if genre == 'autonome' else 'serveur'}"]))
 
     def avant():
         if not PUB.exists():
@@ -294,10 +289,10 @@ def etapes(o):
     liste, b, personne, commande = [], "barbacane executer ", "personne", "commande"
     e("Créer la clé de signature des bornes (phrase de passe à garder)", personne, b + "cle.creer", PUB.exists())
     if o["type"] == "serveur":
-        e("Créer la clé de signature du serveur", personne, b + "cle.creer --pour serveur", (CLES / "maj-serveur.pub").exists())
+        e("Créer la clé de signature du serveur ; mise dans l'ISO si elle existe, sinon à poser plus tard", personne, b + "cle.creer --pour serveur", (CLES / "maj-serveur.pub").exists())
         e("Créer l'autorité sur un poste sans réseau, à deux personnes, puis copier transfert/signes/ca-serveur.pem dans " + str(CLES), personne,
           "ceremonie-racine.sh initialiser (manuel, §10.5, étape A)", autorite_valide(CLES / "ca-serveur.pem"))
-        e("Écrire les réglages du serveur (facultatif)", commande, b + "configuration.exemple")
+        e("Écrire les réglages du serveur (facultatif)", commande, b + "configuration.exemple, puis configuration.verifier --fichier FICHIER")
         e("Créer les ISO du serveur et de ses bornes ; donner les vraies cartes réseau du serveur", commande,
           b + "iso.creer --type serveur --carte-bornes CARTE --carte-admin CARTE [--configuration FICHIER] --attendre", (ISOS / "barbacane-serveur.iso").exists())
         e("Lire le mot de passe initial du serveur, montré une seule fois (inutile avec --hache-admin)", personne, "barbacane (menu)")
@@ -315,7 +310,7 @@ def etapes(o):
         e("Choisir le PIN administrateur, tout de suite", personne, "écran de la borne (manuel, §5)")
         e("Enrôler les clés de sortie", personne, "écran de la borne (manuel, §6)")
         e("Chaque semaine : mettre à jour l'antivirus", personne, b + "maj-borne.preparer, puis maj-borne.copier --cle CHEMIN (manuel, §8)")
-    return {"etapes": liste}
+    return {"cles": str(CLES), "isos": str(ISOS), "etapes": liste}
 
 
 def iso_etat(o): return attendre() if o["attendre"] else etat_travail()
@@ -332,7 +327,7 @@ def iso_arreter(o):
 
 
 def iso_lister(_):
-    return {"isos": [{"nom": f.name, "octets": f.stat().st_size, "date": time.strftime("%d/%m/%Y %H:%M", time.localtime(f.stat().st_mtime))}
+    return {"dossier": str(ISOS), "isos": [{"nom": f.name, "octets": f.stat().st_size, "date": time.strftime("%d/%m/%Y %H:%M", time.localtime(f.stat().st_mtime))}
                      for f in sorted(ISOS.glob("*.iso"))]}
 
 
@@ -552,6 +547,68 @@ def maj_serveur_copier(o):
     return copier_fichiers(o, [f, Path(f"{f}.minisig")])
 
 
+JOURS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
+
+
+def configuration_valide(chemin):
+    """Mêmes règles que le serveur (serveur/commande/src/configuration.rs, qui reste seul juge) : une faute se voit avant l'ISO."""
+    f = Path(chemin).resolve()
+    texte_, un_de = lambda v: isinstance(v, str), lambda *c: (lambda v: v in c)
+    entier = lambda bas, haut: (lambda v: type(v) is int and bas <= v <= haut)
+    motif = lambda m: (lambda v: texte_(v) and re.fullmatch(m, v.strip()) is not None)
+    ip = lambda v: v == "aucune" or motif(IP)(v) and all(int(x) < 256 for x in v.split("."))
+    nom_site = motif(r"[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?")
+    regles = {  # nom : (contrôle, ce qui est attendu, obligatoire)
+        "": {"format": (un_de(1), "1", True), "responsable": (lambda v: texte_(v) and 3 <= len(v.strip()) <= 100, "3 à 100 caractères", True),
+             "profil": (un_de("standard", "nis2", "dr"), "standard, nis2 ou dr", False), "source_heure": (ip, "adresse IPv4 ou « aucune »", False),
+             "conservation": (lambda v: isinstance(v, dict), "bloc [conservation]", False), "sauvegarde": (lambda v: isinstance(v, dict), "bloc [sauvegarde]", False),
+             "sites": (lambda v: isinstance(v, dict) and all(isinstance(x, dict) for x in v.values()), "blocs [sites.NOM]", False),
+             "cles_usb": (lambda v: isinstance(v, list) and all(isinstance(x, dict) for x in v), "blocs [[cles_usb]]", False)},
+        "conservation": {"jours": (entier(180, 730), "de 180 à 730", True)},
+        "sauvegarde": {"frequence": (un_de("quotidien", *JOURS), "quotidien ou un jour, lundi à dimanche", True),
+                       "heure": (motif(r"([01]\d|2[0-3]):[0-5]\d"), "HH:MM", True), "garder": (entier(2, 365), "de 2 à 365", False)},
+        "site": {"mode": (un_de("aucun", "identification", "authentification"), "aucun, identification ou authentification", False),
+                 "entree": (un_de("autorisee", "interdite"), "autorisee ou interdite", False)},
+        "cles_usb": {"fabricant": (motif(r"(0[xX])?[0-9a-fA-F]{4}"), "4 chiffres hexadécimaux", True), "serie": (texte_, "numéro de série", True),
+                     "libelle": (texte_, "texte", True), "site": (nom_site, "nom d'un site", False),
+                     "usages": (un_de("entree", "sortie", "entree+sortie"), "entree, sortie ou entree+sortie", True)}}
+    fautes = []
+
+    def bloc(valeurs, genre, ou):
+        for nom in sorted(valeurs.keys() - regles[genre].keys()):
+            fautes.append(f"{ou}{nom} : réglage inconnu")
+        for nom, (bon, attendu, obligatoire) in regles[genre].items():
+            if nom not in valeurs:
+                if obligatoire:
+                    fautes.append(f"{ou}{nom} : obligatoire ({attendu})")
+            elif not bon(valeurs[nom]):
+                fautes.append(f"{ou}{nom} : {attendu}")
+    try:
+        c = tomllib.loads(f.read_text())
+    except (OSError, ValueError) as e:
+        raise incorrect(f"--configuration : {e}. Un modèle : configuration.exemple") from e
+    bloc(c, "", "")
+    if not fautes:
+        for genre in ("conservation", "sauvegarde"):
+            if genre in c:
+                bloc(c[genre], genre, genre + ", ")
+        if c.get("profil") == "dr" and type(j := c.get("conservation", {}).get("jours")) is int and j < 365:
+            fautes.append("conservation, jours : 365 au moins avec le profil dr")
+        for nom, site in c.get("sites", {}).items():
+            if not nom_site(nom):
+                fautes.append(f"site « {nom} » : 1 à 32 caractères parmi a-z, 0-9 et « - » (pas de majuscule, pas de « - » au début ni à la fin)")
+            bloc(site, "site", f"site {nom}, ")
+        for i, cle in enumerate(c.get("cles_usb", []), 1):
+            bloc(cle, "cles_usb", f"clé USB {i}, ")
+    if fautes:
+        raise incorrect(f"{f} :\n" + "\n".join("- " + x for x in fautes) + "\nUn modèle : configuration.exemple")
+    return f
+
+
+def configuration_verifier(o):
+    return {"etat": "valide", "fichier": str(configuration_valide(o["fichier"])), "suite": "iso.creer --type serveur --configuration ; le serveur le relira avant de l'appliquer"}
+
+
 def configuration_exemple(_):
     return {"fichier": (DEPOT / "serveur/commande/configuration-exemple.toml").read_text()}
 
@@ -631,6 +688,8 @@ ACTIONS = {
                            [CLE, Option("fichier", "fichier .bms ; par défaut le dernier préparé", "FICHIER")], "maj-serveur.copier --cle /dev/sdb", "mettre jour apporter paquet", ""),
     "configuration.exemple": (configuration_exemple, "Afficher un fichier de réglages du serveur commenté, pour iso.creer --configuration", [],
                               "configuration.exemple", "toml modèle régler préréglage", "lecture"),
+    "configuration.verifier": (configuration_verifier, "Contrôler un fichier de réglages du serveur avant de le mettre dans l'ISO",
+                               [Option("fichier", "fichier TOML", "FICHIER", True)], "configuration.verifier --fichier serveur.toml", "toml valider réglages contrôle", "lecture"),
     "kit.creer": (kit_creer, "Réunir tout ce qu'il faut pour créer les ISO sur un poste sans Internet", [ATTENDRE, REMPLACER], "kit.creer --attendre", "hors ligne déconnecté préparer réseau", ""),
     "kit.copier": (kit_copier, "Copier le kit sans Internet sur une clé USB, sans l'effacer", [CLE], "kit.copier --cle /dev/sdb", "hors ligne déconnecté réseau", ""),
 }

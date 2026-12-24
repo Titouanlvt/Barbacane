@@ -7,6 +7,7 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use barbacane_audit::conservation::{JOURS_MAX, JOURS_MIN, Profil};
 use barbacane_passerelle::outils::{ecrire_atomique, maintenant};
+use barbacane_passerelle::registre::{SITE_INVALIDE, site_valide};
 use barbacane_passerelle::sauvegarde::{GARDER_DEFAUT, Plan};
 use barbacane_protocole::utilisateurs::{normaliser_fabricant, normaliser_serie};
 use serde::Deserialize;
@@ -125,6 +126,9 @@ pub fn analyser(texte: &str) -> Result<Configuration> {
         s.plan().map_err(|e| incorrect(e.to_string()))?;
     }
     for (nom, s) in &c.sites {
+        if !site_valide(nom) {
+            return Err(incorrect(format!("« {nom} » : {SITE_INVALIDE}")));
+        }
         let quoi = format!("site {nom}, mode");
         dans(
             &s.mode,
@@ -449,6 +453,14 @@ mod tests {
         e.console = true;
         let r = comparer(&c, &e).unwrap();
         assert!(r.changements.is_empty() && r.refuses.is_empty());
+    }
+
+    #[test]
+    fn nom_de_site_refuse_des_la_relecture() {
+        let texte = |nom| format!("format=1\nresponsable='Service X'\n[sites.{nom}]\n");
+        assert!(analyser(&texte("atelier")).is_ok());
+        let e = analyser(&texte("Atelier")).unwrap_err().to_string();
+        assert!(e.contains("Atelier") && e.contains("a-z"), "{e}");
     }
 
     #[test]
