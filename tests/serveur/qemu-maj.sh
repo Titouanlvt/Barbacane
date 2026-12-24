@@ -9,7 +9,7 @@
 # Variables : MAJ_ISO (ISO APRES de banc, mêmes réglages), W, PKI, MDP_WEB, MDP_ADMIN,
 #   AVANT (version du serveur installé) et APRES (version de MAJ_ISO).
 # preparer_maj est appelé avant le démarrage de la VM (disque « maj.img »).
-AVANT=${AVANT:-2.9.0} APRES=${APRES:-2.10.0}
+AVANT=${AVANT:-2.10.0} APRES=${APRES:-2.10.1}
 ESSAI=${APRES%.*}.$((${APRES##*.} + 1))   # version d'essai, juste après APRES
 
 preparer_maj() {
