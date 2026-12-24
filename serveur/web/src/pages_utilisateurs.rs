@@ -125,7 +125,7 @@ pub fn utilisateurs(ctx: &Contexte, v: &VueUtilisateurs) -> String {
     match &b.dernier_import {
         Some(i) => {
             c.b("<p>Dernière synchronisation : ")
-                .t(&date_utc(i.le))
+                .date(i.le)
                 .b(" (")
                 .t(&depuis(v.maintenant, i.le))
                 .b("), ")
@@ -284,7 +284,7 @@ pub fn sites(ctx: &Contexte, lignes: &[LigneSite], m: Option<(bool, &str)>) -> S
         c.b("<tr><td class=\"b-vide\" colspan=\"5\">Aucun site : enrôlez une borne ou réglez un site ci-dessous.</td></tr>");
     }
     for l in lignes {
-        c.b("<tr><td class=\"b-mono\">")
+        c.b("<tr><td class=\"b-mono b-net\">")
             .t(&l.site)
             .b("</td><td class=\"num\">")
             .n(l.bornes)
@@ -386,7 +386,7 @@ pub fn cles_usb(ctx: &Contexte, b: &BaseUtilisateurs, m: Option<(bool, &str)>) -
         c.b("<tr><td class=\"b-vide\" colspan=\"8\">Aucune clé enrôlée.</td></tr>");
     }
     for k in &b.cles_usb {
-        c.b("<tr><td class=\"b-mono\">")
+        c.b("<tr><td class=\"b-mono b-net\">")
             .t(&k.id)
             .b("</td><td>")
             .t(&k.libelle)
@@ -394,7 +394,7 @@ pub fn cles_usb(ctx: &Contexte, b: &BaseUtilisateurs, m: Option<(bool, &str)>) -
             .t(&k.fabricant)
             .b("</td><td class=\"b-mono b-coupe\">")
             .t(&k.serie)
-            .b("</td><td class=\"b-mono\">")
+            .b("</td><td class=\"b-mono b-net\">")
             .t(k.site.as_deref().unwrap_or("tous"))
             .b("</td><td>");
         if k.entree {
@@ -404,7 +404,7 @@ pub fn cles_usb(ctx: &Contexte, b: &BaseUtilisateurs, m: Option<(bool, &str)>) -
             c.b(" ");
             etat(&mut c, "sain", "sortie");
         }
-        c.b("</td><td>").t(&date_utc(k.enrolee_le)).b("</td>");
+        c.b("</td><td>").date(k.enrolee_le).b("</td>");
         if ctx.admin() {
             c.b("<td>");
             bouton_action(

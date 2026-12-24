@@ -254,10 +254,10 @@ pub fn page(
         c.b("<tr><td class=\"b-vide\" colspan=\"3\">Aucune.</td></tr>");
     }
     for p in personnalisees {
-        c.b("<tr><td>")
+        c.b("<tr><td class=\"b-net\">")
             .t(&p.site)
             .b("</td><td>")
-            .t(&date_utc(p.expire_le))
+            .date(p.expire_le)
             .b("</td><td>");
         bouton(&mut c, ctx, &p.id, "Télécharger (une fois)");
         c.b("</td></tr>");
