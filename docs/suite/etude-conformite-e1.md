@@ -33,7 +33,7 @@ Conventions :
 | R12 | CNIL, méthode et outil PIA ; guide de la sécurité des données personnelles | — | recommandé |
 | R13 | II n° 901/SGDSN/ANSSI du 28/01/2015 (protection des SI sensibles, Diffusion Restreinte) | 28/01/2015 | obligatoire dans son champ (administrations et organismes soumis, SI DR) |
 | R14 | IGI n° 1300/SGDSN/PSE/PSD, approuvée par arrêté du 09/08/2021 (JO 11/08/2021), en vigueur au 01/07/2021 ; décret n° 2019-1271 du 02/12/2019 | 09/08/2021 | obligatoire pour les informations classifiées (Secret, Très Secret) |
-| R15 | ANSSI, référentiel PDIS (prestataires de détection des incidents de sécurité) | — | **non pertinent** pour un produit : vise des prestataires ; utile seulement si le futur module SOC/SIEM est exploité par un prestataire qualifié |
+| R15 | ANSSI, référentiel PDIS (prestataires de détection des incidents de sécurité) | — | **non pertinent** pour un produit : vise des prestataires ; le module SOC/SIEM envisagé est abandonné (24/12/2026) |
 
 Sources en ligne consultées le 22/11/2026 : [R2](https://cyber.gouv.fr/sites/default/files/2020/08/anssi-profil_de_fonctionnalites_et_de_securite-sas_et_station_blanche_reseaux_non_classifies-v1.0.pdf),
 [R3](https://cyber.gouv.fr/sites/default/files/2021/09/anssi-guide-recommandations_architectures_systemes_information_sensibles_ou_diffusion_restreinte-v1.2.pdf),
@@ -187,4 +187,4 @@ relèvent du périmètre du SI DR qui les héberge (D1).
    rendent l'homologation DR plus difficile ?
 8. Acceptez-vous l'ajout d'une version ou d'une étape **E1-bis** (grilles BP-028/PA-022/R2 détaillées,
    registre, MCS) avant 2.4 ?
-9. Quel schéma d'événements pour le futur SOC : **ECS** ou **OCSF** (à trancher avant 2.3) ?
+9. ~~Quel schéma d'événements pour le futur SOC : ECS ou OCSF ?~~ Sans objet : module SOC/SIEM abandonné (24/12/2026).

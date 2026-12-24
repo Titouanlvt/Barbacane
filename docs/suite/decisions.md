@@ -353,3 +353,6 @@ Quatre modifications proposées par Claude, acceptées par l'utilisateur (« Ajo
 - **Chiffrement du disque des bornes hors ligne**, en 2.12.0 (E2, C4).
 
 2.11.0 (installation modulaire, rôles séparés), 2.14.0 et suivantes inchangées. Les entrées antérieures gardent les anciens numéros.
+
+Le même jour, l'utilisateur retire le **module SOC/SIEM** prévu après la 3.0.0 (« Ne le fait pas »). L'export Syslog du
+journal, déjà livré, est conservé : le serveur continue d'envoyer ses événements au collecteur de l'organisme.

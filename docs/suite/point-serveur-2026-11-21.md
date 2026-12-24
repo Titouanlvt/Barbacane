@@ -142,7 +142,9 @@ Règle (précisée par l'utilisateur) : nom fonctionnel ET sous-titre, dans les 
 
 À appliquer progressivement : libellés de l'interface et du manuel en 2.0.2 (sans renommer les binaires ni les chemins, pour ne rien casser) ; renommage technique éventuel des paquets/services à décider en 2.2.0 (installation modulaire).
 
-## Évolution future vers un SOC / SIEM (21/11)
+## Évolution future vers un SOC / SIEM (21/11) : ABANDONNÉE le 24/12/2026
+
+> Module retiré de la feuille de route par l'utilisateur ([decisions.md](decisions.md)). L'export Syslog livré reste.
 
 Barbacane pourra évoluer vers un SOC/SIEM : tout ce qui est construit doit le préparer, sans l'implémenter maintenant.
 - Événements structurés : format JSON stable et documenté, identifiants d'événements fixes (catégorie.action, ex. `borne.enrolement.valide`), horodatage UTC, identifiant de corrélation par passage / session, source (rôle + machine), gravité.
@@ -174,7 +176,7 @@ Porte de sortie OBLIGATOIRE de chaque version : revue de sécurité (modèle de 
 | 2.11.0 | Fonction | Dépôt vers le SI (relais sur sa propre machine) | 2.7.0, 2.8.0 |
 | 2.12.0 | Ergonomie | Listes déroulantes, statistiques, export CSV | 2.8.0 |
 | 3.0.0 | Étude puis produit | Contrôle postes (Agent Poste, Clés Barbacane chiffrées) | 2.3.0, 2.7.0 |
-| après 3.0 | Évolution | Module SOC / SIEM | 2.2.0 |
+| ~~après 3.0~~ | Évolution | ~~Module SOC / SIEM~~ abandonné le 24/12/2026 | — |
 
 ## Noms — version allégée (21/11, remplace la règle « mixte »)
 
