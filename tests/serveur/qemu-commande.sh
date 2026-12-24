@@ -40,8 +40,8 @@ PY
         -addext "keyUsage=critical,keyAgreement" -keyout "$X/destinataire.cle.pem" -out "$X/apport/destinataire.pem" 2>/dev/null
     mkfs.ext4 -q -F -d "$X/apport" "$W/apport.img"
     rm -rf "$X/p" "$X/f"
-    # shellcheck disable=SC2034 # lu par qemu-serveur.sh
-    USB=(-drive "file=$W/sauvegarde.img,if=none,id=sauv,format=raw" -device usb-storage,drive=sauv,serial=SAUV-0001
+    # shellcheck disable=SC2034,SC2054 # lu par qemu-serveur.sh ; virgules de la syntaxe QEMU
+    USB=(-drive "file=$W/sauvegarde.img,if=none,id=sauv,format=raw" -device "usb-storage,drive=sauv,serial=SAUV-0001"
         -drive "file=$W/apport.img,if=none,id=apport,format=raw" -device usb-storage,drive=apport,serial=APPORT-0001)
 }
 # j EXPRESSION : vrai si l'expression Python (r : résultat JSON de la dernière commande) l'est
