@@ -12,6 +12,7 @@ pub struct MockMassStorage {
     fakedev: File,
     pub block_size: u32,
     pub dev_size: u64,
+    pub optical: bool,
     pub pos: u64,
 }
 
@@ -23,6 +24,7 @@ impl MockMassStorage {
             fakedev: file,
             block_size: 512,
             dev_size,
+            optical: false,
             pos: 0,
         })
     }

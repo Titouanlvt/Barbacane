@@ -15,7 +15,8 @@
 //!   (les événements restent dans le journal et partent dès le retour du collecteur) ; un
 //!   événement purgé par la conservation avant d'avoir été remis est signalé (`perte`).
 //! - **Remise confirmée** (TCP et TLS) : un lot est envoyé sur une connexion, puis le serveur
-//!   ferme son côté (`close_notify` TLS puis FIN) et attend la fermeture du collecteur : celui-ci
+//!   ferme son côté (`close_notify` TLS puis FIN) et attend la fermeture du collecteur (en TLS,
+//!   son `close_notify` : un FIN nu ne confirme rien, il n'est pas authentifié) : celui-ci
 //!   ne ferme qu'après avoir lu tout ce qui précède notre FIN, la remise du lot est donc
 //!   confirmée. Sinon le lot est renvoyé, ses messages marqués `reprise="1"` (même `id`) : un
 //!   doublon possible n'est jamais silencieux. En UDP, aucune confirmation n'est possible.
@@ -50,6 +51,7 @@ pub const LOT_MAX: usize = 500;
 pub const PEM_MAX: usize = 8 * 1024;
 const DELAI_CONNEXION: Duration = Duration::from_secs(5);
 const DELAI_FERMETURE: Duration = Duration::from_secs(10);
+const PAUSE_UDP: Duration = Duration::from_millis(1);
 
 /// Transport choisi.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -557,14 +559,19 @@ fn trame(m: &[u8]) -> Vec<u8> {
 }
 
 /// Attend la fermeture du collecteur après la nôtre (preuve que tout ce qui précède notre FIN
-/// a été lu).
+/// a été lu). En TLS, `Ok(0)` n'arrive qu'après son close_notify.
 fn attendre_fermeture(lecteur: &mut impl Read) -> Result<()> {
     let mut tampon = [0u8; 512];
     loop {
         match lecteur.read(&mut tampon) {
             Ok(0) => return Ok(()),
             Ok(_) => continue, // un collecteur n'envoie rien ; ignoré
-            Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(()),
+            // TLS : un FIN nu n'est pas authentifié (n'importe qui sur le chemin peut le forger, un
+            // collecteur qui refuse notre certificat aussi) ; seul close_notify confirme.
+            Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => bail!(
+                "remise non confirmée : connexion coupée sans fermeture TLS (close_notify) ; \
+                 rsyslog : pilote « ossl », pas « gtls »"
+            ),
             Err(e)
                 if matches!(
                     e.kind(),
@@ -593,6 +600,8 @@ pub fn envoyer(
             for (n, m) in messages {
                 s.send_to(m, cible).context("envoi UDP")?;
                 *ecrit = (*ecrit).max(*n);
+                // Sans pause, un lot de rattrapage déborde le tampon de réception du collecteur.
+                std::thread::sleep(PAUSE_UDP);
             }
             Ok(())
         }
@@ -626,7 +635,9 @@ pub fn envoyer(
                     .context("poignée de main TLS avec le collecteur")?;
             }
             for (n, m) in messages {
-                s.write_all(&trame(m)).context("envoi au collecteur")?;
+                s.write_all(&trame(m)).context(
+                    "envoi au collecteur (certificat client absent ou refusé par lui ?)",
+                )?;
                 *ecrit = (*ecrit).max(*n);
             }
             s.flush()?;

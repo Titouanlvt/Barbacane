@@ -128,7 +128,13 @@ fn open_device(_: u32, _: u32) -> Result<(MassStorage, Option<RawFd>)> {
         .read(true)
         .write(false)
         .open(env::var("USBSAS_MOCK_IN_DEV")?)?;
-    Ok((MassStorage::from_opened_file(file)?, None))
+    let mut mass_storage = MassStorage::from_opened_file(file)?;
+    // Barbacane (écart n° 16) : lecteur optique simulé
+    if env::var_os("USBSAS_MOCK_IN_OPTICAL").is_some() {
+        mass_storage.block_size = 2048;
+        mass_storage.optical = true;
+    }
+    Ok((mass_storage, None))
 }
 
 /// Check a read of `count` sectors at sector `offset`. Reads beyond the end of
@@ -210,6 +216,7 @@ impl InitState {
         comm.opendevice(proto::scsi::ResponseOpenDevice {
             block_size: u64::from(usb_mass_storage.block_size),
             dev_size: usb_mass_storage.dev_size,
+            optical: usb_mass_storage.optical,
         })?;
 
         Ok(State::DevOpened(DevOpenedState { usb_mass_storage }))

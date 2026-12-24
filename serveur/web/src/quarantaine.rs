@@ -10,7 +10,6 @@
 use std::collections::BTreeMap;
 
 use anyhow::Result;
-use barbacane_passerelle::outils::date_utc;
 use barbacane_passerelle::quarantaine::{
     AVERTISSEMENT_DR, Action, CONSERVATION_J, Element, Quarantaine, Statut, Validation,
 };
@@ -92,7 +91,7 @@ pub fn page(
             .b("</td><td>")
             .t(&d.par)
             .b("</td><td>")
-            .t(&date_utc(d.le))
+            .date(d.le)
             .b("</td><td>");
         crate::pages_comptes::bouton_valider(
             &mut c,
@@ -114,9 +113,9 @@ pub fn page(
             .b("</td><td class=\"b-mono\">")
             .t(&e.borne)
             .b("</td><td>")
-            .t(&date_utc(e.recu_le))
+            .date(e.recu_le)
             .b("</td><td>")
-            .t(&date_utc(e.expire_le))
+            .date(e.expire_le)
             .b("</td><td>")
             .t(&e.taille.to_string())
             .b("</td><td>");

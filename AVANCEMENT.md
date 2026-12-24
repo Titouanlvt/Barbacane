@@ -1,4 +1,4 @@
-# Avancement — Barbacane (état au 24/12/2026 : v1.0.0 à v2.10.0 publiées)
+# Avancement — Barbacane (état au 25/12/2026 : v1.0.0 à v2.10.1 publiées)
 
 ## Versions publiées
 - **v1.0.0** (19/11/2026) : borne hors ligne — [notes](docs/notes-de-version/v1.0.0.md),
@@ -11,16 +11,14 @@
 - **v2.0.2** (21/11), **v2.0.3** (22/11), **v2.1.0** (22/11), **v2.2.0** (22/11), **v2.3.0** (23/11),
   **v2.4.0** (01/12), **v2.5.0** (08/12, sur 3a1d2bd), **v2.5.1** (08/12, sur 1c76adb),
   **v2.6.0** (22/12), **v2.7.0** (23/12), **v2.8.0** (23/12),
-  **v2.9.0** (23/12), **v2.10.0** (24/12) : détail
+  **v2.9.0** (23/12), **v2.10.0** (24/12), **v2.10.1** (25/12) : détail
   ci-dessous, notes dans [docs/notes-de-version/](docs/notes-de-version/).
 - Vue d'ensemble FAIT/PRÉVU : [docs/suite/README.md](docs/suite/README.md).
 
 ## En cours
 - **Clé de signature de production** : à créer pour l'étape « première borne réelle », avant toute mise en service.
-- **v2.10.1** : lecteur optique USB (Dell DW316) jamais pris pour une clé de sortie ; corrections tirées d'un essai
-  d'installation mené par un petit modèle d'IA avec le manuel et la commande `barbacane` seulement.
 - **v2.11.0** : rôles séparés, modules, certificat sur carte à puce, verrouillage et intégrité écrits et essayés en conteneur
-  ([notes](docs/notes-de-version/v2.11.0.md)). Restent la reprise de la 2.10.1, le numéro de version et la campagne PVE
+  ([notes](docs/notes-de-version/v2.11.0.md)). Reste la campagne PVE
   ([liste](docs/suite/durcissement.md)).
 - **Installateur graphique** (maquette du 23/12) : non validé par l'utilisateur ; la 2.10.0 garde l'installateur Debian,
   sans question, au style de l'Atelier.

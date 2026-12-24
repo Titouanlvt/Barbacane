@@ -142,6 +142,7 @@ fn fake_dev2scsi(mut rp: ComRpScsi, dev: Dev, log: Log) {
         rp.opendevice(proto::scsi::ResponseOpenDevice {
             block_size: dev.block_size,
             dev_size: dev.dev_size,
+            optical: false,
         })
         .unwrap();
         true

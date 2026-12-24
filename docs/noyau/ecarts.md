@@ -118,7 +118,7 @@ Leurs sections ci-dessous sont gardées pour l'historique.
 autre, le nôtre reste nécessaire), 7 (ISO hybride), 9 (Ventoy ; champ `bootable` ajouté aux tests
 amont qui construisent `RequestInitTransfer`), 11 (RewriteImage), 12 (http de bouclage, réécrit en
 v2.5.1 : constructeur `HttpClient::for_url`), 14 (image officielle portée comme fichier ; son test
-gardé à côté du module de tests amont de `usbsas-config`).
+gardé à côté du module de tests amont de `usbsas-config`), 16 (taille des secteurs de la source).
 
 Le code usbsas n'est modifié que par les écarts listés ci-dessous (commits dédiés). Le noyau est dans `noyau/`, le code de la borne dans `borne/`.
 Ajouts hors code : `docs/`, `.github/workflows/ci.yml` et `iso.yml`, les copies `noyau/fscommon`,
@@ -323,3 +323,21 @@ Ajouts hors code : `docs/`, `.github/workflows/ci.yml` et `iso.yml`, les copies 
   branches git de l'amont : le fuzzing n'aurait pas porté sur le code embarqué dans la borne.
 - Correctif : `[patch.crates-io]` vers `../../<crate>`, `Cargo.lock` régénérés. Code des cibles inchangé.
 - Lancement : `tests/fuzz.sh` (`docs/tests.md`). Spécifique à Barbacane.
+
+### 16. Lecteur optique USB reconnu à sa réponse SCSI (`usbsas`, `scsi`, `mass-storage`, `fs2dev`, protocoles)
+- Constat : un CD ou DVD dans un lecteur USB externe (Dell DW316) est lu par usbsas, comme une clé. La
+  borne proposait donc « Blanchir la clé », qui échouait : usbsas n'écrit que sur des secteurs de 512
+  octets, ceux d'un disque optique en font 2048. Rien n'était écrit sur le disque. L'interface USB ne
+  suffit pas à reconnaître ces lecteurs : certains s'annoncent `08:02:50` (optique, déjà exclu des
+  sorties par `usbdev`), d'autres `08:06:50`, comme une clé.
+- Correctif : `usbsas-scsi` garde le type donné par la réponse INQUIRY de l'unité choisie (0x05 : CD/DVD),
+  transmis dans `ResponseOpenDevice` puis, avec la taille des secteurs, dans `ResponsePartitions`.
+  L'interface ne propose plus le blanchiment d'un lecteur optique ni d'un support aux secteurs autres
+  que 512 octets, et `fs2dev` refuse d'ouvrir un lecteur optique en écriture. Requête `DeviceType` :
+  ouvre un périphérique, donne son type, puis termine la session ; la borne l'emploie avant de proposer
+  une clé de sortie, et refuse tout périphérique qui ne répond pas (lecteur vide compris). Le
+  périphérique simulé accepte `USBSAS_MOCK_IN_OPTICAL` (transmise par `usbsas-process`, tests seulement).
+- Tests : `usbsas-scsi` (`optical_drive_from_inquiry`), `usbsas-fs2dev` (`sector_size`), `parcours` (e2e :
+  sortie simulée acceptée, lecteur optique annoncé comme une clé refusé, CD simulé lu, analysé, copié,
+  signalé en lecture seule), `client` (`lecteur_optique_usb_jamais_blanchi`,
+  `lecteur_optique_usb_jamais_cle_de_sortie`). Spécifique à Barbacane.

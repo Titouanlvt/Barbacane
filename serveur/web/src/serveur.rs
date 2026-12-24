@@ -210,7 +210,7 @@ fn carte_maj(c: &mut Html, ctx: &Contexte, v: &Vue) {
             c.b("<p>Dernière mise à jour : ")
                 .t(&r.logiciel)
                 .b(", le ")
-                .t(&date_utc(r.le))
+                .date(r.le)
                 .b(".</p>");
         }
         if let Some(r) = &m.refus {
@@ -230,7 +230,7 @@ fn carte_maj(c: &mut Html, ctx: &Contexte, v: &Vue) {
                 .b("</dd></dl>");
             etat(c, "sain", "Signature vérifiée");
             if ctx.peut(Droit::Administrer) && !m.en_cours {
-                c.b("<p>");
+                c.b("<div>");
                 bouton(
                     c,
                     ctx,
@@ -239,7 +239,7 @@ fn carte_maj(c: &mut Html, ctx: &Contexte, v: &Vue) {
                     "Demander la mise à jour",
                     false,
                 );
-                c.b("</p>");
+                c.b("</div>");
             }
         }
     }
@@ -264,7 +264,7 @@ fn carte_validation(c: &mut Html, ctx: &Contexte) {
         etat(c, "alerte", "Administrateur seul");
         c.b("</p><p>Chaque administrateur confirme lui-même ses demandes en redonnant son mot de passe. Tout reste inscrit au journal.</p>");
         if ctx.peut(Droit::Administrer) {
-            c.b("<p>");
+            c.b("<div>");
             bouton(
                 c,
                 ctx,
@@ -273,16 +273,15 @@ fn carte_validation(c: &mut Html, ctx: &Contexte) {
                 "Rétablir la double validation",
                 false,
             );
-            c.b("</p><p class=\"b-aide\">Effet immédiat. Sans second administrateur, les actions sensibles seront bloquées.</p>");
+            c.b("</div><p class=\"b-aide\">Effet immédiat. Sans second administrateur, les actions sensibles seront bloquées.</p>");
         }
     } else {
         c.b("<p>");
         etat(c, "sain", "Double validation");
         c.b("</p><p>Une action sensible est demandée par un administrateur et validée par un autre.</p>");
         if ctx.peut(Droit::Administrer) {
-            c.b("<p class=\"b-aide\">Vous êtes seul à administrer ce serveur ? Vous pouvez confirmer vous-même vos demandes, avec votre mot de passe. C'est moins sûr : un compte volé suffit alors pour tout changer. S'il existe un autre administrateur, son accord est demandé.</p><p>");
+            c.b("<p class=\"b-aide\">Vous êtes seul à administrer ce serveur ? Vous pouvez confirmer vous-même vos demandes, avec votre mot de passe. C'est moins sûr : un compte volé suffit alors pour tout changer. S'il existe un autre administrateur, son accord est demandé.</p>");
             bouton_confirme(c, ctx, ROUTE_SEUL, &[], "Désactiver la double validation");
-            c.b("</p>");
         }
     }
     c.b("</div>");

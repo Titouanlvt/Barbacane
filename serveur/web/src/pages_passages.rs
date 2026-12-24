@@ -4,7 +4,6 @@
 
 use std::collections::BTreeMap;
 
-use barbacane_passerelle::outils::date_utc;
 use barbacane_passerelle::passages::{Resume, Stocke};
 use barbacane_protocole::passage::Verdict;
 
@@ -48,7 +47,7 @@ pub fn liste(ctx: &Contexte, lignes: &[Resume], noms: &BTreeMap<String, String>)
     for l in lignes {
         let (classe, mot) = libelle(l.verdict);
         c.b("<tr><td>")
-            .t(&date_utc(l.recu_le))
+            .date(l.recu_le)
             .b("</td><td class=\"b-mono\">")
             .t(nom_borne(noms, &l.borne))
             .b("</td><td class=\"b-mono\"><a href=\"/passages/detail?borne=")
@@ -105,9 +104,9 @@ pub fn detail(ctx: &Contexte, borne: &str, s: &Stocke, noms: &BTreeMap<String, S
         .b(" / ")
         .n(r.parties)
         .b("</td></tr><tr><th>Fin de l'analyse (heure de la borne)</th><td>")
-        .t(&date_utc(r.horodatage))
+        .date(r.horodatage)
         .b("</td></tr><tr><th>Reçu le</th><td>")
-        .t(&date_utc(s.recu_le))
+        .date(s.recu_le)
         .b("</td></tr><tr><th>Support</th><td class=\"b-mono b-coupe\">")
         .t(&grouper(&r.support))
         .b("</td></tr><tr><th>Verdict</th><td>");

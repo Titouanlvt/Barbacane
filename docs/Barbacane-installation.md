@@ -146,10 +146,11 @@ Tab et Entrée, ou à la souris si le terminal le permet :
 
 **Borne autonome ou serveur ?** La borne autonome fonctionne seule, sans réseau : c'est le plus simple
 pour commencer. Le serveur sert à suivre plusieurs bornes depuis une Console web ; avant de le créer, il
-faut le certificat de l'autorité (§10.5) et un poste avec une puce TPM 2.0 et deux cartes réseau (§10.1).
+faut le certificat de l'autorité (§10.5, étape A) et un poste avec une puce TPM 2.0 et deux cartes réseau (§10.1).
 
 La création continue si le terminal se ferme : relancer `systeme/atelier.sh` pour la retrouver. Les ISO
-sont dans `~/iso-barbacane`, les clés dans `~/cles-barbacane`.
+sont dans `~/iso-barbacane`, les clés dans `~/cles-barbacane`. Pour les ranger ailleurs :
+`BARBACANE_ISO=/chemin/iso BARBACANE_CLES=/chemin/cles systeme/atelier.sh`.
 
 Les §3.2 à 3.4 expliquent chaque étape et donnent la commande équivalente ; avec le menu, il n'y a
 rien d'autre à taper. Pour tout faire sans menu ni question : §3.6.
@@ -237,6 +238,7 @@ chose que le menu, sans rien demander. Il convient à une personne, à un script
 chargée de l'installation ; Barbacane lui-même ne contient aucune IA. Sans argument, il ouvre le menu.
 
 ```sh
+systeme/barbacane executer etapes --type autonome                # par où commencer (ou --type serveur)
 systeme/barbacane chercher "créer une ISO"                       # l'action, ses options, un exemple
 systeme/barbacane executer iso.creer --type autonome --simuler   # vérifie et annonce, sans rien changer
 systeme/barbacane executer iso.creer --type autonome --attendre  # le fait
@@ -244,6 +246,7 @@ systeme/barbacane executer usb.lister                            # clés branch�
 systeme/barbacane executer usb.copier-iso --iso barbacane-borne-autonome.iso --cle /dev/sdX --confirmer NUMERO
 ```
 
+**`etapes` donne tout le parcours dans l'ordre**, avec ce qui est déjà fait et ce qui revient à une personne.
 `barbacane chercher` sans mot liste toutes les actions. `--json` donne un résultat structuré sur la sortie
 standard ; le déroulement va sur la sortie d'erreur.
 
@@ -257,6 +260,12 @@ standard ; le déroulement va sur la sortie d'erreur.
 
 Règles à connaître :
 
+- `--dossier DOSSIER` range les clés dans `DOSSIER/cles-barbacane` et les ISO dans `DOSSIER/iso-barbacane`, au
+  lieu du dossier personnel. À redonner à chaque commande.
+- Une seule création à la fois sur le poste ; `iso.etat` montre la dernière, quel que soit son dossier.
+- Une simulation dit en une fois tout ce qui manque.
+- La création de l'ISO du serveur (une demi-heure ou plus) refait aussi les deux ISO de borne, qu'elle embarque : une
+  ISO autonome déjà présente dans le même dossier est **remplacée**, son empreinte change.
 - Seules les actions de la liste existent ; aucune ne lance une commande libre.
 - Effacer une clé exige `--confirmer` avec **son numéro**. Un disque interne et le disque du système sont
   toujours refusés.
@@ -433,6 +442,11 @@ Le lecteur optique de la borne est une source et une destination comme les ports
   blanchiment de 190 Mo, 15 min. Ne retirez pas le disque pendant l'opération.
 - La borne **éjecte** le disque à la fin. Un lecteur portable (tiroir sans moteur) doit être
   refermé à la main avant d'insérer ou de réinsérer un disque.
+- **Lecteur USB externe** (Dell DW316 par exemple) : la borne ne fait que **lire** le disque, puis
+  propose **Copier vers une clé de sortie**. Ni gravure ni blanchiment, même avec un disque
+  réinscriptible. Seuls les disques ISO 9660 / Joliet sont lus, et seulement leur première session ;
+  un disque au format UDF seul est refusé. Pour analyser un autre disque, débranchez puis rebranchez
+  le lecteur. Le lecteur peut rester branché pendant la copie : il n'est jamais pris pour la clé de sortie.
 
 ## Lire un rapport
 
@@ -598,13 +612,13 @@ produire lui-même une ISO personnalisée par site (§12.2). On construit donc d
 de borne, sur le poste de construction, puis celle du serveur.
 
 Menu de l'Atelier (§3.1) : **Créer une ISO**, puis **Un serveur et ses bornes connectées**. Il demande les
-réglages sur un seul écran, contrôle le certificat de l'autorité (`ca-serveur.pem`, §10.5) et construit
+réglages sur un seul écran, contrôle le certificat de l'autorité (`ca-serveur.pem`, §10.5, étape A) et construit
 les trois ISO à la suite. **Notez le mot de passe initial** affiché à la fin : il n'est montré qu'une fois.
-Sans le menu :
+La commande `iso.creer --type serveur` (§3.6) fait la même chose. Les scripts ci-dessous sont le détail, à la main.
 
 **Fichier de configuration (facultatif, v2.10.0)** : sites, clés USB, durée des journaux, sauvegardes et préréglage peuvent
 être préparés d'avance dans un fichier texte, **sans aucun secret**. `systeme/barbacane executer configuration.exemple` en donne un
-modèle commenté ; `--configuration FICHIER` le contrôle et le place dans l'ISO du serveur. Le serveur ne l'applique
+modèle commenté, `configuration.verifier --fichier FICHIER` le contrôle, et `--configuration FICHIER` le place dans l'ISO du serveur. Le serveur ne l'applique
 pas tout seul : il le propose au premier démarrage (§10.4). Détail : `docs/suite/commandes.md` §2.2.
 
 **1. ISO des bornes.** L'ISO en ligne connaît l'adresse du serveur et ses deux ports ; ils sont
@@ -641,7 +655,7 @@ sha256sum barbacane-serveur.iso
 
 | Option | Rôle (défaut) |
 |---|---|
-| `--if-bornes NOM`, `--ip-bornes CIDR` | interface et adresse du réseau des bornes (`enp0s8`, `10.20.0.1/24`) |
+| `--if-bornes NOM`, `--ip-bornes CIDR` | interface et adresse du réseau des bornes (`enp0s8` pour ce script, `enp1s0` dans le menu et la commande : à remplacer par le vrai nom ; `10.20.0.1/24`) |
 | `--if-admin NOM`, `--ip-admin CIDR` | interface et adresse d'administration (`enp0s9`, `10.99.0.1/24`) |
 | `--port-admin N` | port de la Console, côté administration seulement (443) |
 | `--port N`, `--port-enrolement N` | ports **fixes** de la Liaison bornes (service, enrôlement). Sans ISO de bornes : tirés au hasard à l'installation. Avec ISO de bornes : **obligatoires** et égaux à ceux de l'ISO en ligne (contrôlé, refus sinon) |
@@ -729,17 +743,36 @@ ni ne sort du serveur** (v2.4.0) : les clés du serveur, de la CA des bornes et 
 administrateurs sont **nées dans le TPM** à l'installation ; seules des demandes de certificat sortent,
 seuls des certificats entrent.
 
-1. Copier les demandes sur la clé USB de transfert :
+La cérémonie a donc **deux temps** : l'autorité est créée **avant** l'ISO du serveur, qui en a besoin ; les
+demandes du serveur sont signées **après** son installation. Poste hors ligne : live Debian 13 officiel, aucune
+carte réseau, deux détenteurs, deux clés USB « coffre » et une clé USB de transfert, où l'on copie d'abord
+`serveur/pki/ceremonie-racine.sh`.
+
+**Étape A — avant de créer l'ISO du serveur (une seule fois)**
+
+```sh
+bash /media/transfert/ceremonie-racine.sh initialiser "Nom de l'organisme" /media/coffre1 /media/coffre2 /media/transfert
+```
+
+Puis, sur le poste de préparation, copier le certificat **public** de l'autorité à côté des clés :
+
+```sh
+cp /media/transfert/signes/ca-serveur.pem ~/cles-barbacane/
+```
+
+(ou dans `DOSSIER/cles-barbacane/` si les commandes sont lancées avec `--dossier DOSSIER`).
+
+**Étape B — après l'installation du serveur**
+
+1. Sur le serveur, copier les demandes sur la clé USB de transfert (le guide `sudo barbacane` le fait) :
 
 ```sh
 sudo barbacane-pki demandes /media/transfert/demandes
 ```
 
-2. **Cérémonie**, sur le poste hors ligne (live Debian 13 officiel, aucune carte réseau, deux
-   détenteurs, deux clés USB « coffre ») ; la première fois :
+2. Sur le poste hors ligne :
 
 ```sh
-bash /media/transfert/ceremonie-racine.sh initialiser "Nom de l'organisme" /media/coffre1 /media/coffre2 /media/transfert
 bash /media/transfert/ceremonie-racine.sh signer /media/coffre1 /media/transfert
 ```
 
@@ -891,12 +924,68 @@ Page **Journal → Conservation et export** (administrateur ; l'auditeur la cons
 5. **Exporter tout le journal conservé** (format structuré, une ligne JSON par événement ;
    consultation journalisée).
 
-Le collecteur doit fermer la connexion quand le serveur ferme la sienne (rsyslog et syslog-ng le
-font) : c'est ce qui confirme la remise. **Remise « au moins une fois »** (v2.5.1) : après une
+Le collecteur doit fermer la connexion quand le serveur ferme la sienne, et en TLS le faire par un
+`close_notify` (syslog-ng le fait ; rsyslog aussi avec son pilote `ossl`, **pas** avec `gtls`) :
+c'est ce qui confirme la remise. **Remise « au moins une fois »** (v2.5.1) : après une
 coupure, le dernier lot déjà confirmé est renvoyé avec la marque `reprise="1"` et le même `id` ;
 le collecteur peut donc recevoir des doublons marqués (à dédoublonner sur `id`), jamais une perte
 silencieuse. Référence : `docs/suite/journal-syslog.md`,
 `journal-conservation.md`, `journal-structure.md`.
+
+### Exemples de collecteur : rsyslog et syslog-ng
+
+Barbacane ne fournit pas de collecteur. Les deux exemples ci-dessous ont été essayés avec l'export
+réel, en TLS 1.3 avec certificat client (mTLS) ; ils écrivent un objet JSON par ligne. À adapter :
+les trois fichiers PEM (AC du collecteur, son certificat, sa clé) et le fichier de sortie. Le nom
+saisi dans la Console doit figurer dans le certificat du collecteur (`subjectAltName`).
+
+**rsyslog** (paquets `rsyslog` et `rsyslog-openssl`), `/etc/rsyslog.d/barbacane.conf` :
+
+```
+global(
+  DefaultNetstreamDriverCAFile="/etc/rsyslog.d/tls/ac.pem"
+  DefaultNetstreamDriverCertFile="/etc/rsyslog.d/tls/collecteur.pem"
+  DefaultNetstreamDriverKeyFile="/etc/rsyslog.d/tls/collecteur.cle"
+)
+module(load="imtcp")
+input(type="imtcp" port="6514" ruleset="barbacane"
+      StreamDriver.Name="ossl" StreamDriver.Mode="1"
+      StreamDriver.AuthMode="x509/certvalid")
+template(name="barbacane-json" type="string" string="%$.json%\n")
+ruleset(name="barbacane") {
+  # Le message commence par la marque UTF-8 (BOM, RFC 5424) : ne garder que l'objet JSON.
+  set $.json = re_extract($msg, "(\\{.*\\})", 0, 1, "");
+  action(type="omfile" file="/var/log/barbacane.jsonl" template="barbacane-json")
+}
+```
+
+Sans certificat client : `StreamDriver.AuthMode="anon"`. Avec `x509/certvalid`, tout certificat signé
+par l'AC est accepté : utiliser une AC réservée au collecteur. Ne pas compter sur `x509/name` et
+`PermittedPeer` avec `ossl` : rsyslog 8.2312 et 8.2512 ont accepté un nom non autorisé pendant l'essai.
+
+**syslog-ng** (paquet `syslog-ng-core`), `/etc/syslog-ng/conf.d/barbacane.conf` :
+
+```
+source s_barbacane {
+  syslog(ip("0.0.0.0") port(6514) transport("tls")
+    tls(key-file("/etc/syslog-ng/tls/collecteur.cle")
+        cert-file("/etc/syslog-ng/tls/collecteur.pem")
+        ca-file("/etc/syslog-ng/tls/ac.pem") peer-verify(required-trusted)));
+};
+destination d_barbacane { file("/var/log/barbacane.jsonl" template("${MSG}\n")); };
+log { source(s_barbacane); destination(d_barbacane); };
+```
+
+Sans certificat client : `peer-verify(optional-untrusted)`.
+
+**Wazuh** : son entrée Syslog ne connaît ni TLS ni le cadrage par longueur ; l'export en TCP y échoue,
+seul l'UDP en clair passe. Placer plutôt un rsyslog ou un syslog-ng devant lui.
+
+| Message dans la Console | Cause à chercher |
+|---|---|
+| `certificat client absent ou refusé par lui ?` | le collecteur exige un certificat client, ou ne reconnaît pas son AC |
+| `connexion coupée sans fermeture TLS (close_notify)` | rsyslog avec le pilote `gtls`, collecteur qui refuse le certificat client, ou coupure sur le réseau |
+| `invalid peer certificate` | AC collée dans la Console ou nom attendu différents de ceux du collecteur |
 
 ### Mise à jour d'un serveur 2.2.0 en 2.3.0
 

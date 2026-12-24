@@ -18,7 +18,7 @@ source_heure = "10.99.0.5"
 modules = ["syslog", "iso-bornes"]
 
 [conservation]
-jours = 365                 # 180 à 730 ; 365 au moins avec le profil dr
+jours = 365                 # 12 mois ; de 180 à 730 ; 365 au moins avec le profil dr
 
 [sauvegarde]
 frequence = "quotidien"     # ou un jour : lundi à dimanche
@@ -31,7 +31,8 @@ garder = 14                 # par support
 mode = "identification"
 entree = "autorisee"
 
-# Un bloc par clé USB enrôlée. usages : entree, sortie ou entree+sortie.
+# Un bloc par clé USB enrôlée : celui-ci est un EXEMPLE, à remplacer par une vraie clé ou à supprimer.
+# usages : entree, sortie ou entree+sortie.
 [[cles_usb]]
 fabricant = "0781"
 serie = "EXEMPLE0001"

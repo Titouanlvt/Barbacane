@@ -104,6 +104,8 @@ pub struct App {
     pub screen: Screen,
     pub cmd: Option<Sender<Cmd>>,
     pub devices: Devices,
+    /// Clés de sortie candidates interrogées (`None` : réponse attendue), oubliées au retrait
+    sorties: Vec<(UsbDevice, Option<bool>)>,
     src: Option<UsbDevice>,
     dst: Option<UsbDevice>,
     mode: Mode,
@@ -183,6 +185,49 @@ fn cle_a_ecarter(src: Option<&UsbDevice>, devices: &Devices) -> Option<UsbDevice
         .then(|| s.clone())
 }
 
+/// Clé de sortie à l'écran « Insérez la clé de sortie ».
+#[derive(Debug, PartialEq)]
+enum Sortie {
+    Aucune,
+    /// À interroger avant de la proposer : un lecteur de CD peut s'annoncer comme une clé
+    AVerifier(UsbDevice),
+    EnCours,
+    /// Seulement des supports où la borne ne peut pas écrire
+    Refusee,
+    Prete(UsbDevice),
+}
+
+fn choisir_sortie(
+    devices: &Devices,
+    src: Option<&UsbDevice>,
+    sorties: &[(UsbDevice, Option<bool>)],
+) -> Sortie {
+    let candidats: Vec<_> = devices
+        .destinations()
+        .map(|(_, u)| u)
+        .filter(|u| src.is_none_or(|s| !App::same(u, s)))
+        .map(|u| (u, sorties.iter().find(|(d, _)| d == u).map(|(_, r)| *r)))
+        .collect();
+    let premier = |r| candidats.iter().find(|(_, x)| *x == r).map(|(u, _)| *u);
+    if let Some(u) = premier(Some(Some(true))) {
+        Sortie::Prete(u.clone())
+    } else if premier(Some(None)).is_some() {
+        Sortie::EnCours
+    } else if let Some(u) = premier(None) {
+        Sortie::AVerifier(u.clone())
+    } else if candidats.is_empty() {
+        Sortie::Aucune
+    } else {
+        Sortie::Refusee
+    }
+}
+
+/// Source USB que la borne ne sait que lire : lecteur optique externe (jamais une destination pour
+/// usbsas, ou reconnu à ses secteurs lors de l'analyse) ou port réservé à la lecture.
+fn source_lecture_seule(src: Option<&UsbDevice>, a: Option<&Analysis>) -> bool {
+    src.is_some_and(|s| !est_optique(s) && !s.is_dst) || a.is_some_and(|a| a.lecture_seule)
+}
+
 pub fn run(cfg: Config) -> iced::Result {
     iced::application(move || App::new(cfg.clone()), App::update, App::view)
         .title(|a: &App| a.cfg.title.clone())
@@ -222,6 +267,7 @@ impl App {
             screen: Screen::Connexion,
             cmd: None,
             devices: Devices::default(),
+            sorties: Vec::new(),
             src: None,
             dst: None,
             mode: Mode::Copier,
@@ -384,6 +430,8 @@ impl App {
 
     fn on_devices(&mut self, d: Devices) {
         self.devices = d;
+        self.sorties
+            .retain(|(s, _)| self.devices.usb.iter().any(|(_, u)| u == s));
         // Clé refusée par la politique : oubliée dès qu'elle est retirée.
         if let Some(c) = &self.cle_ecartee
             && !self.devices.sources().any(|(_, u)| Self::same(u, c))
@@ -415,23 +463,28 @@ impl App {
             }
             Screen::Sortie if self.mode == Mode::Graver => (),
             Screen::Sortie => {
-                let src = self.src.clone();
-                let cand = self
-                    .devices
-                    .destinations()
-                    .map(|(_, u)| u.clone())
-                    .find(|u| src.as_ref().is_none_or(|s| !Self::same(u, s)));
                 self.dst_refused = None;
                 self.dst = None;
-                if let Some(c) = cand {
-                    if self.is_enrolled(&c) {
-                        self.dst = Some(c);
-                    } else {
+                match choisir_sortie(&self.devices, self.src.as_ref(), &self.sorties) {
+                    Sortie::Prete(c) if self.is_enrolled(&c) => self.dst = Some(c),
+                    Sortie::Prete(c) => {
                         self.dst_refused = Some(format!(
                             "Cette clé ({}) n'est pas enrôlée : elle ne peut pas servir de clé de sortie.",
                             barbacane_parcours::describe(&c)
                         ));
                     }
+                    Sortie::AVerifier(c) => {
+                        self.sorties.push((c.clone(), None));
+                        self.send(Cmd::Verifier(c));
+                    }
+                    Sortie::Refusee => {
+                        self.dst_refused = Some(
+                            "La borne ne peut pas écrire sur le support branché (lecteur de CD ou DVD, \
+                             ou clé illisible) : branchez une clé USB de sortie."
+                                .into(),
+                        );
+                    }
+                    Sortie::EnCours | Sortie::Aucune => (),
                 }
             }
             Screen::Fin(_) if self.devices.usb.is_empty() => {
@@ -1063,6 +1116,12 @@ impl App {
             }
             Ev::Connected(true) => (),
             Ev::Devices(d) => self.on_devices(d),
+            Ev::Verifie(d, r) => {
+                self.sorties.retain(|(s, _)| *s != d);
+                if r.is_some() {
+                    self.sorties.push((d, r));
+                }
+            }
             Ev::Op(Event::Progress {
                 status,
                 current,
@@ -1490,10 +1549,13 @@ impl App {
         // Parcours unique (17/11/2026) : on analyse d'abord ; copier, graver, blanchir ou arrêter
         // se décide sur l'écran de résultat, en connaissant ce que contient le support.
         let reinscriptible = self.optique.as_ref().is_some_and(|e| e.reinscriptible);
+        let lecture_seule = source_lecture_seule(self.src.as_ref(), None);
         let choix = row![grand_choix(
             "Analyser",
             if disque {
                 "Toutes les sessions du disque sont lues et analysées. Rien n'est écrit : vous choisirez ensuite quoi faire des fichiers sains."
+            } else if lecture_seule {
+                "Le contenu du support est lu et analysé. Rien n'est écrit : vous choisirez ensuite quoi faire des fichiers sains."
             } else {
                 "Tout le contenu de la clé est lu et analysé. Rien n'est écrit : vous choisirez ensuite quoi faire des fichiers sains."
             },
@@ -1510,6 +1572,8 @@ impl App {
             },
             titre(if disque {
                 "Disque détecté"
+            } else if lecture_seule {
+                "Support détecté"
             } else {
                 "Clé détectée"
             }),
@@ -1522,6 +1586,9 @@ impl App {
             c = c.push(petit(
                 "Ce disque n'est pas réinscriptible : il ne peut pas être blanchi (seulement lu).",
             ));
+        }
+        if lecture_seule {
+            c = c.push(petit(LECTURE_SEULE));
         }
         if disque {
             // Utiliser une clé alors qu'un disque est dans le lecteur : le disque est ignoré
@@ -1981,16 +2048,22 @@ impl App {
         let optique_src = self.src.as_ref().is_some_and(est_optique);
         // Clé Etcher / Rufus « mode DD » : proposé seulement si l'administrateur a déclaré des
         // images officielles (écart n° 11) ; la borne vérifie l'image avant d'écrire.
+        let lecture_seule = source_lecture_seule(self.src.as_ref(), Some(a));
         let image_possible = !optique_src
+            && !lecture_seule
             && a.demarrable_autre
             && !barbacane_parcours::images_officielles(barbacane_parcours::LISTE_IMAGES).is_empty();
-        let deux_lignes = !optique_src && (a.ventoy || image_possible);
-        let avertissement = !optique_src && a.demarrable_autre;
+        let deux_lignes = !optique_src && !lecture_seule && (a.ventoy || image_possible);
+        let avertissement = !optique_src && !lecture_seule && a.demarrable_autre;
         // Ligne « archives avec des fichiers refusés » (sinon les boutons sont rognés).
         let extraites = a.report.files.iter().any(|f| a.report.is_unpacked(f));
         let hauteur_liste: f32 = 126.0
             - if deux_lignes { 74.0 } else { 0.0 }
-            - if avertissement { 46.0 } else { 0.0 }
+            - if avertissement || lecture_seule {
+                46.0
+            } else {
+                0.0
+            }
             - if extraites { 40.0 } else { 0.0 };
         let mut list = Column::new().spacing(8);
         let est_menace = |r: &str| r.contains("menace");
@@ -2134,7 +2207,7 @@ impl App {
         // Ventoy, 5e choix, passe sur une seconde ligne.
         // Charte : l'action principale (Copier) en bas à droite ; l'effacement, le plus loin d'elle.
         let mut actions = row![].spacing(24);
-        if (!disque || reinscriptible) && a.officielle.is_none() {
+        if (!disque || reinscriptible) && !lecture_seule && a.officielle.is_none() {
             actions = actions.push(bouton(
                 if disque {
                     "Blanchir le disque"
@@ -2165,6 +2238,9 @@ impl App {
                  vérifiée. Un blanchiment la rendra non démarrable ; recréez-la ensuite depuis \
                  une image officielle.",
             ));
+        }
+        if lecture_seule {
+            c = c.push(petit(LECTURE_SEULE));
         }
         c = c.push(Space::new().height(10)).push(actions);
         if deux_lignes {
@@ -2269,7 +2345,11 @@ impl App {
         .spacing(14)
         .align_x(Alignment::Center);
         if self.dst.is_none() {
-            c = c.push(texte("sur le port de sortie de la borne."));
+            c = c.push(texte(if self.sorties.iter().any(|(_, r)| r.is_none()) {
+                "Vérification du support branché…"
+            } else {
+                "sur le port de sortie de la borne."
+            }));
         }
         if let Some(r) = &self.dst_refused {
             c = c.push(
@@ -2353,6 +2433,9 @@ impl App {
 }
 
 // ---------------------------------------------------------------- briques
+
+const LECTURE_SEULE: &str = "La borne ne peut que lire ce support (CD ou DVD dans un lecteur USB, \
+     ou port de lecture) : il ne peut pas être blanchi. Copiez les fichiers sains vers une clé de sortie.";
 
 /// Erreurs brutes d'usbsas (en anglais) traduites en consigne compréhensible (charte : dire ce
 /// qui s'est passé et quoi faire). Le texte d'origine reste entre parenthèses pour le support.
@@ -2662,6 +2745,86 @@ mod tests_retour_accueil {
         // Disque optique : suivi par disque_ecarte, pas par cle_ecartee.
         let o = barbacane_parcours::optique("CD");
         assert!(cle_a_ecarter(Some(&o), &d).is_none());
+    }
+}
+
+#[cfg(test)]
+mod tests_lecture_seule {
+    use super::*;
+
+    /// Le lecteur DW316 reste branché pendant une copie : jamais proposé, dans les deux cas.
+    #[test]
+    fn lecteur_optique_usb_jamais_cle_de_sortie() {
+        let usb = |devnum, is_dst| UsbDevice {
+            busnum: 1,
+            devnum,
+            is_src: true,
+            is_dst,
+            ..Default::default()
+        };
+        let branches = |l: &[&UsbDevice]| Devices {
+            usb: l.iter().map(|u| (u.devnum.into(), (*u).clone())).collect(),
+            ..Default::default()
+        };
+        let (src, cle) = (usb(1, true), usb(2, true));
+        // Annoncé comme lecteur optique (08:02:50) : pas même candidat
+        let declare = usb(3, false);
+        let d = branches(&[&src, &declare]);
+        assert_eq!(choisir_sortie(&d, Some(&src), &[]), Sortie::Aucune);
+        // Annoncé comme une clé (08:06:50) : interrogé, puis refusé
+        let deguise = usb(4, true);
+        let d = branches(&[&src, &deguise]);
+        let choix = |d: &Devices, s: &[_]| choisir_sortie(d, Some(&src), s);
+        assert_eq!(choix(&d, &[]), Sortie::AVerifier(deguise.clone()));
+        assert_eq!(choix(&d, &[(deguise.clone(), None)]), Sortie::EnCours);
+        let refuse = (deguise.clone(), Some(false));
+        assert_eq!(choix(&d, std::slice::from_ref(&refuse)), Sortie::Refusee);
+        // Une vraie clé branchée à côté est proposée, une fois vérifiée
+        let d = branches(&[&src, &deguise, &cle]);
+        assert_eq!(
+            choix(&d, std::slice::from_ref(&refuse)),
+            Sortie::AVerifier(cle.clone())
+        );
+        let ok = (cle.clone(), Some(true));
+        assert_eq!(choix(&d, &[refuse, ok]), Sortie::Prete(cle));
+    }
+
+    fn analyse(lecture_seule: bool) -> Analysis {
+        Analysis {
+            uid: String::new(),
+            report: barbacane_parcours::Report {
+                id: String::new(),
+                status: String::new(),
+                files: Vec::new(),
+            },
+            filtered: Vec::new(),
+            ventoy: false,
+            demarrable_autre: false,
+            lecture_seule,
+            officielle: None,
+        }
+    }
+
+    /// CD dans un lecteur USB (Dell DW316) : « Blanchir la clé » était proposé, puis échouait.
+    #[test]
+    fn lecteur_optique_usb_jamais_blanchi() {
+        let usb = |is_dst| UsbDevice {
+            is_src: true,
+            is_dst,
+            ..Default::default()
+        };
+        // Annoncé comme lecteur optique (08:02:50) : connu dès le branchement
+        assert!(source_lecture_seule(Some(&usb(false)), None));
+        // Annoncé comme une clé (08:06:50) : reconnu à ses secteurs, après l'analyse
+        assert!(!source_lecture_seule(Some(&usb(true)), None));
+        assert!(source_lecture_seule(Some(&usb(true)), Some(&analyse(true))));
+        // Vraie clé et lecteur interne : inchangés
+        assert!(!source_lecture_seule(
+            Some(&usb(true)),
+            Some(&analyse(false))
+        ));
+        let interne = barbacane_parcours::optique("CD-R");
+        assert!(!source_lecture_seule(Some(&interne), Some(&analyse(false))));
     }
 }
 

@@ -1,12 +1,12 @@
 # Notes pour Claude Code — projet BARBACANE
 
 Borne autonome de décontamination USB (Debian 13) et suite en ligne (Serveur Barbacane, Borne connectée,
-Console, Liaison bornes, Journal, Quarantaine). Versions publiées : v1.0.0 à v2.10.0 (19/11 – 24/12/2026 ;
+Console, Liaison bornes, Journal, Quarantaine). Versions publiées : v1.0.0 à v2.10.1 (19/11 – 25/12/2026 ;
 v2.4.0 clés dans le TPM, v2.5.0 chiffrement des bornes, v2.5.1 noyau usbsas 0.3.5,
 v2.6.0 PIN par administrateur, v2.7.0 mises à jour signées du serveur,
 v2.8.0 borne en charte v2 et 3D,
 v2.9.0 commande `barbacane` et Atelier expliqué,
-v2.10.0 serveur guidé, par commande et réglé dans la Console) ; feuille de route dans `AVANCEMENT.md`. Dépôt **autonome**
+v2.10.0 serveur guidé, par commande et réglé dans la Console, v2.10.1 corrections) ; feuille de route dans `AVANCEMENT.md`. Dépôt **autonome**
 `Titouanlvt/Barbacane` (plus de dépôt amont ni de dépendance externe au projet), géré
 par Claude. Le noyau de lecture USB provient d'usbsas (CEA) et vit dans `noyau/`.
 
@@ -134,6 +134,10 @@ Un seul workspace Cargo ; `.cargo/config.toml` fait pointer `USBSAS_BIN_PATH` su
   tout et répond dans `etat.json`. Bancs : `tests/serveur/qemu-commande.sh` (dans `qemu-serveur.sh`), `tests/serveur/qemu-guide.sh`
   (production sans PKI de test, guide répondu à la console série, cérémonie). Après un changement de dépendance ou de version :
   régénérer `Cargo.lock` (`--locked` partout). `tests/atelier/menu.sh` : lancer sans `CARGO_TARGET_DIR`.
+
+- v2.11.0 : Liaison bornes sous `barbacane-bornes`, Console sous `barbacane-svc` ; droits du registre fermés par défaut dans `roles.sh`.
+  Un fichier écrit par les deux comptes passe par `FICHIER_PARTAGE` et un dossier partagé ; n'y jamais suivre un lien. Nouveau réglage de
+  `configuration.toml` : l'ajouter aussi dans `configuration_valide` de `systeme/barbacane`. Bancs : `ROLES=1 tests/suite/agent-bout-en-bout.sh`, `tests/serveur/integrite.sh`.
 
 ## Travail autonome (règles de l'utilisateur, 17/11/2026)
 - Toute commande longue : `timeout`, en arrière-plan avec journal dans `/root/BARBACANE/logs/`,

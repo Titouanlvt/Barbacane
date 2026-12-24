@@ -434,6 +434,24 @@ fn init_skips_absent_and_not_present_luns() {
     assert!(!state(&scsi).commands.contains(&(0, 0x00)));
 }
 
+/// Barbacane (écart n° 16) : the selected unit tells whether it's a CD/DVD drive.
+#[test]
+fn optical_drive_from_inquiry() {
+    let mut drive = Lun::disk(10);
+    drive.peripheral = 0x05;
+    // Removable media bit (byte 1) aside, a key and a CD drive only differ by their type
+    for (luns, optical) in [
+        (vec![drive.clone()], true),
+        (vec![Lun::disk(10)], false),
+        (vec![Lun::absent(), drive.clone()], true),
+        (vec![Lun::disk(10), drive], false),
+    ] {
+        let mut scsi = scsi(luns);
+        scsi.init_mass_storage().unwrap();
+        assert_eq!(scsi.is_optical(), optical);
+    }
+}
+
 #[test]
 fn init_without_ready_lun_fails() {
     let mut lun = Lun::disk(10);

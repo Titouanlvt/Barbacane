@@ -106,7 +106,7 @@ pub fn page(
         }
         c.b("<br><span class=\"b-mono b-douce\">")
             .t(&l.uuid)
-            .b("</span></td><td>")
+            .b("</span></td><td class=\"b-net\">")
             .t(&l.site)
             .b("</td><td>");
         etat_disque(&mut c, l);
@@ -119,7 +119,7 @@ pub fn page(
         match chiffree {
             Some((f, luks)) => {
                 c.b("déposée le ")
-                    .t(&date_utc(f.recu_le))
+                    .date(f.recu_le)
                     .b("<br><span class=\"b-mono b-douce\">LUKS ")
                     .t(luks)
                     .b("</span>");

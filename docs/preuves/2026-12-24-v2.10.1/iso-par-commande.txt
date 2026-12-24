@@ -1,0 +1,42 @@
+étape 1 sur 6 : Préparation
+étape 1 sur 6 : Outils de construction
+étape 2 sur 6 : Paquets Barbacane (compilation : 10 à 40 min)
+étape 3 sur 6 : ISO netinst Debian 13 (téléchargement et empreinte)
+étape 4 sur 6 : Dépendances (résolues dans un Debian 13 minimal)
+étape 5 sur 6 : Données initiales (base ClamAV, clé de mise à jour)
+étape 6 sur 6 : Assemblage de l'ISO
+  - sha256   : 4c061da39b3ab129746a9bfc3b907ef6150b7975689b7426189e043a78a7e71a   (à noter avec la date)
+AUTONOME=0
+étape 1 sur 18 : Préparation
+étape 1 sur 18 : Outils de construction
+étape 2 sur 18 : Paquets Barbacane (compilation : 10 à 40 min)
+étape 3 sur 18 : ISO netinst Debian 13 (téléchargement et empreinte)
+étape 4 sur 18 : Dépendances (résolues dans un Debian 13 minimal)
+étape 5 sur 18 : Données initiales (base ClamAV, clé de mise à jour)
+étape 6 sur 18 : Assemblage de l'ISO
+étape 7 sur 18 : Outils de construction
+étape 9 sur 18 : ISO netinst Debian 13 (téléchargement et empreinte)
+étape 10 sur 18 : Dépendances (résolues dans un Debian 13 minimal)
+étape 12 sur 18 : Assemblage de l'ISO
+étape 13 sur 18 : Outils de construction
+étape 14 sur 18 : Binaires du serveur et images de conteneurs (compilation si nécessaire)
+étape 15 sur 18 : ISO netinst Debian 13 (téléchargement et empreinte)
+étape 16 sur 18 : Paquets du serveur et dépendances (résolus dans un Debian 13 minimal)
+étape 17 sur 18 : Fichiers et configuration du serveur
+étape 18 sur 18 : Assemblage de l'ISO
+  - sha256   : 14027b3de172db5e01bac776ec9dd70d690830872bfa882b8c50c6d187638b69   (à noter avec la date)
+  - sha256   : 4d4bb3e70b6ef3e4928d44b9364634b3c337a8b5e4e6f2f75acd801981dec59f   (à noter avec la date)
+  - sha256   : afd4e752890ec79140af56349486a82d3626a1d0c16759fce640911b9e0403e1   (à noter avec la date)
+SERVEUR=0
+VM_BORNE=0
+OK : ISO hors ligne sans agent, sans paquet réseau, sortie bloquée (boucle locale seule)
+OK : aucun paquet réseau installé (336 paquets)
+OK : barbacane-analyzer
+OK : barbacane-admind
+OK : barbacane-kiosk
+OK : usbsas-server
+OK : clamav-daemon
+OK : bac à sable des archives fonctionnel dans le service
+OK : aucune activation en clair de la partition d'échange
+OK : GRUB verrouillé (superusers), entrée par défaut sans mot de passe
+SERVEUR_DEMARRE minute 7

@@ -411,6 +411,44 @@ fn bout_en_bout() {
         "exFAT"
     );
 
+    // CD dans un lecteur USB (Dell DW316) : ISO 9660, secteurs de 2048 octets. Lu, analysé et
+    // copié comme une clé, mais signalé en lecture seule (jamais proposé au blanchiment).
+    assert!(!an.lecture_seule);
+    let src = d.join("cd");
+    fs::create_dir_all(src.join("dossier")).unwrap();
+    fs::write(src.join("sain.txt"), "Bonjour\n").unwrap();
+    fs::write(src.join("eicar.com"), EICAR).unwrap();
+    fs::write(src.join("dossier/doc.txt"), "doc\n").unwrap();
+    sh(&format!(
+        "rm {i}; xorriso -as mkisofs -quiet -J -R -o {i} {s}; rm {o}; truncate -s 64M {o}",
+        i = input.display(),
+        s = src.display(),
+        o = output.display()
+    ));
+    // Ce que répond le périphérique décide, pas ses droits annoncés (is_dst vrai ici)
+    let sortie_possible = || {
+        let mut s = session(&env);
+        let devs = parcours::devices(&mut s.comm).unwrap();
+        let id = devs.destinations().next().unwrap().0;
+        let r = parcours::sortie_possible(&mut s.comm, id);
+        let _ = s.wait();
+        r
+    };
+    assert!(sortie_possible());
+    unsafe { std::env::set_var("USBSAS_MOCK_IN_OPTICAL", "1") };
+    assert!(!sortie_possible());
+    let an = run(&env, false);
+    unsafe { std::env::remove_var("USBSAS_MOCK_IN_OPTICAL") };
+    assert!(an.lecture_seule);
+    let refused: Vec<_> = an.report.refused().map(|f| f.path.as_str()).collect();
+    assert_eq!(refused, ["eicar.com"]);
+    assert_eq!(
+        names(&read_exfat(&output)),
+        ["dossier/doc.txt", "sain.txt"],
+        "CD dans un lecteur USB"
+    );
+    fs::remove_file(&input).unwrap(); // sinon l'ISO reste sous la clé suivante
+
     // 3. Uniquement une archive mixte : usbsas n'a rien à copier, le contenu sain extrait passe quand même
     let src = d.join("cle3");
     fs::create_dir_all(&src).unwrap();

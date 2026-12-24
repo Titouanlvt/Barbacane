@@ -1,8 +1,6 @@
 //! Pages « Comptes » (comptes de la Console, demandes de double validation) et « Mot de passe ».
 //! Fonctions pures : données en entrée, HTML en sortie (`docs/suite/comptes-administrateurs.md`).
 
-use barbacane_passerelle::outils::date_utc;
-
 use crate::comptes::{BaseComptes, Compte, Droit, MOT_DE_PASSE_MIN, PHRASE_DE_PASSE_MIN, ROLES};
 use crate::html::Html;
 use crate::pages::{self, Contexte, Rubrique, avis, csrf, etat};
@@ -119,7 +117,7 @@ fn ligne(c: &mut Html, ctx: &Contexte, k: &Compte, ca: bool) {
         .t(&k.identifiant)
         .b("</td><td>")
         .b(k.role.libelle())
-        .b("</td><td>");
+        .b("</td><td class=\"b-etat-long\">");
     if !k.actif {
         etat(c, "hors", "Désactivé");
     } else if k.changer_mot_de_passe {
@@ -129,14 +127,14 @@ fn ligne(c: &mut Html, ctx: &Contexte, k: &Compte, ca: bool) {
     }
     if let Some(p) = &k.pin_borne {
         c.b("<br><span class=\"b-douce\">PIN de borne du ")
-            .t(&date_utc(p.defini_le))
+            .date(p.defini_le)
             .b(if k.administre_les_bornes() {
                 "</span>"
             } else {
                 " (inactif : rôle ou compte)</span>"
             });
     }
-    c.b("</td><td>");
+    c.b("</td><td class=\"b-coupe\">");
     match (&k.empreinte_certificat, &k.serie_certificat) {
         (None, _) => {
             etat(c, "alerte", "Aucun");
@@ -150,7 +148,7 @@ fn ligne(c: &mut Html, ctx: &Contexte, k: &Compte, ca: bool) {
             }
             if let Some(x) = k.certificat_expire_le {
                 c.b("<br><span class=\"b-douce\">expire le ")
-                    .t(&date_utc(x))
+                    .date(x)
                     .b("</span>");
             }
         }
@@ -158,7 +156,7 @@ fn ligne(c: &mut Html, ctx: &Contexte, k: &Compte, ca: bool) {
     c.b("</td><td>");
     match k.dernier_acces {
         Some(d) => {
-            c.t(&date_utc(d));
+            c.date(d);
         }
         None => {
             c.b("Jamais");
@@ -168,6 +166,7 @@ fn ligne(c: &mut Html, ctx: &Contexte, k: &Compte, ca: bool) {
         .t(&k.cree_par)
         .b("</span></td><td>");
     if ctx.peut(Droit::Administrer) {
+        c.b("<div class=\"b-actions b-actions--compte\">");
         let id = k.identifiant.as_str();
         if k.actif {
             bouton(
@@ -188,7 +187,7 @@ fn ligne(c: &mut Html, ctx: &Contexte, k: &Compte, ca: bool) {
                 false,
             );
         }
-        c.b("<form class=\"b-en-ligne\" method=\"post\" action=\"/comptes/role\">");
+        c.b("<form class=\"b-en-ligne b-en-ligne--choix\" method=\"post\" action=\"/comptes/role\">");
         csrf(c, ctx.csrf);
         c.b("<input type=\"hidden\" name=\"identifiant\" value=\"")
             .t(id)
@@ -259,6 +258,7 @@ fn ligne(c: &mut Html, ctx: &Contexte, k: &Compte, ca: bool) {
             "Supprimer…",
             true,
         );
+        c.b("</div>");
     }
     c.b("</td></tr>");
 }
@@ -271,7 +271,7 @@ pub(crate) fn bouton_confirme(
     champs: &[(&str, &str)],
     libelle: &str,
 ) {
-    c.b("<form class=\"b-en-ligne\" method=\"post\" action=\"")
+    c.b("<form class=\"b-en-ligne b-en-ligne--choix\" method=\"post\" action=\"")
         .b(route)
         .b("\" autocomplete=\"off\">");
     csrf(c, ctx.csrf);
@@ -308,7 +308,7 @@ pub(crate) fn bouton_valider(
     } else if ctx.seul {
         bouton_confirme(c, ctx, route, champs, "Confirmer");
     } else {
-        c.b("<span class=\"b-douce\">Votre demande : un autre administrateur doit la valider.</span> ");
+        c.b("<span class=\"b-douce\">Votre demande : un autre administrateur doit la valider.</span>");
     }
 }
 
@@ -330,17 +330,19 @@ pub(crate) fn demandes(c: &mut Html, ctx: &Contexte, v: &[Demande], retour: &str
     for d in v {
         c.b("<tr><td>")
             .t(&d.operation.libelle())
-            .b("</td><td class=\"b-mono\">")
+            .b("</td><td class=\"b-mono b-net\">")
             .t(&d.par)
             .b("</td><td>")
-            .t(&date_utc(d.le))
+            .date(d.le)
             .b("</td><td>")
-            .t(&date_utc(d.le + DUREE_S))
+            .date(d.le + DUREE_S)
             .b("</td><td>");
         if ctx.peut(Droit::Administrer) {
             let champs = [("demande", d.id.as_str()), ("retour", retour)];
+            c.b("<div class=\"b-actions\">");
             bouton_valider(c, ctx, "/validations/valider", &champs, &d.par);
             bouton(c, ctx, "/validations/annuler", &champs, "Annuler", false);
+            c.b("</div>");
         }
         c.b("</td></tr>");
     }
@@ -496,9 +498,7 @@ pub fn pin_borne(
     }
     match defini_le {
         Some(d) => {
-            h.b("<p>PIN en place, défini le ")
-                .t(&date_utc(d))
-                .b(".</p>");
+            h.b("<p>PIN en place, défini le ").date(d).b(".</p>");
         }
         None => {
             h.b("<p>Aucun PIN de borne défini.</p>");

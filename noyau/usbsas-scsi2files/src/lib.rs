@@ -219,6 +219,7 @@ impl ChildStartedState {
                 comm.opendevice(proto::files::ResponseOpenDevice {
                     block_size: rep.block_size,
                     dev_size: rep.dev_size,
+                    optical: rep.optical,
                 })?;
             }
             proto::scsi::response::Msg::Error(rep) => return Err(Error::Error(rep.err)),

@@ -196,8 +196,13 @@ pub fn source(chemin: &str, cle: Option<&str>) -> Result<Source> {
     };
     let r = relatif(r)?;
     let m = monter_cle(cle, false)?;
-    let c = std::fs::canonicalize(m.point().join(&r))
-        .with_context(|| format!("{} : introuvable sur la clé", r.display()))?;
+    let c = std::fs::canonicalize(m.point().join(&r)).map_err(|_| {
+        incorrect(format!(
+            "{} : introuvable sur la clé. À sa racine : {}",
+            r.display(),
+            racine(m.point())
+        ))
+    })?;
     if !c.starts_with(m.point()) {
         return Err(refus(format!("{} : lien hors de la clé", r.display())));
     }
@@ -205,6 +210,24 @@ pub fn source(chemin: &str, cle: Option<&str>) -> Result<Source> {
         chemin: c,
         _montage: Some(m),
     })
+}
+
+/// Vingt premiers noms à la racine de la clé, pour corriger une faute de frappe.
+fn racine(point: &Path) -> String {
+    let mut n: Vec<String> = std::fs::read_dir(point)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|f| f.file_name().to_string_lossy().escape_debug().to_string())
+        .filter(|n| n != "lost+found" && !n.starts_with('.'))
+        .collect();
+    n.sort();
+    n.truncate(20);
+    if n.is_empty() {
+        "rien".into()
+    } else {
+        n.join(", ")
+    }
 }
 
 /// Petit fichier texte (certificat, clé publique, configuration).
