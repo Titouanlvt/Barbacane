@@ -11,11 +11,14 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use barbacane_audit::conservation::Profil;
 use barbacane_audit::{Bilan, Enregistrement, Evenement, PointExporte, empreinte_initiale};
 use barbacane_passerelle::maj::{EtatMaj, EtatMajBorne, Paquet, SuiviBorne};
+use barbacane_passerelle::preregles;
 use barbacane_passerelle::registre::{
     Alerte, Borne, Demande, LigneSupervision, StatutBorne, StatutDemande,
 };
+use barbacane_passerelle::sauvegarde::{EtatServeur, Plan, Reglage};
 use barbacane_passerelle::secours::FicheSecours;
 use barbacane_passerelle::utilisateurs::{
     BaseUtilisateurs, CleUsb, EchecsBorne, Import, ReglageSite, Utilisateur,
@@ -27,6 +30,7 @@ use barbacane_web::comptes::Role;
 use barbacane_web::disques::{self, LigneDisque};
 use barbacane_web::pages::{self, Contexte, JetonAffiche};
 use barbacane_web::pages_utilisateurs::{self as pu, LigneSite, VueUtilisateurs};
+use barbacane_web::serveur;
 
 const T: u64 = 1_795_600_000;
 
@@ -81,6 +85,7 @@ fn main() {
         role: Role::Administrateur,
         csrf: "exemple",
         maintenant: T,
+        seul: false,
     };
     let mut lignes = vec![
         ligne(
@@ -343,6 +348,7 @@ fn main() {
         role: Role::Auditeur,
         csrf: "exemple",
         maintenant: T,
+        seul: false,
     };
     let sites = [
         LigneSite {
@@ -414,9 +420,80 @@ fn main() {
         par_numero: 2,
         le: T - 300,
     }];
+    // Serveur, réglages (v2.10.0).
+    let etat: EtatServeur = serde_json::from_value(serde_json::json!({
+        "le": T - 600, "version": "2.10.0", "mode": "production", "profil": "dr",
+        "source_heure": "10.0.3.10", "a_faire": [], "destinataire": true,
+        "supports": [
+            {"uuid": "1", "nom": "coffre-1", "derniere": {"le": T - 86400 / 2, "fichier": "x.cms", "octets": 48_300_000, "support": "coffre-1"}},
+            {"uuid": "2", "nom": "coffre-2"}
+        ],
+        "maj": {"paquet": {"sha256": "9c1f".repeat(16), "logiciel": "2.11.0", "version": 21100, "date": "2027-02-01", "octets": 612_000_000}}
+    }))
+    .unwrap();
+    let d = tempfile::tempdir().unwrap();
+    let stock = barbacane_passerelle::registre::Stockage::ouvrir(d.path()).unwrap();
+    let ctx_seul = Contexte {
+        compte: "admin.site-1",
+        role: Role::Administrateur,
+        csrf: "exemple",
+        maintenant: T,
+        seul: true,
+    };
+    let demande_seul = [barbacane_web::validations::Demande {
+        id: "d-1".into(),
+        operation: barbacane_web::validations::Operation::MettreAJourServeur {
+            sha256: "9c1f".repeat(16),
+            logiciel: "2.11.0".into(),
+        },
+        par: "admin.site-1".into(),
+        par_numero: 1,
+        le: T - 60,
+    }];
+    let vue = |demandes| serveur::Vue {
+        reglage: Reglage::Actif(Plan::nouveau("quotidien", "02:30", 14).unwrap()),
+        etat: Some(etat.clone()),
+        profil: Profil::Dr,
+        alertes: vec![],
+        demandes,
+        message: None,
+    };
+    let controles = |seul| {
+        preregles::controles(
+            &stock,
+            Profil::Dr,
+            &preregles::Faits {
+                etat: Some(&etat),
+                administrateurs: 2,
+                seul,
+            },
+            T,
+        )
+        .unwrap()
+    };
+    let apercu = preregles::apercu(&stock, Profil::Dr).unwrap();
     let pages_rendues = [
+        ("serveur", serveur::page_serveur(&ctx, &vue(&[]))),
+        (
+            "serveur-seul",
+            serveur::page_serveur(&ctx_seul, &vue(&demande_seul)),
+        ),
+        (
+            "reglages",
+            serveur::page_reglages(
+                &ctx,
+                &serveur::VueReglages {
+                    actuel: Profil::Standard,
+                    vu: Profil::Dr,
+                    apercu: &apercu,
+                    controles: &controles(false),
+                    demandes: &[],
+                    message: None,
+                },
+            ),
+        ),
         ("connexion", pages::connexion("exemple", None)),
-        ("tableau", pages::tableau(&ctx, &lignes, 1, &[])),
+        ("tableau", pages::tableau(&ctx, &lignes, 1, &[], &[])),
         (
             "enrolement",
             pages::enrolement(

@@ -201,7 +201,7 @@ pub fn page(ctx: &Contexte, v: &Vue) -> String {
             .n(v.profil.jours_min())
             .b("\" max=\"")
             .n(JOURS_MAX)
-            .b("\"></div><div class=\"b-formulaire__actions\"><button class=\"b-btn b-btn--principal\" type=\"submit\">Demander le changement (second administrateur)</button></div></form>");
+            .b("\"></div><div class=\"b-formulaire__actions\"><button class=\"b-btn b-btn--principal\" type=\"submit\">Demander le changement</button></div></form>");
     }
     c.b("</div>");
     // ── Syslog
@@ -273,7 +273,7 @@ pub fn page(ctx: &Contexte, v: &Vue) -> String {
         c.b("<div class=\"b-champ\"><label for=\"ac\">TLS : AC du collecteur (PEM ; vide = garder l'AC actuelle)</label><textarea class=\"b-saisie\" id=\"ac\" name=\"ac\" rows=\"6\"></textarea></div>");
         c.b("<div class=\"b-champ\"><label><input type=\"checkbox\" name=\"mtls\" value=\"oui\"> TLS : présenter le certificat client du serveur (mTLS)</label></div>");
         c.b("<p class=\"b-aide\">Le pare-feu du serveur n'ouvre que la cible validée. Aucun nom DNS : le serveur n'a pas de résolveur. En clair, le journal (pseudonymes, actions des administrateurs) circule sans protection : à réserver à un réseau d'administration physiquement maîtrisé.</p>");
-        c.b("<div class=\"b-formulaire__actions\"><button class=\"b-btn b-btn--principal\" type=\"submit\">Demander le changement (second administrateur)</button></div></form>");
+        c.b("<div class=\"b-formulaire__actions\"><button class=\"b-btn b-btn--principal\" type=\"submit\">Demander le changement</button></div></form>");
         c.b("<h3>Certificat client (mTLS)</h3>");
         match v.certificat_client {
             Some(h) => {
@@ -307,39 +307,7 @@ pub fn page(ctx: &Contexte, v: &Vue) -> String {
     }
     c.b("</div>");
     // ── Demandes
-    c.b("<h2>Demandes en attente d'un second administrateur</h2><div class=\"b-tableau-cadre\"><table class=\"b-tableau\"><thead><tr><th>Demande</th><th>Par</th><th>Le</th><th>Action</th></tr></thead><tbody>");
-    if v.demandes.is_empty() {
-        c.b("<tr><td class=\"b-vide\" colspan=\"4\">Aucune.</td></tr>");
-    }
-    for d in v.demandes {
-        c.b("<tr><td>")
-            .t(&d.operation.libelle())
-            .b("</td><td>")
-            .t(&d.par)
-            .b("</td><td>")
-            .t(&date_utc(d.le))
-            .b("</td><td>");
-        if admin {
-            bouton(
-                &mut c,
-                ctx,
-                "/validations/valider",
-                &[("demande", &d.id), ("retour", "journal")],
-                "Valider (second administrateur)",
-                "b-btn--principal",
-            );
-            bouton(
-                &mut c,
-                ctx,
-                "/validations/annuler",
-                &[("demande", &d.id), ("retour", "journal")],
-                "Annuler",
-                "",
-            );
-        }
-        c.b("</td></tr>");
-    }
-    c.b("</tbody></table></div>");
+    crate::pages_comptes::demandes(&mut c, ctx, v.demandes, "journal");
     c.b("<p class=\"b-aide\">Format structuré (une ligne JSON par événement, horodatage RFC 3339 UTC, identifiant, gravité RFC 5424) : <a href=\"")
         .b(ROUTE_EXPORT)
         .b("\">exporter tout le journal conservé</a> (consultation journalisée). Aucun nom de fichier, pseudonymes seulement pour les utilisateurs des bornes.</p>");
@@ -515,9 +483,7 @@ impl Web {
                     &crate::admin_comptes::action("demande", &[nom, &cible, d]),
                 )
             })
-            .map(|_| {
-                "Demande enregistrée : un SECOND administrateur doit la valider (1 h).".to_owned()
-            })
+            .map(|_| validations::message_demande(self.comptes.seul()).to_owned())
         };
         let mut csr = None;
         let r: Result<String> = match chemin {

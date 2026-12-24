@@ -74,7 +74,11 @@ pub fn page(
     pages::avis(
         &mut c,
         "b-avis--alerte",
-        "La clé de secours ouvre tout le disque d'une borne. Elle n'est remise qu'après la validation d'un SECOND administrateur, au seul demandeur, une seule fois : à saisir au démarrage de la borne puis à détruire.",
+        if ctx.seul {
+            "La clé de secours ouvre tout le disque d'une borne. Elle est remise une seule fois : à saisir au démarrage de la borne puis à détruire."
+        } else {
+            "La clé de secours ouvre tout le disque d'une borne. Elle n'est remise qu'après la validation d'un SECOND administrateur, au seul demandeur, une seule fois : à saisir au démarrage de la borne puis à détruire."
+        },
     );
     if !remises.is_empty() {
         c.b("<h2>Clés de secours à télécharger (une fois, 1 h)</h2><ul>");
@@ -90,24 +94,7 @@ pub fn page(
         }
         c.b("</ul>");
     }
-    c.b("<h2>Demandes en attente d'un second administrateur</h2><div class=\"b-tableau-cadre\"><table class=\"b-tableau\"><thead><tr><th>Demande</th><th>Par</th><th>Le</th><th>Action</th></tr></thead><tbody>");
-    if demandes.is_empty() {
-        c.b("<tr><td class=\"b-vide\" colspan=\"4\">Aucune.</td></tr>");
-    }
-    for d in demandes {
-        c.b("<tr><td>")
-            .t(&d.operation.libelle())
-            .b("</td><td>")
-            .t(&d.par)
-            .b("</td><td>")
-            .t(&date_utc(d.le))
-            .b("</td><td><form class=\"b-en-ligne\" method=\"post\" action=\"/validations/valider\">");
-        pages::csrf(&mut c, ctx.csrf);
-        c.b("<input type=\"hidden\" name=\"demande\" value=\"")
-            .t(&d.id)
-            .b("\"><button class=\"b-btn\" type=\"submit\">Valider (second administrateur)</button></form></td></tr>");
-    }
-    c.b("</tbody></table></div>");
+    crate::pages_comptes::demandes(&mut c, ctx, demandes, "");
     c.b("<h2>Bornes</h2><div class=\"b-tableau-cadre\"><table class=\"b-tableau\"><thead><tr><th>Borne</th><th>Site</th><th>Disque</th><th>Clé de secours</th><th>Action</th></tr></thead><tbody>");
     if lignes.is_empty() {
         c.b("<tr><td class=\"b-vide\" colspan=\"5\">Aucune borne enrôlée.</td></tr>");
@@ -245,12 +232,17 @@ impl Web {
             .find(|b| b.uuid == borne)
             .map(|b| b.site)
             .unwrap_or_default();
+        let validation = if validateur == format!("web:{demandeur}") {
+            "double validation désactivée (administrateur seul)".to_owned()
+        } else {
+            format!("après validation par {validateur} (double validation)")
+        };
         Ok(zeroize::Zeroizing::new(format!(
             "Barbacane — CLÉ DE SECOURS du disque de la borne {nom} (site {site})\n\
              Borne : {borne}\n\
              Disque (LUKS2) : {luks}\n\
              Clé créée le {} (heure de la borne) ; déposée le {}\n\
-             Remise à web:{demandeur} le {}, après validation par {validateur} (double validation).\n\
+             Remise à web:{demandeur} le {}, {validation}.\n\
              \n\
              {}\n\
              \n\
@@ -334,8 +326,9 @@ impl Web {
                         self.auditer_web(&a, &action("demande", &[nom, &cible, d]))
                     })?;
                     Ok(format!(
-                        "Demande enregistrée pour la borne {} : un SECOND administrateur doit la valider (1 h) ; la clé vous sera alors remise ici.",
-                        l.nom
+                        "Borne {}. {} La clé vous sera alors remise ici.",
+                        l.nom,
+                        validations::message_demande(self.comptes.seul())
                     ))
                 })();
                 Ok(Some(match r {

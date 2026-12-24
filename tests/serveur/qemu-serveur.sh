@@ -293,6 +293,7 @@ parcours_comptes() {
         && ok "D13 : site « labo » en mode Aucun, activation de la quarantaine refusée (400, message D13)" || echec "D13 : activation avec site Aucun : $code $code2"
     requete "${A1[@]}" /dev/null /sites/mode "csrf=$S1" "site=labo" "mode=identification" >/dev/null
     requete "${A1[@]}" "$W/q2.html" /quarantaine/activer "csrf=$S1" >/dev/null
+    requete "${A2[@]}" "$W/q2.html" /quarantaine >/dev/null
     code=$(requete "${A2[@]}" "$W/q3.html" /quarantaine/valider "csrf=$S2" "demande=$(champ "$W/q2.html" demande)")
     code2=$(requete "${A1[@]}" "$W/q4.html" /sites/mode "csrf=$S1" "site=labo" "mode=aucun")
     [ "$code" = 200 ] && grep -q '>Active<' "$W/q3.html" && [ "$code2" = 400 ] && grep -q 'D13' "$W/q4.html" \

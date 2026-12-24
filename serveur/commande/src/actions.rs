@@ -8,8 +8,8 @@ use barbacane_passerelle::outils::ecrire_atomique;
 use serde_json::{Value, json};
 
 use crate::outils::{
-    CONF, REGISTRE, SVC, demander, exiger_terminal, incorrect, lancer, lire, montrer, refus,
-    registre, registre_entree, secret, suivre,
+    CONF, MAISON, REGISTRE, SVC, demander, exiger_terminal, incorrect, lancer, lire, montrer,
+    refus, registre, registre_entree, secret, suivre,
 };
 use crate::{configuration, etat, sauvegarde, usb};
 
@@ -359,6 +359,37 @@ pub static ACTIONS: &[Action] = &[
         "compte console p12 mot de passe",
         premier_administrateur
     ),
+    action!(
+        "compte.seul",
+        Personne,
+        "Confirmer qu'il ne reste qu'un administrateur de la Console",
+        [],
+        "compte.seul",
+        "administrateur unique second départ perdu amorçage double validation",
+        |x| {
+            if x.simuler {
+                return Ok(json!(
+                    "permettre au seul administrateur restant de créer le second, ou de désactiver la double validation"
+                ));
+            }
+            exiger_terminal()?;
+            lancer(
+                &[
+                    "runuser",
+                    "-u",
+                    SVC,
+                    "--",
+                    "/usr/local/lib/barbacane-serveur/barbacane-web",
+                    "reamorcer",
+                    &format!("{MAISON}/registre.conf"),
+                ],
+                None,
+            )?;
+            Ok(json!(
+                "enregistré : continuez dans la Console, page Comptes ou Serveur"
+            ))
+        }
+    ),
     // ── fichier de configuration
     action!(
         "configuration.exemple",
@@ -570,7 +601,7 @@ pub static ACTIONS: &[Action] = &[
         "Sauvegarder maintenant sur les supports branchés",
         [],
         "sauvegarde.lancer",
-        "backup créer",
+        "faire backup créer immédiatement",
         |x| if x.simuler {
             Ok(json!("sauvegarder sur chaque support branché"))
         } else {

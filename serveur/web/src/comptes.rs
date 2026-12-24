@@ -17,6 +17,7 @@ use anyhow::{Context, Result, bail};
 use argon2::password_hash::phc::PasswordHash;
 use argon2::password_hash::{PasswordHasher, PasswordVerifier};
 use barbacane_passerelle::outils::{aleatoire, ecrire_atomique};
+use barbacane_passerelle::preregles::FICHIER_SEUL;
 use serde::{Deserialize, Serialize};
 
 /// Longueur minimale d'un mot de passe.
@@ -615,6 +616,26 @@ impl Comptes {
             .create(&dossier)
             .with_context(|| format!("dossier {}", dossier.display()))?;
         Ok(Comptes { dossier })
+    }
+
+    /// Mode « administrateur seul » : double validation désactivée (v2.10.0). Un doute vaut
+    /// double validation.
+    pub fn seul(&self) -> bool {
+        self.dossier().join(FICHIER_SEUL).exists()
+    }
+
+    /// Désactive ou rétablit la double validation (trace : à l'appelant, avant).
+    pub(crate) fn definir_seul(&self, seul: bool, acteur: &str, t: u64) -> Result<()> {
+        let f = self.dossier().join(FICHIER_SEUL);
+        if seul {
+            return ecrire_atomique(&f, format!("{t} {acteur}\n").as_bytes());
+        }
+        match std::fs::remove_file(&f) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                Err(e).context("rétablissement de la double validation")
+            }
+            _ => Ok(()),
+        }
     }
 
     pub fn dossier(&self) -> &Path {

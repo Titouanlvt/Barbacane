@@ -334,7 +334,9 @@ fn quarantaine_desactivee_double_validation_auditeur_refuse() {
         &[("csrf", &csrf_a)],
     );
     assert_eq!(r.statut, 200, "{}", r.texte());
-    let id = demande(&r.texte());
+    // Seul un autre administrateur voit de quoi valider.
+    assert!(!r.texte().contains("name=\"demande\""));
+    let id = demande(&get(&b, &b.carole, "/quarantaine", Some(&cc)).texte());
     let r = post(
         &b,
         &b.alice,
@@ -378,7 +380,9 @@ fn quarantaine_desactivee_double_validation_auditeur_refuse() {
         &[("csrf", &csrf_a), ("element", &e.id)],
     );
     assert_eq!(r.statut, 200);
-    let id = demande(&r.texte());
+    // Seul un autre administrateur voit de quoi valider.
+    assert!(!r.texte().contains("name=\"demande\""));
+    let id = demande(&get(&b, &b.carole, "/quarantaine", Some(&cc)).texte());
     // Export simple refusé.
     let r = post(
         &b,

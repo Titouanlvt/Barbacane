@@ -588,7 +588,7 @@ fn quarantaine_refusee_par_la_passerelle_si_desactivee() {
     // Double validation : dépôt accepté.
     let d = q.demander_activation("web:alice", maintenant()).unwrap();
     assert!(matches!(
-        q.valider(&d, "web:carole", maintenant()).unwrap(),
+        q.valider(&d, "web:carole", false, maintenant()).unwrap(),
         Validation::Activee
     ));
     let r = post(&b, b.service, Some(&cle), chemin, &corps).unwrap();

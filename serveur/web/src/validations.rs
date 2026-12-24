@@ -5,11 +5,14 @@
 //! administrateur distinct (identifiant ET numéro de compte différents) avant [`DUREE_S`] ;
 //! l'auto-validation est refusée et auditée ; une demande dont le demandeur n'est plus un
 //! administrateur utilisable tombe. Demandes dans `<registre>/administrateurs/validations.json`,
-//! sous le même verrou que les comptes. Les actions de la quarantaine gardent leur propre
+//! sous le même verrou que les comptes. En mode « administrateur seul » (v2.10.0), le demandeur
+//! confirme lui-même, après avoir redonné son mot de passe. Les actions de la quarantaine gardent leur propre
 //! file (`barbacane_passerelle::quarantaine`, mêmes règles).
 
 use anyhow::{Context, Result, bail};
+use barbacane_audit::conservation::Profil;
 use barbacane_passerelle::outils::{aleatoire, ecrire_atomique};
+use barbacane_passerelle::sauvegarde::Plan;
 use serde::{Deserialize, Serialize};
 
 use crate::comptes::{BaseComptes, Comptes, Role};
@@ -17,6 +20,15 @@ use crate::comptes::{BaseComptes, Comptes, Role};
 /// Validité d'une demande.
 pub const DUREE_S: u64 = 3600;
 const DEMANDES_MAX: usize = 32;
+
+/// Réponse à une demande enregistrée.
+pub fn message_demande(seul: bool) -> &'static str {
+    if seul {
+        "Demande enregistrée : confirmez-la avec votre mot de passe (1 h)."
+    } else {
+        "Demande enregistrée : un SECOND administrateur doit la valider (1 h)."
+    }
+}
 
 /// Actions soumises à la double validation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -70,6 +82,21 @@ pub enum Operation {
         borne: String,
         nom: String,
     },
+    /// Sauvegardes planifiées du serveur (v2.10.0) ; `None` : arrêt.
+    ConfigurerSauvegarde {
+        plan: Option<Plan>,
+    },
+    /// Préréglage (v2.10.0) : nom du profil.
+    AppliquerPreregle {
+        profil: String,
+    },
+    /// Mise à jour du serveur (v2.10.0) : ce paquet, et aucun autre.
+    MettreAJourServeur {
+        sha256: String,
+        logiciel: String,
+    },
+    /// Passage en mode « administrateur seul » (v2.10.0).
+    DesactiverDoubleValidation,
 }
 
 impl Operation {
@@ -86,6 +113,10 @@ impl Operation {
             Operation::ChangerConservation { .. } => "conservation",
             Operation::ConfigurerSyslog { .. } => "syslog",
             Operation::RemettreCleSecours { .. } => "cle-secours",
+            Operation::ConfigurerSauvegarde { .. } => "sauvegarde",
+            Operation::AppliquerPreregle { .. } => "preregle",
+            Operation::MettreAJourServeur { .. } => "maj-serveur",
+            Operation::DesactiverDoubleValidation => "administrateur-seul",
         }
     }
 
@@ -119,6 +150,24 @@ impl Operation {
             Operation::ConfigurerSyslog { config: None } => "Désactiver l'export Syslog".into(),
             Operation::RemettreCleSecours { nom, .. } => {
                 format!("Remettre la clé de secours du disque de la borne {nom} au demandeur")
+            }
+            Operation::ConfigurerSauvegarde { plan: None } => {
+                "Arrêter les sauvegardes planifiées du serveur".into()
+            }
+            Operation::ConfigurerSauvegarde { plan: Some(p) } => format!(
+                "Sauvegarder le serveur : {} à {}, {} sauvegardes gardées",
+                p.frequence, p.heure, p.garder
+            ),
+            Operation::AppliquerPreregle { profil } => format!(
+                "Appliquer le préréglage {}",
+                Profil::analyser(profil).map_or("inconnu", Profil::libelle)
+            ),
+            Operation::MettreAJourServeur { sha256, logiciel } => format!(
+                "Mettre à jour le serveur en {logiciel} (paquet {}…)",
+                &sha256[..16.min(sha256.len())]
+            ),
+            Operation::DesactiverDoubleValidation => {
+                "Désactiver la double validation (mode administrateur seul)".into()
             }
             Operation::ConfigurerSyslog { config: Some(c) } => {
                 let mut s = format!(
@@ -157,6 +206,15 @@ impl Operation {
                 .as_ref()
                 .map(|c| c.cible())
                 .unwrap_or_else(|| "desactive".into()),
+            Operation::ConfigurerSauvegarde { plan } => plan
+                .as_ref()
+                .map(|p| format!("{}:{}:{}", p.frequence, p.heure, p.garder))
+                .unwrap_or_else(|| "arret".into()),
+            Operation::AppliquerPreregle { profil } => profil.clone(),
+            Operation::MettreAJourServeur { sha256, .. } => {
+                sha256[..16.min(sha256.len())].to_owned()
+            }
+            Operation::DesactiverDoubleValidation => "-".into(),
         }
     }
 }
@@ -262,7 +320,8 @@ pub enum RefusValidation {
 }
 
 /// Retire la demande `id` pour l'exécuter, si `validateur` est un administrateur utilisable
-/// DISTINCT du demandeur. Sous verrou : `executer` reçoit la demande et la base des comptes
+/// DISTINCT du demandeur, ou le demandeur lui-même si `seul` (double validation désactivée et mot
+/// de passe redonné : à vérifier par l'appelant). Sous verrou : `executer` reçoit la demande et la base des comptes
 /// (modifiable, écrite si `executer` réussit, avec la file des demandes) ; rien n'est écrit en
 /// cas d'échec, sauf le retrait de la demande quand `executer` échoue (une demande dont
 /// l'exécution est refusée tombe).
@@ -270,6 +329,7 @@ pub fn valider<T>(
     c: &Comptes,
     id: &str,
     validateur: &str,
+    seul: bool,
     t: u64,
     refuser: impl FnOnce(RefusValidation, Option<&Demande>) -> Result<()>,
     executer: impl FnOnce(&Demande, &mut BaseComptes) -> Result<T>,
@@ -286,7 +346,7 @@ pub fn valider<T>(
         refuser(RefusValidation::NonAdministrateur, Some(&d[i]))?;
         bail!("seul un administrateur peut valider");
     };
-    if v.identifiant == d[i].par || v.numero == d[i].par_numero {
+    if !seul && (v.identifiant == d[i].par || v.numero == d[i].par_numero) {
         refuser(RefusValidation::AutoValidation, Some(&d[i]))?;
         bail!(
             "double validation : la demande doit être validée par un second administrateur, distinct du demandeur"
@@ -368,6 +428,7 @@ mod tests {
             &c,
             &id,
             "a1",
+            false,
             20,
             |r, _| {
                 refus.push(format!("{r:?}"));
@@ -380,6 +441,7 @@ mod tests {
             &c,
             &id,
             "op",
+            false,
             20,
             |r, _| {
                 refus.push(format!("{r:?}"));
@@ -394,8 +456,20 @@ mod tests {
             1,
             "un refus ne consomme pas la demande"
         );
+        // Mode administrateur seul : le demandeur confirme, un non-administrateur jamais.
+        assert!(valider(&c, &id, "op", true, 21, |_, _| Ok(()), |_, _| Ok(())).is_err());
+        valider(&c, &id, "a1", true, 21, |_, _| Ok(()), |_, _| Ok(())).unwrap();
         // Expirée après DUREE_S.
-        let r = valider(&c, &id, "a2", 10 + DUREE_S, |_, _| Ok(()), |_, _| Ok(()));
+        let id = demander(&c, op(), "a1", 10, |_| Ok(())).unwrap();
+        let r = valider(
+            &c,
+            &id,
+            "a2",
+            false,
+            10 + DUREE_S,
+            |_, _| Ok(()),
+            |_, _| Ok(()),
+        );
         assert!(r.is_err());
         // Nouvelle demande validée par a2 : exécutée une seule fois.
         let id = demander(&c, op(), "a1", 5000, |_| Ok(())).unwrap();
@@ -404,6 +478,7 @@ mod tests {
             &c,
             &id,
             "a2",
+            false,
             5001,
             |_, _| Ok(()),
             |d, _| {
@@ -413,7 +488,7 @@ mod tests {
             },
         )
         .unwrap();
-        assert!(valider(&c, &id, "a2", 5002, |_, _| Ok(()), |_, _| Ok(())).is_err());
+        assert!(valider(&c, &id, "a2", false, 5002, |_, _| Ok(()), |_, _| Ok(())).is_err());
         assert_eq!(fois, 1);
         // Demandeur désactivé : sa demande tombe.
         let id = demander(&c, op(), "a1", 6000, |_| Ok(())).unwrap();
@@ -423,6 +498,6 @@ mod tests {
         })
         .unwrap();
         assert!(en_attente(&c, 6001).unwrap().is_empty());
-        assert!(valider(&c, &id, "a2", 6001, |_, _| Ok(()), |_, _| Ok(())).is_err());
+        assert!(valider(&c, &id, "a2", false, 6001, |_, _| Ok(()), |_, _| Ok(())).is_err());
     }
 }

@@ -19,7 +19,7 @@ use crate::comptes::Droit;
 use crate::html::Html;
 use crate::http::Reponse;
 use crate::pages::{self, Contexte, Rubrique};
-use crate::{Utilisateur, Web, refus};
+use crate::{Utilisateur, Web, refus, validations};
 
 pub const ROUTE: &str = "/quarantaine";
 pub const ROUTE_ACTIVER: &str = "/quarantaine/activer";
@@ -77,7 +77,8 @@ pub fn page(
         bouton(&mut c, ctx, ROUTE_ACTIVER, None, "Demander l'activation");
     }
     c.b("</div>");
-    c.b("<h2>Demandes en attente d'un second administrateur</h2><div class=\"b-tableau-cadre\"><table class=\"b-tableau\"><thead><tr><th>Demande</th><th>Par</th><th>Le</th><th>Action</th></tr></thead><tbody>");
+    crate::pages_comptes::titre_demandes(&mut c, ctx);
+    c.b("<div class=\"b-tableau-cadre\"><table class=\"b-tableau\"><thead><tr><th>Demande</th><th>Par</th><th>Le</th><th>Action</th></tr></thead><tbody>");
     if s.demandes.is_empty() {
         c.b("<tr><td class=\"b-vide\" colspan=\"4\">Aucune.</td></tr>");
     }
@@ -93,12 +94,12 @@ pub fn page(
             .b("</td><td>")
             .t(&date_utc(d.le))
             .b("</td><td>");
-        bouton(
+        crate::pages_comptes::bouton_valider(
             &mut c,
             ctx,
             ROUTE_VALIDER,
-            Some(("demande", &d.id)),
-            "Valider (second administrateur)",
+            &[("demande", &d.id)],
+            d.par.trim_start_matches("web:"),
         );
         c.b("</td></tr>");
     }
@@ -186,19 +187,20 @@ impl Web {
         let q = self.quarantaine()?;
         let a = u.acteur();
         let r = match chemin {
-            ROUTE_ACTIVER => q.demander_activation(&a, t).map(|_| {
-                "Activation demandée : un SECOND administrateur doit la valider (1 h).".to_owned()
-            }),
+            ROUTE_ACTIVER => q
+                .demander_activation(&a, t)
+                .map(|_| validations::message_demande(self.comptes.seul()).to_owned()),
             ROUTE_DESACTIVER => q
                 .desactiver(&a)
                 .map(|_| "Quarantaine désactivée.".to_owned()),
-            ROUTE_EXPORTER => q.demander_export(champ("element"), &a, t).map(|_| {
-                "Export demandé : un SECOND administrateur doit le valider (1 h).".to_owned()
-            }),
-            ROUTE_VALIDER => match q.valider(champ("demande"), &a, t) {
-                Ok(Validation::Activee) => {
-                    Ok("Quarantaine activée (double validation).".to_owned())
-                }
+            ROUTE_EXPORTER => q
+                .demander_export(champ("element"), &a, t)
+                .map(|_| validations::message_demande(self.comptes.seul()).to_owned()),
+            ROUTE_VALIDER => match self
+                .confirme_seul(f, u, t)
+                .and_then(|seul| q.valider(champ("demande"), &a, seul, t))
+            {
+                Ok(Validation::Activee) => Ok("Quarantaine activée.".to_owned()),
                 Ok(Validation::Export(e, contenu)) => {
                     let mut rep = Reponse::texte(200, "");
                     rep.type_contenu = "application/octet-stream";

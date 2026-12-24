@@ -1111,3 +1111,292 @@ fn pin_de_borne_defini_publie_et_retire() {
         assert!(a.iter().any(|x| x == attendu), "{attendu} : {a:?}");
     }
 }
+
+/// v2.10.0 : page Serveur, préréglage, mode administrateur seul (mot de passe redemandé, verrou,
+/// journal), sauvegarde, dépôt d'une mise à jour, état daté.
+#[test]
+fn administrateur_seul_prereglage_et_serveur() {
+    let b = banc();
+    let a = &b.admin01;
+    let (c, s) = connecter(&b, a, "admin-01", MDP_ADMIN, "/tableau");
+    let envoi = |route: &str, champs: &[(&str, &str)]| {
+        let mut v = vec![("csrf", s.as_str())];
+        v.extend_from_slice(champs);
+        post(&b, a, route, &c, &v)
+    };
+    let registre = b.passerelle.registre.clone();
+
+    // Double validation : la demande du seul administrateur reste en attente.
+    let p = get(&b, a, "/serveur", Some(&c));
+    assert_eq!(p.statut, 200, "{}", p.texte());
+    assert!(!p.texte().contains("Administrateur seul</b>"));
+    assert!(p.texte().contains("Aucune sauvegarde planifiée"));
+    let r = envoi("/serveur/preregle", &[("profil", "dr")]);
+    assert!(r.texte().contains("SECOND administrateur doit la valider"));
+    let d = r.demande("Appliquer le préréglage");
+    let r = envoi(
+        "/validations/valider",
+        &[("demande", &d), ("mot_de_passe", MDP_ADMIN)],
+    );
+    assert_eq!(r.statut, 400, "mot de passe sans le mode : refusé");
+    assert!(!registre.join("profil").exists());
+
+    // Passage en administrateur seul : mot de passe exigé.
+    let r = envoi("/serveur/administrateur-seul", &[("mot_de_passe", "faux")]);
+    assert_eq!(r.statut, 400);
+    assert!(r.texte().contains("mot de passe incorrect"));
+    let r = envoi(
+        "/serveur/administrateur-seul",
+        &[("mot_de_passe", MDP_ADMIN)],
+    );
+    assert_eq!(r.statut, 200, "{}", r.texte());
+    assert!(r.texte().contains("Administrateur seul</b>"), "bandeau");
+    assert!(
+        get(&b, a, "/tableau", Some(&c))
+            .texte()
+            .contains("Administrateur seul</b>"),
+        "bandeau sur chaque page"
+    );
+
+    // Confirmation : sans mot de passe ou avec un faux, rien ne change.
+    for m in ["", "faux"] {
+        let r = envoi(
+            "/validations/valider",
+            &[("demande", &d), ("mot_de_passe", m), ("retour", "reglages")],
+        );
+        assert_eq!(r.statut, 400);
+    }
+    assert!(!registre.join("profil").exists());
+    let r = envoi(
+        "/validations/valider",
+        &[
+            ("demande", &d),
+            ("mot_de_passe", MDP_ADMIN),
+            ("retour", "reglages"),
+        ],
+    );
+    assert_eq!(r.statut, 200, "{}", r.texte());
+    assert!(r.texte().contains("Diffusion Restreinte (II 901) appliqué"));
+    assert_eq!(
+        std::fs::read_to_string(registre.join("profil"))
+            .unwrap()
+            .trim(),
+        "dr"
+    );
+    assert!(registre.join("serveur/plan").exists());
+
+    // État daté : l'écart « administrateur seul » y figure ; aucun profil inventé.
+    let e = get(&b, a, "/serveur/reglages/etat?profil=dr", Some(&c));
+    assert_eq!(e.statut, 200);
+    assert!(e.entetes.contains("reglages-barbacane-dr-"));
+    assert!(e.texte().contains("mode administrateur seul"));
+    assert!(e.texte().contains("IGI 1300 : non couverte"));
+    assert_eq!(
+        get(&b, a, "/serveur/reglages?profil=igi1300", Some(&c)).statut,
+        404
+    );
+
+    // Compte créé seul : certificat et mot de passe provisoire remis au même administrateur.
+    let r = envoi(
+        "/comptes/creer",
+        &[("identifiant", "op-01"), ("role", "operateur")],
+    );
+    assert!(r.texte().contains("confirmez-la avec votre mot de passe"));
+    let d = r.demande("Créer le compte op-01");
+    let r = envoi(
+        "/validations/valider",
+        &[("demande", &d), ("mot_de_passe", MDP_ADMIN)],
+    );
+    let (provisoire, op) = remise(&b, a, &c, &s, &r, "op-01", None);
+    let (co, so) = premier_mdp(&b, &op, "op-01", &provisoire);
+    // L'opérateur ne voit ni ne change rien de la page Serveur.
+    assert_eq!(get(&b, &op, "/serveur", Some(&co)).statut, 403);
+    for route in [
+        "/serveur/administrateur-seul",
+        "/serveur/double-validation",
+        "/serveur/sauvegarder",
+        "/serveur/maj",
+        "/serveur/maj/depot",
+    ] {
+        let r = post(&b, &op, route, &co, &[("csrf", &so)]);
+        assert_eq!(r.statut, 403, "{route}");
+    }
+    // Mot de passe d'un compte dont on a reçu le certificat : le mot de passe est redemandé.
+    let r = envoi("/comptes/reinitialiser", &[("identifiant", "op-01")]);
+    assert_eq!(r.statut, 400);
+    let r = envoi(
+        "/comptes/reinitialiser",
+        &[("identifiant", "op-01"), ("mot_de_passe", MDP_ADMIN)],
+    );
+    assert_eq!(r.statut, 200, "{}", r.texte());
+
+    // Sauvegarde demandée : une par heure.
+    assert_eq!(envoi("/serveur/sauvegarder", &[]).statut, 200);
+    assert_eq!(envoi("/serveur/sauvegarder", &[]).statut, 400);
+    let r = envoi(
+        "/serveur/sauvegarde",
+        &[
+            ("frequence", "quotidien"),
+            ("heure", "25:00"),
+            ("garder", "7"),
+        ],
+    );
+    assert_eq!(r.statut, 400);
+
+    // Mise à jour : dépôt en flux, jamais appliquée sans l'état écrit par root.
+    let depot = |jeton: &str| {
+        let corps = format!(
+            "--x\r\nContent-Disposition: form-data; name=\"csrf\"\r\n\r\n{jeton}\r\n--x\r\nContent-Disposition: form-data; name=\"fichier\"; filename=\"a.bms\"\r\n\r\npaquet\r\n--x\r\nContent-Disposition: form-data; name=\"signature\"; filename=\"a.minisig\"\r\n\r\nsignature\r\n--x--\r\n"
+        );
+        envoyer(
+            &b,
+            a,
+            format!(
+                "POST /serveur/maj/depot HTTP/1.1\r\nHost: admin\r\nCookie: __Host-barbacane={c}\r\nContent-Type: multipart/form-data; boundary=x\r\nContent-Length: {}\r\n\r\n{corps}",
+                corps.len()
+            )
+            .as_bytes(),
+        )
+        .unwrap()
+    };
+    assert_eq!(depot("faux").statut, 403);
+    assert!(!registre.join("serveur/maj-depot").exists());
+    let r = depot(&s);
+    assert_eq!(r.statut, 200, "{}", r.texte());
+    assert_eq!(
+        std::fs::read(registre.join("serveur/depot/paquet.bms")).unwrap(),
+        b"paquet"
+    );
+    assert!(registre.join("serveur/maj-depot").exists());
+    let h = "a".repeat(64);
+    assert_eq!(envoi("/serveur/maj", &[("sha256", &h)]).statut, 400);
+    barbacane_passerelle::sauvegarde::ecrire_etat(
+        &Admin::ouvrir(b.passerelle.clone()).unwrap().stockage,
+        format!(
+            "{{\"le\":{},\"version\":\"2.10.0\",\"maj\":{{\"paquet\":{{\"sha256\":\"{h}\",\"logiciel\":\"2.11.0\",\"version\":21100,\"date\":\"2027-01-01\",\"octets\":6}},\"refus\":null,\"en_cours\":false,\"resultat\":null}}}}",
+            maintenant()
+        )
+        .as_bytes(),
+    )
+    .unwrap();
+    let r = envoi("/serveur/maj", &[("sha256", &h)]);
+    assert_eq!(r.statut, 200, "{}", r.texte());
+    let d = r.demande("Mettre à jour le serveur en 2.11.0");
+    assert!(!registre.join("serveur/maj-demande").exists());
+    let r = envoi(
+        "/validations/valider",
+        &[
+            ("demande", &d),
+            ("mot_de_passe", MDP_ADMIN),
+            ("retour", "serveur"),
+        ],
+    );
+    assert_eq!(r.statut, 200, "{}", r.texte());
+    assert_eq!(
+        std::fs::read_to_string(registre.join("serveur/maj-demande"))
+            .unwrap()
+            .trim(),
+        h
+    );
+
+    // Retour immédiat à la double validation.
+    let r = envoi("/serveur/double-validation", &[]);
+    assert_eq!(r.statut, 200);
+    assert!(!r.texte().contains("Administrateur seul</b>"));
+    let r = envoi("/serveur/preregle", &[("profil", "nis2")]);
+    let d = r.demande("Appliquer le préréglage");
+    let r = envoi(
+        "/validations/valider",
+        &[("demande", &d), ("mot_de_passe", MDP_ADMIN)],
+    );
+    assert_eq!(r.statut, 400);
+
+    let (_, actions) = journal(&b);
+    for x in [
+        "confirmation-refusee",
+        "double-validation-desactivee",
+        "validation-seul:preregle:dr:",
+        "validation-seul:maj-serveur:",
+        "reglages-exportes:dr",
+        "sauvegarde-demandee",
+        "maj-serveur-deposee",
+        "double-validation-retablie",
+    ] {
+        assert!(
+            actions.iter().any(|a| a.starts_with(x)),
+            "{x} : {actions:?}"
+        );
+    }
+}
+
+/// Un second administrateur a existé : se retrouver seul en désactivant l'autre ne suffit pas
+/// pour lever la double validation ; à plusieurs, l'accord d'un autre est exigé.
+#[test]
+fn administrateur_seul_jamais_par_eviction() {
+    let b = banc();
+    let a = &b.admin01;
+    let (c, s) = connecter(&b, a, "admin-01", MDP_ADMIN, "/tableau");
+    let r = post(
+        &b,
+        a,
+        "/comptes/creer",
+        &c,
+        &[
+            ("csrf", &s),
+            ("identifiant", "admin-02"),
+            ("role", "administrateur"),
+        ],
+    );
+    let (provisoire, id2) = remise(&b, a, &c, &s, &r, "admin-02", None);
+    let (c2, s2) = premier_mdp(&b, &id2, "admin-02", &provisoire);
+    let seul = b
+        .passerelle
+        .registre
+        .join("administrateurs/administrateur-seul");
+    let demander = || {
+        post(
+            &b,
+            a,
+            "/serveur/administrateur-seul",
+            &c,
+            &[("csrf", &s), ("mot_de_passe", MDP_ADMIN)],
+        )
+    };
+    let r = demander();
+    assert_eq!(r.statut, 200, "{}", r.texte());
+    assert!(!seul.exists(), "accord d'un autre exigé");
+    let d = r.demande("Désactiver la double validation");
+    let r = post(
+        &b,
+        a,
+        "/validations/valider",
+        &c,
+        &[("csrf", &s), ("demande", &d), ("mot_de_passe", MDP_ADMIN)],
+    );
+    assert_eq!(r.statut, 400);
+    assert!(!seul.exists());
+    post(
+        &b,
+        a,
+        "/validations/annuler",
+        &c,
+        &[("csrf", &s), ("demande", &d)],
+    );
+    // Éviction : admin-01 désactive admin-02, puis demande seul.
+    post(
+        &b,
+        a,
+        "/comptes/desactiver",
+        &c,
+        &[("csrf", &s), ("identifiant", "admin-02")],
+    );
+    let r = demander();
+    assert_eq!(r.statut, 400);
+    assert!(r.texte().contains("à la console du serveur"));
+    assert!(!seul.exists());
+    // Console locale, puis nouvelle demande : acceptée.
+    barbacane_web::reamorcer(&b.dossier.path().join("passerelle.conf")).unwrap();
+    assert_eq!(demander().statut, 200);
+    assert!(seul.exists());
+    let _ = (c2, s2);
+}

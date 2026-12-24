@@ -350,7 +350,7 @@ pub fn sites(ctx: &Contexte, lignes: &[LigneSite], m: Option<(bool, &str)>) -> S
                 .b(libelle)
                 .b("</option>");
         }
-        c.b("</select></div><div class=\"b-champ\"><label for=\"rs-conf\">Retapez le nom du site</label><input class=\"b-saisie b-mono\" id=\"rs-conf\" name=\"confirmation\" required maxlength=\"32\"></div><div class=\"b-formulaire__actions\"><button class=\"b-btn b-btn--danger\" type=\"submit\">Demander la révocation (second administrateur)</button></div></form></div>");
+        c.b("</select></div><div class=\"b-champ\"><label for=\"rs-conf\">Retapez le nom du site</label><input class=\"b-saisie b-mono\" id=\"rs-conf\" name=\"confirmation\" required maxlength=\"32\"></div><div class=\"b-formulaire__actions\"><button class=\"b-btn b-btn--danger\" type=\"submit\">Demander la révocation</button></div></form></div>");
     }
     c.b("<p class=\"b-aide\">Défaut : mode Aucun et clés non enrôlées admises en entrée (comportement de la v1). La sortie (copie, blanchiment) ne se fait que vers une clé enrôlée avec l'usage « sortie ». D13 : le mode Aucun est refusé tant que la quarantaine est active, et la quarantaine ne peut pas être activée tant qu'un site est en mode Aucun. Les bornes appliquent la politique à leur prochain contact (60 s).</p>");
     coque(
@@ -442,6 +442,7 @@ mod tests {
             role,
             csrf: "jeton",
             maintenant: 100,
+            seul: false,
         }
     }
 

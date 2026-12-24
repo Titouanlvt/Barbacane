@@ -149,6 +149,7 @@ mod tests {
             role: Role::Auditeur,
             csrf: "jeton",
             maintenant: 100,
+            seul: false,
         }
     }
 

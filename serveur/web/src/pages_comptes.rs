@@ -27,7 +27,7 @@ pub struct VueComptes<'a> {
     pub a_recuperer: &'a [(String, String)],
 }
 
-fn bouton(
+pub(crate) fn bouton(
     c: &mut Html,
     ctx: &Contexte,
     route: &'static str,
@@ -175,14 +175,24 @@ fn ligne(c: &mut Html, ctx: &Contexte, k: &Compte, ca: bool) {
         }
         c.b("</select> <button class=\"b-btn b-btn--petit\" type=\"submit\">Changer le rôle</button></form> ");
         if id != ctx.compte {
-            bouton(
-                c,
-                ctx,
-                "/comptes/reinitialiser",
-                &[("identifiant", id)],
-                "Réinitialiser le mot de passe",
-                false,
-            );
+            if ctx.seul {
+                bouton_confirme(
+                    c,
+                    ctx,
+                    "/comptes/reinitialiser",
+                    &[("identifiant", id)],
+                    "Réinitialiser le mot de passe",
+                );
+            } else {
+                bouton(
+                    c,
+                    ctx,
+                    "/comptes/reinitialiser",
+                    &[("identifiant", id)],
+                    "Réinitialiser le mot de passe",
+                    false,
+                );
+            }
         }
         if ca {
             bouton(
@@ -226,6 +236,90 @@ fn ligne(c: &mut Html, ctx: &Contexte, k: &Compte, ca: bool) {
     c.b("</td></tr>");
 }
 
+/// Formulaire d'une action confirmée par le mot de passe de l'administrateur.
+pub(crate) fn bouton_confirme(
+    c: &mut Html,
+    ctx: &Contexte,
+    route: &'static str,
+    champs: &[(&str, &str)],
+    libelle: &str,
+) {
+    c.b("<form class=\"b-en-ligne\" method=\"post\" action=\"")
+        .b(route)
+        .b("\" autocomplete=\"off\">");
+    csrf(c, ctx.csrf);
+    for (k, v) in champs {
+        c.b("<input type=\"hidden\" name=\"")
+            .t(k)
+            .b("\" value=\"")
+            .t(v)
+            .b("\">");
+    }
+    c.b("<input class=\"b-saisie\" name=\"mot_de_passe\" type=\"password\" required maxlength=\"256\" aria-label=\"Votre mot de passe\" placeholder=\"Votre mot de passe\"> <button class=\"b-btn b-btn--petit\" type=\"submit\">")
+        .t(libelle)
+        .b("</button></form> ");
+}
+
+/// Validation d'une demande : par un second administrateur, ou par son auteur avec son mot de
+/// passe quand la double validation est désactivée.
+pub(crate) fn bouton_valider(
+    c: &mut Html,
+    ctx: &Contexte,
+    route: &'static str,
+    champs: &[(&str, &str)],
+    par: &str,
+) {
+    if par != ctx.compte {
+        bouton(
+            c,
+            ctx,
+            route,
+            champs,
+            "Valider (second administrateur)",
+            false,
+        );
+    } else if ctx.seul {
+        bouton_confirme(c, ctx, route, champs, "Confirmer");
+    } else {
+        c.b("<span class=\"b-douce\">Votre demande : un autre administrateur doit la valider.</span> ");
+    }
+}
+
+pub(crate) fn titre_demandes(c: &mut Html, ctx: &Contexte) {
+    c.b(if ctx.seul {
+        "<h2>Demandes à confirmer</h2>"
+    } else {
+        "<h2>Demandes en attente d'un second administrateur</h2>"
+    });
+}
+
+/// Demandes en attente et leur décision ; `retour` : page affichée ensuite (vide : Comptes).
+pub(crate) fn demandes(c: &mut Html, ctx: &Contexte, v: &[Demande], retour: &str) {
+    titre_demandes(c, ctx);
+    c.b("<div class=\"b-tableau-cadre\"><table class=\"b-tableau\"><thead><tr><th>Action</th><th>Demandée par</th><th>Le</th><th>Expire</th><th>Décision</th></tr></thead><tbody>");
+    if v.is_empty() {
+        c.b("<tr><td class=\"b-vide\" colspan=\"5\">Aucune.</td></tr>");
+    }
+    for d in v {
+        c.b("<tr><td>")
+            .t(&d.operation.libelle())
+            .b("</td><td class=\"b-mono\">")
+            .t(&d.par)
+            .b("</td><td>")
+            .t(&date_utc(d.le))
+            .b("</td><td>")
+            .t(&date_utc(d.le + DUREE_S))
+            .b("</td><td>");
+        if ctx.peut(Droit::Administrer) {
+            let champs = [("demande", d.id.as_str()), ("retour", retour)];
+            bouton_valider(c, ctx, "/validations/valider", &champs, &d.par);
+            bouton(c, ctx, "/validations/annuler", &champs, "Annuler", false);
+        }
+        c.b("</td></tr>");
+    }
+    c.b("</tbody></table></div>");
+}
+
 pub fn comptes(ctx: &Contexte, v: &VueComptes) -> String {
     let mut c = Html::new();
     if let Some((ok, m)) = v.message {
@@ -252,45 +346,7 @@ pub fn comptes(ctx: &Contexte, v: &VueComptes) -> String {
         }
         c.b("</div>");
     }
-    c.b("<h2>Demandes en attente d'un second administrateur</h2><div class=\"b-tableau-cadre\"><table class=\"b-tableau\"><thead><tr><th>Action</th><th>Demandée par</th><th>Le</th><th>Expire</th><th>Décision</th></tr></thead><tbody>");
-    if v.demandes.is_empty() {
-        c.b("<tr><td class=\"b-vide\" colspan=\"5\">Aucune.</td></tr>");
-    }
-    for d in v.demandes {
-        c.b("<tr><td>")
-            .t(&d.operation.libelle())
-            .b("</td><td class=\"b-mono\">")
-            .t(&d.par)
-            .b("</td><td>")
-            .t(&date_utc(d.le))
-            .b("</td><td>")
-            .t(&date_utc(d.le + DUREE_S))
-            .b("</td><td>");
-        if ctx.peut(Droit::Administrer) {
-            if d.par != ctx.compte {
-                bouton(
-                    &mut c,
-                    ctx,
-                    "/validations/valider",
-                    &[("demande", &d.id)],
-                    "Valider (second administrateur)",
-                    false,
-                );
-            } else {
-                c.b("<span class=\"b-douce\">Votre demande : un autre administrateur doit la valider.</span> ");
-            }
-            bouton(
-                &mut c,
-                ctx,
-                "/validations/annuler",
-                &[("demande", &d.id)],
-                "Annuler",
-                false,
-            );
-        }
-        c.b("</td></tr>");
-    }
-    c.b("</tbody></table></div>");
+    demandes(&mut c, ctx, v.demandes, "");
     if v.demandes_quarantaine > 0 {
         c.b("<p>")
             .t(&crate::pages::nombre(
@@ -326,7 +382,7 @@ pub fn comptes(ctx: &Contexte, v: &VueComptes) -> String {
         }
         c.b("</div>");
     }
-    c.b("<p class=\"b-aide\">Double validation : création, suppression, réactivation, passage au rôle administrateur, émission et révocation de certificat, révocation de toutes les bornes d'un site, activation et export de la quarantaine. Une demande expire après 1 h et ne peut pas être validée par son auteur. Seule exception : tant qu'il n'existe qu'UN administrateur utilisable, il crée seul le second administrateur (inscrit au journal). Désactivation et rétrogradation d'un compte, réinitialisation d'un mot de passe, désactivation de la quarantaine : un seul administrateur (sens sûr, journalisé), jamais contre le dernier administrateur.</p>");
+    c.b("<p class=\"b-aide\">Double validation : création, suppression, réactivation, passage au rôle administrateur, émission et révocation de certificat, révocation de toutes les bornes d'un site, activation et export de la quarantaine. Une demande expire après 1 h et ne peut pas être validée par son auteur, sauf en mode administrateur seul (page Serveur), où il la confirme avec son mot de passe. Autre exception : tant qu'il n'existe qu'UN administrateur utilisable, il crée seul le second administrateur (inscrit au journal). Désactivation et rétrogradation d'un compte, réinitialisation d'un mot de passe, désactivation de la quarantaine : un seul administrateur (sens sûr, journalisé), jamais contre le dernier administrateur.</p>");
     pages::coque(
         ctx,
         Rubrique::Comptes,

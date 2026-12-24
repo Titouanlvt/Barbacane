@@ -125,7 +125,7 @@ impl Plan {
 pub enum Reglage {
     /// Jamais réglé.
     Absent,
-    /// Arrêté par deux administrateurs.
+    /// Arrêté depuis la Console.
     Arrete,
     Actif(Plan),
 }
@@ -278,7 +278,7 @@ pub fn alertes(reglage: &Reglage, etat: Option<&EtatServeur>, t: u64) -> Vec<Str
             return vec!["Aucune sauvegarde planifiée : une panne du disque ferait perdre les comptes, les bornes et le journal.".into()];
         }
         Reglage::Arrete => {
-            return vec!["Sauvegardes planifiées arrêtées par deux administrateurs.".into()];
+            return vec!["Sauvegardes planifiées arrêtées depuis la Console.".into()];
         }
         Reglage::Actif(p) => p,
     };

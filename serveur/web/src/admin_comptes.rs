@@ -9,6 +9,7 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail};
 use barbacane_audit::Evenement;
+use barbacane_audit::conservation::Profil;
 use barbacane_passerelle::ca::{CaBornes, CertificatEmis, EntreeCrl};
 use barbacane_passerelle::registre::Motif;
 use rustls::pki_types::CertificateDer;
@@ -247,6 +248,16 @@ impl Web {
     ) -> Result<(String, Option<Secrets>)> {
         let op = &demande.operation;
         let a = validateur.acteur();
+        // Confirmée par son demandeur : seulement en mode administrateur seul (`valider`).
+        let seul = demande.par == validateur.compte;
+        let (par, mode) = if seul {
+            (a.clone(), "administrateur seul")
+        } else {
+            (
+                format!("web:{}+{}", demande.par, validateur.compte),
+                "double validation",
+            )
+        };
         let cible = |b: &mut BaseComptes, id: &str, numero: u64| -> Result<()> {
             match b.compte(id) {
                 Some(k) if k.numero == numero => Ok(()),
@@ -298,7 +309,7 @@ impl Web {
             } => {
                 cible(base, identifiant, *numero)?;
                 let k = base.compte_mut(identifiant).context("compte")?;
-                let (mdp, jeton) = self.lier_certificat(k, &a, false, t)?;
+                let (mdp, jeton) = self.lier_certificat(k, &a, seul, t)?;
                 (
                     format!("Nouveau certificat émis pour {identifiant} ; l'ancien est révoqué."),
                     Some(Secrets {
@@ -346,11 +357,11 @@ impl Web {
                     *jours,
                     t,
                     &a,
-                    &format!("web:{}+{}", demande.par, validateur.compte),
+                    &par,
                 )?;
                 (
                     format!(
-                        "Durée de conservation : {} jours (double validation), effective le {}.",
+                        "Durée de conservation : {} jours ({mode}), effective le {}.",
                         r.jours,
                         barbacane_passerelle::outils::date_utc(r.effective_le)
                     ),
@@ -363,17 +374,17 @@ impl Web {
                     config.clone(),
                     t,
                     &a,
-                    &format!("web:{}+{}", demande.par, validateur.compte),
+                    &par,
                 )?;
                 (
                     match config {
-                        None => "Export Syslog désactivé (double validation).".to_owned(),
+                        None => format!("Export Syslog désactivé ({mode})."),
                         Some(c) if c.mode.clair() => format!(
-                            "Export Syslog EN CLAIR vers {}:{} (double validation ; non recommandé, inscrit au journal).",
+                            "Export Syslog EN CLAIR vers {}:{} ({mode} ; non recommandé, inscrit au journal).",
                             c.adresse, c.port
                         ),
                         Some(c) => format!(
-                            "Export Syslog TLS vers {}:{} (double validation) ; pare-feu ouvert vers cette seule cible.",
+                            "Export Syslog TLS vers {}:{} ({mode}) ; pare-feu ouvert vers cette seule cible.",
                             c.adresse, c.port
                         ),
                     },
@@ -396,6 +407,53 @@ impl Web {
                         "Clé de secours de la borne {nom} déchiffrée : remise au seul demandeur ({}), téléchargement unique dans « Disques des bornes » (1 h).",
                         demande.par
                     ),
+                    None,
+                )
+            }
+            Operation::ConfigurerSauvegarde { plan } => {
+                barbacane_passerelle::sauvegarde::regler(&self.stockage()?, plan.as_ref(), &a)?;
+                (
+                    match plan {
+                        None => format!("Sauvegardes planifiées arrêtées ({mode})."),
+                        Some(p) => format!(
+                            "Sauvegardes planifiées : {} à {} ({mode}).",
+                            p.frequence, p.heure
+                        ),
+                    },
+                    None,
+                )
+            }
+            Operation::AppliquerPreregle { profil } => {
+                let p = Profil::analyser(profil).context("préréglage inconnu")?;
+                let faits =
+                    barbacane_passerelle::preregles::appliquer(&self.stockage()?, p, &a, &par, t)?;
+                (
+                    format!(
+                        "Préréglage {} appliqué ({mode}) : {}.",
+                        p.libelle(),
+                        if faits.is_empty() {
+                            "rien à changer".to_owned()
+                        } else {
+                            faits.join(" ; ")
+                        }
+                    ),
+                    None,
+                )
+            }
+            Operation::MettreAJourServeur { sha256, logiciel } => {
+                barbacane_passerelle::maj_serveur::demander(&self.stockage()?, sha256, &a)?;
+                (
+                    format!(
+                        "Mise à jour du serveur en {logiciel} lancée ({mode}). La Console va se couper quelques minutes : rechargez ensuite cette page."
+                    ),
+                    None,
+                )
+            }
+            Operation::DesactiverDoubleValidation => {
+                self.auditer_web(&a, "double-validation-desactivee")?;
+                self.comptes.definir_seul(true, &a, t)?;
+                (
+                    "Double validation désactivée : chaque administrateur confirme désormais seul ses demandes.".to_owned(),
                     None,
                 )
             }
@@ -498,9 +556,7 @@ impl Web {
             validations::demander(&self.comptes, op, &u.compte, t, |d| {
                 self.auditer_web(&a, &action("demande", &[nom, &cible, d]))
             })
-            .map(|_| {
-                "Demande enregistrée : un SECOND administrateur doit la valider (1 h).".to_owned()
-            })
+            .map(|_| validations::message_demande(self.comptes.seul()).to_owned())
         };
         let numero = |id: &str| -> Result<u64> {
             Ok(self
@@ -539,7 +595,12 @@ impl Web {
                     })?;
                     secrets = Some(s);
                     return Ok(format!(
-                        "{m} Seul administrateur : création sans second administrateur (inscrite au journal) ; les actions sensibles exigent désormais deux administrateurs."
+                        "{m} Seul administrateur : création sans second administrateur (inscrite au journal){}.",
+                        if self.comptes.seul() {
+                            ""
+                        } else {
+                            " ; les actions sensibles exigent désormais deux administrateurs"
+                        }
                     ));
                 }
                 if self.ca_admin.is_none() {
@@ -628,6 +689,7 @@ impl Web {
                 Ok(format!("Compte {id} désactivé (sa session est fermée)."))
             }),
             "/comptes/reinitialiser" => (|| {
+                let seul = self.confirme_seul(f, u, t)?;
                 if id == u.compte {
                     bail!("utilisez « Changer mon mot de passe » pour votre propre compte");
                 }
@@ -635,6 +697,7 @@ impl Web {
                 self.comptes.transaction(|b| {
                     if b.compte(id).context("compte inconnu")?.certificat_remis_a.as_deref()
                         == Some(a.as_str())
+                        && !seul
                     {
                         bail!("séparation des remises : vous avez reçu le certificat de {id} ; un autre administrateur doit réinitialiser son mot de passe");
                     }
@@ -684,10 +747,12 @@ impl Web {
             })(),
             "/validations/valider" => (|| {
                 let d = champ("demande");
+                let seul = self.confirme_seul(f, u, t)?;
                 let (m, s) = validations::valider(
                     &self.comptes,
                     d,
                     &u.compte,
+                    seul,
                     t,
                     |raison, dem| {
                         let r = match raison {
@@ -707,7 +772,11 @@ impl Web {
                         self.auditer_web(
                             &a,
                             &action(
-                                "validation",
+                                if dem.par == u.compte {
+                                    "validation-seul"
+                                } else {
+                                    "validation"
+                                },
                                 &[dem.operation.nom(), &dem.operation.cible(), &dem.id],
                             ),
                         )?;
@@ -725,22 +794,25 @@ impl Web {
             }
             _ => return Ok(Some(refus(404, "Action introuvable."))),
         };
-        // Demandes de la page « Conservation et export » : retour sur cette page.
-        let journal = champ("retour") == "journal" && secrets.is_none();
+        // Page d'où vient la demande.
+        let retour = champ("retour");
+        let page = |m: (bool, &str)| match retour {
+            "journal" => self.page_journal(u, t, Some(m), None),
+            "serveur" => self.page_serveur(u, t, Some(m)),
+            "reglages" => self.page_reglages(u, None, t, Some(m)),
+            _ => self.page_comptes(u, t, Some(m), None),
+        };
         Ok(Some(match r {
-            Ok(m) if journal => self.page_journal(u, t, Some((true, &m)), None)?,
-            Ok(m) => self.page_comptes(u, t, Some((true, &m)), secrets.as_ref())?,
+            Ok(m) if secrets.is_some() => {
+                self.page_comptes(u, t, Some((true, &m)), secrets.as_ref())?
+            }
+            Ok(m) => page((true, &m))?,
             Err(e) => {
                 // Tout refus est inscrit au journal (route et cible, jamais le motif détaillé).
                 let route = chemin.trim_start_matches('/').replace('/', "-");
                 let cible = if identifiant_valide(id) { id } else { "-" };
                 self.auditer_web(&a, &action("refus", &[&route, cible]))?;
-                let m = format!("Refusé : {e:#}");
-                if journal {
-                    self.page_journal(u, t, Some((false, &m)), None)?
-                } else {
-                    self.page_comptes(u, t, Some((false, &m)), None)?
-                }
+                page((false, &format!("Refusé : {e:#}")))?
             }
         }))
     }
@@ -835,6 +907,44 @@ impl Web {
             format!("attachment; filename=\"barbacane-{identifiant}.p12\""),
         ));
         Ok(rep)
+    }
+
+    // ───────────────────────────── Administrateur seul (v2.10.0) ──────────────────────────
+
+    /// Mot de passe redemandé pour une action ; mêmes verrous que la connexion.
+    pub(crate) fn confirmer(&self, mdp: &str, u: &Utilisateur, t: u64) -> Result<()> {
+        let cles = [format!("compte:{}", u.compte)];
+        if self.verrous.verrouille(&cles, t) {
+            self.auditer_web(&u.acteur(), "confirmation-verrouillee")?;
+            bail!("trop d'échecs : réessayez plus tard");
+        }
+        if !self
+            .comptes
+            .lire()?
+            .compte(&u.compte)
+            .is_some_and(|k| k.verifier(mdp))
+        {
+            self.verrous.echec(&cles, t);
+            self.auditer_web(&u.acteur(), "confirmation-refusee")?;
+            bail!("mot de passe incorrect");
+        }
+        self.verrous.succes(&cles);
+        Ok(())
+    }
+
+    /// Vrai si la double validation est désactivée ET le mot de passe redonné avec cette action.
+    pub(crate) fn confirme_seul(
+        &self,
+        f: &BTreeMap<String, String>,
+        u: &Utilisateur,
+        t: u64,
+    ) -> Result<bool> {
+        let mdp = f.get("mot_de_passe").map(String::as_str).unwrap_or("");
+        if mdp.is_empty() || !self.comptes.seul() {
+            return Ok(false);
+        }
+        self.confirmer(mdp, u, t)?;
+        Ok(true)
     }
 
     // ───────────────────────────── Mot de passe ───────────────────────────────────────────

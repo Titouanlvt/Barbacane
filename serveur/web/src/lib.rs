@@ -27,6 +27,7 @@ pub mod pages_passages;
 pub mod pages_utilisateurs;
 pub mod pkcs12;
 pub mod quarantaine;
+pub mod serveur;
 pub mod sessions;
 pub mod validations;
 
@@ -454,7 +455,7 @@ pub fn statique(chemin: &str) -> Option<Reponse> {
 // ───────────────────────────── Service ────────────────────────────────────────────────────────
 
 /// Routes de dépôt de fichiers (`multipart/form-data`, durée allongée selon la taille).
-const ROUTES_DEPOT: &[&str] = &["/maj/depot", "/maj/plancher"];
+const ROUTES_DEPOT: &[&str] = &["/maj/depot", "/maj/plancher", serveur::ROUTE_MAJ_DEPOT];
 
 pub struct Web {
     pub config: Config,
@@ -476,6 +477,8 @@ pub(crate) struct Utilisateur {
     pub(crate) role: Role,
     /// Mot de passe provisoire : seul son changement est permis.
     pub(crate) doit_changer: bool,
+    /// Double validation désactivée (v2.10.0).
+    pub(crate) seul: bool,
 }
 
 impl Utilisateur {
@@ -485,6 +488,7 @@ impl Utilisateur {
             role: self.role,
             csrf: &self.session.csrf,
             maintenant: t,
+            seul: self.seul,
         }
     }
 
@@ -498,9 +502,16 @@ impl Utilisateur {
 pub fn droit_route(methode: &str, chemin: &str) -> Droit {
     match (methode, chemin) {
         ("GET", "/utilisateurs" | "/passages" | "/passages/detail") => Droit::ConsulterPersonnel,
-        ("GET", "/audit" | "/audit/verification" | journal::ROUTE | journal::ROUTE_EXPORT) => {
-            Droit::ConsulterJournal
-        }
+        (
+            "GET",
+            "/audit"
+            | "/audit/verification"
+            | journal::ROUTE
+            | journal::ROUTE_EXPORT
+            | serveur::ROUTE
+            | serveur::ROUTE_REGLAGES
+            | serveur::ROUTE_ETAT_DATE,
+        ) => Droit::ConsulterJournal,
         ("GET", "/comptes") => Droit::ConsulterComptes,
         ("GET", "/pin-borne") => Droit::Exploiter,
         ("GET", "/enrolement/demande" | "/bornes/revoquer" | iso_bornes::ROUTE) => Droit::Exploiter,
@@ -769,6 +780,7 @@ impl Web {
             compte,
             role,
             doit_changer: k.changer_mot_de_passe,
+            seul: self.comptes.seul(),
         })
     }
 
@@ -967,7 +979,15 @@ impl Web {
                 } else {
                     Vec::new()
                 };
-                page(200, pages::tableau(&ctx, &lignes, demandes, &alertes))
+                let serveur = if u.role.peut(comptes::Droit::ConsulterJournal) {
+                    serveur::alertes(&admin.stockage, t)
+                } else {
+                    Vec::new()
+                };
+                page(
+                    200,
+                    pages::tableau(&ctx, &lignes, demandes, &alertes, &serveur),
+                )
             }
             "/enrolement" => page(
                 200,
@@ -1083,6 +1103,17 @@ impl Web {
             journal::ROUTE_EXPORT => self.export_journal(u, t)?,
             quarantaine::ROUTE => self.page_quarantaine(u, t, None)?,
             disques::ROUTE => self.page_disques(u, t, None)?,
+            serveur::ROUTE => {
+                self.auditer(&u.acteur(), "consultation-serveur")?;
+                self.page_serveur(u, t, None)?
+            }
+            serveur::ROUTE_REGLAGES => {
+                self.auditer(&u.acteur(), "consultation-reglages")?;
+                self.page_reglages(u, r.parametres.get("profil").map(String::as_str), t, None)?
+            }
+            serveur::ROUTE_ETAT_DATE => {
+                self.etat_date(u, r.parametres.get("profil").map(String::as_str), t)?
+            }
             "/audit" => {
                 admin.stockage.auditer(
                     &u.acteur(),
@@ -1397,6 +1428,9 @@ impl Web {
         if let Some(rep) = self.post_journal(&r.chemin, f, u, t)? {
             return Ok(rep);
         }
+        if let Some(rep) = self.post_serveur(&r.chemin, f, u, t)? {
+            return Ok(rep);
+        }
         if let Some(rep) = self.post_utilisateurs(&r.chemin, f, u, &admin, t)? {
             return Ok(rep);
         }
@@ -1581,6 +1615,9 @@ impl Web {
     /// Dépôt d'un `.bcu` ou d'un plancher et de sa signature, lus en flux vers un dossier
     /// temporaire 0700 du registre, puis vérifiés par `DepotMaj`.
     fn depot(&self, r: &Requete, flux: &mut impl Read, u: &Utilisateur, t: u64) -> Result<Reponse> {
+        if r.chemin == serveur::ROUTE_MAJ_DEPOT {
+            return self.depot_serveur(r, flux, u, t);
+        }
         let ctx = u.contexte(t);
         let plancher = r.chemin == "/maj/plancher";
         let Some(f) = r.type_contenu.as_deref().and_then(frontiere) else {

@@ -18,6 +18,8 @@ pub struct Contexte<'a> {
     pub role: Role,
     pub csrf: &'a str,
     pub maintenant: u64,
+    /// Double validation désactivée (v2.10.0).
+    pub seul: bool,
 }
 
 impl Contexte<'_> {
@@ -47,6 +49,8 @@ pub enum Rubrique {
     Disques,
     Passages,
     Comptes,
+    /// État, sauvegardes et mise à jour du serveur (v2.10.0).
+    Serveur,
     /// Page personnelle (mot de passe) : hors navigation.
     Compte,
 }
@@ -121,6 +125,12 @@ const NAV: &[(Rubrique, &str, &str, &str)] = &[
         "<rect width=\"18\" height=\"12\" x=\"3\" y=\"9\" rx=\"2\"/><path d=\"M7 9V6a5 5 0 0 1 10 0v3\"/><path d=\"M12 14v3\"/>",
     ),
     (
+        Rubrique::Serveur,
+        crate::serveur::ROUTE,
+        "Serveur",
+        "<path d=\"M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6\"/>",
+    ),
+    (
         Rubrique::Comptes,
         "/comptes",
         "Comptes",
@@ -192,6 +202,9 @@ pub(crate) fn coque(
     csrf(&mut h, ctx.csrf);
     h.b("<button class=\"b-btn\" type=\"submit\">Se déconnecter</button></form></div></nav><main class=\"b-contenu\" id=\"contenu\">");
     bandeau_test(&mut h);
+    if ctx.seul {
+        h.b("<p class=\"b-avis b-avis--alerte\" role=\"alert\"><span><b>Administrateur seul</b> : la double validation est désactivée, une seule personne peut tout changer. <a href=\"/serveur\">La rétablir</a></span></p>");
+    }
     h.b("<div class=\"b-entete\"><div><div class=\"b-fil\">")
         .t(fil)
         .b("</div><h1>")
@@ -345,6 +358,7 @@ pub fn tableau(
     lignes: &[LigneSupervision],
     demandes: usize,
     alertes_journal: &[String],
+    alertes_serveur: &[String],
 ) -> String {
     let actives = lignes.iter().filter(|l| l.active).count();
     let compte = |classe: &str, mot: &str| {
@@ -367,6 +381,11 @@ pub fn tableau(
         c.b("<div class=\"b-avis b-avis--bloque\" role=\"alert\"><span><b>Journal :</b> ")
             .t(a)
             .b(" <a href=\"/journal\">Conservation et export</a></span></div>");
+    }
+    for a in alertes_serveur {
+        c.b("<div class=\"b-avis b-avis--alerte\" role=\"alert\"><span><b>Serveur :</b> ")
+            .t(a)
+            .b(" <a href=\"/serveur\">Voir</a></span></div>");
     }
     c.b("<div class=\"b-tuiles\">");
     tuile(&mut c, actives, "", "Bornes actives");
@@ -726,7 +745,7 @@ fn libelle_maj(e: EtatMajBorne) -> (&'static str, &'static str) {
     }
 }
 
-fn formulaire_fichiers(
+pub(crate) fn formulaire_fichiers(
     c: &mut Html,
     ctx: &Contexte,
     action: &'static str,
@@ -1097,11 +1116,13 @@ mod tests {
             role: Role::Administrateur,
             csrf: "j\"x",
             maintenant: 130,
+            seul: false,
         };
         let p = tableau(
             &ctx,
             &[ligne("<script>alert(1)</script>")],
             0,
+            &["<b>x</b>".to_owned()],
             &["<b>x</b>".to_owned()],
         );
         assert!(!p.contains("<b>x</b>"), "alerte du journal échappée");
@@ -1120,8 +1141,9 @@ mod tests {
             role: Role::Auditeur,
             csrf: "x",
             maintenant: 130,
+            seul: false,
         };
-        let p = tableau(&ctx, &[ligne("b1")], 0, &[]);
+        let p = tableau(&ctx, &[ligne("b1")], 0, &[], &[]);
         assert!(!p.contains("/bornes/revoquer"));
         assert!(!p.contains("Enrôler une borne"));
     }

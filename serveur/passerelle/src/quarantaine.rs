@@ -386,8 +386,10 @@ impl Quarantaine {
         Ok(id)
     }
 
-    /// Second temps : un administrateur DISTINCT du demandeur valide. Refus audités.
-    pub fn valider(&self, demande: &str, acteur: &str, t: u64) -> Result<Validation> {
+    /// Second temps : un administrateur DISTINCT du demandeur valide, ou le demandeur lui-même si
+    /// `seul` (double validation désactivée, mot de passe redonné : vérifiés par la Console).
+    /// Refus audités.
+    pub fn valider(&self, demande: &str, acteur: &str, seul: bool, t: u64) -> Result<Validation> {
         let _v = self.verrou()?;
         let mut etat = self.lire_etat()?;
         etat.demandes.retain(|d| d.le + DUREE_DEMANDE_S > t);
@@ -396,7 +398,9 @@ impl Quarantaine {
             bail!("demande inconnue ou expirée");
         };
         let d = etat.demandes[i].clone();
-        if d.par == acteur {
+        if d.par == acteur && seul {
+            self.auditer(acteur, "validation-seul", &d.id)?;
+        } else if d.par == acteur {
             self.auditer(acteur, "validation-refusee", &d.id)?;
             bail!(
                 "double validation : la demande doit être validée par un second administrateur, distinct du demandeur"
@@ -617,7 +621,7 @@ mod tests {
     fn activer(b: &Banc) {
         let id = b.q.demander_activation("web:alice", 100).unwrap();
         assert!(matches!(
-            b.q.valider(&id, "web:carole", 101).unwrap(),
+            b.q.valider(&id, "web:carole", false, 101).unwrap(),
             Validation::Activee
         ));
     }
@@ -640,12 +644,12 @@ mod tests {
             "une seule personne ne suffit pas"
         );
         assert!(
-            b.q.valider(&id, "web:alice", 101).is_err(),
+            b.q.valider(&id, "web:alice", false, 101).is_err(),
             "même administrateur"
         );
         assert!(!b.q.statut(101).unwrap().active);
         assert!(matches!(
-            b.q.valider(&id, "web:carole", 102).unwrap(),
+            b.q.valider(&id, "web:carole", false, 102).unwrap(),
             Validation::Activee
         ));
         assert!(b.q.statut(103).unwrap().active);
@@ -671,7 +675,7 @@ mod tests {
         let b = banc();
         let id = b.q.demander_activation("web:alice", 100).unwrap();
         assert!(
-            b.q.valider(&id, "web:carole", 100 + DUREE_DEMANDE_S)
+            b.q.valider(&id, "web:carole", false, 100 + DUREE_DEMANDE_S)
                 .is_err()
         );
     }
@@ -762,8 +766,8 @@ mod tests {
                 .unwrap();
         let d = b.q.demander_export(&e.id, "web:alice", 300).unwrap();
         // Export simple (le demandeur valide lui-même) : refusé.
-        assert!(b.q.valider(&d, "web:alice", 301).is_err());
-        match b.q.valider(&d, "web:carole", 302).unwrap() {
+        assert!(b.q.valider(&d, "web:alice", false, 301).is_err());
+        match b.q.valider(&d, "web:carole", false, 302).unwrap() {
             Validation::Export(m, c) => {
                 assert_eq!(m.id, e.id);
                 assert_eq!(c, b"fichier de TEST");
@@ -771,7 +775,7 @@ mod tests {
             _ => panic!("export attendu"),
         }
         assert!(
-            b.q.valider(&d, "web:carole", 303).is_err(),
+            b.q.valider(&d, "web:carole", false, 303).is_err(),
             "demande consommée"
         );
         let a = actions(&b.stockage);
