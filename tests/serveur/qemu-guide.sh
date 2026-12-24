@@ -94,6 +94,9 @@ dire "$INVITE" 30 "q"; sleep 2
 racine "barbacane executer site.lister --json; barbacane executer conservation.etat --json; barbacane executer cle-usb.lister --json"
 grep -q accueil "$SORTIE" && grep -q 365 "$SORTIE" && grep -qi EXEMPLE0001 "$SORTIE" && ok "site, durée des journaux et clé USB de la configuration en place" || echec "configuration appliquée : $(tr '\n' ' ' < "$SORTIE" | cut -c1-600)"
 
+racine "barbacane executer configuration.verifier --fichier usb:absent.toml"
+[ "$RC" = 2 ] && grep -q 'introuvable sur la clé.*maj-serveur.pub' "$SORTIE" && ok "fichier absent de la clé : refusé, contenu de la clé montré" || echec "fichier absent : code $RC, $(tr '\n' ' ' < "$SORTIE" | cut -c1-300)"
+
 echo "== cérémonie (clé USB retirée du serveur, espace sans réseau)"
 mon mon.sock "device_del cletr"; sleep 3
 mon mon.sock "drive_del tr"; sleep 1

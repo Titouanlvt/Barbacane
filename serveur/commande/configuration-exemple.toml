@@ -27,7 +27,8 @@ garder = 14                 # par support
 mode = "identification"
 entree = "autorisee"
 
-# Un bloc par clé USB enrôlée. usages : entree, sortie ou entree+sortie.
+# Un bloc par clé USB enrôlée : celui-ci est un EXEMPLE, à remplacer par une vraie clé ou à supprimer.
+# usages : entree, sortie ou entree+sortie.
 [[cles_usb]]
 fabricant = "0781"
 serie = "EXEMPLE0001"

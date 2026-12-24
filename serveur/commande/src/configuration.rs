@@ -403,11 +403,9 @@ fn deja_appliquee_texte(h: &str) -> bool {
     })
 }
 
-pub fn deja_appliquee(chemin: &str) -> bool {
-    std::fs::read_to_string(chemin)
-        .ok()
-        .and_then(|t| empreinte(&t).ok())
-        .is_some_and(|h| deja_appliquee_texte(&h))
+/// Un fichier de réglages a été appliqué : celui de l'ISO, ou sa version corrigée.
+pub fn une_appliquee() -> bool {
+    std::fs::read_dir(Path::new(CONF).join("configurations")).is_ok_and(|d| d.flatten().count() > 0)
 }
 
 #[cfg(test)]

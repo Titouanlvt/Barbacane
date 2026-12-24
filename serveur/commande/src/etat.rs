@@ -98,8 +98,8 @@ pub fn etapes() -> Result<Vec<Etape>> {
     if Path::new(&conf).exists() {
         v.push((
             "configuration.appliquer",
-            "Configuration fournie avec l'ISO relue et appliquée",
-            crate::configuration::deja_appliquee(&conf),
+            "Fichier de réglages relu et appliqué (celui de l'ISO, ou un autre)",
+            crate::configuration::une_appliquee(),
         ));
     }
     v.extend([
