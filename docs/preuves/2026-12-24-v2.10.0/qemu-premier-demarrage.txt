@@ -1,0 +1,26 @@
+sed: can't read /travail/v2100-guide/guide/demarrage.log: No such file or directory
+OK : console série : compte d'administration système barbadmin connecté (mot de passe initial changé), root par sudo
+OK : à la connexion : le serveur rappelle « sudo barbacane »
+OK : serveur de production, configuration de l'ISO présente, aucune unité en échec
+== guide, première partie
+OK : guide : clé de secours montrée, copie contrôlée, effacée du serveur
+OK : guide : heure dite juste
+OK : guide : configuration de l'ISO relue puis appliquée
+OK : guide : clé publique des mises à jour du serveur
+OK : guide : clé publique des mises à jour des bornes
+OK : site, durée des journaux et clé USB de la configuration en place
+== cérémonie (clé USB retirée du serveur, espace sans réseau)
+OK : cérémonie : demandes du serveur lues sur la clé, certificats signés
+== guide, seconde partie
+OK : guide : certificats de la cérémonie déposés
+OK : guide : premier administrateur et son certificat
+OK : guide : certificat de la clé de sauvegarde
+OK : guide : clé publique de signature copiée
+OK : guide : support de sauvegarde /dev/sdb préparé
+OK : guide : première sauvegarde
+reste : ['Second administrateur, créé dans la Console']
+OK : il ne reste que le second administrateur ; aucune unité en échec, clé de secours absente
+== Console avec le certificat remis
+OK : Console de production ouverte (chaîne vérifiée contre la racine de la cérémonie), sauvegarde visible
+OK : administrateur seul dès le premier jour : immédiat, bandeau affiché
+BILAN : tout est bon
