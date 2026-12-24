@@ -181,6 +181,7 @@ La 2.8.0 garde son périmètre (charte v2 et 3D). Ordre des versions suivantes r
 | **2.10.0** premier démarrage, sauvegardes, réglages | fichier de configuration du serveur, vérifié puis appliqué par une personne (§5.2) ; C5 ; C3 (minimum de 365 jours pour un profil DR) ; modèle de déclaration d'incident (C7) |
 | **2.11.0** installation modulaire, rôles séparés | C8 ; C9 |
 | **2.12.0** deuxième antivirus, liste blanche, chiffrement des bornes hors ligne | C4 (retenu le 24/12/2026) |
+| **Étude E3**, après la 2.12.0 | IGI 1300 pour la borne autonome hors ligne : lecture du texte, liste de ce qui manque (retenue le 24/12/2026) |
 | **2.15.0** dépôt vers le SI | analyse d'interconnexion II 901 **avant** la conception (E1, P7) |
 | **2.16.0** ergonomie et statistiques | extrait « incident » du journal (C7) |
 

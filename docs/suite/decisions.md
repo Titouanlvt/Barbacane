@@ -360,3 +360,17 @@ journal, déjà livré, est conservé : le serveur continue d'envoyer ses évén
 Il accepte aussi deux ajouts à la **2.10.0** : la **mise à jour du serveur lancée depuis la Console**, avec double validation,
 et la **préparation du paquet du serveur dans le menu de l'Atelier**. La clé de signature de production reste à l'étape
 « première borne réelle ».
+
+Toujours le 24/12/2026, l'utilisateur ajoute à la **2.10.0** :
+- un mode **« administrateur seul »** : la double validation peut être désactivée. Le mot de passe est alors redemandé pour
+  chaque action sensible, tout est noté au journal et la Console affiche un avertissement permanent. S'il existe plusieurs
+  administrateurs, la désactivation demande elle-même l'accord d'un second ;
+- des **préréglages** en un clic (Standard ; NIS 2 et ISO 27001 ; Diffusion Restreinte), avec aperçu des changements ;
+- une **page comparant les réglages réels aux textes** : respecté, écart, à la charge de l'organisme. But donné par
+  l'utilisateur : préparer une future homologation. La page fournira donc un état daté à joindre au
+  [dossier](dossier-homologation.md). Elle dit « réglages alignés sur », jamais « conforme » : l'homologation porte sur
+  l'organisme et son système.
+
+Il retient aussi l'**IGI 1300 comme objectif futur**, pour la **borne autonome hors ligne seule** : étude E3 après la 2.12.0,
+avec la liste de ce qui manque. Il n'y a pas de préréglage IGI 1300. D'ici là, aucun choix ne doit rendre la borne autonome
+dépendante d'un serveur ou d'un réseau.
