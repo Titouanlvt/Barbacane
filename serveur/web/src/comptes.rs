@@ -607,12 +607,13 @@ pub struct Comptes {
 }
 
 impl Comptes {
-    /// Dossier `administrateurs/` du registre (0700).
+    /// Dossier `administrateurs/` du registre (0710 : la Liaison bornes n'y lit que
+    /// `pins-bornes.json`, sans pouvoir lister ni écrire).
     pub fn ouvrir(registre: &Path) -> Result<Comptes> {
         let dossier = registre.join("administrateurs");
         std::fs::DirBuilder::new()
             .recursive(true)
-            .mode(0o700)
+            .mode(0o710)
             .create(&dossier)
             .with_context(|| format!("dossier {}", dossier.display()))?;
         Ok(Comptes { dossier })

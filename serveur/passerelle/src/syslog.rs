@@ -288,6 +288,7 @@ fn verifier_client(stockage: &Stockage, d: &Path, h: &str) -> Result<()> {
 /// Contrôle d'un réglage DEMANDÉ dans la Console : cible du réseau local, puis
 /// [`controler`].
 pub fn controler_demande(stockage: &Stockage, c: &ConfigSyslog) -> Result<()> {
+    crate::modules::exiger(stockage, crate::modules::Module::Syslog)?;
     if !adresse_valide(c.adresse) || c.port == 0 {
         bail!("collecteur : adresse IPv4 du réseau local et port 1–65535 attendus");
     }

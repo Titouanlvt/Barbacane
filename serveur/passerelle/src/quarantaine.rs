@@ -29,7 +29,9 @@ use barbacane_protocole::quarantaine::{DepotQuarantaine, TAILLE_FICHIER_MAX};
 use ring::aead::{AES_256_GCM, Aad, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
 use serde::{Deserialize, Serialize};
 
-use crate::outils::{aleatoire, ecrire_atomique, sha256_hex};
+use crate::outils::{
+    DOSSIER_PARTAGE, FICHIER_LISIBLE, FICHIER_PARTAGE, aleatoire, ecrire_atomique_mode, sha256_hex,
+};
 use crate::registre::{Refus, Stockage};
 
 /// Avertissement affiché avant l'activation (page web) — décision du 21/11/2026 : la
@@ -232,7 +234,7 @@ impl Quarantaine {
         let dossier = stockage.dossier().join("quarantaine");
         std::fs::DirBuilder::new()
             .recursive(true)
-            .mode(0o700)
+            .mode(DOSSIER_PARTAGE)
             .create(dossier.join("elements"))
             .context("dossier de quarantaine")?;
         Ok(Quarantaine {
@@ -262,7 +264,7 @@ impl Quarantaine {
             .create(true)
             .truncate(false)
             .write(true)
-            .mode(0o600)
+            .mode(FICHIER_PARTAGE)
             .open(self.dossier.join("verrou"))
             .context("verrou de quarantaine")?;
         f.lock().context("verrou de quarantaine")?;
@@ -278,9 +280,10 @@ impl Quarantaine {
     }
 
     fn ecrire_etat(&self, e: &Etat) -> Result<()> {
-        ecrire_atomique(
+        ecrire_atomique_mode(
             &self.dossier.join("etat.json"),
             &serde_json::to_vec_pretty(e)?,
+            FICHIER_LISIBLE,
         )
     }
 
@@ -343,6 +346,7 @@ impl Quarantaine {
         if etat.active {
             bail!("quarantaine déjà active");
         }
+        crate::modules::exiger(&self.stockage, crate::modules::Module::Quarantaine)?;
         self.controler_d13(acteur, t)?;
         let id = self.nouvelle_demande(&mut etat, Action::Activation, acteur, t)?;
         self.auditer(acteur, "activation-demandee", &id)?;
@@ -409,8 +413,11 @@ impl Quarantaine {
         etat.demandes.remove(i);
         let v = match &d.action {
             Action::Activation => {
-                // Revérifié à la validation : un site a pu passer en Aucun entre-temps.
-                if let Err(e) = self.controler_d13(acteur, t) {
+                // Revérifié à la validation : un site a pu passer en Aucun, le module être retiré.
+                let m = crate::modules::Module::Quarantaine;
+                if let Err(e) = crate::modules::exiger(&self.stockage, m)
+                    .and_then(|()| self.controler_d13(acteur, t))
+                {
                     self.ecrire_etat(&etat)?;
                     return Err(e);
                 }
@@ -532,8 +539,8 @@ impl Quarantaine {
         let scelle = sceller(&cle, &e.aad(), &clair)?;
         e.cle_enveloppee = hex::encode(self.cle()?.envelopper(&e.aad_cle(), &cle)?);
         let (m, b) = self.chemins(&e.id);
-        ecrire_atomique(&b, &scelle)?;
-        ecrire_atomique(&m, &serde_json::to_vec_pretty(&e)?)?;
+        ecrire_atomique_mode(&b, &scelle, FICHIER_PARTAGE)?;
+        ecrire_atomique_mode(&m, &serde_json::to_vec_pretty(&e)?, FICHIER_PARTAGE)?;
         self.auditer(acteur, "reception", &e.id)?;
         Ok(e)
     }

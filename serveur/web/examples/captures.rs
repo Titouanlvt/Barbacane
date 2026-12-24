@@ -86,6 +86,7 @@ fn main() {
         csrf: "exemple",
         maintenant: T,
         seul: false,
+        retires: &[],
     };
     let mut lignes = vec![
         ligne(
@@ -349,6 +350,7 @@ fn main() {
         csrf: "exemple",
         maintenant: T,
         seul: false,
+        retires: &[],
     };
     let sites = [
         LigneSite {
@@ -439,6 +441,7 @@ fn main() {
         csrf: "exemple",
         maintenant: T,
         seul: true,
+        retires: &[],
     };
     let demande_seul = [barbacane_web::validations::Demande {
         id: "d-1".into(),

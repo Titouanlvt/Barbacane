@@ -34,7 +34,7 @@ grep -q '^ecrire_conf_passerelle "\$H/pki/passerelle.conf" "\$PORT" "\$PORT_ENRO
     || echec "configurer-serveur.sh n'écrit pas passerelle.conf avec les deux ports"
 # shellcheck source=/dev/null
 . "$D/passerelle-conf.sh"
-mkdir -p "$W/racine/pki" "$W/racine/etat"
+mkdir -p "$W/racine/pki" "$W/racine/etat/registre/parc"
 ecrire_conf_passerelle "$W/racine/pki/passerelle.conf" 43117 43118 /pki /etat /cles/socket test
 if ecrire_conf_passerelle "$W/x.conf" 43117 43117 2>/dev/null; then echec "ports identiques acceptés"; fi
 if ecrire_conf_passerelle "$W/x.conf" 43117 43118 /pki /etat /cles/socket essai 2>/dev/null; then echec "mode inconnu accepté"; fi
@@ -47,8 +47,8 @@ grep -q 'console' "$D/barbacane-passerelle.container" && echec "quadlet passerel
 # 2. Chemins : sous /pki (lecture seule) ou /etat (écriture), les deux montés par le quadlet ;
 #    les deux ports publiés par le quadlet et ouverts par le pare-feu.
 Q=$D/barbacane-passerelle.container
-grep -q '^Volume=%h/pki:/pki:ro$' "$Q" || echec "quadlet : /pki non monté"
-grep -q '^Volume=%h/etat:/etat:rw$' "$Q" || echec "quadlet : /etat non monté en écriture"
+grep -q '^Volume=/var/lib/barbacane-serveur/svc/pki:/pki:ro$' "$Q" || echec "quadlet : /pki non monté"
+grep -q '^Volume=/var/lib/barbacane-serveur/svc/etat:/etat:rw$' "$Q" || echec "quadlet : /etat non monté en écriture"
 grep -q '^PublishPort=@IP_BORNES@:@PORT@:@PORT@$' "$Q" || echec "quadlet : port de service non publié"
 grep -q '^PublishPort=@IP_BORNES@:@PORT_ENROLEMENT@:@PORT_ENROLEMENT@$' "$Q" || echec "quadlet : port d'enrôlement non publié"
 grep -q 'tcp dport { @PORT@, @PORT_ENROLEMENT@ } ct state new accept' "$D/nftables.conf.modele" \
@@ -57,6 +57,7 @@ for k in chaine_serveur ca_bornes racine crl_bornes registre; do
     v=$(sed -n "s/^$k = //p" "$W/racine/pki/passerelle.conf")
     [[ "$v" =~ ^/(pki|etat)/ ]] || echec "$k = $v : hors des volumes du quadlet"
 done
+grep -qx 'crl_bornes = /etat/registre/parc/crl-bornes.pem' "$W/racine/pki/passerelle.conf" || echec "CRL hors du dossier partagé (roles.sh)"
 for k in crl_bornes registre; do # écrits par la passerelle (CRL republiée, registre)
     sed -n "s/^$k = //p" "$W/racine/pki/passerelle.conf" | grep -q '^/etat/' || echec "$k doit être dans /etat (écriture)"
 done
@@ -69,7 +70,7 @@ bash serveur/pki/racine-test.sh --ip-serveur 10.99.0.1 "$W/pki" >/dev/null 2>&1
 cp "$W/pki/serveur/chaine.pem" "$W/racine/pki/chaine.pem"
 cp "$W/pki/ca-bornes/cert.pem" "$W/racine/pki/ca-bornes.pem"
 cp "$W/pki/racine/cert.pem" "$W/racine/pki/racine.pem"
-cp "$W/pki/ca-bornes/crl.pem" "$W/racine/etat/crl-bornes.pem"
+cp "$W/pki/ca-bornes/crl.pem" "$W/racine/etat/registre/parc/crl-bornes.pem"
 cat > "$W/cles.conf" <<FIN
 mode = test
 moteur = fichiers

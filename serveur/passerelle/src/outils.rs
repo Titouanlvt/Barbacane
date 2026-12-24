@@ -73,9 +73,40 @@ pub fn date_utc(secondes: u64) -> String {
     }
 }
 
-/// Écrit un fichier sans jamais laisser d'état intermédiaire : temporaire 0600, `fsync`,
-/// renommage, `fsync` du dossier.
+/// Fichier et dossier que la Liaison bornes (compte barbacane-bornes) et la Console
+/// (barbacane-svc) modifient tous les deux : leur groupe commun a les droits (v2.11.0,
+/// `docs/suite/roles-separes.md`). Tout le reste garde 0600 et 0700.
+pub const FICHIER_PARTAGE: u32 = 0o660;
+pub const DOSSIER_PARTAGE: u32 = 0o770;
+/// Écrit par la Console, lu par la Liaison bornes.
+pub const FICHIER_LISIBLE: u32 = 0o640;
+
+/// Fichier que la Liaison bornes remplace. Sur un serveur installé il est dans `sous`, seul dossier
+/// où elle peut écrire : dans `dossier`, elle pourrait remplacer les voisins (comptes, clé publique
+/// des mises à jour). Un lien reste à l'ancienne place, lu par la version précédente après un
+/// retour arrière.
+pub fn fichier_partage(dossier: &Path, sous: &str, nom: &str) -> std::path::PathBuf {
+    let sous = dossier.join(sous);
+    if sous.is_dir() {
+        sous.join(nom)
+    } else {
+        dossier.join(nom)
+    }
+}
+
+/// À appeler au début de chaque programme qui écrit dans le registre : un masque hérité (022, 077)
+/// ôterait au groupe ses droits sur les fichiers partagés.
+pub fn masque_partage() {
+    nix::sys::stat::umask(nix::sys::stat::Mode::from_bits_truncate(0o007));
+}
+
+/// Écrit un fichier privé (0600) sans jamais laisser d'état intermédiaire.
 pub fn ecrire_atomique(chemin: &Path, contenu: &[u8]) -> Result<()> {
+    ecrire_atomique_mode(chemin, contenu, 0o600)
+}
+
+/// Écriture atomique : temporaire, `fsync`, renommage, `fsync` du dossier.
+pub fn ecrire_atomique_mode(chemin: &Path, contenu: &[u8], mode: u32) -> Result<()> {
     use std::os::unix::fs::OpenOptionsExt;
     let dossier = chemin.parent().context("chemin sans dossier")?;
     let nom = chemin.file_name().context("chemin sans nom")?;
@@ -84,7 +115,7 @@ pub fn ecrire_atomique(chemin: &Path, contenu: &[u8]) -> Result<()> {
         .write(true)
         .create(true)
         .truncate(true)
-        .mode(0o600)
+        .mode(mode)
         .open(&temporaire)
         .with_context(|| format!("écriture de {}", temporaire.display()))?;
     f.write_all(contenu)?;

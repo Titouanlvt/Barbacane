@@ -23,7 +23,9 @@ use barbacane_protocole::maj::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::outils::{aleatoire, ecrire_atomique, maintenant};
+use crate::outils::{
+    FICHIER_LISIBLE, FICHIER_PARTAGE, aleatoire, ecrire_atomique_mode, fichier_partage, maintenant,
+};
 use crate::registre::{Refus, Stockage};
 
 /// Valeur du champ `usage` d'un plancher (séparation des usages de la clé de signature).
@@ -174,7 +176,7 @@ impl DepotMaj {
         let dossier = stockage.dossier().join("maj");
         std::fs::DirBuilder::new()
             .recursive(true)
-            .mode(0o700)
+            .mode(0o750)
             .create(dossier.join("paquets"))
             .with_context(|| format!("dossier {}", dossier.display()))?;
         Ok(DepotMaj {
@@ -216,8 +218,12 @@ impl DepotMaj {
             }
             bail!("une autre clé des bornes est déjà en place : elle ne se remplace pas ici");
         }
-        ecrire_atomique(&self.chemin_cle(), texte.as_bytes())?;
+        ecrire_atomique_mode(&self.chemin_cle(), texte.as_bytes(), FICHIER_LISIBLE)?;
         Ok(true)
+    }
+
+    fn fichier_etat(&self) -> PathBuf {
+        fichier_partage(&self.dossier, "suivi", "etat.json")
     }
 
     fn verrou(&self) -> Result<File> {
@@ -225,7 +231,7 @@ impl DepotMaj {
             .create(true)
             .truncate(false)
             .write(true)
-            .mode(0o600)
+            .mode(FICHIER_PARTAGE)
             .open(self.dossier.join("etat.verrou"))
             .context("verrou des mises à jour")?;
         f.lock().context("prise du verrou des mises à jour")?;
@@ -233,7 +239,7 @@ impl DepotMaj {
     }
 
     fn lire_sans_verrou(&self) -> Result<(EtatMaj, Vec<u8>)> {
-        match std::fs::read(self.dossier.join("etat.json")) {
+        match std::fs::read(self.fichier_etat()) {
             Ok(o) => {
                 let e: EtatMaj = serde_json::from_slice(&o).context("maj/etat.json illisible")?;
                 if e.version != 1 {
@@ -261,7 +267,7 @@ impl DepotMaj {
         let r = f(&mut etat)?;
         let apres = serde_json::to_vec_pretty(&etat)?;
         if apres != avant {
-            ecrire_atomique(&self.dossier.join("etat.json"), &apres)?;
+            ecrire_atomique_mode(&self.fichier_etat(), &apres, FICHIER_PARTAGE)?;
         }
         Ok(r)
     }
@@ -308,7 +314,11 @@ impl DepotMaj {
             if etat.plancher.is_some_and(|actuel| p.version_min < actuel) {
                 return refus(RefusMaj::PlancherEnRecul);
             }
-            ecrire_atomique(&self.dossier.join("plancher.json"), &octets)?;
+            ecrire_atomique_mode(
+                &self.dossier.join("plancher.json"),
+                &octets,
+                FICHIER_LISIBLE,
+            )?;
             std::fs::copy(
                 signature_de(fichier),
                 self.dossier.join("plancher.json.minisig"),
@@ -361,7 +371,7 @@ impl DepotMaj {
         let mut copie = OpenOptions::new()
             .write(true)
             .create_new(true)
-            .mode(0o600)
+            .mode(FICHIER_LISIBLE)
             .open(&tmp.0)?;
         let Ok(mut verif) = cle.verify_stream(&sig) else {
             return refus(RefusMaj::SignatureInvalide);
@@ -417,7 +427,11 @@ impl DepotMaj {
         if destination.exists() {
             bail!("{} existe déjà", destination.display());
         }
-        ecrire_atomique(&signature_de(&destination), texte_sig.as_bytes())?;
+        ecrire_atomique_mode(
+            &signature_de(&destination),
+            texte_sig.as_bytes(),
+            FICHIER_LISIBLE,
+        )?;
         std::fs::rename(&tmp.0, &destination)?;
         self.stockage.auditer(
             acteur,

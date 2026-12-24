@@ -252,7 +252,7 @@ impl Journal {
         let mut g = OpenOptions::new()
             .write(true)
             .create_new(true)
-            .mode(0o600)
+            .mode(0o660)
             .open(&nouveau)
             .context("nouveau journal d'audit")?;
         aligner_proprietaire(&g, self.dossier())?;
@@ -262,7 +262,7 @@ impl Journal {
         let d = self.dossier_segments();
         if !d.exists() {
             std::fs::DirBuilder::new()
-                .mode(0o700)
+                .mode(0o750)
                 .create(&d)
                 .context("dossier des segments d'audit")?;
             aligner_proprietaire(&File::open(&d)?, self.dossier())?;

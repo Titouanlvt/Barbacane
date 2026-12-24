@@ -150,6 +150,7 @@ mod tests {
             csrf: "jeton",
             maintenant: 100,
             seul: false,
+            retires: &[],
         }
     }
 

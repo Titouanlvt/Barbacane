@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use barbacane_audit::{Bilan, Enregistrement};
 use barbacane_passerelle::maj::{EtatMaj, EtatMajBorne};
+use barbacane_passerelle::modules::Module;
 use barbacane_passerelle::outils::date_utc;
 use barbacane_passerelle::registre::{Alerte, Borne, Demande, LigneSupervision};
 use barbacane_protocole::EtatBorne;
@@ -20,6 +21,8 @@ pub struct Contexte<'a> {
     pub maintenant: u64,
     /// Double validation désactivée (v2.10.0).
     pub seul: bool,
+    /// Modules retirés (v2.11.0) : leurs rubriques ne sont pas montrées, leurs routes sont refusées.
+    pub retires: &'a [Module],
 }
 
 impl Contexte<'_> {
@@ -177,7 +180,9 @@ pub(crate) fn coque(
         .b("<span>Barbacane<span class=\"b-nav__produit\">Console</span></span></div>");
     for (r, lien, nom, icone) in NAV {
         // Liens montrés selon le rôle (la route est de toute façon contrôlée côté serveur).
-        if !ctx.role.peut(crate::droit_route("GET", lien)) {
+        if !ctx.role.peut(crate::droit_route("GET", lien))
+            || ctx.retires.iter().any(|m| m.route() == Some(*lien))
+        {
             continue;
         }
         h.b("<a href=\"").b(lien).b("\"");
@@ -1117,6 +1122,7 @@ mod tests {
             csrf: "j\"x",
             maintenant: 130,
             seul: false,
+            retires: &[],
         };
         let p = tableau(
             &ctx,
@@ -1142,6 +1148,7 @@ mod tests {
             csrf: "x",
             maintenant: 130,
             seul: false,
+            retires: &[],
         };
         let p = tableau(&ctx, &[ligne("b1")], 0, &[], &[]);
         assert!(!p.contains("/bornes/revoquer"));

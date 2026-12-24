@@ -16,7 +16,7 @@ use barbacane_protocole::passage::uuid_valide;
 use barbacane_protocole::secours::DepotSecours;
 use serde::{Deserialize, Serialize};
 
-use crate::outils::ecrire_atomique;
+use crate::outils::{DOSSIER_PARTAGE, FICHIER_PARTAGE, ecrire_atomique_mode};
 use crate::registre::Stockage;
 
 /// Dernier dépôt d'une borne.
@@ -39,7 +39,7 @@ impl Secours {
         let dossier = stockage.dossier().join("secours");
         std::fs::DirBuilder::new()
             .recursive(true)
-            .mode(0o700)
+            .mode(DOSSIER_PARTAGE)
             .create(&dossier)
             .with_context(|| format!("dossier {}", dossier.display()))?;
         Ok(Secours {
@@ -79,7 +79,7 @@ impl Secours {
             recu_le: t,
             depot: d.clone(),
         };
-        ecrire_atomique(&chemin, &serde_json::to_vec_pretty(&f)?)?;
+        ecrire_atomique_mode(&chemin, &serde_json::to_vec_pretty(&f)?, FICHIER_PARTAGE)?;
         self.stockage.journaliser(
             t,
             action,

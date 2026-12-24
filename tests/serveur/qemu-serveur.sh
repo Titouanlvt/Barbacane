@@ -434,7 +434,7 @@ s=$(section services)
 for u in nftables chrony systemd-networkd systemd-journald auditd; do
     grep -q "^$u active$" <<<"$s" && ok "service $u actif" || echec "service $u : $(grep "^$u " <<<"$s")"
 done
-grep -q '^user@[0-9]* active$' <<<"$s" && ok "gestionnaire systemd de barbacane-svc actif (linger)" || echec "session de barbacane-svc inactive"
+[ "$(grep -c '^user@[0-9]* active$' <<<"$s")" = 2 ] && ok "gestionnaires systemd de barbacane-svc et barbacane-bornes actifs (linger)" || echec "sessions des comptes de service : $(grep '^user@' <<<"$s")"
 grep -q '^utilisateur:barbacane-images active' <<<"$s" && ok "images chargées depuis l'ISO" || echec "images non chargées : $(grep images <<<"$s")"
 if [ -n "$PKI" ]; then
     grep -q '^utilisateur:barbacane-passerelle active' <<<"$s" && ok "passerelle active (Podman sans root)" || echec "passerelle : $(grep passerelle <<<"$s")"
@@ -448,7 +448,8 @@ if [ -n "$PKI" ]; then
     done
     for n in passerelle web; do
         u=$(section "processus-$n" | awk 'NR == 1 { print $1 }')
-        [ -n "$u" ] && [ "$u" != root ] && ok "processus barbacane-$n exécuté par « $u » (pas root)" || echec "processus barbacane-$n : « $u »"
+        attendu=barbacane-svc; [ "$n" = web ] || attendu=barbacane-bornes
+        [ "$u" = "$attendu" ] && ok "processus barbacane-$n exécuté par « $u » (pas root)" || echec "processus barbacane-$n : « $u »"
     done
     section registre | grep -q '^Aucune demande en attente\.$' && ok "barbacane-registre utilisable (sudo, sous barbacane-svc) : aucune demande en attente" \
         || echec "barbacane-registre : $(section registre | head -3)"

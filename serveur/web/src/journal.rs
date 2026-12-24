@@ -14,6 +14,7 @@ use barbacane_audit::conservation::{
     JOURS_DEFAUT, JOURS_MAX, JOURS_SANS_JUSTIFICATION, Profil, Reglage,
 };
 use barbacane_audit::{Enregistrement, structure};
+use barbacane_passerelle::modules::Module;
 use barbacane_passerelle::outils::date_utc;
 use barbacane_passerelle::syslog::{self, Actif, ConfigSyslog, Etat, Mode};
 
@@ -205,8 +206,10 @@ pub fn page(ctx: &Contexte, v: &Vue) -> String {
     }
     c.b("</div>");
     // ── Syslog
+    let retire = ctx.retires.contains(&Module::Syslog);
     c.b("<div class=\"b-carte\"><h2>Export Syslog</h2><dl class=\"b-details\">");
     match v.actif.and_then(|a| a.config.as_ref()) {
+        None if retire => ligne(&mut c, "Réglage", "module retiré (page Serveur)"),
         None => ligne(&mut c, "Réglage", "désactivé"),
         Some(cfg) => {
             ligne(&mut c, "Transport", cfg.mode.libelle());
@@ -261,7 +264,7 @@ pub fn page(ctx: &Contexte, v: &Vue) -> String {
         }
     }
     c.b("</dl>");
-    if admin {
+    if admin && !retire {
         c.b("<form class=\"b-formulaire\" method=\"post\" action=\"")
             .b(ROUTE_SYSLOG)
             .b("\">");

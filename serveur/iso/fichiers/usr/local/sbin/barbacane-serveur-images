@@ -1,10 +1,9 @@
 #!/bin/sh
-# Charge dans le stockage Podman de l'utilisateur courant (barbacane-svc) les images embarquées
-# dans l'ISO du serveur, si elles n'y sont pas déjà. Aucun registre, aucun réseau.
-#   barbacane-serveur-images VERSION
+# Charge dans le stockage Podman de l'utilisateur courant l'image embarquée dans l'ISO du serveur
+# (web pour barbacane-svc, passerelle pour barbacane-bornes), si elle n'y est pas déjà. Aucun registre, aucun réseau.
+#   barbacane-serveur-images VERSION IMAGE
 set -eu
-v=$1
-for n in passerelle web; do
-    podman image exists "localhost/barbacane-$n:$v" && continue
-    podman import --change "ENTRYPOINT=[\"/barbacane-$n\"]" "/usr/share/barbacane-serveur/images/$n.tar" "localhost/barbacane-$n:$v"
-done
+v=$1 n=$2
+case "$n" in passerelle|web) ;; *) echo "image « $n » inconnue" >&2; exit 2 ;; esac
+podman image exists "localhost/barbacane-$n:$v" \
+    || podman import --change "ENTRYPOINT=[\"/barbacane-$n\"]" "/usr/share/barbacane-serveur/images/$n.tar" "localhost/barbacane-$n:$v"

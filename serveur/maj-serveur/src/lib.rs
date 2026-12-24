@@ -49,7 +49,10 @@ const CONFIGURATION: [&str; 11] = [
 ];
 /// Unités des conteneurs, restaurées en miroir (une unité ajoutée par la version quittée partirait
 /// sinon encore au démarrage).
-const UNITES: &str = "var/lib/barbacane-serveur/svc/.config";
+const UNITES: [&str; 2] = [
+    "var/lib/barbacane-serveur/svc/.config",
+    "var/lib/barbacane-serveur/bornes/.config",
+];
 /// Données : registre des bornes, comptes, journal d'audit, quarantaine ; magasin des clés (TPM).
 const DONNEES: [&str; 2] = [
     "var/lib/barbacane-serveur/svc/etat",
@@ -465,7 +468,7 @@ impl Serveur {
             .collect();
         let mut logiciel: Vec<String> = fichiers.iter().chain(&obsoletes).cloned().collect();
         logiciel.extend(CONFIGURATION.iter().map(|s| s.to_string()));
-        logiciel.push(UNITES.into());
+        logiciel.extend(UNITES.iter().map(|s| s.to_string()));
         logiciel.sort();
         logiciel.dedup();
         let donnees: Vec<String> = DONNEES.iter().map(|s| s.to_string()).collect();
@@ -634,7 +637,9 @@ impl Serveur {
         for f in &e.retour.ajoutes {
             retirer(&self.p(f))?;
         }
-        retirer(&self.p(UNITES))?;
+        for u in UNITES {
+            retirer(&self.p(u))?;
+        }
         self.desarchiver(&sauve.join("logiciel.tar"))?;
         if sauve.join("iso-bornes").exists() {
             retirer(&self.p(ISO))?;

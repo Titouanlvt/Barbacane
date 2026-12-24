@@ -19,7 +19,7 @@ use barbacane_audit::{Evenement, ObjetPurge, VerdictPassage};
 use barbacane_protocole::passage::{RapportPassage, TAILLE_RAPPORT_MAX, Verdict, uuid_valide};
 use serde::{Deserialize, Serialize};
 
-use crate::outils::ecrire_atomique;
+use crate::outils::{DOSSIER_PARTAGE, FICHIER_PARTAGE, ecrire_atomique_mode};
 use crate::registre::Stockage;
 
 /// Octets lus au plus à la fin de l'index pour l'affichage.
@@ -70,7 +70,7 @@ impl Passages {
         let dossier = stockage.dossier().join("passages");
         std::fs::DirBuilder::new()
             .recursive(true)
-            .mode(0o700)
+            .mode(DOSSIER_PARTAGE)
             .create(&dossier)
             .with_context(|| format!("dossier {}", dossier.display()))?;
         Ok(Passages {
@@ -84,7 +84,7 @@ impl Passages {
             .create(true)
             .truncate(false)
             .write(true)
-            .mode(0o600)
+            .mode(FICHIER_PARTAGE)
             .open(self.dossier.join("passages.verrou"))
             .context("verrou des passages")?;
         f.lock().context("prise du verrou des passages")?;
@@ -122,14 +122,15 @@ impl Passages {
         )?;
         std::fs::DirBuilder::new()
             .recursive(true)
-            .mode(0o700)
+            .mode(DOSSIER_PARTAGE)
             .create(chemin.parent().context("chemin")?)?;
-        ecrire_atomique(
+        ecrire_atomique_mode(
             &chemin,
             &serde_json::to_vec(&Stocke {
                 recu_le: t,
                 rapport: r.clone(),
             })?,
+            FICHIER_PARTAGE,
         )?;
         let resume = Resume {
             borne: borne.into(),
@@ -147,7 +148,7 @@ impl Passages {
         let mut f = OpenOptions::new()
             .create(true)
             .append(true)
-            .mode(0o600)
+            .mode(FICHIER_PARTAGE)
             .open(self.dossier.join("index.jsonl"))
             .context("index des passages")?;
         writeln!(f, "{}", serde_json::to_string(&resume)?)?;
@@ -248,7 +249,7 @@ impl Passages {
                 avant,
             },
         )?;
-        ecrire_atomique(&self.dossier.join("index.jsonl"), &garde)?;
+        ecrire_atomique_mode(&self.dossier.join("index.jsonl"), &garde, FICHIER_PARTAGE)?;
         for f in &fichiers {
             std::fs::remove_file(f).with_context(|| format!("suppression de {}", f.display()))?;
             if let Some(d) = f.parent() {

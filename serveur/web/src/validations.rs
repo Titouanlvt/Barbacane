@@ -11,6 +11,7 @@
 
 use anyhow::{Context, Result, bail};
 use barbacane_audit::conservation::Profil;
+use barbacane_passerelle::modules::Module;
 use barbacane_passerelle::outils::{aleatoire, ecrire_atomique};
 use barbacane_passerelle::sauvegarde::Plan;
 use serde::{Deserialize, Serialize};
@@ -97,6 +98,11 @@ pub enum Operation {
     },
     /// Passage en mode « administrateur seul » (v2.10.0).
     DesactiverDoubleValidation,
+    /// Module ajouté ou retiré (v2.11.0) ; `module` : nom court.
+    ChangerModule {
+        module: String,
+        present: bool,
+    },
 }
 
 impl Operation {
@@ -117,6 +123,7 @@ impl Operation {
             Operation::AppliquerPreregle { .. } => "preregle",
             Operation::MettreAJourServeur { .. } => "maj-serveur",
             Operation::DesactiverDoubleValidation => "administrateur-seul",
+            Operation::ChangerModule { .. } => "module",
         }
     }
 
@@ -169,6 +176,11 @@ impl Operation {
             Operation::DesactiverDoubleValidation => {
                 "Désactiver la double validation (mode administrateur seul)".into()
             }
+            Operation::ChangerModule { module, present } => format!(
+                "{} le module {}",
+                if *present { "Ajouter" } else { "Retirer" },
+                Module::analyser(module).map_or("inconnu", Module::libelle)
+            ),
             Operation::ConfigurerSyslog { config: Some(c) } => {
                 let mut s = format!(
                     "Export Syslog : {} vers {}:{}",
@@ -215,6 +227,9 @@ impl Operation {
                 sha256[..16.min(sha256.len())].to_owned()
             }
             Operation::DesactiverDoubleValidation => "-".into(),
+            Operation::ChangerModule { module, present } => {
+                format!("{module}:{}", if *present { "ajout" } else { "retrait" })
+            }
         }
     }
 }

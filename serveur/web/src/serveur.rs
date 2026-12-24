@@ -12,6 +12,7 @@ use std::os::unix::fs::OpenOptionsExt;
 use anyhow::{Context, Result, bail};
 use barbacane_audit::conservation::{PROFILS, Profil};
 use barbacane_passerelle::maj_serveur;
+use barbacane_passerelle::modules::{self, Module};
 use barbacane_passerelle::outils::date_utc;
 use barbacane_passerelle::preregles::{self, Constat, Controle, Faits};
 use barbacane_passerelle::registre::Stockage;
@@ -38,6 +39,7 @@ const ROUTE_SAUVEGARDER: &str = "/serveur/sauvegarder";
 const ROUTE_PREREGLE: &str = "/serveur/preregle";
 const ROUTE_SEUL: &str = "/serveur/administrateur-seul";
 const ROUTE_DOUBLE: &str = "/serveur/double-validation";
+const ROUTE_MODULE: &str = "/serveur/module";
 pub const ROUTE_MAJ_DEPOT: &str = "/serveur/maj/depot";
 const ROUTE_MAJ: &str = "/serveur/maj";
 
@@ -282,6 +284,34 @@ fn carte_validation(c: &mut Html, ctx: &Contexte) {
     c.b("</div>");
 }
 
+fn carte_modules(c: &mut Html, ctx: &Contexte) {
+    c.b("<div class=\"b-carte\"><h2>Modules</h2><p class=\"b-aide\">Retirez ce que vous n'utilisez pas : ses pages et ses actions disparaissent. Aucune donnée n'est effacée, et un module se remet quand vous voulez.</p><dl class=\"b-details\">");
+    for m in modules::TOUS {
+        let present = !ctx.retires.contains(&m);
+        c.b("<dt>").b(m.libelle()).b("</dt><dd>");
+        if present {
+            etat(c, "sain", "En place");
+        } else {
+            etat(c, "hors", "Retiré");
+        }
+        c.b(" ").b(m.description()).b(" ");
+        if ctx.peut(Droit::Administrer) {
+            let voulu = if present { "retirer" } else { "ajouter" };
+            let libelle = if present { "Retirer" } else { "Ajouter" };
+            bouton(
+                c,
+                ctx,
+                ROUTE_MODULE,
+                &[("module", m.nom()), ("action", voulu)],
+                &format!("{libelle} {}", m.libelle()),
+                false,
+            );
+        }
+        c.b("</dd>");
+    }
+    c.b("</dl></div>");
+}
+
 pub fn page_serveur(ctx: &Contexte, v: &Vue) -> String {
     let mut c = Html::new();
     message(&mut c, v.message);
@@ -326,6 +356,7 @@ pub fn page_serveur(ctx: &Contexte, v: &Vue) -> String {
     carte_validation(&mut c, ctx);
     carte_sauvegardes(&mut c, ctx, v);
     carte_maj(&mut c, ctx, v);
+    carte_modules(&mut c, ctx);
     c.b("</div>");
     pages::coque(ctx, Rubrique::Serveur, "Serveur", "Serveur", Html::new(), c)
 }
@@ -449,6 +480,7 @@ impl Web {
                         | Operation::AppliquerPreregle { .. }
                         | Operation::MettreAJourServeur { .. }
                         | Operation::DesactiverDoubleValidation
+                        | Operation::ChangerModule { .. }
                 )
             })
             .collect())
@@ -464,6 +496,8 @@ impl Web {
         let mut ctx = u.contexte(t);
         // Relu : l'action qui mène ici a pu le changer.
         ctx.seul = self.comptes.seul();
+        let retires = modules::retires(&s);
+        ctx.retires = &retires;
         Ok(Reponse::html(
             statut(message),
             page_serveur(
@@ -635,6 +669,20 @@ impl Web {
                 demande(Operation::MettreAJourServeur {
                     sha256: p.sha256,
                     logiciel: p.logiciel,
+                })
+            })(),
+            ROUTE_MODULE => (|| {
+                let m = Module::analyser(champ("module")).context("module inconnu")?;
+                let present = match champ("action") {
+                    "ajouter" => true,
+                    "retirer" => false,
+                    _ => bail!("action inconnue"),
+                };
+                // Refusé dès la demande si le module sert encore ; revérifié à l'application.
+                modules::controler(&s, m, present, t)?;
+                demande(Operation::ChangerModule {
+                    module: m.nom().into(),
+                    present,
                 })
             })(),
             ROUTE_SEUL => {

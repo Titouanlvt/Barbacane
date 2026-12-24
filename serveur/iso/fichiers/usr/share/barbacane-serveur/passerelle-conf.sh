@@ -7,7 +7,8 @@
 #   /cles (lecture seule)  : socket du service des clés (rôle « passerelle » ; « console » pour
 #                            l'outil barbacane-registre sur l'hôte) ;
 #   /etat (écriture)       : registre des bornes (registre.json, journal d'audit, mises à jour).
-# La CRL est republiée par la passerelle à chaque révocation : elle vit donc dans /etat.
+# La CRL est republiée par la passerelle à chaque révocation : elle vit donc dans /etat
+# (registre/parc, avec le registre des bornes : seul endroit où la Liaison bornes remplace des fichiers, v2.11.0).
 # Les mêmes fichiers vus de l'HÔTE (registre.conf de l'outil barbacane-registre, exécuté sous
 # barbacane-svc hors conteneur) : 4e et 5e arguments = dossiers réels de /pki et /etat.
 # Mode : /etc/barbacane-serveur/mode (« test » seulement pour une ISO de TEST, sinon production).
@@ -29,7 +30,7 @@ mode = $mode
 chaine_serveur = $pki/chaine.pem
 ca_bornes = $pki/ca-bornes.pem
 racine = $pki/racine.pem
-crl_bornes = $etat/crl-bornes.pem
+crl_bornes = $etat/registre/parc/crl-bornes.pem
 registre = $etat/registre
 cles = $socket
 FIN

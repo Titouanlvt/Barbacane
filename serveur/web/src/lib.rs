@@ -44,6 +44,7 @@ use anyhow::{Context, Result, bail};
 use barbacane_audit::{ClePublique, Enregistrement, Evenement};
 use barbacane_passerelle::admin::Admin;
 use barbacane_passerelle::fournisseur;
+use barbacane_passerelle::modules::{self, Module};
 use barbacane_passerelle::outils::maintenant;
 use barbacane_passerelle::passages::Passages;
 use barbacane_passerelle::registre::{Motif, StatutBorne, StatutDemande};
@@ -479,6 +480,8 @@ pub(crate) struct Utilisateur {
     pub(crate) doit_changer: bool,
     /// Double validation désactivée (v2.10.0).
     pub(crate) seul: bool,
+    /// Modules retirés de ce serveur (v2.11.0).
+    pub(crate) retires: Vec<Module>,
 }
 
 impl Utilisateur {
@@ -489,6 +492,7 @@ impl Utilisateur {
             csrf: &self.session.csrf,
             maintenant: t,
             seul: self.seul,
+            retires: &self.retires,
         }
     }
 
@@ -723,7 +727,7 @@ impl Web {
                 );
                 barbacane_passerelle::outils::ecrire_atomique(&ca.crl, pem.as_bytes())?;
             }
-            let n = ca.ca.publier_crl(&ca.crl, &[], 0, t)?;
+            let n = ca.ca.publier_crl(&ca.crl, &[], 0, t, 0o600)?;
             self.stockage()?.auditer(
                 "web",
                 Evenement::Administration {
@@ -781,6 +785,10 @@ impl Web {
             role,
             doit_changer: k.changer_mot_de_passe,
             seul: self.comptes.seul(),
+            // Registre illisible : modules fermés, le reste de la Console répond.
+            retires: self
+                .stockage()
+                .map_or_else(|_| modules::TOUS.to_vec(), |s| modules::retires(&s)),
         })
     }
 
@@ -821,6 +829,22 @@ impl Web {
             return refus(
                 403,
                 &format!("Rôle {} : action ou page non autorisée.", u.role.libelle()),
+            );
+        }
+        // Module retiré : ses pages et ses actions n'existent plus.
+        if let Some(m) = u.retires.iter().find(|m| {
+            m.route().is_some_and(|x| {
+                r.chemin
+                    .strip_prefix(x)
+                    .is_some_and(|s| s.is_empty() || s.starts_with('/'))
+            })
+        }) {
+            return refus(
+                404,
+                &format!(
+                    "Le module « {} » est retiré de ce serveur. Il s'ajoute sur la page Serveur.",
+                    m.libelle()
+                ),
             );
         }
         // Mot de passe provisoire : rien d'autre que son changement (et la déconnexion).

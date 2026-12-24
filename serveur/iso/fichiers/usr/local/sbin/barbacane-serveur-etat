@@ -5,23 +5,28 @@
 #   barbacane-serveur-etat [--attendre]   (--attendre : laisse d'abord démarrer les conteneurs)
 set -uo pipefail
 export LC_ALL=C.UTF-8
-SVC=barbacane-svc
+SVC=barbacane-svc BORNES=barbacane-bornes
 C=/etc/barbacane-serveur
+H=/var/lib/barbacane-serveur/svc
 uid=$(id -u "$SVC" 2>/dev/null || echo 0)
-utilisateur() { runuser -u "$SVC" -- env XDG_RUNTIME_DIR="/run/user/$uid" "$@"; }
+#   en COMPTE COMMANDE…   (gestionnaire systemd et Podman de ce compte)
+en() { local c=$1; shift; runuser -u "$c" -- env XDG_RUNTIME_DIR="/run/user/$(id -u "$c")" "$@"; }
+compte_de() { case "$1" in barbacane-passerelle) echo "$BORNES" ;; *) echo "$SVC" ;; esac; }
 if [ "${1:-}" = --attendre ]; then
     # ConditionResult vaut « no » tant que l'unité n'a pas été évaluée : attendre d'abord les
     # images (leur import précède les conteneurs), puis chaque conteneur.
-    for _ in $(seq 150); do
-        e=$(utilisateur systemctl --user show -p ActiveState --value barbacane-images.service 2>/dev/null)
-        case "$e" in active|failed) break ;; esac
-        sleep 2
+    for c in "$SVC" "$BORNES"; do
+        for _ in $(seq 150); do
+            e=$(en "$c" systemctl --user show -p ActiveState --value barbacane-images.service 2>/dev/null)
+            case "$e" in active|failed) break ;; esac
+            sleep 2
+        done
     done
     sleep 5
     for u in barbacane-passerelle barbacane-web; do
         for _ in $(seq 150); do
-            e=$(utilisateur systemctl --user show -p ActiveState --value "$u.service" 2>/dev/null)
-            c=$(utilisateur systemctl --user show -p ConditionResult --value "$u.service" 2>/dev/null)
+            e=$(en "$(compte_de "$u")" systemctl --user show -p ActiveState --value "$u.service" 2>/dev/null)
+            c=$(en "$(compte_de "$u")" systemctl --user show -p ConditionResult --value "$u.service" 2>/dev/null)
             case "$e:$c" in active:*|failed:*|inactive:no) break ;; esac
             sleep 2
         done
@@ -69,22 +74,22 @@ grep -E '^[[:space:]]*(server|pool|peer|refclock|local)' /etc/chrony/chrony.conf
 chronyc -n sources 2>&1
 chronyc -n tracking 2>&1 | grep -E 'Reference ID|Stratum|Leap status'
 section services
-for u in nftables chrony systemd-networkd systemd-journald auditd "user@$uid"; do
+for u in nftables chrony systemd-networkd systemd-journald auditd "user@$uid" "user@$(id -u "$BORNES")"; do
     printf '%s %s\n' "$u" "$(systemctl is-active "$u")"
 done
 for u in barbacane-images barbacane-passerelle barbacane-web; do
-    printf 'utilisateur:%s %s condition=%s\n' "$u" \
-        "$(utilisateur systemctl --user is-active "$u" 2>/dev/null)" \
-        "$(utilisateur systemctl --user show -p ConditionResult --value "$u" 2>/dev/null)"
+    printf 'utilisateur:%s %s condition=%s compte=%s\n' "$u" \
+        "$(en "$(compte_de "$u")" systemctl --user is-active "$u" 2>/dev/null)" \
+        "$(en "$(compte_de "$u")" systemctl --user show -p ConditionResult --value "$u" 2>/dev/null)" "$(compte_de "$u")"
 done
 section passerelle-pki
 h=$(getent passwd "$SVC" | cut -d: -f6)
 find "$h/pki" -maxdepth 1 -printf '%M %u %f\n' 2>&1
-utilisateur systemctl --user status --no-pager -n 8 barbacane-passerelle.service 2>&1 | tail -n 12
-utilisateur systemctl --user list-jobs --no-pager 2>&1 | head -n 8
+en "$BORNES" systemctl --user status --no-pager -n 8 barbacane-passerelle.service 2>&1 | tail -n 12
+en "$BORNES" systemctl --user list-jobs --no-pager 2>&1 | head -n 8
 section web
 find "$h/web" -maxdepth 1 -printf '%M %u %f\n' 2>&1
-utilisateur systemctl --user status --no-pager -n 8 barbacane-web.service 2>&1 | tail -n 12
+en "$SVC" systemctl --user status --no-pager -n 8 barbacane-web.service 2>&1 | tail -n 12
 # Sonde locale de l'écoute web (TLS, sans certificat : un refus « certificate required » prouve
 # que l'interface répond), puis ses dernières lignes de journal.
 if timeout 10 bash -c 'exec 3<>"/dev/tcp/$1/$2" && printf "GET / HTTP/1.0\r\n\r\n" >&3 && timeout 3 cat <&3 >/dev/null' _ "${IP_ADMIN%/*}" "$PORT_ADMIN" 2>/dev/null; then
@@ -95,14 +100,18 @@ journalctl --no-pager -q -n 15 "_UID=$uid" 2>/dev/null | grep -a 'barbacane-web\
 section registre
 /usr/local/sbin/barbacane-registre demandes 2>&1 | head -n 20
 section conteneurs
-utilisateur podman ps --format '{{.Names}} {{.Image}} {{.Status}}' 2>&1
+for c in "$BORNES" "$SVC"; do en "$c" podman ps --format '{{.Names}} {{.Image}} {{.Status}}' 2>&1; done
+# Rôles séparés (v2.11.0) : la Liaison bornes ne lit ni les comptes ni la Console.
+for f in "$H/etat/registre/administrateurs/comptes.json" "$H/web" "$H/etat/registre/serveur"; do
+    ! runuser -u "$BORNES" -- test -r "$f" || alerte "rôles : $BORNES lit $f"
+done
 for n in barbacane-passerelle barbacane-web; do
-    utilisateur podman inspect -f "$n readonly={{.HostConfig.ReadonlyRootfs}} privileged={{.HostConfig.Privileged}} caps={{.EffectiveCaps}}" "$n" 2>/dev/null || true
+    en "$(compte_de "$n")" podman inspect -f "$n readonly={{.HostConfig.ReadonlyRootfs}} privileged={{.HostConfig.Privileged}} caps={{.EffectiveCaps}}" "$n" 2>/dev/null || true
 done
 section processus-passerelle
-ps -o user=,pid=,args= -C barbacane-passerelle 2>/dev/null || true
+ps -o user:32=,pid=,args= -C barbacane-passerelle 2>/dev/null || true
 section processus-web
-ps -o user=,pid=,args= -C barbacane-web 2>/dev/null || true
+ps -o user:32=,pid=,args= -C barbacane-web 2>/dev/null || true
 section cles
 # v2.4.0 : clés du serveur dans le TPM (service barbacane-cles) ; aucune clé privée en fichier.
 printf 'barbacane-cles %s\n' "$(systemctl is-active barbacane-cles.service)"

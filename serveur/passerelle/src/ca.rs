@@ -19,7 +19,7 @@ use rustls::pki_types::pem::PemObject;
 use x509_parser::prelude::FromDer;
 use x509_parser::revocation_list::CertificateRevocationList;
 
-use crate::outils::ecrire_atomique;
+use crate::outils::ecrire_atomique_mode;
 
 pub enum CaBornes {
     /// ESSAIS : clé PEM en fichier (mode test).
@@ -155,13 +155,14 @@ impl CaBornes {
     }
 
     /// Republie la CRL dans `chemin` (écriture atomique) : révocations déjà publiées +
-    /// `entrees`, numéro strictement croissant. Renvoie le numéro utilisé.
+    /// `entrees`, numéro strictement croissant ; `mode` : droits du fichier. Renvoie le numéro utilisé.
     pub fn publier_crl(
         &self,
         chemin: &Path,
         entrees: &[EntreeCrl],
         numero_precedent: u64,
         maintenant: u64,
+        mode: u32,
     ) -> Result<u64> {
         let pem = match self {
             CaBornes::Locale(ac) => {
@@ -185,7 +186,7 @@ impl CaBornes {
                 client.crl(*quelle, &toutes, min)?
             }
         };
-        ecrire_atomique(chemin, pem.as_bytes())?;
+        ecrire_atomique_mode(chemin, pem.as_bytes(), mode)?;
         numero_crl(pem.as_bytes())
     }
 }

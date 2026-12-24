@@ -30,6 +30,7 @@
 //! barbacane-registre CONFIG maj-cle                première clé publique des bornes (entrée standard)
 //! barbacane-registre CONFIG maj-serveur-demande    (root) demande validée dans la Console, prise une seule fois
 //! barbacane-registre CONFIG etat-serveur           état écrit par root pour la Console (entrée standard)
+//! barbacane-registre CONFIG modules [(ajouter|retirer) MODULE]
 //! barbacane-registre CONFIG noter ACTION           action de la console locale, au journal d'audit
 //! ```
 //! `--json` avant CONFIG : résultat en JSON sur la sortie standard (v2.10.0).
@@ -46,6 +47,7 @@ use anyhow::{Context, Result, bail};
 use barbacane_audit::Evenement;
 use barbacane_audit::conservation::Profil;
 use barbacane_passerelle::admin::Admin;
+use barbacane_passerelle::modules::{self, Module};
 use barbacane_passerelle::outils::{date_utc, maintenant};
 use barbacane_passerelle::registre::{Motif, StatutBorne};
 use barbacane_passerelle::sauvegarde::{self, Plan, Reglage};
@@ -56,7 +58,7 @@ use barbacane_protocole::utilisateurs::{
 };
 use serde_json::{Value, json};
 
-const USAGE: &str = "usage : barbacane-registre CONFIG (jeton SITE | demandes | valider ID EMPREINTE [NOM | --remplace UUID] | refuser ID | revoquer UUID MOTIF | crl | supervision | maj-plancher FICHIER | maj-deposer FICHIER.bcu | maj-diffuser VERSION | maj-etat | conservation | conservation-etat | sites | site-mode SITE MODE | site-entree SITE (autorisee|interdite) | cles-usb | cle-usb-enroler FABRICANT SERIE LIBELLE (SITE|tous) (entree|sortie|entree+sortie) | cle-usb-retirer ID | utilisateurs | utilisateur-deverrouiller ID | utilisateur-pin ID | profil [(apercu|appliquer) (standard|nis2|dr)] | ecarts [PROFIL [ADMINISTRATEURS]] | conservation-initiale JOURS | sauvegarde-plan [FREQUENCE HH:MM GARDER] | maj-cle | maj-serveur-demande | etat-serveur | noter ACTION)";
+const USAGE: &str = "usage : barbacane-registre CONFIG (jeton SITE | demandes | valider ID EMPREINTE [NOM | --remplace UUID] | refuser ID | revoquer UUID MOTIF | crl | supervision | maj-plancher FICHIER | maj-deposer FICHIER.bcu | maj-diffuser VERSION | maj-etat | conservation | conservation-etat | sites | site-mode SITE MODE | site-entree SITE (autorisee|interdite) | cles-usb | cle-usb-enroler FABRICANT SERIE LIBELLE (SITE|tous) (entree|sortie|entree+sortie) | cle-usb-retirer ID | utilisateurs | utilisateur-deverrouiller ID | utilisateur-pin ID | profil [(apercu|appliquer) (standard|nis2|dr)] | ecarts [PROFIL [ADMINISTRATEURS]] | conservation-initiale JOURS | sauvegarde-plan [FREQUENCE HH:MM GARDER] | maj-cle | maj-serveur-demande | etat-serveur | modules [(ajouter|retirer) MODULE] | noter ACTION)";
 
 /// Empreinte lisible : groupes de 4 caractères.
 fn grouper(h: &str) -> String {
@@ -512,6 +514,43 @@ fn executer(args: &[String]) -> Result<Reponse> {
             }
             json!({"profil": demande.nom(), "libelle": demande.libelle(), "changements": changements})
         }
+        "modules" => {
+            if let [action, nom] = reste {
+                let voulu = match action.as_str() {
+                    "ajouter" => true,
+                    "retirer" => false,
+                    _ => bail!(USAGE),
+                };
+                let m =
+                    Module::analyser(nom).context("module : quarantaine, syslog ou iso-bornes")?;
+                // Rejouable : un état déjà atteint n'est pas une erreur.
+                if modules::actif(&admin.stockage, m) != voulu {
+                    if console_ouverte(&admin) {
+                        bail!(
+                            "la Console a déjà un compte : les modules s'y changent (page Serveur)"
+                        );
+                    }
+                    modules::regler(&admin.stockage, m, voulu, admin.acteur(), t)?;
+                }
+            } else if !reste.is_empty() {
+                bail!(USAGE);
+            }
+            let l: Vec<serde_json::Value> = modules::TOUS
+                .into_iter()
+                .map(|m| {
+                    let actif = modules::actif(&admin.stockage, m);
+                    dire!(
+                        s,
+                        "{:<12} {}  {}",
+                        m.nom(),
+                        if actif { "présent" } else { "retiré " },
+                        m.description()
+                    );
+                    json!({"module": m.nom(), "libelle": m.libelle(), "present": actif, "description": m.description()})
+                })
+                .collect();
+            json!({"modules": l})
+        }
         "ecarts" => {
             let profil = match reste.first() {
                 None => Profil::lire(admin.stockage.dossier())?,
@@ -631,6 +670,7 @@ fn executer(args: &[String]) -> Result<Reponse> {
 }
 
 fn main() -> ExitCode {
+    barbacane_passerelle::outils::masque_partage();
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let en_json = args.first().is_some_and(|a| a == "--json");
     if en_json {

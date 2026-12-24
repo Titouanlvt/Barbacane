@@ -6,7 +6,7 @@ use anyhow::{Context, Result};
 use barbacane_audit::Evenement;
 use barbacane_audit::conservation::{FICHIER, FICHIER_PROFIL, Profil, Reglage};
 
-use crate::outils::ecrire_atomique;
+use crate::outils::{FICHIER_LISIBLE, ecrire_atomique_mode};
 use crate::passages::Passages;
 use crate::registre::Stockage;
 use crate::utilisateurs::CONSERVATION_S;
@@ -50,9 +50,10 @@ fn verrou(stockage: &Stockage) -> Result<std::fs::File> {
 
 fn ecrire(stockage: &Stockage, r: &Reglage) -> Result<()> {
     r.valider()?;
-    ecrire_atomique(
+    ecrire_atomique_mode(
         &stockage.dossier().join(FICHIER),
         &serde_json::to_vec_pretty(r)?,
+        FICHIER_LISIBLE,
     )
 }
 
@@ -110,7 +111,11 @@ pub fn definir_profil(stockage: &Stockage, profil: Profil, t: u64, acteur: &str)
         };
         ecrire(stockage, &r)?;
     }
-    ecrire_atomique(&chemin, format!("{}\n", profil.nom()).as_bytes())?;
+    ecrire_atomique_mode(
+        &chemin,
+        format!("{}\n", profil.nom()).as_bytes(),
+        FICHIER_LISIBLE,
+    )?;
     Ok(true)
 }
 

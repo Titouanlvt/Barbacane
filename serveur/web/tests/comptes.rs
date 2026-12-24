@@ -1400,3 +1400,60 @@ fn administrateur_seul_jamais_par_eviction() {
     assert!(seul.exists());
     let _ = (c2, s2);
 }
+
+#[test]
+fn module_retire_puis_remis_a_deux_etapes() {
+    let b = banc();
+    let a = &b.admin01;
+    let (c, s) = connecter(&b, a, "admin-01", MDP_ADMIN, "/tableau");
+    let envoi = |route: &str, champs: &[(&str, &str)]| {
+        let mut v = vec![("csrf", s.as_str())];
+        v.extend_from_slice(champs);
+        post(&b, a, route, &c, &v)
+    };
+    let menu = "href=\"/quarantaine\"";
+    let r = envoi(
+        "/serveur/administrateur-seul",
+        &[("mot_de_passe", MDP_ADMIN)],
+    );
+    assert!(r.texte().contains(menu), "présent par défaut");
+    assert_eq!(
+        envoi(
+            "/serveur/module",
+            &[("module", "console"), ("action", "retirer")]
+        )
+        .statut,
+        400,
+        "le socle ne se retire pas"
+    );
+    let changer = |verbe: &str, action: &str| {
+        let r = envoi(
+            "/serveur/module",
+            &[("module", "quarantaine"), ("action", action)],
+        );
+        let d = r.demande(&format!("{verbe} le module Quarantaine"));
+        // Rien ne change avant la confirmation.
+        assert_eq!(r.texte().contains(menu), action == "retirer");
+        envoi(
+            "/validations/valider",
+            &[
+                ("demande", &d),
+                ("mot_de_passe", MDP_ADMIN),
+                ("retour", "serveur"),
+            ],
+        )
+    };
+    let r = changer("Retirer", "retirer");
+    assert_eq!(r.statut, 200, "{}", r.texte());
+    assert!(!r.texte().contains(menu), "rubrique retirée");
+    for (statut, r) in [
+        (404, get(&b, a, "/quarantaine", Some(&c))),
+        (404, envoi("/quarantaine/activer", &[])),
+        (200, get(&b, a, "/iso-bornes", Some(&c))),
+    ] {
+        assert_eq!(r.statut, statut, "{}", r.texte());
+    }
+    let r = changer("Ajouter", "ajouter");
+    assert!(r.statut == 200 && r.texte().contains(menu));
+    assert_eq!(get(&b, a, "/quarantaine", Some(&c)).statut, 200);
+}

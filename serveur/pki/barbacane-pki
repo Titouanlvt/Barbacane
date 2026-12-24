@@ -20,16 +20,15 @@ set -Eeuo pipefail
 umask 077
 export LC_ALL=C.UTF-8
 C=/etc/barbacane-serveur K=/etc/barbacane-cles CONF=/etc/barbacane-cles/cles.conf
-SVC=barbacane-svc H=/var/lib/barbacane-serveur/svc
+SVC=barbacane-svc BORNES=barbacane-bornes H=/var/lib/barbacane-serveur/svc
 CL=${BARBACANE_CLES:-/usr/local/sbin/barbacane-cles}
 erreur() { echo "barbacane-pki : ÉCHEC : $*" >&2; exit 1; }
 info() { echo "barbacane-pki : $*"; }
 [ "$(id -u)" = 0 ] || erreur "à lancer en root (sudo)"
 [ -e /etc/pve ] && erreur "hôte Proxmox VE détecté : refus"
 MODE=$(cat "$C/mode" 2>/dev/null || echo production)
-uid=$(id -u "$SVC")
 svc() { runuser -u "$SVC" -- "$@"; }
-utilisateur() { runuser -u "$SVC" -- env XDG_RUNTIME_DIR="/run/user/$uid" "$@"; }
+utilisateur() { local c=$1; shift; runuser -u "$c" -- env XDG_RUNTIME_DIR="/run/user/$(id -u "$c")" "$@"; }
 pub_cert() { openssl x509 -in "$1" -noout -pubkey | openssl pkey -pubin -outform DER | sha256sum | cut -d' ' -f1; }
 pub_tpm() { "$CL" publique "$CONF" "$1" | openssl pkey -pubin -outform DER | sha256sum | cut -d' ' -f1; }
 marque_test() { openssl x509 -in "$1" -noout -subject -issuer | grep -q TEST; }
@@ -81,10 +80,11 @@ deposer)
     # socket ne prouve rien : son dossier survit au redémarrage du service (RuntimeDirectoryPreserve).
     for _ in $(seq 60); do svc "$CL" crl "$CONF" bornes > "$T/crl-bornes.pem" 2>/dev/null && break; sleep 1; done
     [ -s "$T/crl-bornes.pem" ] || { journalctl -u barbacane-cles.service -n 5 -o cat --no-pager >&2; erreur "service des clés arrêté ou trop lent"; }
-    install -o "$SVC" -g "$SVC" -m 600 "$T/crl-bornes.pem" "$H/etat/crl-bornes.pem"
+    install -o "$SVC" -g "$SVC" -m 660 "$T/crl-bornes.pem" "$H/etat/registre/parc/crl-bornes.pem"
     svc "$CL" crl "$CONF" administrateurs > "$T/crl-administrateurs.pem"
     install -o "$SVC" -g "$SVC" -m 444 "$T/crl-administrateurs.pem" "$H/web/crl-administrateurs.pem"
-    utilisateur systemctl --user restart barbacane-passerelle.service barbacane-web.service 2>/dev/null || true
+    utilisateur "$BORNES" systemctl --user restart barbacane-passerelle.service 2>/dev/null || true
+    utilisateur "$SVC" systemctl --user restart barbacane-web.service 2>/dev/null || true
     info "PKI installée ; empreinte SHA-256 de la racine : $(openssl x509 -in "$D/racine.pem" -noout -fingerprint -sha256 | cut -d= -f2) (à comparer au procès-verbal)"
     ;;
 premier-administrateur)
@@ -107,8 +107,8 @@ premier-administrateur)
     printf '%s\n' "$MDP" | /usr/local/lib/barbacane-serveur/barbacane-web compte "$I" administrateur "$T/cert.pem" > "$T/comptes"
     install -o "$SVC" -g "$SVC" -m 600 "$T/comptes" "$H/web/comptes"
     # Sans compte, la Console s'est arrêtée plusieurs fois : la limite de redémarrage est peut-être atteinte.
-    utilisateur systemctl --user reset-failed barbacane-web.service 2>/dev/null || true
-    utilisateur systemctl --user restart barbacane-web.service 2>/dev/null || true
+    utilisateur "$SVC" systemctl --user reset-failed barbacane-web.service 2>/dev/null || true
+    utilisateur "$SVC" systemctl --user restart barbacane-web.service 2>/dev/null || true
     info "$D/$I.p12 créé (clé tirée en mémoire, jamais écrite sur le disque du serveur) ; mot de passe du .p12 (affiché UNE fois) : $P12"
     ;;
 mode)

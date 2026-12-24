@@ -82,6 +82,9 @@ if ! id "$SVC" >/dev/null 2>&1; then
     useradd --system --create-home --home-dir "$DONNEES/svc" --shell /usr/sbin/nologin \
         -c "Services Barbacane (Podman sans root)" "$SVC"
 fi
+# Liaison bornes : compte à part (v2.11.0, docs/suite/roles-separes.md).
+# shellcheck source=/dev/null
+. /usr/share/barbacane-serveur/roles.sh
 for s in networking NetworkManager wpa_supplicant ssh systemd-resolved; do
     systemctl mask "$s.service" 2>/dev/null || true
 done
@@ -218,12 +221,15 @@ chmod 750 "$DONNEES/svc"
 mkdir -p /var/lib/systemd/linger
 touch "/var/lib/systemd/linger/$SVC"
 H="$DONNEES/svc"
+B="$DONNEES/bornes"
 install -d -o "$SVC" -g "$SVC" -m 700 "$H/.config" "$H/.config/containers" "$H/.config/containers/systemd" \
-    "$H/.config/systemd" "$H/.config/systemd/user" "$H/pki" "$H/etat" "$H/etat/registre" "$H/etat/registre/syslog" \
-    "$H/web" "$H/tmp-web"
+    "$H/.config/systemd" "$H/.config/systemd/user" "$H/pki" "$H/web" "$H/tmp-web"
+creer_compte_bornes "$B"
+droits_registre "$H/etat"
 # ISO des bornes (lecture seule, montées dans barbacane-web) : dossier présent même vide.
 install -d -m 755 "$DONNEES/iso-bornes"
-ecrire_unites "$H" "$VERSION"
+ecrire_unites "$H" "$VERSION" "$B"
+chown -R "$BORNES:$SVC" "$B/.config"
 # Racine en lecture seule et sans réseau sortant : storage.conf par défaut (overlay natif).
 
 # ------------------------------------------------------------------ 5 bis. clés dans le TPM (v2.4.0)
@@ -248,6 +254,7 @@ etat = /var/lib/barbacane-cles/etat
 travail = /run/barbacane-cles/travail
 sockets = /run/barbacane-cles
 uid_services = $(id -u "$SVC")
+uid_passerelle = $(id -u "$BORNES")
 uid_racine = 0
 ca_bornes = $K/ca-bornes.pem
 ca_administrateurs = $K/ca-administrateurs.pem
@@ -276,7 +283,7 @@ ecrire_conf_passerelle "$H/pki/passerelle.conf" "$PORT" "$PORT_ENROLEMENT" /pki 
 if [ -d "$C/pki-test" ]; then
     install -m 644 "$C"/pki-test/ca-bornes.pem "$C"/pki-test/racine.pem "$K/"
     install -o "$SVC" -g "$SVC" -m 444 "$C"/pki-test/chaine.pem "$C"/pki-test/ca-bornes.pem "$C"/pki-test/racine.pem "$H/pki/"
-    install -o "$SVC" -g "$SVC" -m 600 "$C"/pki-test/crl-bornes.pem "$H/etat/"
+    install -o "$SVC" -g "$SVC" -m 660 "$C"/pki-test/crl-bornes.pem "$H/etat/registre/parc/"
     "${CL[@]}" reprendre-crl /mnt/barbacane-temp/cles.conf bornes "$C/pki-test/crl-bornes.pem"
     rm -rf "$C/pki-test"
 else
@@ -288,8 +295,7 @@ else
     "${CL[@]}" demande /mnt/barbacane-temp/cles.conf ca-administrateurs "CA administrateurs $(hostname)" \
         > "$C/demandes/ca-administrateurs.csr"
 fi
-chown "$SVC:$SVC" "$H/pki/passerelle.conf"
-chmod 400 "$H/pki/passerelle.conf"
+droits_pki "$H/pki"
 # Vue hôte des mêmes fichiers pour l'outil barbacane-registre (sous barbacane-svc, hors conteneur) :
 # socket « console » du service des clés (validation des enrôlements, révocations).
 ecrire_conf_passerelle "$H/registre.conf" "$PORT" "$PORT_ENROLEMENT" "$H/pki" "$H/etat" /run/barbacane-cles/console/socket "$MODE"
@@ -298,8 +304,7 @@ chmod 400 "$H/registre.conf"
 # Clé de mise à jour des bornes (minisign, PUBLIQUE) : sans elle, tout dépôt de paquet est refusé
 # (serveur-maj-audit.md §2.1). Fournie à la construction (--cle-maj-bornes) ou déposée ensuite.
 if [ -f "$C/cle-maj-bornes.pub" ]; then
-    install -d -o "$SVC" -g "$SVC" -m 700 "$H/etat/registre/maj"
-    install -o "$SVC" -g "$SVC" -m 444 "$C/cle-maj-bornes.pub" "$H/etat/registre/maj/cle-bornes.pub"
+    install -o "$SVC" -g "$SVC" -m 440 "$C/cle-maj-bornes.pub" "$H/etat/registre/maj/cle-bornes.pub"
 fi
 
 # Clé des mises à jour du SERVEUR (v2.7.0, docs/suite/maj-serveur.md), distincte de celle des bornes :

@@ -6,6 +6,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 use barbacane_audit::conservation::{JOURS_MAX, JOURS_MIN, Profil};
+use barbacane_passerelle::modules::{self, Module};
 use barbacane_passerelle::outils::{ecrire_atomique, maintenant};
 use barbacane_passerelle::sauvegarde::{GARDER_DEFAUT, Plan};
 use barbacane_protocole::utilisateurs::{normaliser_fabricant, normaliser_serie};
@@ -25,6 +26,8 @@ pub struct Configuration {
     responsable: String,
     profil: Option<String>,
     source_heure: Option<String>,
+    /// Modules facultatifs gardés ; les autres sont retirés (v2.11.0).
+    modules: Option<Vec<String>>,
     conservation: Option<Conservation>,
     sauvegarde: Option<Sauvegarde>,
     #[serde(default)]
@@ -109,6 +112,12 @@ pub fn analyser(texte: &str) -> Result<Configuration> {
     if let Some(s) = &c.source_heure {
         ipv4_ou_aucune(s)?;
     }
+    for m in c.modules.iter().flatten() {
+        if Module::analyser(m).is_none() {
+            let noms: Vec<&str> = modules::TOUS.iter().map(|m| m.nom()).collect();
+            return Err(incorrect(format!("modules : {}", noms.join(", "))));
+        }
+    }
     if let Some(k) = &c.conservation {
         let min = c
             .profil
@@ -184,6 +193,7 @@ struct Existant {
     plan: Value,
     sites: Value,
     cles: Value,
+    modules: Value,
 }
 
 impl Existant {
@@ -206,6 +216,7 @@ impl Existant {
             plan: registre(&["sauvegarde-plan"])?,
             sites: registre(&["sites"])?,
             cles: registre(&["cles-usb"])?,
+            modules: registre(&["modules"])?,
         })
     }
 }
@@ -218,6 +229,34 @@ fn comparer(c: &Configuration, e: &Existant) -> Result<Ecarts> {
         let voulue = if s == "aucune" { "" } else { s };
         if voulue != e.source_heure {
             r.changer(format!("Source d'heure : {s}"), &[]);
+        }
+    }
+    if let Some(voulus) = &c.modules {
+        for m in modules::TOUS {
+            let voulu = voulus.iter().any(|v| v == m.nom());
+            let present = e.modules["modules"].as_array().is_some_and(|l| {
+                l.iter()
+                    .any(|x| x["module"] == m.nom() && x["present"] == true)
+            });
+            if voulu == present {
+                continue;
+            }
+            if e.console {
+                r.refuses.push(format!(
+                    "module {} : il se change dans la Console, page Serveur",
+                    m.libelle()
+                ));
+            } else {
+                let (verbe, action) = if voulu {
+                    ("ajouté", "ajouter")
+                } else {
+                    ("retiré", "retirer")
+                };
+                r.changer(
+                    format!("Module {} {verbe}", m.libelle()),
+                    &["modules", action, m.nom()],
+                );
+            }
         }
     }
     if let Some(s) = &c.sauvegarde {
@@ -424,7 +463,12 @@ mod tests {
             plan: json!({"etat": "absent"}),
             sites: json!({"sites": []}),
             cles: json!({"cles": []}),
+            modules: modules_presents(&["quarantaine", "syslog", "iso-bornes"]),
         }
+    }
+
+    fn modules_presents(l: &[&str]) -> Value {
+        json!({"modules": l.iter().map(|m| json!({"module": m, "present": true})).collect::<Vec<_>>()})
     }
 
     #[test]
@@ -433,6 +477,12 @@ mod tests {
         let mut e = existant(false);
         let r = comparer(&c, &e).unwrap();
         assert!(r.refuses.is_empty());
+        assert!(
+            r.changements
+                .iter()
+                .any(|x| x.appel == ["modules", "retirer", "quarantaine"]),
+            "seuls les modules cités restent"
+        );
         let t: Vec<&str> = r.changements.iter().map(|x| x.texte.as_str()).collect();
         assert!(
             t.contains(&"Préréglage dr : Profil du serveur : DR"),
@@ -446,6 +496,7 @@ mod tests {
         e.plan = json!({"etat": "actif", "plan": c.sauvegarde.as_ref().unwrap().plan().unwrap()});
         e.sites = json!({"sites": c.sites.iter().map(|(n, s)| json!({"site": n, "mode": s.mode, "entree": s.entree})).collect::<Vec<_>>()});
         e.cles = json!({"cles": c.cles_usb.iter().map(|k| json!({"fabricant": k.fabricant, "serie": k.serie})).collect::<Vec<_>>()});
+        e.modules = modules_presents(&["syslog", "iso-bornes"]);
         e.console = true;
         let r = comparer(&c, &e).unwrap();
         assert!(r.changements.is_empty() && r.refuses.is_empty());
@@ -472,6 +523,7 @@ mod tests {
             "format=1",
             "format=1\nresponsable='abc'\nmot_de_passe='x'",
             "format=1\nresponsable='abc'\nprofil='igi1300'",
+            "format=1\nresponsable='abc'\nmodules=['console']",
             "format=1\nresponsable='abc'\nprofil='dr'\nconservation.jours=200",
             "format=1\nresponsable='abc'\nsource_heure='pool.ntp.org'",
             "format=1\nresponsable='abc'\nsauvegarde={frequence='lundi',heure='3h'}",

@@ -26,7 +26,7 @@ use barbacane_protocole::administration::{
 use barbacane_protocole::hex_valide;
 use serde::{Deserialize, Serialize};
 
-use crate::outils::ecrire_atomique;
+use crate::outils::{FICHIER_LISIBLE, FICHIER_PARTAGE, ecrire_atomique_mode};
 use crate::registre::Stockage;
 
 /// Liste publiée par la Console, relative au registre.
@@ -95,10 +95,14 @@ pub fn lire_export(registre: &Path) -> Result<Option<ExportPins>> {
     }
 }
 
-/// Publie la liste (écriture atomique, 0600). Appelée par la Console sous le verrou des comptes.
+/// Publie la liste (écriture atomique, 0640 : la Liaison bornes la lit). Appelée par la Console sous le verrou des comptes.
 pub fn ecrire_export(registre: &Path, e: &ExportPins) -> Result<()> {
     e.valider()?;
-    ecrire_atomique(&chemin(registre), &serde_json::to_vec_pretty(e)?)
+    ecrire_atomique_mode(
+        &chemin(registre),
+        &serde_json::to_vec_pretty(e)?,
+        FICHIER_LISIBLE,
+    )
 }
 
 /// Cache servi à une borne à l'heure `t` : entrées dont le certificat est valide, les
@@ -142,7 +146,7 @@ pub fn recevoir_evenement(
         .create(true)
         .truncate(false)
         .write(true)
-        .mode(0o600)
+        .mode(FICHIER_PARTAGE)
         .open(dossier.join("verrou"))
         .context("verrou des événements des bornes")?;
     verrou.lock().context("verrou des événements des bornes")?;
@@ -170,7 +174,7 @@ pub fn recevoir_evenement(
     if recus.len() > RECUS_MAX {
         recus.drain(..recus.len() - RECUS_MAX);
     }
-    ecrire_atomique(&fichier, &serde_json::to_vec(&recus)?)?;
+    ecrire_atomique_mode(&fichier, &serde_json::to_vec(&recus)?, FICHIER_PARTAGE)?;
     Ok(false)
 }
 

@@ -44,6 +44,7 @@ export TMPDIR=${TMPDIR_CLES:-/run}
 if [ "$SYSTEME" = 1 ]; then
     [ "$(id -u)" = 0 ] || erreur "root exigé"
     [ -e /dev/tpmrm0 ] || erreur "aucun TPM 2.0 (/dev/tpmrm0) : la 2.4.0 l'exige (D9)"
+    [ ! -e /usr/share/barbacane-serveur/roles.sh ] || erreur "à partir de la 2.3.0 : migrer d'abord avec l'ISO de la 2.10.0, puis mettre à jour"
     [ -x "$CL" ] || erreur "$CL absent : installer d'abord les fichiers de la 2.4.0 (ISO, fichiers.tar)"
 fi
 

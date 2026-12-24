@@ -15,6 +15,7 @@ barbacane-cles = { path = "../cles" }
 barbacane-protocole = { path = "../protocole" }
 data-encoding = "2.11.1"
 hex = "0.4.3"
+nix = { version = "0.32.0", default-features = false, features = ["fs"] }
 # Vérification des .bcu avant acceptation (déjà utilisé par borne/admind).
 minisign-verify = "0.3.0"
 rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "pem", "ring", "x509-parser"] }

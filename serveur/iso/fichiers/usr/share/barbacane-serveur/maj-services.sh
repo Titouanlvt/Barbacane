@@ -3,33 +3,56 @@
 # par barbacane-maj-serveur, qui a déjà vérifié la signature et fait la sauvegarde.
 #   maj-services.sh arreter | paquets DOSSIER | configurer IDENTIFIANT | demarrer | controler
 #                   | consigner RÉSULTAT LOGICIEL VERSION
+#   maj-services.sh droits                     après la restauration d'une sauvegarde (v2.11.0)
 #   maj-services.sh source-heure (IPV4|aucune)   appelé par « barbacane » (v2.10.0)
 set -Eeuo pipefail
 export LC_ALL=C.UTF-8
 trap 'echo "maj-services : ÉCHEC ligne $LINENO : $BASH_COMMAND" >&2' ERR
 [ "${RACINE:-/}" = / ] || { echo "maj-services : racine d'essai refusée ($RACINE)" >&2; exit 1; }
 [ ! -e /etc/pve ] || { echo "REFUS : hôte Proxmox VE" >&2; exit 1; }
-C=/etc/barbacane-serveur M=/usr/share/barbacane-serveur H=/var/lib/barbacane-serveur/svc SVC=barbacane-svc
-uid=$(id -u "$SVC")
+C=/etc/barbacane-serveur M=/usr/share/barbacane-serveur H=/var/lib/barbacane-serveur/svc B=/var/lib/barbacane-serveur/bornes
+# shellcheck source=/dev/null
+. "$M/roles.sh"
 cd / # podman, lancé en barbacane-svc, échoue depuis un dossier que ce compte ne peut pas lire
-utilisateur() { runuser -u "$SVC" -- env XDG_RUNTIME_DIR="/run/user/$uid" "$@"; }
+#   en COMPTE COMMANDE…   (gestionnaire systemd et Podman de ce compte)
+en() { local c=$1; shift; runuser -u "$c" -- env XDG_RUNTIME_DIR="/run/user/$(id -u "$c")" "$@"; }
+# Conteneur → compte et image : seule correspondance, pour toutes les actions ci-dessous.
+compte_de() { case "$1" in barbacane-passerelle) echo "$BORNES" ;; *) echo "$SVC" ;; esac; }
 SERVICES=(barbacane-syslog-pare-feu.path barbacane-syslog.service barbacane-conservation.timer
     barbacane-sauvegarde-plan.path barbacane-sauvegarde-demande.path barbacane-maj-depot.path
     barbacane-maj-console.path barbacane-etat-console.timer)
+
+# Rôles séparés (v2.11.0) : compte des bornes et droits du registre. « web » et « tmp-web » restent à
+# barbacane-svc seul ; son dossier est seulement traversé.
+roles() {
+    creer_compte_bornes "$B"
+    droits_registre "$H/etat"
+    droits_pki "$H/pki"
+    chmod 750 "$H"
+    chmod 700 "$H/web" "$H/tmp-web"
+}
 
 case "${1:-}" in
 arreter)
     systemctl stop "${SERVICES[@]}" barbacane-conservation.service barbacane-conservation-registre.service \
         barbacane-sauvegarde.timer barbacane-sauvegarde.service barbacane-sauvegarde-demande.service barbacane-etat-console.service || true
-    if systemctl is-active -q "user@$uid.service"; then
-        timeout 120 runuser -u "$SVC" -- env XDG_RUNTIME_DIR="/run/user/$uid" \
+    for c in "$SVC" "$BORNES"; do
+        u=$(id -u "$c" 2>/dev/null) && systemctl is-active -q "user@$u.service" || continue
+        timeout 120 runuser -u "$c" -- env XDG_RUNTIME_DIR="/run/user/$u" \
             systemctl --user stop barbacane-web.service barbacane-passerelle.service barbacane-images.service || true
-    fi
+    done
     systemctl stop barbacane-cles.service
     # Un conteneur encore vivant écrirait pendant la sauvegarde.
-    if pgrep -u "$SVC" -x 'barbacane-passe|barbacane-web|barbacane-syslo' >/dev/null; then
-        echo "un service de Barbacane tourne encore" >&2; exit 1
-    fi
+    for c in "$SVC" "$BORNES"; do
+        if id "$c" >/dev/null 2>&1 && pgrep -u "$c" -x 'barbacane-passe|barbacane-web|barbacane-syslo' >/dev/null; then
+            echo "un service de Barbacane tourne encore ($c)" >&2; exit 1
+        fi
+    done
+    # Une version antérieure à la 2.11.0, remise par un retour arrière, n'a qu'un compte : tout lui
+    # appartient, et une demande qu'elle ne connaît pas lui rendrait la liste illisible (à refaire).
+    [ ! -d "$H/etat" ] || chown -R -h "$SVC:$SVC" "$H/etat"
+    f=$H/etat/registre/administrateurs/validations.json
+    if grep -q '"changer_module"' "$f" 2>/dev/null; then rm -f "$f"; fi
     ;;
 paquets)
     mapfile -t debs < <(find "$2" -maxdepth 1 -name '*.deb' | sort)
@@ -71,13 +94,19 @@ configurer)
     nft -c -f /etc/nftables.conf
     install -d -o "$SVC" -g "$SVC" -m 700 "$H/.config" "$H/.config/containers" "$H/.config/containers/systemd" \
         "$H/.config/systemd" "$H/.config/systemd/user"
-    ecrire_unites "$H" "$v"
+    roles
+    cles=/etc/barbacane-cles/cles.conf
+    sed -i '/^uid_passerelle[[:space:]]*=/d' "$cles"
+    sed -i "/^uid_services[[:space:]]*=/a uid_passerelle = $(id -u "$BORNES")" "$cles"
+    ecrire_unites "$H" "$v" "$B"
     chown -R "$SVC:$SVC" "$H/.config"
+    chown -R "$BORNES:$SVC" "$B/.config"
     ecrire_conf_passerelle "$H/pki/passerelle.conf" "$PORT" "$PORT_ENROLEMENT" /pki /etat /cles/socket "$MODE"
     ecrire_conf_passerelle "$H/registre.conf" "$PORT" "$PORT_ENROLEMENT" "$H/pki" "$H/etat" /run/barbacane-cles/console/socket "$MODE"
     ecrire_conf_web "$H/web/web.conf" "$PORT_WEB" "$MODE"
-    chown "$SVC:$SVC" "$H/pki/passerelle.conf" "$H/registre.conf" "$H/web/web.conf"
-    chmod 400 "$H/pki/passerelle.conf" "$H/registre.conf" "$H/web/web.conf"
+    droits_pki "$H/pki"
+    chown "$SVC:$SVC" "$H/registre.conf" "$H/web/web.conf"
+    chmod 400 "$H/registre.conf" "$H/web/web.conf"
     echo "$v" > "$C/version"
     sed -i "s|^VERSION=.*|VERSION='$v'|" "$C/serveur.conf"
     ;;
@@ -88,14 +117,20 @@ demarrer)
         barbacane-serveur-etat.service barbacane-maj-serveur-reprise.service 2>/dev/null || true
     systemctl restart nftables.service barbacane-cles.service
     systemctl restart barbacane-syslog-pare-feu.service || true
-    systemctl start "user@$uid.service"
-    utilisateur systemctl --user daemon-reload
     # Images toujours rechargées depuis les fichiers en place : une image de même étiquette mais d'un
     # autre contenu resterait sinon en service sans bruit. Autres étiquettes : « controler ».
     v=$(cat "$C/version")
-    for n in passerelle web; do utilisateur podman rmi -f "localhost/barbacane-$n:$v" >/dev/null 2>&1 || true; done
-    timeout 600 runuser -u "$SVC" -- env XDG_RUNTIME_DIR="/run/user/$uid" systemctl --user restart barbacane-images.service
-    utilisateur systemctl --user restart --no-block barbacane-passerelle.service barbacane-web.service
+    # Avant la 2.11.0, les deux images étaient chez barbacane-svc.
+    en "$SVC" podman rm -f barbacane-passerelle >/dev/null 2>&1 || true
+    en "$SVC" podman rmi -f "localhost/barbacane-passerelle:$v" >/dev/null 2>&1 || true
+    for n in barbacane-passerelle barbacane-web; do
+        c=$(compte_de "$n") u=$(id -u "$(compte_de "$n")")
+        systemctl start "user@$u.service"
+        en "$c" systemctl --user daemon-reload
+        en "$c" podman rmi -f "localhost/$n:$v" >/dev/null 2>&1 || true
+        timeout 600 runuser -u "$c" -- env XDG_RUNTIME_DIR="/run/user/$u" systemctl --user restart barbacane-images.service
+        en "$c" systemctl --user restart --no-block "$n.service"
+    done
     systemctl start --no-block "${SERVICES[@]}"
     # Minuterie des sauvegardes : remise en route si un plan existe (v2.10.0 ; absente avant).
     [ ! -x /usr/local/sbin/barbacane ] || /usr/local/sbin/barbacane service sauvegarde-plan \
@@ -116,19 +151,21 @@ controler)
         [ ! -s "$H/web/ca-administrateurs.pem" ] || attendus+=(barbacane-web:"${IP_ADMIN%/*}:$PORT_ADMIN")
         for a in "${attendus[@]}"; do
             n=${a%%:*} ip=$(cut -d: -f2 <<<"$a") port=${a##*:} bon=0
+            c=$(compte_de "$n")
             for _ in $(seq 60); do
-                if utilisateur systemctl --user is-active -q "$n.service" \
+                if en "$c" systemctl --user is-active -q "$n.service" \
                     && timeout 3 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "$ip" "$port" 2>/dev/null; then bon=1; break; fi
                 sleep 2
             done
             [ "$bon" = 1 ] || { mal "$n ne répond pas sur $ip:$port"; continue; }
-            image=$(utilisateur podman inspect -f '{{.ImageName}}' "$n" 2>/dev/null || true)
+            image=$(en "$c" podman inspect -f '{{.ImageName}}' "$n" 2>/dev/null || true)
             [ "$image" = "localhost/$n:$v" ] || mal "$n tourne avec l'image « $image » (attendu : $v)"
+            ! pgrep -u "$SVC" -x barbacane-passe >/dev/null || mal "la Liaison bornes tourne sous $SVC (attendu : $BORNES)"
         done
         # Tient-il ? (Restart=on-failure masquerait un service qui retombe aussitôt.)
         sleep 5
         for a in "${attendus[@]}"; do
-            utilisateur systemctl --user is-active -q "${a%%:*}.service" || mal "${a%%:*} s'est arrêté"
+            en "$(compte_de "${a%%:*}")" systemctl --user is-active -q "${a%%:*}.service" || mal "${a%%:*} s'est arrêté"
         done
         # Code 3 : registre lu, mais une borne est en alerte (éteinte, par exemple) : pas un défaut du serveur.
         r=0; timeout 60 /usr/local/sbin/barbacane-registre supervision >/dev/null || r=$?
@@ -143,9 +180,15 @@ controler)
     done < "$M/paquets-interdits"
     [ "$ko" = 0 ] || exit 1
     # Image de la version précédente : rechargée depuis ses fichiers en cas de retour arrière.
-    utilisateur podman images --format '{{.Repository}}:{{.Tag}}' | grep '^localhost/barbacane-' | grep -v ":$v\$" \
-        | while read -r i; do utilisateur podman rmi "$i" >/dev/null 2>&1 || true; done || true
+    for c in "$SVC" "$BORNES"; do
+        en "$c" podman images --format '{{.Repository}}:{{.Tag}}' | grep '^localhost/barbacane-' | grep -v ":$v\$" \
+            | while read -r i; do en "$c" podman rmi "$i" >/dev/null 2>&1 || true; done || true
+    done
     echo "contrôle : OK ($v)"
+    ;;
+droits)
+    # Après une restauration (services arrêtés par « arreter ») : comptes et droits remis en place.
+    roles
     ;;
 source-heure)
     s=${2:-}
@@ -179,5 +222,5 @@ consigner)
     [ -e "$A" ] || exit 0
     timeout 60 /usr/local/sbin/barbacane-audit consigner-maj-serveur "$A" "$2" "$3" "$4"
     ;;
-*) echo "usage : $0 arreter|paquets|configurer|demarrer|controler|consigner|source-heure" >&2; exit 2 ;;
+*) echo "usage : $0 arreter|paquets|configurer|demarrer|controler|consigner|droits|source-heure" >&2; exit 2 ;;
 esac

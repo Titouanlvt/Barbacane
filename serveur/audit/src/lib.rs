@@ -1213,15 +1213,18 @@ pub struct Journal {
     chemin: PathBuf,
 }
 
-/// Donne à `f` le propriétaire du dossier `dossier` (outil lancé par root dans un dossier de
-/// barbacane-svc : les services doivent pouvoir continuer à écrire).
+/// Un fichier créé par root dans un dossier de barbacane-svc prend son propriétaire et son groupe, et
+/// 0660 : la Console et la Liaison bornes (comptes distincts, groupe commun, v2.11.0) doivent pouvoir
+/// continuer à y ajouter. Un fichier déjà du groupe est laissé tel quel, quel que soit son compte.
 pub(crate) fn aligner_proprietaire(f: &File, dossier: &Path) -> Result<()> {
     use std::os::unix::fs::MetadataExt;
     let d = std::fs::metadata(dossier).with_context(|| format!("{}", dossier.display()))?;
     let m = f.metadata()?;
-    if (m.uid(), m.gid()) != (d.uid(), d.gid()) {
+    if m.gid() != d.gid() {
         std::os::unix::fs::fchown(f, Some(d.uid()), Some(d.gid()))
             .context("propriétaire d'un fichier du journal d'audit")?;
+        let droits = if m.is_dir() { 0o750 } else { 0o660 };
+        f.set_permissions(std::fs::Permissions::from_mode(droits))?;
     }
     Ok(())
 }
@@ -1256,7 +1259,7 @@ impl Journal {
             .create(true)
             .truncate(false)
             .write(true)
-            .mode(0o600)
+            .mode(0o660)
             .open(self.suffixe(".verrou"))
             .context("verrou du journal d'audit")?;
         aligner_proprietaire(&f, self.dossier())?;
@@ -1289,7 +1292,7 @@ impl Journal {
             .read(true)
             .append(true)
             .create(true)
-            .mode(0o600)
+            .mode(0o660)
             .open(&self.chemin)
             .with_context(|| format!("journal d'audit {}", self.chemin.display()))?;
         aligner_proprietaire(&f, self.dossier())?;

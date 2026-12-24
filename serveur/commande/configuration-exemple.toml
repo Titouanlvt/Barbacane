@@ -13,6 +13,10 @@ profil = "dr"
 # Serveur d'heure du réseau d'administration (adresse IPv4), ou "aucune".
 source_heure = "10.99.0.5"
 
+# Modules facultatifs gardés : quarantaine, syslog, iso-bornes. Ceux qui ne sont pas cités sont retirés ;
+# sans cette ligne, rien ne change. Ils se remettent dans la Console, page Serveur.
+modules = ["syslog", "iso-bornes"]
+
 [conservation]
 jours = 365                 # 180 à 730 ; 365 au moins avec le profil dr
 

@@ -20,14 +20,16 @@ ecrire_pare_feu() {
     chmod 600 "$f"
 }
 
-#   ecrire_unites DOSSIER_DE_BARBACANE_SVC VERSION   (VERSION : étiquette des images)
+#   ecrire_unites DOSSIER_DE_BARBACANE_SVC VERSION DOSSIER_DE_BARBACANE_BORNES   (VERSION : étiquette des images)
 ecrire_unites() {
-    local h=$1 v=$2
+    local h=$1 v=$2 b=$3
     sed -e "s|@VERSION@|$v|g" -e "s|@IP_BORNES@|${IP_BORNES%/*}|g" -e "s|@PORT@|$PORT|g" \
         -e "s|@PORT_ENROLEMENT@|$PORT_ENROLEMENT|g" \
-        "$MODELES/barbacane-passerelle.container" > "$h/.config/containers/systemd/barbacane-passerelle.container"
+        "$MODELES/barbacane-passerelle.container" > "$b/.config/containers/systemd/barbacane-passerelle.container"
+    rm -f "$h/.config/containers/systemd/barbacane-passerelle.container" # avant la 2.11.0
     sed -e "s|@VERSION@|$v|g" -e "s|@IP_ADMIN@|${IP_ADMIN%/*}|g" -e "s|@PORT_WEB@|$PORT_WEB|g" \
         -e "s|@IF_ADMIN@|$IF_ADMIN|g" -e "s|@PORT_ADMIN@|$PORT_ADMIN|g" \
         "$MODELES/barbacane-web.container" > "$h/.config/containers/systemd/barbacane-web.container"
-    sed -e "s|@VERSION@|$v|g" "$MODELES/barbacane-images.service" > "$h/.config/systemd/user/barbacane-images.service"
+    sed -e "s|@VERSION@|$v|g" -e "s|@IMAGE@|web|g" "$MODELES/barbacane-images.service" > "$h/.config/systemd/user/barbacane-images.service"
+    sed -e "s|@VERSION@|$v|g" -e "s|@IMAGE@|passerelle|g" "$MODELES/barbacane-images.service" > "$b/.config/systemd/user/barbacane-images.service"
 }

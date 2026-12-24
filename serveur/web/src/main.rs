@@ -97,6 +97,7 @@ fn executer(args: &[String]) -> Result<()> {
 }
 
 fn main() -> ExitCode {
+    barbacane_passerelle::outils::masque_partage();
     let args: Vec<String> = std::env::args().skip(1).collect();
     match executer(&args) {
         Ok(()) => ExitCode::SUCCESS,

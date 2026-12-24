@@ -116,7 +116,10 @@ pub struct Config {
     pub etat: PathBuf,
     pub travail: PathBuf,
     pub sockets: PathBuf,
+    /// Console, outils du registre et export Syslog.
     pub uid_services: u32,
+    /// Liaison bornes (v2.11.0) ; absent de la configuration : `uid_services`.
+    pub uid_passerelle: u32,
     pub uid_racine: u32,
     pub ca_bornes: Option<PathBuf>,
     pub ca_administrateurs: Option<PathBuf>,
@@ -152,6 +155,7 @@ impl Config {
                     | "travail"
                     | "sockets"
                     | "uid_services"
+                    | "uid_passerelle"
                     | "uid_racine"
                     | "ca_bornes"
                     | "ca_administrateurs"
@@ -189,6 +193,7 @@ impl Config {
                 None => defaut.with_context(|| format!("{k} absent")),
             }
         };
+        let uid_services = uid("uid_services", None)?;
         Ok(Config {
             mode,
             tcti,
@@ -196,7 +201,8 @@ impl Config {
             etat: chemin("etat")?,
             travail: chemin("travail")?,
             sockets: chemin("sockets")?,
-            uid_services: uid("uid_services", None)?,
+            uid_services,
+            uid_passerelle: uid("uid_passerelle", Some(uid_services))?,
             uid_racine: uid("uid_racine", Some(0))?,
             ca_bornes: v.get("ca_bornes").map(PathBuf::from),
             ca_administrateurs: v.get("ca_administrateurs").map(PathBuf::from),
@@ -768,7 +774,8 @@ impl Service {
         let (pid, uid) = (cred.pid(), cred.uid());
         let attendu = match role {
             Role::Racine => self.config.uid_racine,
-            _ => self.config.uid_services,
+            Role::Passerelle => self.config.uid_passerelle,
+            Role::Console | Role::Syslog => self.config.uid_services,
         };
         if uid != attendu {
             journal(role, pid, uid, "REFUS : compte non admis sur cette socket");
@@ -890,6 +897,7 @@ pub fn essai(
         travail: d.join("travail"),
         sockets: d.join("sockets"),
         uid_services: uid,
+        uid_passerelle: uid,
         uid_racine: uid,
         ca_bornes: ca_bornes.map(Path::to_owned),
         ca_administrateurs: ca_admin.map(Path::to_owned),

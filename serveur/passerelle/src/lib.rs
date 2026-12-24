@@ -15,6 +15,7 @@ pub mod ca;
 pub mod conservation;
 pub mod maj;
 pub mod maj_serveur;
+pub mod modules;
 pub mod outils;
 pub mod passages;
 pub mod pins_admin;

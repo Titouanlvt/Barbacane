@@ -29,7 +29,9 @@ use barbacane_protocole::utilisateurs::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::outils::{aleatoire, ecrire_atomique, sha256_hex};
+use crate::outils::{
+    DOSSIER_PARTAGE, FICHIER_PARTAGE, aleatoire, ecrire_atomique_mode, sha256_hex,
+};
 use crate::registre::{Identite, SITE_INVALIDE, Stockage, site_valide};
 
 /// Échecs consécutifs avant verrouillage d'un compte.
@@ -388,7 +390,7 @@ impl Utilisateurs {
         let dossier = stockage.dossier().join("utilisateurs");
         std::fs::DirBuilder::new()
             .recursive(true)
-            .mode(0o700)
+            .mode(DOSSIER_PARTAGE)
             .create(&dossier)
             .with_context(|| format!("dossier {}", dossier.display()))?;
         let secrets = match stockage.cles() {
@@ -467,7 +469,7 @@ impl Utilisateurs {
             .create(true)
             .truncate(false)
             .write(true)
-            .mode(0o600)
+            .mode(FICHIER_PARTAGE)
             .open(self.dossier.join("base.verrou"))
             .context("verrou des utilisateurs")?;
         f.lock().context("prise du verrou des utilisateurs")?;
@@ -519,7 +521,7 @@ impl Utilisateurs {
         let r = f(&mut base)?;
         let apres = serde_json::to_vec_pretty(&base)?;
         if apres != avant {
-            ecrire_atomique(&self.dossier.join("base.json"), &apres)?;
+            ecrire_atomique_mode(&self.dossier.join("base.json"), &apres, FICHIER_PARTAGE)?;
         }
         Ok(r)
     }

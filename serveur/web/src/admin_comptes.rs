@@ -11,6 +11,7 @@ use anyhow::{Context, Result, bail};
 use barbacane_audit::Evenement;
 use barbacane_audit::conservation::Profil;
 use barbacane_passerelle::ca::{CaBornes, CertificatEmis, EntreeCrl};
+use barbacane_passerelle::modules::{self, Module};
 use barbacane_passerelle::registre::Motif;
 use rustls::pki_types::CertificateDer;
 use rustls::pki_types::pem::PemObject;
@@ -174,7 +175,7 @@ impl Web {
                 motif: *m,
             })
             .collect();
-        let n = ca.ca.publier_crl(&ca.crl, &entrees, 0, t)?;
+        let n = ca.ca.publier_crl(&ca.crl, &entrees, 0, t, 0o600)?;
         self.auditer_web(
             "web",
             &action("crl-administrateurs-publiee", &[&n.to_string()]),
@@ -454,6 +455,18 @@ impl Web {
                 self.comptes.definir_seul(true, &a, t)?;
                 (
                     "Double validation désactivée : chaque administrateur confirme désormais seul ses demandes.".to_owned(),
+                    None,
+                )
+            }
+            Operation::ChangerModule { module, present } => {
+                let m = Module::analyser(module).context("module inconnu")?;
+                modules::regler(&self.stockage()?, m, *present, &a, t)?;
+                (
+                    format!(
+                        "Module « {} » {} ({mode}).",
+                        m.libelle(),
+                        if *present { "ajouté" } else { "retiré" }
+                    ),
                     None,
                 )
             }

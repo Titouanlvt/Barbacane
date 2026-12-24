@@ -1,5 +1,6 @@
 # Serveur Barbacane : passerelle mTLS des bornes, conteneur Podman SANS ROOT (D11), géré par le
-# gestionnaire systemd de l'utilisateur barbacane-svc (quadlet). Image chargée depuis l'ISO.
+# gestionnaire systemd de l'utilisateur barbacane-bornes (quadlet), distinct de celui de la Console
+# (barbacane-svc, v2.11.0, docs/suite/roles-separes.md). Image chargée depuis l'ISO.
 [Unit]
 Description=Passerelle mTLS des bornes Barbacane (Podman sans root)
 Requires=barbacane-images.service
@@ -7,8 +8,10 @@ After=barbacane-images.service
 # En production, la PKI est déposée après la cérémonie (politique-certification.md, barbacane-pki) ;
 # sans elle, la passerelle ne démarre pas (état « condition non remplie », pas un échec). v2.4.0 :
 # AUCUNE clé ici ; TLS et CA bornes par le service des clés (socket « passerelle » seulement).
-ConditionPathExists=%h/pki/chaine.pem
-ConditionPathExists=%h/pki/ca-bornes.pem
+ConditionPathExists=/var/lib/barbacane-serveur/svc/pki/chaine.pem
+ConditionPathExists=/var/lib/barbacane-serveur/svc/pki/ca-bornes.pem
+# Absent d'une version antérieure (retour arrière) : elle lance la passerelle sous barbacane-svc.
+ConditionPathExists=/usr/share/barbacane-serveur/roles.sh
 
 [Quadlet]
 # Pas d'attente de network-online.target (dépendance ajoutée par défaut par quadlet) : adresses fixes,
@@ -22,12 +25,14 @@ Exec=/pki/passerelle.conf
 ReadOnly=true
 NoNewPrivileges=true
 DropCapability=all
-Volume=%h/pki:/pki:ro
+Volume=/var/lib/barbacane-serveur/svc/pki:/pki:ro
 # Service des clés : socket du rôle « passerelle » (TLS du serveur, renouvellement et CRL des
 # bornes, PIN, enveloppes de quarantaine ; ni émission, ni ouverture, ni audit).
 Volume=/run/barbacane-cles/passerelle:/cles:ro
-# Registre des bornes et CRL republiée à chaque révocation : seul volume en écriture.
-Volume=%h/etat:/etat:rw
+# Registre des bornes et CRL republiée à chaque révocation : seul volume en écriture, et seulement
+# dans les dossiers partagés (droits_registre, roles.sh). Racine du conteneur = barbacane-bornes,
+# groupe 0 = groupe commun aux deux comptes.
+Volume=/var/lib/barbacane-serveur/svc/etat:/etat:rw
 Network=pasta
 PublishPort=@IP_BORNES@:@PORT@:@PORT@
 PublishPort=@IP_BORNES@:@PORT_ENROLEMENT@:@PORT_ENROLEMENT@

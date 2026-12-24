@@ -923,6 +923,7 @@ dependencies = [
  "data-encoding",
  "hex",
  "minisign-verify",
+ "nix 0.32.0",
  "rcgen",
  "ring",
  "rustls",

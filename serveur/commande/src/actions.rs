@@ -105,6 +105,7 @@ const CLE: Opt = o(
 const FICHIER: Opt = ob("fichier", "FICHIER", "usb:DOSSIER/FICHIER ou chemin absolu");
 const DOSSIER: Opt = ob("dossier", "DOSSIER", "usb:DOSSIER ou chemin absolu");
 const PROFILS: &[&str] = &["standard", "nis2", "dr"];
+const MODULES: &[&str] = &["quarantaine", "syslog", "iso-bornes"];
 const JOURS: &[&str] = &[
     "quotidien",
     "lundi",
@@ -302,6 +303,34 @@ pub static ACTIONS: &[Action] = &[
         "prereglage.comparer --profil dr --dossier usb:homologation",
         "conformité écarts audit export",
         comparer
+    ),
+    // ── modules
+    action!(
+        "module.lister",
+        Lecture,
+        "Modules du serveur : présents ou retirés",
+        [],
+        "module.lister",
+        "installation modulaire quarantaine syslog iso options",
+        |_| registre(&["modules"])
+    ),
+    action!(
+        "module.ajouter",
+        Change,
+        "Ajouter un module, avant l'ouverture de la Console (ensuite : page Serveur)",
+        [choix("module", MODULES, "nom du module")],
+        "module.ajouter --module syslog",
+        "installation modulaire quarantaine syslog iso options",
+        |x| changer_module(x, "ajouter")
+    ),
+    action!(
+        "module.retirer",
+        Change,
+        "Retirer un module inutile, avant l'ouverture de la Console (ensuite : page Serveur)",
+        [choix("module", MODULES, "nom du module")],
+        "module.retirer --module quarantaine",
+        "installation modulaire quarantaine syslog iso options supprimer",
+        |x| changer_module(x, "retirer")
     ),
     // ── certificats
     action!(
@@ -1103,6 +1132,14 @@ fn maj_revenir(x: &Options) -> Result<Value> {
     }
     suivre(&a)?;
     Ok(json!({"quittee": v}))
+}
+
+fn changer_module(x: &Options, action: &str) -> Result<Value> {
+    let m = x.exiger("module")?;
+    if x.simuler {
+        return Ok(json!(format!("{action} le module {m}")));
+    }
+    registre(&["modules", action, m]).map_err(|e| refus(e.to_string()))
 }
 
 fn comparer(x: &Options) -> Result<Value> {

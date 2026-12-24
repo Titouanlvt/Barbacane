@@ -49,11 +49,11 @@ parcours_cles() {
     [ "$RC" = 0 ] && grep -q 'Journal intègre' "$SORTIE" \
         && ok "journal d'audit vérifié avec la clé publique du TPM : $(grep 'Journal intègre' "$SORTIE")" || echec "journal d'audit : $(head -3 "$SORTIE")"
     # 4. Passerelle : aucune clé, socket de son rôle seulement ; émission refusée.
-    racine "cd / && runuser -u barbacane-svc -- env XDG_RUNTIME_DIR=/run/user/\$(id -u barbacane-svc) podman inspect -f '{{range .Mounts}}{{.Source}}={{.Destination}} {{end}}' barbacane-passerelle"
+    racine "cd / && runuser -u barbacane-bornes -- env XDG_RUNTIME_DIR=/run/user/\$(id -u barbacane-bornes) podman inspect -f '{{range .Mounts}}{{.Source}}={{.Destination}} {{end}}' barbacane-passerelle"
     grep -q '/run/barbacane-cles/passerelle=/cles' "$SORTIE" && ! grep -q 'console' "$SORTIE" \
         && ok "conteneur de la passerelle : seule la socket « passerelle » du service des clés est montée" \
         || echec "montages de la passerelle : $(cat "$SORTIE")"
-    racine "cd /tmp && openssl ecparam -name prime256v1 -genkey -noout -out b.cle && openssl req -new -key b.cle -sha256 -subj /CN=b -out b.csr && chmod 644 b.csr && runuser -u barbacane-svc -- $CL essai-emission /run/barbacane-cles/passerelle/socket /tmp/b.csr; echo code=\$?; rm -f b.cle b.csr"
+    racine "cd /tmp && openssl ecparam -name prime256v1 -genkey -noout -out b.cle && openssl req -new -key b.cle -sha256 -subj /CN=b -out b.csr && chmod 644 b.csr && runuser -u barbacane-bornes -- $CL essai-emission /run/barbacane-cles/passerelle/socket /tmp/b.csr; echo code=\$?; rm -f b.cle b.csr"
     grep -q 'non permise' "$SORTIE" && grep -q 'code=1' "$SORTIE" \
         && ok "socket « passerelle » : émission d'un certificat de borne REFUSÉE (la passerelle n'a pas accès à la CA)" \
         || echec "socket passerelle : $(cat "$SORTIE")"
@@ -61,6 +61,11 @@ parcours_cles() {
     grep -q 'non permise' "$SORTIE" && grep -q 'compte non admis' "$SORTIE" \
         && ok "aucune signature brute par une clé de CA ; socket « racine » refusée au compte des services" \
         || echec "rôles du service des clés : $(cat "$SORTIE")"
+    # Rôles séparés (v2.11.0) : chaque compte n'a que sa socket ; la Liaison bornes ne lit ni les comptes ni la Console.
+    racine "runuser -u barbacane-bornes -- $CL appel /run/barbacane-cles/console/socket '{\"op\":\"etat\"}'; runuser -u barbacane-svc -- $CL appel /run/barbacane-cles/passerelle/socket '{\"op\":\"etat\"}'; for f in $R/administrateurs/comptes.json $R/serveur /var/lib/barbacane-serveur/svc/web; do runuser -u barbacane-bornes -- test -r \$f && echo LISIBLE \$f; done; runuser -u barbacane-bornes -- touch $R/essai && echo ECRIT; echo fin"
+    [ "$(grep -c 'compte non admis' "$SORTIE")" = 2 ] && ! grep -q 'LISIBLE\|ECRIT' "$SORTIE" \
+        && ok "rôles séparés : sockets refusées d'un compte à l'autre, comptes et Console illisibles par la Liaison bornes" \
+        || echec "rôles séparés : $(cat "$SORTIE")"
     # 5. Production : la PKI de TEST est refusée au démarrage (puis retour au mode test).
     racine "sed -i 's/^mode = test\$/mode = production/' $CONF && systemctl restart barbacane-cles; sleep 4; systemctl is-active barbacane-cles; journalctl -q -o cat -u barbacane-cles -n 30 | grep -m1 'PKI de TEST'; sed -i 's/^mode = production\$/mode = test/' $CONF && systemctl reset-failed barbacane-cles; systemctl restart barbacane-cles; sleep 3; systemctl is-active barbacane-cles"
     cp "$SORTIE" "$W/production-refus.txt"

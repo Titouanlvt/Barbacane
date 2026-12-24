@@ -21,7 +21,7 @@ use barbacane_protocole::{
 use serde::{Deserialize, Serialize};
 
 use crate::ca::{CaBornes, EntreeCrl, verifier_csr};
-use crate::outils::{ecrire_atomique, sha256_hex};
+use crate::outils::{FICHIER_PARTAGE, ecrire_atomique_mode, fichier_partage, sha256_hex};
 
 /// Demandes en attente au plus (protection contre l'épuisement).
 pub const DEMANDES_EN_ATTENTE_MAX: usize = 64;
@@ -708,7 +708,7 @@ impl Stockage {
     }
 
     fn fichier(&self) -> PathBuf {
-        self.dossier.join("registre.json")
+        fichier_partage(&self.dossier, "parc", "registre.json")
     }
 
     /// Dossier d'état (registre, journal d'audit, mises à jour).
@@ -735,7 +735,7 @@ impl Stockage {
             .create(true)
             .truncate(false)
             .write(true)
-            .mode(0o600)
+            .mode(FICHIER_PARTAGE)
             .open(self.dossier.join("registre.verrou"))
             .context("verrou du registre")?;
         f.lock().context("prise du verrou du registre")?;
@@ -769,7 +769,11 @@ impl Stockage {
         let _verrou = self.verrou()?;
         let mut registre = self.lire_sans_verrou()?;
         let resultat = f(&mut registre)?;
-        ecrire_atomique(&self.fichier(), &serde_json::to_vec_pretty(&registre)?)?;
+        ecrire_atomique_mode(
+            &self.fichier(),
+            &serde_json::to_vec_pretty(&registre)?,
+            FICHIER_PARTAGE,
+        )?;
         Ok(resultat)
     }
 
@@ -780,7 +784,7 @@ impl Stockage {
         let resultat = OpenOptions::new()
             .create(true)
             .append(true)
-            .mode(0o600)
+            .mode(FICHIER_PARTAGE)
             .open(self.dossier.join("journal.jsonl"))
             .and_then(|mut f| writeln!(f, "{ligne}"));
         if let Err(e) = resultat {

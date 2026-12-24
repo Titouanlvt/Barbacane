@@ -10,6 +10,7 @@ use anyhow::{Context, Result};
 use barbacane_passerelle::{Config, Passerelle, servir, servir_enrolement};
 
 fn main() -> Result<()> {
+    barbacane_passerelle::outils::masque_partage();
     let mut args = std::env::args_os().skip(1);
     let usage = "usage : barbacane-passerelle [--verifier-config] FICHIER_DE_CONFIGURATION";
     let mut premier = args.next().context(usage)?;

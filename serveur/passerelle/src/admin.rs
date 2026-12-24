@@ -17,7 +17,13 @@ use crate::registre::{Demande, LigneSupervision, Motif, Registre, StatutDemande,
 
 /// Republie la CRL à partir du registre (dans une transaction).
 pub fn publier_crl(ca: &CaBornes, config: &Config, reg: &mut Registre, t: u64) -> Result<()> {
-    reg.numero_crl = ca.publier_crl(&config.crl_bornes, &reg.entrees_crl(), reg.numero_crl, t)?;
+    reg.numero_crl = ca.publier_crl(
+        &config.crl_bornes,
+        &reg.entrees_crl(),
+        reg.numero_crl,
+        t,
+        crate::outils::FICHIER_PARTAGE,
+    )?;
     Ok(())
 }
 
