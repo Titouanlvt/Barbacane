@@ -155,6 +155,37 @@ pub struct Support {
     pub derniere: Option<Reussite>,
 }
 
+/// Dernier contrôle d'intégrité (AIDE, v2.11.0).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Integrite {
+    pub le: u64,
+    /// Date de la référence.
+    pub reference: u64,
+    pub ecarts: u64,
+}
+
+/// Contrôle quotidien : au-delà, il ne se fait plus.
+const INTEGRITE_MAX_S: u64 = 3 * 86400;
+
+/// Alerte du contrôle d'intégrité, s'il y a lieu.
+pub fn alerte_integrite(i: Option<&Integrite>, t: u64) -> Option<String> {
+    let i = i?;
+    if i.ecarts > 0 {
+        return Some(format!(
+            "Fichiers du serveur modifiés hors d'une mise à jour : {} écart{} le {}. À la console du serveur : sudo barbacane executer serveur.integrite",
+            i.ecarts,
+            if i.ecarts > 1 { "s" } else { "" },
+            crate::outils::date_utc(i.le)
+        ));
+    }
+    (i.le + INTEGRITE_MAX_S < t).then(|| {
+        format!(
+            "Aucun contrôle d'intégrité du serveur depuis le {}.",
+            crate::outils::date_utc(i.le)
+        )
+    })
+}
+
 /// Écrit par root. Champs inconnus tolérés : un retour à une version précédente reste lisible.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -172,6 +203,7 @@ pub struct EtatServeur {
     /// Dernier échec, effacé par une réussite.
     pub echec: Option<Echec>,
     pub maj: crate::maj_serveur::EtatMaj,
+    pub integrite: Option<Integrite>,
 }
 
 impl EtatServeur {
@@ -262,7 +294,26 @@ fn demandee_le(s: &Stockage) -> Result<Option<u64>> {
 }
 
 pub fn ecrire_etat(s: &Stockage, json: &[u8]) -> Result<()> {
-    let e: EtatServeur = serde_json::from_slice(json).context("état du serveur illisible")?;
+    let mut e: EtatServeur = serde_json::from_slice(json).context("état du serveur illisible")?;
+    let avant = lire_etat(s).ok().flatten().and_then(|a| a.integrite);
+    // Résultat disparu du serveur : l'ancien reste, et finit par alerter faute de contrôle récent.
+    e.integrite = e.integrite.or_else(|| avant.clone());
+    if let Some(i) = &e.integrite {
+        let (ecarts, reference) = avant.map_or((0, 0), |a| (a.ecarts, a.reference));
+        let consigner = |action: String| {
+            s.auditer(
+                &crate::admin::acteur_local(),
+                Evenement::Administration { action },
+            )
+        };
+        // Tracé au changement : le journal chaîné sort par Syslog et survit à un effacement local.
+        if i.reference != reference {
+            consigner(format!("integrite-reference:{}", i.reference))?;
+        }
+        if i.ecarts != ecarts {
+            consigner(format!("integrite-ecarts:{}", i.ecarts))?;
+        }
+    }
     ecrire_atomique(&dossier(s)?.join("etat.json"), &serde_json::to_vec(&e)?)
 }
 
@@ -320,6 +371,41 @@ pub fn alertes(reglage: &Reglage, etat: Option<&EtatServeur>, t: u64) -> Vec<Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn integrite_alerte_et_trace() {
+        let d = tempfile::tempdir().unwrap();
+        let s = Stockage::ouvrir(d.path()).unwrap();
+        let poser = |le, ecarts| {
+            let e = EtatServeur {
+                integrite: Some(Integrite {
+                    le,
+                    reference: 5,
+                    ecarts,
+                }),
+                ..Default::default()
+            };
+            ecrire_etat(&s, &serde_json::to_vec(&e).unwrap()).unwrap();
+            lire_etat(&s).unwrap().unwrap().integrite
+        };
+        assert_eq!(alerte_integrite(None, 10), None);
+        assert_eq!(alerte_integrite(poser(10, 0).as_ref(), 10), None);
+        assert!(
+            alerte_integrite(poser(20, 2).as_ref(), 20)
+                .unwrap()
+                .contains("2 écarts")
+        );
+        poser(30, 2);
+        poser(40, 0);
+        let journal = s.journal_audit().lire().unwrap();
+        let journal = String::from_utf8_lossy(&journal);
+        assert_eq!(journal.matches("integrite-reference:5").count(), 1);
+        assert_eq!(journal.matches("integrite-ecarts:").count(), 2);
+        // Résultat effacé du serveur : l'alerte vient quand même.
+        ecrire_etat(&s, b"{}").unwrap();
+        let i = lire_etat(&s).unwrap().unwrap().integrite;
+        assert!(alerte_integrite(i.as_ref(), 41 + INTEGRITE_MAX_S).is_some());
+    }
 
     #[test]
     fn plan_strict() {

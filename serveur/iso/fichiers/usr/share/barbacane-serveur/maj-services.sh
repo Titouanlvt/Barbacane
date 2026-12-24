@@ -20,7 +20,8 @@ en() { local c=$1; shift; runuser -u "$c" -- env XDG_RUNTIME_DIR="/run/user/$(id
 compte_de() { case "$1" in barbacane-passerelle) echo "$BORNES" ;; *) echo "$SVC" ;; esac; }
 SERVICES=(barbacane-syslog-pare-feu.path barbacane-syslog.service barbacane-conservation.timer
     barbacane-sauvegarde-plan.path barbacane-sauvegarde-demande.path barbacane-maj-depot.path
-    barbacane-maj-console.path barbacane-etat-console.timer)
+    barbacane-maj-console.path barbacane-etat-console.timer barbacane-integrite.timer)
+I=/usr/local/sbin/barbacane-integrite
 
 # Rôles séparés (v2.11.0) : compte des bornes et droits du registre. « web » et « tmp-web » restent à
 # barbacane-svc seul ; son dossier est seulement traversé.
@@ -34,7 +35,12 @@ roles() {
 
 case "${1:-}" in
 arreter)
-    systemctl stop "${SERVICES[@]}" barbacane-conservation.service barbacane-conservation-registre.service \
+    # Dernier contrôle d'intégrité avant de changer les fichiers : un écart déjà là reste écrit dans le
+    # journal d'audit, puis l'opération prendra une nouvelle référence. Pas au milieu d'une opération.
+    if [ -x "$I" ] && [ ! -e /var/lib/barbacane-serveur/maj-serveur/en-cours.json ]; then
+        timeout 1800 "$I" verifier >/dev/null || timeout 120 /usr/local/sbin/barbacane service etat || true
+    fi
+    systemctl stop barbacane-integrite.service "${SERVICES[@]}" barbacane-conservation.service barbacane-conservation-registre.service \
         barbacane-sauvegarde.timer barbacane-sauvegarde.service barbacane-sauvegarde-demande.service barbacane-etat-console.service || true
     for c in "$SVC" "$BORNES"; do
         u=$(id -u "$c" 2>/dev/null) && systemctl is-active -q "user@$u.service" || continue
@@ -92,6 +98,7 @@ configurer)
     . "$M/web-conf.sh"
     ecrire_pare_feu
     nft -c -f /etc/nftables.conf
+    verrouillage_comptes
     install -d -o "$SVC" -g "$SVC" -m 700 "$H/.config" "$H/.config/containers" "$H/.config/containers/systemd" \
         "$H/.config/systemd" "$H/.config/systemd/user"
     roles
@@ -184,6 +191,8 @@ controler)
         en "$c" podman images --format '{{.Repository}}:{{.Tag}}' | grep '^localhost/barbacane-' | grep -v ":$v\$" \
             | while read -r i; do en "$c" podman rmi "$i" >/dev/null 2>&1 || true; done || true
     done
+    # Fichiers de la version contrôlée : nouvelle référence. Son échec se verra dans la Console.
+    if [ -x "$I" ]; then timeout 1800 "$I" reference || echo "référence d'intégrité non enregistrée" >&2; fi
     echo "contrôle : OK ($v)"
     ;;
 droits)

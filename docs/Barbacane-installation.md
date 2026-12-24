@@ -961,6 +961,9 @@ barbacane-sauvegarde restaurer --archive FICHIER --cle-privee CLE --signataire s
 La restauration contrôle tout (empreinte, déchiffrement, signature, manifeste) **avant** d'écrire ;
 au redémarrage suivant, la tâche de conservation purge ce qui a dépassé la durée.
 
+Sur le serveur, préférez `sudo barbacane executer sauvegarde.restaurer` : depuis la 2.11.0, elle contrôle l'archive, arrête les services,
+restaure et remet comptes et droits en place. Il reste à redémarrer.
+
 ### Sauvegardes planifiées (v2.10.0)
 
 À la console du serveur, une fois (le guide `sudo barbacane` le propose) :
@@ -1343,7 +1346,7 @@ refuse tout certificat de la PKI de TEST.
   du TPM = nouvelle cérémonie et ré-enrôlement des bornes.
 - Liaison bornes et Console sous le même compte système (séparation par conteneur ; comptes
   distincts en 2.11).
-- Pas encore de facteur matériel (carte à puce, FIDO2) pour les administrateurs (version à part).
+- Certificat d'administrateur sur carte à puce ou clé de sécurité : possible depuis la 2.11.0, page Comptes. FIDO2 : pas encore.
 - Limites de la borne v1 toujours valables.
 
 ## 14.4 Prévu (feuille de route 2.6 à 3.0)

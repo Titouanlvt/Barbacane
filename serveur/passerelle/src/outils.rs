@@ -111,10 +111,17 @@ pub fn ecrire_atomique_mode(chemin: &Path, contenu: &[u8], mode: u32) -> Result<
     let dossier = chemin.parent().context("chemin sans dossier")?;
     let nom = chemin.file_name().context("chemin sans nom")?;
     let temporaire = dossier.join(format!(".{}.tmp", nom.to_string_lossy()));
+    // Reste d'une coupure, ou lien posé dans un dossier partagé par la Liaison bornes : retiré, jamais
+    // suivi. La Console écraserait sinon un fichier que cette dernière ne peut pas atteindre.
+    match std::fs::remove_file(&temporaire) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            return Err(e).with_context(|| format!("{}", temporaire.display()));
+        }
+        _ => {}
+    }
     let mut f = std::fs::OpenOptions::new()
         .write(true)
-        .create(true)
-        .truncate(true)
+        .create_new(true)
         .mode(mode)
         .open(&temporaire)
         .with_context(|| format!("écriture de {}", temporaire.display()))?;
@@ -130,6 +137,21 @@ pub fn ecrire_atomique_mode(chemin: &Path, contenu: &[u8], mode: u32) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lien_plante_jamais_suivi() {
+        let d = tempfile::tempdir().unwrap();
+        let (cible, f) = (
+            d.path().join("comptes.json"),
+            d.path().join("registre.json"),
+        );
+        std::fs::write(&cible, "comptes").unwrap();
+        std::os::unix::fs::symlink(&cible, d.path().join(".registre.json.tmp")).unwrap();
+        ecrire_atomique(&f, b"registre").unwrap();
+        assert_eq!(std::fs::read(&cible).unwrap(), b"comptes");
+        assert_eq!(std::fs::read(&f).unwrap(), b"registre");
+        assert!(!f.is_symlink());
+    }
 
     #[test]
     fn serie_normalisee() {

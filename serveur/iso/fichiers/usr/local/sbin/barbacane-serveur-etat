@@ -137,6 +137,13 @@ while read -r p; do
     [ -z "$p" ] || ! grep -qx "$p" /run/barbacane-paquets.txt || alerte "paquet interdit installé : $p"
 done < /usr/share/barbacane-serveur/paquets-interdits
 rm -f /run/barbacane-paquets.txt
+section integrite
+# v2.11.0 : dernier contrôle (date, référence, écarts) ; détail : barbacane executer serveur.integrite.
+if read -r le _ n 2>/dev/null < /var/lib/barbacane-serveur/integrite/etat; then
+    echo "contrôle du $(date -d "@$le" '+%F %T') : $n écart(s)"
+    [ "$n" = 0 ] || alerte "fichiers du système modifiés hors d'une mise à jour ($n)"
+else echo "aucun contrôle encore (10 minutes après le démarrage)"; fi
+grep -q 'pam_faillock.so authfail' /etc/pam.d/common-auth || alerte "verrouillage après échecs absent"
 section conservation
 # v2.3.0 : durée en vigueur, passages conservés, minuterie, intégrité du journal (segments).
 runuser -u "$SVC" -- /usr/local/lib/barbacane-serveur/barbacane-registre "$h/registre.conf" conservation-etat 2>&1 | head -n 4

@@ -221,7 +221,17 @@ impl Passages {
                 }
             }
         }
-        let index = match std::fs::read(self.dossier.join("index.jsonl")) {
+        // Recopié plus bas : un lien posé par la Liaison bornes, s'il était suivi, lui rendrait un
+        // fichier qu'elle ne peut pas lire (comptes de la Console).
+        let index = OpenOptions::new()
+            .read(true)
+            .custom_flags(nix::fcntl::OFlag::O_NOFOLLOW.bits())
+            .open(self.dossier.join("index.jsonl"))
+            .and_then(|mut f| {
+                let mut o = Vec::new();
+                f.read_to_end(&mut o).map(|_| o)
+            });
+        let index = match index {
             Ok(o) => o,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
             Err(e) => return Err(e).context("index des passages"),
@@ -327,6 +337,20 @@ mod tests {
         assert!(p.recevoir("../../x", &rapport(), "passerelle", 1).is_err());
         let audit = String::from_utf8(s.journal_audit().lire().unwrap()).unwrap();
         assert_eq!(audit.matches("rapport_passage").count(), 1, "{audit}");
+    }
+
+    #[test]
+    fn purge_ne_recopie_pas_un_lien() {
+        let d = tempfile::tempdir().unwrap();
+        let s = Stockage::ouvrir(&d.path().join("etat")).unwrap();
+        let p = Passages::ouvrir(&s).unwrap();
+        p.recevoir(BORNE, &rapport(), "passerelle", 100).unwrap();
+        let (secret, index) = (d.path().join("comptes"), p.dossier.join("index.jsonl"));
+        std::fs::write(&secret, "secret").unwrap();
+        std::fs::remove_file(&index).unwrap();
+        std::os::unix::fs::symlink(&secret, &index).unwrap();
+        assert!(p.purger(200, "essai").is_err());
+        assert!(index.is_symlink());
     }
 
     #[test]

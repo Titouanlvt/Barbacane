@@ -1,0 +1,70 @@
+#!/bin/bash
+# Contrôle d'intégrité du serveur (AIDE, v2.11.0, docs/suite/durcissement.md).
+#   barbacane-integrite verifier    compare à la référence (la crée si elle manque) ; code 3 : écarts
+#   barbacane-integrite reference   accepte l'état actuel comme nouvelle référence
+#   barbacane-integrite reglages    accepte seulement les réglages que « barbacane » vient d'écrire
+# Résultat lu par « barbacane service etat » : etat (le, référence, écarts), puis rapport.
+set -Eeuo pipefail
+export LC_ALL=C.UTF-8 PATH=/usr/sbin:/usr/bin
+umask 077
+D=/var/lib/barbacane-serveur/integrite
+CONF=/usr/share/barbacane-serveur/aide.conf
+REGLAGES='/etc/(barbacane-serveur|barbacane-cles|chrony|nftables\.conf|systemd/system/(barbacane-sauvegarde\.timer\.d|timers\.target\.wants))'
+[ "$(id -u)" = 0 ] || { echo "barbacane-integrite : à lancer avec sudo" >&2; exit 1; }
+install -d -m 700 "$D"
+exec 9> "$D/verrou"
+flock -w 900 9 || { echo "barbacane-integrite : contrôle déjà en cours" >&2; exit 4; }
+
+#   ecrire_etat DATE_DE_RÉFÉRENCE ÉCARTS
+ecrire_etat() {
+    printf '%s %s %s\n' "$(date +%s)" "$1" "$2" > "$D/etat.neuf"
+    mv "$D/etat.neuf" "$D/etat"
+}
+#   aide_ok SEUIL COMMANDE…   (1 à 7 : écarts trouvés ; 14 et plus : AIDE n'a pas pu travailler)
+aide_ok() {
+    local max=$1 r=0; shift
+    aide --config "$CONF" "$@" > "$D/rapport.neuf" 2>&1 || r=$?
+    if [ "$r" -gt "$max" ]; then
+        echo "barbacane-integrite : AIDE en échec (code $r)" >&2
+        tail -n 5 "$D/rapport.neuf" >&2
+        exit 1
+    fi
+    return 0
+}
+reference() {
+    aide_ok 0 --init
+    mv "$D/reference.neuve" "$D/reference.db"
+    rm -f "$D/rapport" "$D/rapport.neuf"
+    ecrire_etat "$(date +%s)" 0
+}
+
+case "${1:-}" in
+reference)
+    reference
+    echo "référence enregistrée"
+    ;;
+reglages)
+    [ -s "$D/reference.db" ] || exit 0
+    aide_ok 7 --update --limit "$REGLAGES"
+    mv "$D/reference.neuve" "$D/reference.db"
+    rm -f "$D/rapport.neuf"
+    ;;
+verifier)
+    if [ ! -s "$D/reference.db" ]; then
+        reference
+        echo "première référence enregistrée"
+        exit 0
+    fi
+    aide_ok 7 --check
+    mv "$D/rapport.neuf" "$D/rapport"
+    # Lignes « f++++ : /chemin », « f   >… : /chemin » du résumé, avant le détail.
+    n=$(sed '/^Detailed information/,$d' "$D/rapport" | grep -cE '^[fdlDLpsBb?!][^:]*: /' || true)
+    ecrire_etat "$(cut -d' ' -f2 "$D/etat" 2>/dev/null || echo 0)" "$n"
+    if [ "$n" -gt 0 ]; then
+        cat "$D/rapport"
+        exit 3
+    fi
+    echo "aucun écart"
+    ;;
+*) echo "usage : barbacane-integrite verifier|reference|reglages" >&2; exit 2 ;;
+esac

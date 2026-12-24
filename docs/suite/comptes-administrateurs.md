@@ -97,6 +97,9 @@ que le titulaire ne doit détenir les deux.
   sien) : la réinitialisation du mot de passe est refusée au premier, la remise d'un nouveau
   certificat (validation de « Nouveau certificat ») est refusée au second.
 
+- **Clé née sur le support du titulaire** (§4.1) : le demandeur a fourni la demande de certificat et pourrait détenir la clé. Le mot de
+  passe provisoire va donc au **validateur**, et le demandeur compte comme celui qui « a le certificat ».
+
 ### 3.3 Mode administrateur seul (v2.10.0)
 
 Page **Serveur**. Pour un organisme qui n'a qu'un administrateur : la double validation est remplacée par le **mot de passe redemandé** à
@@ -132,6 +135,23 @@ dossier d'homologation (ANSSI, administration sécurisée ; ISO 27001 5.3).
   fichier configuré (fail-closed si expirées).
 - Certificat antérieur à la v2.2.0 : numéro de série relevé à la première connexion ; s'il n'a
   jamais été vu, la révocation délie le compte (plus de session possible) sans entrée de CRL.
+
+### 4.1 Carte à puce ou clé de sécurité (v2.11.0)
+
+La clé naît sur le support du titulaire et n'en sort pas ; le serveur ne reçoit qu'une **demande de certificat** (PKCS#10, ECDSA P-256).
+
+1. Le titulaire crée sa clé et sa demande sur son support. Exemple avec une clé YubiKey, à adapter au support :
+   `ykman piv keys generate --algorithm ECCP256 9a cle.pub` puis `ykman piv certificates request 9a cle.pub demande.pem --subject "CN=nom"`.
+2. Il calcule l'empreinte : `openssl req -in demande.pem -outform DER | sha256sum`, et la donne au validateur de vive voix.
+3. Page Comptes : coller la demande à la création du compte, ou dans « Certificat sur carte à puce ou clé de sécurité » pour un compte existant.
+4. Le validateur **compare l'empreinte**, valide, puis télécharge le certificat (`.pem`, aucun secret).
+5. Le titulaire l'importe : `ykman piv certificates import 9a barbacane-nom.pem`.
+
+Le nom inscrit dans la demande est ignoré : le certificat porte celui du compte. L'ancien certificat est révoqué. Le premier
+administrateur reçoit toujours un `.p12` à l'installation ; il passe ensuite sur son support par l'étape 3.
+
+**Limite** : la Console prouve que le titulaire détient la clé, pas qu'elle est sur un support matériel. À l'organisme de s'en assurer ;
+la page des réglages le classe donc « à la charge de l'organisme ».
 
 ## 5. Double validation (conception §3.10)
 

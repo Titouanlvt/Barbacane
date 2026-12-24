@@ -8,8 +8,8 @@ use barbacane_passerelle::outils::ecrire_atomique;
 use serde_json::{Value, json};
 
 use crate::outils::{
-    CONF, MAISON, REGISTRE, SVC, demander, exiger_terminal, incorrect, lancer, lire, montrer,
-    refus, registre, registre_entree, secret, suivre,
+    CONF, INTEGRITE, MAISON, REGISTRE, SERVICES, SVC, demander, exiger_terminal, incorrect, lancer,
+    lire, montrer, refus, registre, registre_entree, secret, suivre,
 };
 use crate::{configuration, etat, sauvegarde, usb};
 
@@ -180,6 +180,36 @@ pub static ACTIONS: &[Action] = &[
             }
             crate::outils::source_heure(a)?;
             Ok(json!({"source_heure": a}))
+        }
+    ),
+    action!(
+        "serveur.integrite",
+        Lecture,
+        "Comparer maintenant les fichiers du système à leur référence",
+        [],
+        "serveur.integrite",
+        "aide contrôle modification altération",
+        |_| {
+            let s = crate::outils::lire(&[INTEGRITE, "verifier"], None)?;
+            if s.code != 0 && s.code != 3 {
+                anyhow::bail!("{}", s.erreur);
+            }
+            etat::publier()?;
+            Ok(json!({"intact": s.code == 0, "rapport": lignes(&s.texte)}))
+        }
+    ),
+    action!(
+        "serveur.integrite-accepter",
+        Change,
+        "Accepter l'état actuel des fichiers comme nouvelle référence, une fois chaque écart expliqué",
+        [],
+        "serveur.integrite-accepter",
+        "aide contrôle référence",
+        |x| {
+            if x.simuler {
+                return Ok(json!("enregistrer une nouvelle référence d'intégrité"));
+            }
+            Ok(json!({"resultat": lancer(&[INTEGRITE, "reference"], None)?.trim()}))
         }
     ),
     action!(
@@ -1219,13 +1249,26 @@ fn archive(x: &Options, restaurer: bool) -> Result<Value> {
         x.confirmer(&nom, "les données actuelles du serveur seront remplacées")?;
     }
     let phrase = secret("Phrase de passe de la clé de sauvegarde", 1, false)?;
-    sauvegarde::ouvrir_archive(
-        restaurer,
-        a,
-        Path::new(x.exiger("cle-privee")?),
-        Path::new(x.exiger("signataire")?),
-        &phrase,
-    )
+    let (cle, signataire) = (x.exiger("cle-privee")?, x.exiger("signataire")?);
+    let ouvrir = |restaurer| {
+        sauvegarde::ouvrir_archive(restaurer, a, Path::new(cle), Path::new(signataire), &phrase)
+    };
+    // Archive et phrase contrôlées avant d'arrêter quoi que ce soit.
+    let r = ouvrir(false)?;
+    if !restaurer {
+        return Ok(r);
+    }
+    let services = |action| suivre(&["bash", SERVICES, action]);
+    services("arreter")?;
+    let r = ouvrir(true);
+    // Comptes et droits de cette version, quelle que soit celle de la sauvegarde (v2.11.0).
+    let droits = services("droits");
+    if r.is_err() {
+        services("demarrer")?;
+    }
+    let r = r?;
+    droits?;
+    Ok(json!({"resultat": r["resultat"], "suite": "redémarrer le serveur : sudo reboot"}))
 }
 
 fn revoquer(x: &Options) -> Result<Value> {

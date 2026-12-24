@@ -8,7 +8,7 @@ Choix pris par Claude, à valider : `decisions.md`, entrée du 01/12/2026 (v2.4.
 ## 1. Architecture
 
 ```
- bornes ──mTLS──▶ passerelle (conteneur, barbacane-svc)      Console (conteneur, barbacane-svc)
+ bornes ──mTLS──▶ passerelle (conteneur, barbacane-bornes)   Console (conteneur, barbacane-svc)
                     │ /cles = socket « passerelle »            │ /cles = socket « console »
                     ▼                                          ▼
               ┌──────────── barbacane-cles (compte barbacane-cles, sans réseau) ────────────┐
@@ -37,14 +37,13 @@ Choix pris par Claude, à valider : `decisions.md`, entrée du 01/12/2026 (v2.4.
 
 | Socket (montée où) | Compte admis | Opérations |
 |---|---|---|
-| `passerelle` (conteneur de la passerelle seulement) | barbacane-svc | signature TLS (clé `serveur`), renouvellement d'une borne, CRL des bornes, pseudonyme, PIN, envelopper (quarantaine) |
+| `passerelle` (conteneur de la passerelle seulement) | barbacane-bornes (barbacane-svc avant la 2.11.0) | signature TLS (clé `serveur`), renouvellement d'une borne, CRL des bornes, pseudonyme, PIN, envelopper (quarantaine) |
 | `console` (conteneur de la Console ; outil `barbacane-registre` sur l'hôte) | barbacane-svc | idem + émission d'une borne, CA des administrateurs (émission, CRL), ouverture d'enveloppe, clé client Syslog, état |
 | `syslog` (exportateur sur l'hôte) | barbacane-svc | signature TLS du client Syslog |
 | `racine` | root | signatures d'audit et de sauvegarde, demandes de certificat pour la cérémonie, état |
 
-**Limite** : passerelle et Console tournent sous le même compte (`barbacane-svc`). La séparation entre
-elles tient au montage d'une seule socket par conteneur ; un processus qui sortirait de son conteneur
-atteindrait aussi la socket « console ». Comptes distincts : version 2.11 (rôles séparés).
+**v2.11.0** : passerelle et Console ont chacune leur compte ([roles-separes.md](roles-separes.md)) ; un processus
+sorti du conteneur de la passerelle est refusé sur la socket « console ». Avant : même compte, séparées par le seul montage.
 
 ## 2. TPM générique (tpm2-tools)
 

@@ -80,6 +80,9 @@ jour restent des `.bcu` signés hors ligne et revérifiés par la borne.
 | [cles-tpm.md](cles-tpm.md) | v2.4.0 : service des clés `barbacane-cles` (TPM 2.0), CA hors de la passerelle, cérémonie de la racine, PKI de production. |
 | [chiffrement-bornes.md](chiffrement-bornes.md) | v2.5.0 : disque des bornes en ligne LUKS2/TPM, clé de secours chiffrée pour le serveur, page « Disques des bornes », S-08. |
 | [maj-serveur.md](maj-serveur.md) | v2.7.0 : mises à jour signées du serveur, retour automatique et retour demandé. |
+| [roles-separes.md](roles-separes.md) | v2.11.0 : Liaison bornes et Console sous deux comptes. |
+| [modules.md](modules.md) | v2.11.0 : modules du serveur à ajouter ou retirer. |
+| [durcissement.md](durcissement.md) | v2.11.0 : verrouillage après échecs, contrôle d'intégrité (AIDE). |
 | [plan-mcs.md](plan-mcs.md) | Plan de maintien en condition de sécurité (projet, délais à valider). |
 
 ## Ordre de lecture

@@ -34,6 +34,8 @@ Sans argument : les étapes de la mise en service, une par une. Avec `chercher` 
 | `serveur.etat`, `cle-secours`, `heure`, `source-heure` | guide de premier démarrage | **OUI**, clé de secours réservée à une personne |
 | `serveur.maj-cle`, `maj-verifier`, `maj-appliquer`, `maj-revenir`, `maj-etat` | page Serveur (sauf retour arrière) | **OUI** |
 | `configuration.exemple`, `controler`, `verifier`, `appliquer` | — | **OUI**, voir §2.2 |
+| `serveur.integrite`, `integrite-accepter` (v2.11.0) | alerte dans la Console | **OUI**, acceptation à la console du serveur seulement |
+| `module.lister`, `ajouter`, `retirer` (v2.11.0) | page Serveur, carte Modules | **OUI** ; `ajouter` et `retirer` avant l'ouverture de la Console seulement |
 | `prereglage.apercu`, `appliquer`, `comparer` | Réglages et textes | **OUI** ; `appliquer` avant l'ouverture de la Console seulement |
 | `sauvegarde.*` : supports, plan, lancer, vérifier, restaurer | page Serveur (plan, lancer) | **OUI** ; vérifier et restaurer : une personne, avec la clé du coffre |
 | `pki.demandes`, `deposer`, `premier-administrateur` | guide de premier démarrage | **OUI**, premier compte réservé à une personne |

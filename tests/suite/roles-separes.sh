@@ -78,7 +78,7 @@ CONF_REGISTRE=$W/registre.conf
 controler_roles() {
     etape "5. rôles séparés : ce que la Liaison bornes ne peut pas faire"
     local b=(runuser -u "$BORNES" --) f
-    [ "$(ps -o user:32= -p "$PASSERELLE")" = "$BORNES" ] || echec "passerelle hors de $BORNES"
+    pgrep -u "$BORNES" -P "$PASSERELLE" >/dev/null || echec "passerelle hors de $BORNES"
     refuse() { local quoi=$1; shift; if "${b[@]}" "$@" >/dev/null 2>&1; then echec "la Liaison bornes peut : $quoi"; fi; echo "refusé : $quoi"; }
     install -d -o "$SVC" -g "$SVC" -m 700 "$REG/serveur"
     refuse "lire les comptes des administrateurs" cat "$REG/administrateurs/comptes.json"

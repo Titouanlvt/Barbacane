@@ -1,0 +1,9 @@
+Name: Barbacane : compte verrouillé après des échecs (contrôle)
+Default: yes
+Priority: 1024
+Auth-Type: Primary
+Auth:
+	requisite pam_faillock.so preauth deny=5 fail_interval=900 unlock_time=900
+Account-Type: Primary
+Account:
+	required pam_faillock.so

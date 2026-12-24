@@ -248,7 +248,7 @@ sans réponse HTTP.
 
 ## 6. Registre du serveur (implémentation du socle)
 
-- Fichier JSON unique (`registre.json`, droits 0600) dans le dossier d'état ; chaque opération
+- Fichier JSON unique (`registre.json`, dans `parc/` depuis la 2.11.0, partagé par les deux seuls comptes du serveur) ; chaque opération
   prend un **verrou exclusif** (`flock` sur `registre.verrou`), relit, modifie, écrit un fichier
   temporaire, `fsync`, puis le **renomme** (jamais d'état à moitié écrit). Partagé entre la
   passerelle et la commande d'administration locale.

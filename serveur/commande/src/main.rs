@@ -221,6 +221,10 @@ fn faire(a: &Action, o: &Options) -> Result<Value> {
     }
     let v = (a.faire)(o)?;
     if a.nature != Nature::Lecture && !o.simuler {
+        // Les réglages que l'action vient d'écrire ne sont pas une anomalie d'intégrité.
+        if let Err(e) = outils::lancer(&[outils::INTEGRITE, "reglages"], None) {
+            eprintln!("référence d'intégrité non mise à jour : {e:#}");
+        }
         // L'action a réussi : un état non transmis se rattrape à la publication suivante.
         if let Err(e) = etat::publier() {
             eprintln!("Console non prévenue : {e:#}");

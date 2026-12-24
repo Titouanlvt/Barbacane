@@ -1,0 +1,13 @@
+# Serveur Barbacane : intégrité chaque nuit et 10 minutes après chaque démarrage (la première fois,
+# la référence est enregistrée).
+[Unit]
+Description=Contrôle d'intégrité quotidien (Barbacane)
+
+[Timer]
+OnCalendar=*-*-* 04:15:00
+OnBootSec=10min
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

@@ -33,3 +33,12 @@ ecrire_unites() {
     sed -e "s|@VERSION@|$v|g" -e "s|@IMAGE@|web|g" "$MODELES/barbacane-images.service" > "$h/.config/systemd/user/barbacane-images.service"
     sed -e "s|@VERSION@|$v|g" -e "s|@IMAGE@|passerelle|g" "$MODELES/barbacane-images.service" > "$b/.config/systemd/user/barbacane-images.service"
 }
+
+# Console du système : 5 échecs en 15 minutes verrouillent le compte 15 minutes (v2.11.0,
+# docs/suite/durcissement.md). Profils copiés : un paquet de mise à jour n'écrit pas hors de ses dossiers.
+verrouillage_comptes() {
+    install -m 644 /usr/share/barbacane-serveur/pam-configs/* /usr/share/pam-configs/
+    DEBIAN_FRONTEND=noninteractive pam-auth-update --package --enable barbacane-essais barbacane-echecs
+    grep -q 'pam_faillock.so authfail' /etc/pam.d/common-auth \
+        || { echo "ÉCHEC : verrouillage après échecs non posé dans /etc/pam.d/common-auth" >&2; return 1; }
+}

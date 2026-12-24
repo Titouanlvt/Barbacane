@@ -192,6 +192,7 @@ chage -d 0 "$COMPTE_ADMIN"
 echo 'Defaults logfile=/var/log/sudo.log, use_pty, timestamp_timeout=5' > /etc/sudoers.d/90-barbacane
 chmod 440 /etc/sudoers.d/90-barbacane
 visudo -cq
+verrouillage_comptes
 
 # GRUB verrouillé (même mesure que la borne v1, systeme/iso/configurer.sh) : l'entrée par défaut
 # démarre seule, l'édition de la ligne du noyau exige un mot de passe que personne ne connaît.
@@ -340,7 +341,7 @@ chown -R "$SVC:$SVC" "$H/.config"
 systemctl enable barbacane-cles.service barbacane-serveur-etat.service
 # v2.3.0 : conservation quotidienne (purge des passages, rotation et purge du journal d'audit
 # en segments scellés) et export Syslog (inactif tant qu'aucun réglage n'est validé).
-systemctl enable barbacane-conservation.timer barbacane-syslog.service \
+systemctl enable barbacane-conservation.timer barbacane-integrite.timer barbacane-syslog.service \
     barbacane-syslog-pare-feu.service barbacane-syslog-pare-feu.path
 # v2.10.0 : page Serveur de la Console (plan de sauvegarde, sauvegarde demandée, mise à jour du
 # serveur). La minuterie des sauvegardes n'est activée que par un plan.

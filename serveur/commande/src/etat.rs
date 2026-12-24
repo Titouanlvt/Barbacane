@@ -5,7 +5,7 @@ use std::path::Path;
 
 use anyhow::Result;
 use barbacane_passerelle::outils::{ecrire_atomique, maintenant};
-use barbacane_passerelle::sauvegarde::EtatServeur;
+use barbacane_passerelle::sauvegarde::{EtatServeur, Integrite};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -170,6 +170,16 @@ fn fichier(chemin: &str) -> String {
         .unwrap_or_default()
 }
 
+/// Ligne écrite par `barbacane-integrite` : contrôle, référence, écarts.
+fn analyser_integrite(l: &str) -> Option<Integrite> {
+    let mut n = l.split(' ').map(|x| x.parse().ok());
+    Some(Integrite {
+        le: n.next()??,
+        reference: n.next()??,
+        ecarts: n.next()??,
+    })
+}
+
 pub fn lire_etat() -> Result<EtatServeur> {
     let r = reglages()?;
     let m = Memoire::lire()?;
@@ -191,6 +201,7 @@ pub fn lire_etat() -> Result<EtatServeur> {
         supports: m.supports,
         echec: m.echec,
         maj: crate::maj::memoire(),
+        integrite: analyser_integrite(&fichier(&format!("{DONNEES}/integrite/etat"))),
     })
 }
 
@@ -244,5 +255,13 @@ mod tests {
         let j = br#"{"comptes":[{"role":"administrateur","actif":true},{"role":"administrateur","actif":false},{"role":"operateur","actif":true}]}"#;
         assert_eq!(compter_administrateurs(j), 1);
         assert_eq!(compter_administrateurs(b"x"), 0);
+    }
+
+    #[test]
+    fn integrite_transmise() {
+        let i = analyser_integrite("20 10 3").unwrap();
+        assert_eq!((i.le, i.reference, i.ecarts), (20, 10, 3));
+        assert_eq!(analyser_integrite(""), None);
+        assert_eq!(analyser_integrite("20 x 3"), None);
     }
 }

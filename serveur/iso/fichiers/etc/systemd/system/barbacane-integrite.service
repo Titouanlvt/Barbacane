@@ -1,0 +1,32 @@
+# Serveur Barbacane (v2.11.0) : fichiers du système comparés à leur référence (AIDE,
+# docs/suite/durcissement.md). Lecture seule partout sauf dans son dossier, aucun réseau.
+[Unit]
+Description=Contrôle d'intégrité des fichiers du serveur (Barbacane)
+After=barbacane-maj-serveur-reprise.service
+ConditionPathExists=!/var/lib/barbacane-serveur/maj-serveur/en-cours.json
+# Écarts et échecs vont dans la Console et le journal d'audit.
+OnSuccess=barbacane-etat-console.service
+OnFailure=barbacane-etat-console.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/barbacane-integrite verifier
+SuccessExitStatus=3
+TimeoutStartSec=1h
+Nice=19
+IOSchedulingClass=idle
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+StateDirectory=barbacane-serveur/integrite
+StateDirectoryMode=0700
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+SystemCallArchitectures=native
+SystemCallFilter=@system-service

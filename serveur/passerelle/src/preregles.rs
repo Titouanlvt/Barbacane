@@ -230,6 +230,19 @@ pub fn controles(s: &Stockage, profil: Profil, f: &Faits, t: u64) -> Result<Vec<
         None,
     );
 
+    let integrite = etat.integrite.as_ref();
+    let alerte = sauvegarde::alerte_integrite(integrite, t);
+    l.ajouter(
+        "Fichiers du serveur contrôlés chaque jour",
+        ["ReCyF 18 ; ISO 27001 8.9", "ANSSI, GNU/Linux"],
+        integrite.is_some() && alerte.is_none(),
+        alerte.unwrap_or_else(|| match integrite {
+            Some(i) => format!("intacts le {}", crate::outils::date_utc(i.le)),
+            None => "aucun contrôle encore transmis".into(),
+        }),
+        Some("/serveur"),
+    );
+
     // ── Continuité
     let alertes = sauvegarde::alertes(&sauvegarde::lire(s)?, f.etat, t);
     l.ajouter(

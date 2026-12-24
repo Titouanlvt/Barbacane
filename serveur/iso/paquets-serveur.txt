@@ -28,6 +28,8 @@ lvm2
 auditd
 apparmor
 sudo
+# Contrôle d'intégrité des fichiers (v2.11.0, docs/suite/durcissement.md)
+aide
 # Sauvegarde chiffrée (CMS AES-256-GCM, signature ECDSA) vers support amovible
 openssl
 # Remaster des ISO de bornes, sans réseau (serveur/iso-bornes, serveur-iso-bornes.md)

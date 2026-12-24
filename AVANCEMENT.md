@@ -19,6 +19,9 @@
 - **Clé de signature de production** : à créer pour l'étape « première borne réelle », avant toute mise en service.
 - **v2.10.1** : lecteur optique USB (Dell DW316) jamais pris pour une clé de sortie ; corrections tirées d'un essai
   d'installation mené par un petit modèle d'IA avec le manuel et la commande `barbacane` seulement.
+- **v2.11.0** : rôles séparés, modules, certificat sur carte à puce, verrouillage et intégrité écrits et essayés en conteneur
+  ([notes](docs/notes-de-version/v2.11.0.md)). Restent la reprise de la 2.10.1, le numéro de version et la campagne PVE
+  ([liste](docs/suite/durcissement.md)).
 - **Installateur graphique** (maquette du 23/12) : non validé par l'utilisateur ; la 2.10.0 garde l'installateur Debian,
   sans question, au style de l'Atelier.
 

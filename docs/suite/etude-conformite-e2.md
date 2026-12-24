@@ -104,8 +104,8 @@ Pour un audit, l'organisme peut s'appuyer sur la matrice des rôles
 | **C5** | Sauvegarde du serveur lancée à la main. | ReCyF 13 ; ISO 8.13 | moyenne |
 | **C6** | Ni nomenclature des composants (SBOM), ni `SECURITY.md`, ni durée de support annoncée. | ReCyF 3 et 5.B ; ISO 5.21, 8.8 ; CRA en cas de vente | moyenne |
 | **C7** | Pas d'extrait « incident » (une période, une borne, un support) ni de modèle de déclaration 24 h / 72 h / 1 mois. | loi NIS 2, art. 17 ; ISO 5.24 à 5.28 | faible |
-| **C8** | faillock, AIDE et durcissement systemd de la Console absents (déjà notés dans `AVANCEMENT.md`). | ReCyF 18 ; ISO 8.9 | moyenne |
-| **C9** | Certificat d'administrateur en fichier `.p12`, sans support matériel. L'II 901 (EXP-ID-AUTH) demande une authentification forte, carte à puce à privilégier [S8]. | II 901 ; ISO 8.5 | moyenne à élevée pour le DR |
+| **C8** | ~~faillock, AIDE~~ : écrits en 2.11.0 ([durcissement.md](durcissement.md)). Durcissement systemd de la Console : non retenu, conteneur déjà confiné. | ReCyF 18 ; ISO 8.9 | moyenne |
+| **C9** | Certificat d'administrateur en fichier `.p12`, sans support matériel ; **possible sur carte à puce ou clé de sécurité depuis la 2.11.0** ([comptes](comptes-administrateurs.md), §4.1). L'II 901 (EXP-ID-AUTH) demande une authentification forte, carte à puce à privilégier [S8]. | II 901 ; ISO 8.5 | moyenne à élevée pour le DR |
 
 Rappel du champ : la **Diffusion Restreinte relève de l'II 901**, pas de l'IGI 1300.
 

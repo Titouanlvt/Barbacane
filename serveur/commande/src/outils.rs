@@ -13,6 +13,8 @@ pub const DONNEES: &str = "/var/lib/barbacane-serveur";
 pub const SVC: &str = "barbacane-svc";
 pub const MAISON: &str = "/var/lib/barbacane-serveur/svc";
 pub const REGISTRE: &str = "/var/lib/barbacane-serveur/svc/etat/registre";
+pub const SERVICES: &str = "/usr/share/barbacane-serveur/maj-services.sh";
+pub const INTEGRITE: &str = "/usr/local/sbin/barbacane-integrite";
 const CLI: &str = "/usr/local/lib/barbacane-serveur/barbacane-registre";
 
 /// Fin sans résultat, avec un code de retour précis.
@@ -160,15 +162,7 @@ fn analyser_reglages(t: &str) -> BTreeMap<String, String> {
 
 /// Source d'heure du réseau d'administration, ou « aucune » : chrony et pare-feu.
 pub fn source_heure(s: &str) -> Result<()> {
-    lancer(
-        &[
-            "bash",
-            "/usr/share/barbacane-serveur/maj-services.sh",
-            "source-heure",
-            s,
-        ],
-        None,
-    )?;
+    lancer(&["bash", SERVICES, "source-heure", s], None)?;
     registre(&["noter", &format!("source-heure:{s}")]).map(drop)
 }
 

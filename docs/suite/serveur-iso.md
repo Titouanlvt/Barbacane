@@ -157,7 +157,7 @@ correspondante). La mise à l'heure initiale de l'horloge matérielle se fait à
   (et la CRL à chaque révocation) : la clé privée de la CA bornes (CA intermédiaire en ligne,
   politique-certification.md) est donc sur le serveur. **Production** : déposée par la cérémonie
   dans `~barbacane-svc/pki/cle-ca-bornes.pem` (0400) avec `chaine.pem`, `cle.pem`, `ca-bornes.pem`
-  et la CRL initiale `~/etat/crl-bornes.pem` ; **jamais** dans une ISO. `ConditionPathExists` sur
+  et la CRL initiale `~/etat/crl-bornes.pem` (lien vers `registre/parc/` depuis la 2.11.0) ; **jamais** dans une ISO. `ConditionPathExists` sur
   cette clé : sans PKI, la passerelle ne démarre pas et ce n'est pas un échec. Une ISO de **TEST**
   (`--pki-test`) embarque la PKI de `racine-test.sh` : certificat serveur et sa clé, CA bornes
   **et sa clé de TEST** (refus si le sujet de la CA ne porte pas « TEST »), CRL ; jamais la racine
@@ -232,6 +232,8 @@ Restauration : empreinte, déchiffrement (GCM authentifié), signature (seule an
 de signature consigné), métadonnées, puis extraction **en zone de transit** et contrôle du manifeste
 **avant toute écriture** dans la cible. Planification quotidienne et vidage de PostgreSQL : PRÉVU
 (la base n'existe pas encore).
+
+**v2.11.0** : après une restauration, remettre comptes et droits en place ([roles-separes.md](roles-separes.md) §4).
 
 ## 8. Mise en service (procédure)
 
@@ -311,7 +313,8 @@ LOGICIEL, banc seulement**), ISO de test `suite-20261120` (219 paquets embarqué
 | Minuteries de scellement/export de l'audit, compte d'audit dédié, synchronisation LDAPS périodique | PRÉVU (v2.1.0) |
 | Sauvegarde quotidienne planifiée, vidage PostgreSQL | PRÉVU |
 | Récepteur GNSS/radio comme source d'heure | PRÉVU |
-| `pam_faillock`, bannière légale, AIDE (intégrité des fichiers) | PRÉVU |
+| `pam_faillock`, AIDE (intégrité des fichiers) | FAIT (v2.11.0, [durcissement.md](durcissement.md)) ; preuve QEMU à faire |
+| Bannière légale | PRÉVU |
 | Chiffrement de disque qualifié/agréé, poste d'administration dédié, locaux | HORS PROJET (organisme / AH) |
 
 ## Bloquants

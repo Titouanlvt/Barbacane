@@ -58,6 +58,10 @@ pub(crate) fn alertes(s: &Stockage, t: u64) -> Vec<String> {
         Ok(r) => sauvegarde::alertes(&r, etat.as_ref(), t),
         Err(e) => vec![format!("{e:#}")],
     };
+    v.extend(sauvegarde::alerte_integrite(
+        etat.as_ref().and_then(|e| e.integrite.as_ref()),
+        t,
+    ));
     match &etat {
         Some(e) if e.le + ETAT_MAX_S < t => v.push(format!(
             "Le serveur n'a plus transmis son état depuis le {}.",
@@ -337,6 +341,17 @@ pub fn page_serveur(ctx: &Contexte, v: &Vue) -> String {
                     .as_ref()
                     .map_or_else(|| "réglée à la main".to_owned(), |h| format!("serveur {h}")),
             );
+            if let Some(i) = &e.integrite {
+                ligne(
+                    &mut c,
+                    "Fichiers du système",
+                    &if i.ecarts == 0 {
+                        format!("intacts, contrôlés le {}", date_utc(i.le))
+                    } else {
+                        format!("écarts : {}, contrôlés le {}", i.ecarts, date_utc(i.le))
+                    },
+                );
+            }
             ligne(&mut c, "État transmis le", &date_utc(e.le));
             c.b("</dl>");
             if !e.a_faire.is_empty() {

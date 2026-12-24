@@ -374,3 +374,12 @@ Toujours le 24/12/2026, l'utilisateur ajoute à la **2.10.0** :
 Il retient aussi l'**IGI 1300 comme objectif futur**, pour la **borne autonome hors ligne seule** : étude E3 après la 2.12.0,
 avec la liste de ce qui manque. Il n'y a pas de préréglage IGI 1300. D'ici là, aucun choix ne doit rendre la borne autonome
 dépendante d'un serveur ou d'un réseau.
+
+## 24/12/2026 — v2.11.0 (modules et rôles séparés), choix de Claude à valider
+
+- **Une machine, comptes séparés**, plutôt qu'une seconde machine pour l'autorité de certification : retenu par Claude, qui coordonne le
+  projet, et non par l'utilisateur. Le passage à une seconde machine reste possible ([roles-separes.md](roles-separes.md)).
+- **Trois modules** : quarantaine, export Syslog, ISO des bornes. Tous présents par défaut ([modules.md](modules.md)).
+- **Clé sur support** : le mot de passe provisoire va au validateur, pas au demandeur ([comptes](comptes-administrateurs.md) §4.1).
+- **Verrouillage** : 5 échecs, 15 minutes, réouverture automatique ; pas de verrouillage définitif, le compte étant souvent unique.
+- **Intégrité** : AIDE, contrôle quotidien, référence gardée sur le serveur et tracée au journal ([durcissement.md](durcissement.md)).
