@@ -1,7 +1,7 @@
 # Notes pour Claude Code — projet BARBACANE
 
 Borne autonome de décontamination USB (Debian 13) et suite en ligne (Serveur Barbacane, Borne connectée,
-Console, Liaison bornes, Journal, Quarantaine). Versions publiées : v1.0.0 à v2.10.1 (19/11 – 24/12/2026 ;
+Console, Liaison bornes, Journal, Quarantaine). Versions publiées : v1.0.0 à v2.10.1 (19/11 – 25/12/2026 ;
 v2.4.0 clés dans le TPM, v2.5.0 chiffrement des bornes, v2.5.1 noyau usbsas 0.3.5,
 v2.6.0 PIN par administrateur, v2.7.0 mises à jour signées du serveur,
 v2.8.0 borne en charte v2 et 3D,
