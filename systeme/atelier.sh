@@ -108,7 +108,7 @@ if [ -e /etc/pve ]; then
     echo "REFUS : hôte Proxmox VE détecté (/etc/pve). Lancez l'Atelier dans une VM Debian 13." >&2; exit 1
 fi
 [ "$(id -u)" -eq 0 ] || { echo "À lancer en root : « su - » (avec le tiret) ou « sudo -i »." >&2; exit 1; }
-if ! [ -t 0 ] || ! [ -t 1 ]; then echo "L'Atelier s'utilise dans un terminal." >&2; exit 1; fi
+if ! [ -t 0 ] || ! [ -t 1 ]; then echo "L'Atelier s'utilise dans un terminal. Sans terminal : « systeme/barbacane chercher », puis « systeme/barbacane executer etapes »." >&2; exit 1; fi
 outils() { # paquets Debian nécessaires, installés s'ils manquent
     local p manque=()
     for p in "$@"; do

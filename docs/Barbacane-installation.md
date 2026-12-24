@@ -264,6 +264,8 @@ Règles à connaître :
   lieu du dossier personnel. À redonner à chaque commande.
 - Une seule création à la fois sur le poste ; `iso.etat` montre la dernière, quel que soit son dossier.
 - Une simulation dit en une fois tout ce qui manque.
+- La création de l'ISO du serveur (une demi-heure ou plus) refait aussi les deux ISO de borne, qu'elle embarque : une
+  ISO autonome déjà présente dans le même dossier est **remplacée**, son empreinte change.
 - Seules les actions de la liste existent ; aucune ne lance une commande libre.
 - Effacer une clé exige `--confirmer` avec **son numéro**. Un disque interne et le disque du système sont
   toujours refusés.
