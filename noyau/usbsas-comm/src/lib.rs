@@ -501,7 +501,8 @@ protoresponse!(
     UserId,
     Wipe,
     RewriteImage,
-    OfficialFile
+    OfficialFile,
+    DeviceType
 );
 protoresponse!(Uploader, Upload);
 protoresponse!(
@@ -539,7 +540,8 @@ protorequest!(
     UserId,
     Wipe,
     RewriteImage,
-    OfficialFile
+    OfficialFile,
+    DeviceType
 );
 protorequest!(Scsi, Partitions, ReadSectors);
 protorequest!(UsbDev, Devices);

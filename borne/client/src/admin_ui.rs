@@ -219,8 +219,9 @@ pub fn update(app: &mut App, m: AdminMsg) -> Task<Msg> {
                 ("logout", _) => (),
                 ("prepare_export", Ok(_)) => {
                     // Fichiers prêts : écriture sur la clé admin via usbsas.
-                    match app.devices.destinations().next().map(|(_, d)| d.clone()) {
-                        Some(dst) => {
+                    let dst: Vec<_> = app.devices.destinations().map(|(_, d)| d.clone()).collect();
+                    match dst.is_empty() {
+                        false => {
                             app.admin.busy = true;
                             app.admin.message =
                                 Some((true, "Écriture des journaux sur la clé…".into()));
@@ -228,7 +229,7 @@ pub fn update(app: &mut App, m: AdminMsg) -> Task<Msg> {
                                 let _ = tx.send(Cmd::Export { dst });
                             }
                         }
-                        None => {
+                        true => {
                             app.admin.message = Some((
                                 false,
                                 "Branchez la clé administrateur sur le port de sortie.".into(),

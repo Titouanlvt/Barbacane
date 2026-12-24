@@ -34,8 +34,10 @@ pub enum Cmd {
         /// Image officielle reconnue : copiée intacte, sans analyse (écart n° 14)
         officielle: Option<Box<Officielle>>,
     },
-    /// Écrire un dossier local (export admin) sur une clé
-    Export { dst: UsbDevice },
+    /// Écrire un dossier local (export admin) sur la première de ces clés où la borne peut écrire
+    Export { dst: Vec<UsbDevice> },
+    /// Demander au périphérique s'il peut servir de clé de sortie (jamais un lecteur optique)
+    Verifier(UsbDevice),
 }
 
 /// Nouvelles pour l'interface.
@@ -49,6 +51,8 @@ pub enum Ev {
     Analysed(Result<std::sync::Arc<parcours::Analysis>, String>),
     Written(Result<u64, String>),
     Exported(Result<(), String>),
+    /// Réponse à `Verifier` ; `None` : pas de réponse d'usbsas, à redemander
+    Verifie(UsbDevice, Option<bool>),
     /// Avancement d'une opération sur le disque optique (phase, %, secondes restantes)
     Optique(crate::optique::Avancement),
 }
@@ -196,6 +200,10 @@ impl Worker {
             Cmd::Export { dst } => {
                 let r = self.export(&dst, &etx);
                 self.send(Ev::Exported(r.map_err(|e| e.to_string())));
+            }
+            Cmd::Verifier(d) => {
+                let r = self.sortie_possible(&d);
+                self.send(Ev::Verifie(d, r));
             }
         }
         drop(etx);
@@ -389,8 +397,21 @@ impl Worker {
         r.map(|_| ()).map_err(|e| format!("écriture : {e}"))
     }
 
-    fn export(&mut self, dst: &UsbDevice, ev: &Sender<Event>) -> Result<(), String> {
+    /// `None` : service indisponible ou périphérique retiré.
+    fn sortie_possible(&mut self, d: &UsbDevice) -> Option<bool> {
+        let mut s = self.fresh().ok()?;
+        let Some(id) = parcours::devices(&mut s).ok()?.find(d, true) else {
+            parcours::terminer(&mut s);
+            return None;
+        };
+        Some(parcours::sortie_possible(&mut s, id))
+    }
+
+    fn export(&mut self, dst: &[UsbDevice], ev: &Sender<Event>) -> Result<(), String> {
         let export = self.dirs.export.clone();
-        self.write_stage(dst, ev, &export)
+        let Some(d) = dst.iter().find(|d| self.sortie_possible(d) == Some(true)) else {
+            return Err("aucune clé où écrire sur le port de sortie (un lecteur de CD ou DVD ne convient pas)".into());
+        };
+        self.write_stage(d, ev, &export)
     }
 }

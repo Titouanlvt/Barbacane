@@ -344,6 +344,10 @@ fn sector_size() {
             format!("unsupported sector size {block_size} (only 512 is supported)")
         );
     }
+    // Barbacane (écart n° 16) : lecteur optique refusé, même avec des secteurs de 512 octets
+    mass_storage.block_size = 512;
+    mass_storage.optical = true;
+    assert!(check_sector_size(&mass_storage).is_err());
 }
 
 // DevOpened state
