@@ -86,7 +86,7 @@ if [ "${1:-}" = --travail ]; then
             done
             mkdir "$K/version" "$K/programmes"
             cp "$K"/borne-autonome/{usbsas-server,usbsas-hid,barbacane}_*.deb "$K/version/"
-            for b in passerelle registre syslog web audit cles maj-serveur; do
+            for b in passerelle registre syslog web audit cles maj-serveur serveur; do
                 cp "${CARGO_TARGET_DIR:-$REPO/target}/release/barbacane-$b" "$K/programmes/"
             done
             date '+%d/%m/%Y' > "$K/date"

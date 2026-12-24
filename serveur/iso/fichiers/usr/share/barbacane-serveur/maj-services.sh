@@ -13,11 +13,14 @@ C=/etc/barbacane-serveur M=/usr/share/barbacane-serveur H=/var/lib/barbacane-ser
 uid=$(id -u "$SVC")
 cd / # podman, lancé en barbacane-svc, échoue depuis un dossier que ce compte ne peut pas lire
 utilisateur() { runuser -u "$SVC" -- env XDG_RUNTIME_DIR="/run/user/$uid" "$@"; }
-SERVICES=(barbacane-syslog-pare-feu.path barbacane-syslog.service barbacane-conservation.timer)
+SERVICES=(barbacane-syslog-pare-feu.path barbacane-syslog.service barbacane-conservation.timer
+    barbacane-sauvegarde-plan.path barbacane-sauvegarde-demande.path barbacane-maj-depot.path
+    barbacane-maj-console.path barbacane-etat-console.timer)
 
 case "${1:-}" in
 arreter)
-    systemctl stop "${SERVICES[@]}" barbacane-conservation.service barbacane-conservation-registre.service || true
+    systemctl stop "${SERVICES[@]}" barbacane-conservation.service barbacane-conservation-registre.service \
+        barbacane-sauvegarde.timer barbacane-sauvegarde.service barbacane-sauvegarde-demande.service barbacane-etat-console.service || true
     if systemctl is-active -q "user@$uid.service"; then
         timeout 120 runuser -u "$SVC" -- env XDG_RUNTIME_DIR="/run/user/$uid" \
             systemctl --user stop barbacane-web.service barbacane-passerelle.service barbacane-images.service || true
@@ -94,6 +97,9 @@ demarrer)
     timeout 600 runuser -u "$SVC" -- env XDG_RUNTIME_DIR="/run/user/$uid" systemctl --user restart barbacane-images.service
     utilisateur systemctl --user restart --no-block barbacane-passerelle.service barbacane-web.service
     systemctl start --no-block "${SERVICES[@]}"
+    # Minuterie des sauvegardes : remise en route si un plan existe (v2.10.0 ; absente avant).
+    [ ! -x /usr/local/sbin/barbacane ] || /usr/local/sbin/barbacane service sauvegarde-plan \
+        || echo "sauvegardes planifiées : à vérifier (sudo barbacane executer sauvegarde.etat)" >&2
     ;;
 controler)
     ko=0

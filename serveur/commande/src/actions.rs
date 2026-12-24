@@ -370,6 +370,22 @@ pub static ACTIONS: &[Action] = &[
         |_| Ok(json!({"fichier": configuration::EXEMPLE}))
     ),
     action!(
+        "configuration.controler",
+        Lecture,
+        "Relire un fichier de configuration sans serveur, avant de créer l'ISO",
+        [FICHIER, CLE],
+        "configuration.controler --fichier /root/serveur.toml",
+        "toml valider poste préparation",
+        |x| {
+            configuration::analyser(&usb::texte(
+                x.exiger("fichier")?,
+                x.cle(),
+                configuration::TAILLE_MAX,
+            )?)?;
+            Ok(json!({"valide": true}))
+        }
+    ),
+    action!(
         "configuration.verifier",
         Lecture,
         "Relire un fichier de configuration et montrer ce qui changerait",

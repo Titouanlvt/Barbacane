@@ -34,6 +34,8 @@ if [ -d $X/web-test ]; then
     cp $X/web-test/* /target/etc/barbacane-serveur/web-test/
 fi
 [ ! -f $X/cle-maj-serveur.pub ] || cp $X/cle-maj-serveur.pub /target/etc/barbacane-serveur/cle-maj-serveur.pub
+# Fichier de configuration (v2.10.0) : relu et appliqué par une personne (« sudo barbacane »).
+[ ! -f $X/configuration.toml ] || cp $X/configuration.toml /target/etc/barbacane-serveur/configuration.toml
 [ ! -f $X/cle-maj-bornes.pub ] || cp $X/cle-maj-bornes.pub /target/etc/barbacane-serveur/cle-maj-bornes.pub
 # Phrase de passe temporaire du disque : transmise à configurer-serveur.sh par un fichier
 # en mémoire (tmpfs monté dans la cible hors de /run, que in-target remonte), jamais écrit sur disque.

@@ -1,0 +1,11 @@
+# Serveur Barbacane (v2.10.0) : mise à jour du serveur validée dans la Console.
+# Le fichier est écrit par la Console et relu strictement par root (« barbacane service … »).
+[Unit]
+Description=Surveillance : mise à jour du serveur validée dans la Console (Barbacane)
+
+[Path]
+PathChanged=/var/lib/barbacane-serveur/svc/etat/registre/serveur/maj-demande
+Unit=barbacane-maj-console.service
+
+[Install]
+WantedBy=paths.target

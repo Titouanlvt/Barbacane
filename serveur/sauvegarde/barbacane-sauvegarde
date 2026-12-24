@@ -171,8 +171,18 @@ creer)
     # Chemins relatifs à la racine, un par ligne ; lignes vides et commentaires ignorés.
     grep -vE '^\s*(#|$)' "$LISTE" | sed 's|^/*||' > "$W/chemins"
     while read -r p; do [ -e "$RACINE/$p" ] || erreur "chemin à sauvegarder absent : /$p"; done < "$W/chemins"
-    tar --create --file "$W/paquet/donnees.tar" --directory "$RACINE" --numeric-owner --acls --xattrs \
-        --sort=name --exclude='*/.local/share/containers' --exclude='var/lib/barbacane-serveur/maj-serveur' --files-from "$W/chemins"
+    # Le serveur reste en service : un fichier qui change pendant la lecture (tar : code 1) fait
+    # recommencer, trois fois au plus.
+    for essai in 1 2 3; do
+        r=0
+        tar --create --file "$W/paquet/donnees.tar" --directory "$RACINE" --numeric-owner --acls --xattrs \
+            --sort=name --exclude='*/.local/share/containers' --exclude='var/lib/barbacane-serveur/maj-serveur' \
+            --exclude='*/registre/serveur/depot' --files-from "$W/chemins" 2> "$W/err" || r=$?
+        [ "$r" != 0 ] || break
+        cat "$W/err" >&2
+        if [ "$r" != 1 ] || [ "$essai" = 3 ]; then erreur "lecture des fichiers à sauvegarder (tar, code $r)"; fi
+        sleep 2
+    done
     mkdir "$W/transit"
     tar -xf "$W/paquet/donnees.tar" -C "$W/transit" --numeric-owner
     (cd "$W/transit" && find . -type f -print0 | sort -z | xargs -0r sha384sum) > "$W/paquet/MANIFEST"
@@ -201,7 +211,8 @@ creer)
     fi
     nom="barbacane-sauvegarde-$(hostname)-$(date -u +%Y%m%dT%H%M%SZ).cms"
     openssl cms -encrypt -binary -aes-256-gcm -recip "$DESTINATAIRE" -keyopt ecdh_kdf_md:sha384 \
-        -outform DER -in "$W/signe.der" -out "$DEST/$nom.part"
+        -outform DER -in "$W/signe.der" -out "$DEST/$nom.part" \
+        || { rm -f "${DEST:?}/${nom:?}.part"; erreur "écriture sur le support impossible (plein ou retiré ?)"; }
     sync -f "$DEST/$nom.part" 2>/dev/null || sync
     mv "$DEST/$nom.part" "$DEST/$nom"
     (cd "$DEST" && sha384sum "$nom" > "$nom.sha384")

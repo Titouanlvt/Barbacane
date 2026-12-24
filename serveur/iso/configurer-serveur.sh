@@ -337,6 +337,10 @@ systemctl enable barbacane-cles.service barbacane-serveur-etat.service
 # en segments scellés) et export Syslog (inactif tant qu'aucun réglage n'est validé).
 systemctl enable barbacane-conservation.timer barbacane-syslog.service \
     barbacane-syslog-pare-feu.service barbacane-syslog-pare-feu.path
+# v2.10.0 : page Serveur de la Console (plan de sauvegarde, sauvegarde demandée, mise à jour du
+# serveur). La minuterie des sauvegardes n'est activée que par un plan.
+systemctl enable barbacane-sauvegarde-plan.path barbacane-sauvegarde-demande.path barbacane-maj-depot.path \
+    barbacane-maj-console.path barbacane-etat-console.timer
 # Clé de signature des sauvegardes (propre à ce serveur) : dans le TPM (v2.4.0) ; sa clé PUBLIQUE est
 # à consigner hors du serveur. Le certificat de la clé de sauvegarde (destinataire.pem) est déposé
 # par l'administrateur, la clé privée restant hors du serveur.

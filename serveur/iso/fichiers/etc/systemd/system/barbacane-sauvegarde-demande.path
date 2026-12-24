@@ -1,0 +1,11 @@
+# Serveur Barbacane (v2.10.0) : sauvegarde demandée dans la Console.
+# Le fichier est écrit par la Console et relu strictement par root (« barbacane service … »).
+[Unit]
+Description=Surveillance : sauvegarde demandée dans la Console (Barbacane)
+
+[Path]
+PathChanged=/var/lib/barbacane-serveur/svc/etat/registre/serveur/demande
+Unit=barbacane-sauvegarde-demande.service
+
+[Install]
+WantedBy=paths.target

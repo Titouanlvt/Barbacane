@@ -1,0 +1,10 @@
+# Serveur Barbacane (v2.10.0) : paquet de mise à jour du serveur déposé dans la Console.
+[Unit]
+Description=Serveur Barbacane : paquet de mise à jour du serveur déposé dans la Console
+After=barbacane-cles.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/barbacane service maj-depot
+UMask=0077
+TimeoutStartSec=1h

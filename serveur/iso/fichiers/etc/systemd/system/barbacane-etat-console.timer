@@ -1,0 +1,10 @@
+# Serveur Barbacane (v2.10.0) : au démarrage, puis chaque heure.
+[Unit]
+Description=État du serveur transmis à la Console, chaque heure (Barbacane)
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1h
+
+[Install]
+WantedBy=timers.target

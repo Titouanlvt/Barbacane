@@ -37,7 +37,6 @@ cat "$C/version" 2>/dev/null || echo inconnue
 section mise-a-jour
 /usr/local/sbin/barbacane-maj-serveur etat 2>&1
 [ ! -e /var/lib/barbacane-serveur/maj-serveur/en-cours.json ] || alerte "mise à jour interrompue : sudo barbacane-maj-serveur reprendre"
-[ -f "$C/cle-maj-serveur.pub" ] || echo "À FAIRE : clé publique des mises à jour du serveur : sudo barbacane-maj-serveur cle FICHIER.pub"
 section mode
 MODE=$(cat "$C/mode" 2>/dev/null || echo production)
 if [ "$MODE" = test ]; then
@@ -148,6 +147,13 @@ if [ -f "$R/syslog/etat.json" ]; then tr -d '\n ' < "$R/syslog/etat.json" | head
 section journal
 journalctl --header 2>/dev/null | grep -m1 'File path' || true
 ls -d /var/log/journal/*/ 2>/dev/null
+section mise-en-service
+# État transmis à la Console, puis étapes restantes (v2.10.0).
+if /usr/local/sbin/barbacane service etat >/dev/null && [ ! -s /run/barbacane-a-faire ]; then echo "terminée"
+else
+    sed 's/^/À FAIRE : /' /run/barbacane-a-faire 2>/dev/null
+    echo "Suite de la mise en service : sudo barbacane"
+fi
 section cle-de-secours
 if [ -e /root/cle-de-secours-luks.txt ]; then
     echo "À FAIRE : clé de secours du disque encore dans /root/cle-de-secours-luks.txt : la transcrire (coffre) puis « shred -u » ce fichier"

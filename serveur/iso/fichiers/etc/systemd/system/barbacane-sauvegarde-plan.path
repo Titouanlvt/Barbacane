@@ -1,0 +1,11 @@
+# Serveur Barbacane (v2.10.0) : plan de sauvegarde réglé dans la Console.
+# Le fichier est écrit par la Console et relu strictement par root (« barbacane service … »).
+[Unit]
+Description=Surveillance : plan de sauvegarde réglé dans la Console (Barbacane)
+
+[Path]
+PathChanged=/var/lib/barbacane-serveur/svc/etat/registre/serveur/plan
+Unit=barbacane-sauvegarde-plan.service
+
+[Install]
+WantedBy=paths.target

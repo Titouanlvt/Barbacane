@@ -1,0 +1,11 @@
+# Serveur Barbacane (v2.10.0) : état du serveur transmis à la Console (page Serveur).
+[Unit]
+Description=État du serveur transmis à la Console (Barbacane)
+After=barbacane-maj-serveur-reprise.service barbacane-maj-console.service
+ConditionPathExists=/var/lib/barbacane-serveur/svc/registre.conf
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/barbacane service etat
+UMask=0077
+TimeoutStartSec=5min

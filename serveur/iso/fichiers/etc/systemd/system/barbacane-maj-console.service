@@ -1,0 +1,10 @@
+# Serveur Barbacane (v2.10.0) : mise à jour du serveur validée dans la Console.
+[Unit]
+Description=Serveur Barbacane : mise à jour du serveur validée dans la Console
+After=barbacane-cles.service barbacane-maj-depot.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/barbacane service maj-appliquer
+UMask=0077
+TimeoutStartSec=3h

@@ -1,0 +1,10 @@
+# Serveur Barbacane (v2.10.0) : sauvegarde demandée dans la Console.
+[Unit]
+Description=Serveur Barbacane : sauvegarde demandée dans la Console
+After=barbacane-cles.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/barbacane service sauvegarde-demande
+UMask=0077
+TimeoutStartSec=6h

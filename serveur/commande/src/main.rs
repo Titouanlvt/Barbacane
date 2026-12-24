@@ -212,7 +212,7 @@ fn droits() -> Result<()> {
 
 /// Lance une action et transmet le nouvel état à la Console.
 fn faire(a: &Action, o: &Options) -> Result<Value> {
-    if a.nom != "configuration.exemple" {
+    if !matches!(a.nom, "configuration.exemple" | "configuration.controler") {
         droits()?;
     }
     let v = (a.faire)(o)?;

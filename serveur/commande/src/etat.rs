@@ -1,9 +1,10 @@
 //! État du serveur et étapes de mise en service restantes.
 
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use anyhow::Result;
-use barbacane_passerelle::outils::maintenant;
+use barbacane_passerelle::outils::{ecrire_atomique, maintenant};
 use barbacane_passerelle::sauvegarde::EtatServeur;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -13,6 +14,7 @@ use crate::sauvegarde::{self, Memoire};
 
 pub const CLE_SECOURS: &str = "/root/cle-de-secours-luks.txt";
 const MARQUES: &str = "mise-en-service";
+const RAPPEL: &str = "/run/barbacane-a-faire";
 
 /// Étapes possibles, pour contrôler que le guide les connaît toutes.
 #[cfg(test)]
@@ -196,6 +198,13 @@ pub fn lire_etat() -> Result<EtatServeur> {
 pub fn publier() -> Result<EtatServeur> {
     let e = lire_etat()?;
     registre_entree(&["etat-serveur"], Some(&serde_json::to_vec(&e)?))?;
+    // Rappel à la connexion (/etc/profile.d/barbacane.sh) : titres seulement, lisibles de tous.
+    let mut t = e.a_faire.join("\n");
+    if !t.is_empty() {
+        t.push('\n');
+    }
+    ecrire_atomique(Path::new(RAPPEL), t.as_bytes())?;
+    std::fs::set_permissions(RAPPEL, std::fs::Permissions::from_mode(0o644))?;
     Ok(e)
 }
 

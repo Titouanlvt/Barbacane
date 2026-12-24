@@ -1,0 +1,11 @@
+# Serveur Barbacane (v2.10.0) : activée seulement quand un plan existe ; « barbacane » écrit l'heure
+# du plan dans barbacane-sauvegarde.timer.d/plan.conf. Une échéance manquée est rattrapée.
+[Unit]
+Description=Sauvegardes planifiées du serveur (Barbacane)
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

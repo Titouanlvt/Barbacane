@@ -1,0 +1,13 @@
+# Serveur Barbacane (v2.10.0, docs/suite/sauvegarde-planifiee.md) : sauvegarde sur chaque support
+# préparé et branché. L'échec est montré dans la Console et par « serveur.etat ».
+[Unit]
+Description=Sauvegarde planifiée du serveur (Barbacane)
+After=barbacane-cles.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/barbacane service sauvegarde
+UMask=0077
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=6h
