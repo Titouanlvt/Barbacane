@@ -146,10 +146,11 @@ Tab et Entrée, ou à la souris si le terminal le permet :
 
 **Borne autonome ou serveur ?** La borne autonome fonctionne seule, sans réseau : c'est le plus simple
 pour commencer. Le serveur sert à suivre plusieurs bornes depuis une Console web ; avant de le créer, il
-faut le certificat de l'autorité (§10.5) et un poste avec une puce TPM 2.0 et deux cartes réseau (§10.1).
+faut le certificat de l'autorité (§10.5, étape A) et un poste avec une puce TPM 2.0 et deux cartes réseau (§10.1).
 
 La création continue si le terminal se ferme : relancer `systeme/atelier.sh` pour la retrouver. Les ISO
-sont dans `~/iso-barbacane`, les clés dans `~/cles-barbacane`.
+sont dans `~/iso-barbacane`, les clés dans `~/cles-barbacane`. Pour les ranger ailleurs :
+`BARBACANE_ISO=/chemin/iso BARBACANE_CLES=/chemin/cles systeme/atelier.sh`.
 
 Les §3.2 à 3.4 expliquent chaque étape et donnent la commande équivalente ; avec le menu, il n'y a
 rien d'autre à taper. Pour tout faire sans menu ni question : §3.6.
@@ -237,6 +238,7 @@ chose que le menu, sans rien demander. Il convient à une personne, à un script
 chargée de l'installation ; Barbacane lui-même ne contient aucune IA. Sans argument, il ouvre le menu.
 
 ```sh
+systeme/barbacane executer etapes --type autonome                # par où commencer (ou --type serveur)
 systeme/barbacane chercher "créer une ISO"                       # l'action, ses options, un exemple
 systeme/barbacane executer iso.creer --type autonome --simuler   # vérifie et annonce, sans rien changer
 systeme/barbacane executer iso.creer --type autonome --attendre  # le fait
@@ -244,6 +246,7 @@ systeme/barbacane executer usb.lister                            # clés branch�
 systeme/barbacane executer usb.copier-iso --iso barbacane-borne-autonome.iso --cle /dev/sdX --confirmer NUMERO
 ```
 
+**`etapes` donne tout le parcours dans l'ordre**, avec ce qui est déjà fait et ce qui revient à une personne.
 `barbacane chercher` sans mot liste toutes les actions. `--json` donne un résultat structuré sur la sortie
 standard ; le déroulement va sur la sortie d'erreur.
 
@@ -257,6 +260,10 @@ standard ; le déroulement va sur la sortie d'erreur.
 
 Règles à connaître :
 
+- `--dossier DOSSIER` range les clés dans `DOSSIER/cles-barbacane` et les ISO dans `DOSSIER/iso-barbacane`, au
+  lieu du dossier personnel. À redonner à chaque commande.
+- Une seule création à la fois sur le poste ; `iso.etat` montre la dernière, quel que soit son dossier.
+- Une simulation dit en une fois tout ce qui manque.
 - Seules les actions de la liste existent ; aucune ne lance une commande libre.
 - Effacer une clé exige `--confirmer` avec **son numéro**. Un disque interne et le disque du système sont
   toujours refusés.
@@ -603,9 +610,9 @@ produire lui-même une ISO personnalisée par site (§12.2). On construit donc d
 de borne, sur le poste de construction, puis celle du serveur.
 
 Menu de l'Atelier (§3.1) : **Créer une ISO**, puis **Un serveur et ses bornes connectées**. Il demande les
-réglages sur un seul écran, contrôle le certificat de l'autorité (`ca-serveur.pem`, §10.5) et construit
+réglages sur un seul écran, contrôle le certificat de l'autorité (`ca-serveur.pem`, §10.5, étape A) et construit
 les trois ISO à la suite. **Notez le mot de passe initial** affiché à la fin : il n'est montré qu'une fois.
-Sans le menu :
+La commande `iso.creer --type serveur` (§3.6) fait la même chose. Les scripts ci-dessous sont le détail, à la main.
 
 **Fichier de configuration (facultatif, v2.10.0)** : sites, clés USB, durée des journaux, sauvegardes et préréglage peuvent
 être préparés d'avance dans un fichier texte, **sans aucun secret**. `systeme/barbacane executer configuration.exemple` en donne un
@@ -646,7 +653,7 @@ sha256sum barbacane-serveur.iso
 
 | Option | Rôle (défaut) |
 |---|---|
-| `--if-bornes NOM`, `--ip-bornes CIDR` | interface et adresse du réseau des bornes (`enp0s8`, `10.20.0.1/24`) |
+| `--if-bornes NOM`, `--ip-bornes CIDR` | interface et adresse du réseau des bornes (`enp0s8` pour ce script, `enp1s0` dans le menu et la commande : à remplacer par le vrai nom ; `10.20.0.1/24`) |
 | `--if-admin NOM`, `--ip-admin CIDR` | interface et adresse d'administration (`enp0s9`, `10.99.0.1/24`) |
 | `--port-admin N` | port de la Console, côté administration seulement (443) |
 | `--port N`, `--port-enrolement N` | ports **fixes** de la Liaison bornes (service, enrôlement). Sans ISO de bornes : tirés au hasard à l'installation. Avec ISO de bornes : **obligatoires** et égaux à ceux de l'ISO en ligne (contrôlé, refus sinon) |
@@ -734,17 +741,34 @@ ni ne sort du serveur** (v2.4.0) : les clés du serveur, de la CA des bornes et 
 administrateurs sont **nées dans le TPM** à l'installation ; seules des demandes de certificat sortent,
 seuls des certificats entrent.
 
-1. Copier les demandes sur la clé USB de transfert :
+La cérémonie a donc **deux temps** : l'autorité est créée **avant** l'ISO du serveur, qui en a besoin ; les
+demandes du serveur sont signées **après** son installation. Poste hors ligne : live Debian 13 officiel, aucune
+carte réseau, deux détenteurs, deux clés USB « coffre » et une clé USB de transfert, où l'on copie d'abord
+`serveur/pki/ceremonie-racine.sh`.
+
+**Étape A — avant de créer l'ISO du serveur (une seule fois)**
+
+```sh
+bash /media/transfert/ceremonie-racine.sh initialiser "Nom de l'organisme" /media/coffre1 /media/coffre2 /media/transfert
+```
+
+Puis, sur le poste de préparation, copier le certificat **public** de l'autorité à côté des clés :
+
+```sh
+cp /media/transfert/signes/ca-serveur.pem ~/cles-barbacane/
+```
+
+**Étape B — après l'installation du serveur**
+
+1. Sur le serveur, copier les demandes sur la clé USB de transfert (le guide `sudo barbacane` le fait) :
 
 ```sh
 sudo barbacane-pki demandes /media/transfert/demandes
 ```
 
-2. **Cérémonie**, sur le poste hors ligne (live Debian 13 officiel, aucune carte réseau, deux
-   détenteurs, deux clés USB « coffre ») ; la première fois :
+2. Sur le poste hors ligne :
 
 ```sh
-bash /media/transfert/ceremonie-racine.sh initialiser "Nom de l'organisme" /media/coffre1 /media/coffre2 /media/transfert
 bash /media/transfert/ceremonie-racine.sh signer /media/coffre1 /media/transfert
 ```
 

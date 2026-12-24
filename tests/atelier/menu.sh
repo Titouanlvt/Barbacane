@@ -96,11 +96,15 @@ code 0 chercher "copier sur clé usb" --json; json '"usb.copier-iso" in [f["acti
 code 1 chercher zzzz
 code 2 executer iso.effacer; code 2 executer iso.creer; code 2 executer iso.creer --type "autonome; id"; code 2 executer iso.creer --type autonome --inconnue
 code 3 executer iso.creer --type autonome --json; json 'not r["ok"] and r["code"] == 3 and "clé de signature" in r["erreur"]'
+code 0 chercher "par où commencer" --json; json 'r[0]["action"] == "etapes"'
+code 0 executer etapes --type autonome --json; json 'r["resultat"]["etapes"][0]["etat"] == "à faire" and r["resultat"]["etapes"][0]["qui"] == "personne"'
+code 3 executer iso.creer --type serveur --dossier "$W/ailleurs" --json; json '"/ailleurs/cles-barbacane/barbacane-maj.pub" in r["erreur"] and "/ailleurs/cles-barbacane/ca-serveur.pem" in r["erreur"]'
 echo "- commandes : clé de signature, sans que la phrase de passe apparaisse"
 echo court > "$W/phrase"; ENTREE="$W/phrase" code 2 executer cle.creer
 echo "PHRASE-SECRETE-1" > "$W/phrase"; ENTREE="$W/phrase" code 0 executer cle.creer --json; json 'r["resultat"]["secrete_presente"]'
 if grep -q PHRASE-SECRETE "$W/sortie" "$W/erreur"; then echo "phrase de passe affichée" >&2; false; fi
 ENTREE="$W/phrase" code 3 executer cle.creer
+code 0 executer etapes --type autonome --json; json 'r["resultat"]["etapes"][0]["etat"] == "fait"'
 echo "- commandes : ISO, suivi, arrêt"
 code 0 executer iso.creer --type autonome --simuler --json; json 'len(r["simulation"]) == 1'
 [ ! -e "$W/maison2/iso-barbacane" ]; [ ! -e /run/barbacane-atelier/pid ]
@@ -123,7 +127,8 @@ iso="$W/maison2/iso-barbacane/barbacane-borne-autonome.iso"; cmp -n "$(stat -c %
 mkfs.ext4 -qF "$CLE"; code 0 executer cle.copier --cle "$CLE"
 echo "- commandes : serveur, mot de passe initial jamais donné en résultat"
 openssl req -x509 -newkey rsa:2048 -nodes -keyout /dev/null -out "$W/ca.pem" -days 1 -subj /CN=TEST -addext basicConstraints=critical,CA:TRUE 2>/dev/null
-code 2 executer iso.creer --type serveur; code 2 executer iso.creer --type serveur --ca "$W/ca.pem" --port 80
+code 3 executer iso.creer --type serveur --json; json '"ca-serveur.pem" in r["erreur"] and "etapes --type serveur" in r["erreur"]'
+code 2 executer iso.creer --type serveur --ca "$W/absent.pem"; code 2 executer iso.creer --type serveur --ca "$W/ca.pem" --port 80
 code 2 executer iso.creer --type serveur --ca "$W/ca.pem" --ip-bornes '10.0.0.1/24;id'
 code 0 executer iso.creer --type serveur --ca "$W/ca.pem" --port 20001 --port-enrolement 20002 --attendre --json
 json '"a_noter" in r["resultat"] and "SECRET-TEST" not in str(r)'

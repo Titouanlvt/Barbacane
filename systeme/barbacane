@@ -2,10 +2,14 @@
 """Barbacane en commandes, sur le poste de préparation : tout ce que fait le menu, sans question.
 
   barbacane                               ouvre le menu de l'Atelier
+  barbacane executer etapes --type autonome|serveur
+                                          par où commencer : les étapes dans l'ordre, ce qui est fait, qui fait quoi
   barbacane chercher [MOTS]               actions correspondantes, avec leurs options et un exemple
   barbacane executer ACTION [OPTIONS]     lance une action de la liste
       --simuler                           vérifie tout et dit ce qui serait fait, sans rien changer
       --json                              résultat structuré sur la sortie standard
+      --dossier DOSSIER                   range les clés et les ISO dans DOSSIER/cles-barbacane et DOSSIER/iso-barbacane,
+                                          au lieu du dossier personnel ; à redonner à chaque commande
 
 Codes de retour : 0 fait, 1 échec, 2 demande incorrecte, 3 refus (droits, confirmation, disque
 interdit), 4 occupé (une création est en cours). Le déroulement va sur la sortie d'erreur.
@@ -19,6 +23,10 @@ DEPOT = Path(__file__).resolve().parent.parent
 MENU = DEPOT / "systeme/atelier.sh"
 KIT = DEPOT / "kit"  # présent seulement sur un poste préparé sans Internet
 MAISON = Path(os.environ.get("HOME", "/root"))
+for i, mot in enumerate(sys.argv):  # avant tout le reste : les chemins en dépendent, et le menu en hérite
+    if mot.startswith("--dossier=") or mot == "--dossier" and i + 1 < len(sys.argv):
+        base = Path(mot.partition("=")[2] or sys.argv[i + 1]).resolve()
+        os.environ.update(BARBACANE_CLES=str(base / "cles-barbacane"), BARBACANE_ISO=str(base / "iso-barbacane"))
 CLES = Path(os.environ.get("BARBACANE_CLES", MAISON / "cles-barbacane"))
 ISOS = Path(os.environ.get("BARBACANE_ISO", MAISON / "iso-barbacane"))
 SUIVI = Path("/run/barbacane-atelier")  # en mémoire : peut contenir le mot de passe initial du serveur
@@ -130,6 +138,7 @@ def etat_travail():
         r.update(etape=max(1, len(etapes)), sur=int(suivi("total") or 1), libelle=etapes[-1][1] if etapes else "Préparation",
                  minutes=int((time.time() - (SUIVI / "pid").stat().st_mtime) / 60))
     elif r["etat"] == "termine":
+        r["fini_le"] = time.strftime("%d/%m/%Y %H:%M", time.localtime((SUIVI / "code").stat().st_mtime))
         r["bilan"] = [x.strip() for x in re.findall(r"^  (?:fichier|sha256) .*$", sortie, re.M)]
         if mot_de_passe_a_noter():
             r["a_noter"] = "mot de passe initial du serveur : ouvrir le menu (« barbacane ») pour le lire, une seule fois"
@@ -218,17 +227,21 @@ def reglages_serveur(o):
         raise incorrect("Le serveur d'heure est une adresse, comme 10.99.0.2.")
     if not (port(r["PORT"]) and port(r["PORT_ENROLEMENT"])) or r["PORT"] == r["PORT_ENROLEMENT"]:
         raise incorrect("Il faut deux ports différents, entre 1024 et 65535.")
-    if "CA:TRUE" not in lire(["openssl", "x509", "-in", r["CA"], "-noout", "-ext", "basicConstraints"]).stdout:
-        raise incorrect(f"Certificat introuvable ou invalide :\n{r['CA']}\n\nC'est le fichier ca-serveur.pem créé par la cérémonie de l'autorité (manuel, §10.5).")
+    if o["ca"] and not autorite_valide(r["CA"]):
+        raise incorrect(f"Certificat introuvable ou invalide :\n{r['CA']}\n\n{AUTORITE}")
     r["CA"] = str(Path(r["CA"]).resolve())
     return r
+
+
+AUTORITE = "C'est le fichier ca-serveur.pem créé par la cérémonie de l'autorité, avant l'ISO du serveur (manuel, §10.5, étape A)."
+
+
+def autorite_valide(f): return "CA:TRUE" in lire(["openssl", "x509", "-in", str(f), "-noout", "-ext", "basicConstraints"]).stdout
 
 
 def iso_creer(o):
     genre = o["type"]
     nom, total = TYPES[genre]
-    if not PUB.exists() and not (DEPOT / "systeme/iso/maj.pub").exists():
-        raise refus(f"il manque la clé de signature ({PUB}) : sans elle, une borne ne pourrait jamais être mise à jour. Une personne la crée avec cle.creer ou le menu.")
     env, reglages = {}, None
     if genre == "serveur":
         reglages = reglages_serveur(o)
@@ -249,6 +262,14 @@ def iso_creer(o):
             raise refus(f"serveur inconnu : créer d'abord un serveur (--type serveur), ou recopier {REGLAGES} du poste qui l'a créé")
         if donnees := [x.nom for x in SERVEUR if o[x.nom] is not None]:
             raise incorrect(f"--{donnees[0]} ne sert qu'avec --type serveur")
+    # Tout ce qui manque est dit en une fois, une fois les options contrôlées.
+    manques = []
+    if not PUB.exists() and not (DEPOT / "systeme/iso/maj.pub").exists():
+        manques.append(f"il manque la clé de signature ({PUB}) : sans elle, une borne ne pourrait jamais être mise à jour. Une personne la crée avec cle.creer ou le menu.")
+    if reglages and not autorite_valide(reglages["CA"]):
+        manques.append(f"il manque le certificat de l'autorité ({reglages['CA']}). {AUTORITE}")
+    if manques:
+        raise refus("\n".join([*manques, *(["Les options données sont correctes."] if reglages else []), f"Étapes dans l'ordre : barbacane executer etapes --type {'autonome' if genre == 'autonome' else 'serveur'}"]))
 
     def avant():
         if not PUB.exists():
@@ -263,6 +284,38 @@ def iso_creer(o):
     if reglages:
         plan += [f"réglages gardés dans {REGLAGES} : " + ", ".join(f"{k}={v}" for k, v in reglages.items() if v)]
     return demarrer(o, genre, "Création : " + nom, total, plan, avant, env)
+
+
+def etapes(o):
+    """Le parcours complet, dans l'ordre. « fait » ne se voit que pour ce qui laisse une trace sur ce poste."""
+    def e(quoi, qui, comment, fait=None):
+        liste.append({"numero": len(liste) + 1, "etat": "non vérifiable ici" if fait is None else "fait" if fait else "à faire",
+                      "qui": qui, "etape": quoi, "comment": comment})
+    liste, b, personne, commande = [], "barbacane executer ", "personne", "commande"
+    e("Créer la clé de signature des bornes (phrase de passe à garder)", personne, b + "cle.creer", PUB.exists())
+    if o["type"] == "serveur":
+        e("Créer la clé de signature du serveur", personne, b + "cle.creer --pour serveur", (CLES / "maj-serveur.pub").exists())
+        e("Créer l'autorité sur un poste sans réseau, à deux personnes, puis copier transfert/signes/ca-serveur.pem dans " + str(CLES), personne,
+          "ceremonie-racine.sh initialiser (manuel, §10.5, étape A)", autorite_valide(CLES / "ca-serveur.pem"))
+        e("Écrire les réglages du serveur (facultatif)", commande, b + "configuration.exemple")
+        e("Créer les ISO du serveur et de ses bornes ; donner les vraies cartes réseau du serveur", commande,
+          b + "iso.creer --type serveur --carte-bornes CARTE --carte-admin CARTE [--configuration FICHIER] --attendre", (ISOS / "barbacane-serveur.iso").exists())
+        e("Lire le mot de passe initial du serveur, montré une seule fois (inutile avec --hache-admin)", personne, "barbacane (menu)")
+        e("Copier l'ISO sur une clé USB", commande, b + "usb.lister, puis usb.copier-iso --iso barbacane-serveur.iso --cle CHEMIN --confirmer NUMERO")
+        e("Démarrer le serveur sur la clé : son disque est effacé, l'installation ne pose aucune question", personne, "manuel, §10.3")
+        e("À la console du serveur, suivre le guide du premier démarrage ; il s'arrête aux certificats", personne, "sudo barbacane (manuel, §10.4)")
+        e("Faire signer les demandes du serveur sur le poste sans réseau, puis reprendre le guide", personne, "ceremonie-racine.sh signer (manuel, §10.5, étape B)")
+        e("Ouvrir la Console, créer un second administrateur", personne, "manuel, §10.6 et §10.6 bis")
+        e("Installer chaque borne connectée, puis l'enrôler avec un jeton de la Console", personne, "ISO barbacane-borne-connectee.iso (manuel, §12)")
+    else:
+        e("Garder une copie de la clé de signature au coffre", commande, b + "cle.copier --cle CHEMIN")
+        e("Créer l'ISO de la borne", commande, b + "iso.creer --type autonome --attendre", (ISOS / "barbacane-borne-autonome.iso").exists())
+        e("Copier l'ISO sur une clé USB", commande, b + "usb.lister, puis usb.copier-iso --iso barbacane-borne-autonome.iso --cle CHEMIN --confirmer NUMERO")
+        e("Démarrer la borne sur la clé : son disque est effacé, l'installation ne pose aucune question", personne, "manuel, §2 et §4")
+        e("Choisir le PIN administrateur, tout de suite", personne, "écran de la borne (manuel, §5)")
+        e("Enrôler les clés de sortie", personne, "écran de la borne (manuel, §6)")
+        e("Chaque semaine : mettre à jour l'antivirus", personne, b + "maj-borne.preparer, puis maj-borne.copier --cle CHEMIN (manuel, §8)")
+    return {"etapes": liste}
 
 
 def iso_etat(o): return attendre() if o["attendre"] else etat_travail()
@@ -531,8 +584,8 @@ SECRET_CLE = Option("cle-secrete", "clé secrète de signature, si elle est aill
 SERVEUR = [
     Option("ip-bornes", "adresse du serveur côté bornes (10.20.0.1/24)", "IP/N"),
     Option("ip-admin", "adresse du serveur côté administration (10.99.0.1/24)", "IP/N"),
-    Option("carte-bornes", "carte réseau des bornes, nom de « ip link » (enp1s0)", "CARTE"),
-    Option("carte-admin", "carte réseau d'administration (enp2s0)", "CARTE"),
+    Option("carte-bornes", "carte réseau des bornes : nom donné par « ip link » sur le serveur lui-même (enp1s0)", "CARTE"),
+    Option("carte-admin", "carte réseau d'administration, même remarque (enp2s0)", "CARTE"),
     Option("compte", "compte administrateur du serveur (barbadmin)", "NOM"),
     Option("heure", "serveur d'heure", "IP"),
     Option("port", "port de service (tiré au hasard la première fois)", "N"),
@@ -544,10 +597,13 @@ SERVEUR = [
 # nom : (fonction, ce que ça fait, options, exemple, autres mots pour la recherche, nature)
 #   nature : lecture (ne change rien), efface (demande --confirmer), personne (secret : à faire par une personne)
 ACTIONS = {
-    "iso.creer": (iso_creer, "Créer l'ISO qui installe une borne autonome, un serveur et ses bornes, ou une borne connectée de plus",
+    "etapes": (etapes, "Par où commencer : toutes les étapes d'une installation, dans l'ordre, avec ce qui est fait et ce qui revient à une personne",
+               [Option("type", "borne autonome, ou serveur et ses bornes", "TYPE", True, ("autonome", "serveur"))],
+               "etapes --type autonome", "commencer ordre suite début première fois guide installer installation borne", "lecture"),
+    "iso.creer": (iso_creer, "Créer l'ISO qui installe une borne autonome, un serveur (avec les ISO de ses bornes, faites à la suite), ou une borne connectée de plus",
                   [Option("type", "ce qu'on installe ; connectee reprend les réglages du serveur déjà créé", "TYPE", True, tuple(TYPES)), ATTENDRE, REMPLACER, *SERVEUR],
                   "iso.creer --type autonome --attendre", "fabriquer construire image installer installation poste", ""),
-    "iso.etat": (iso_etat, "Suivre la création en cours, ou lire son résultat", [ATTENDRE], "iso.etat --attendre", "avancement progression fini suivi", "lecture"),
+    "iso.etat": (iso_etat, "Suivre la création en cours sur ce poste (une seule à la fois), ou lire le résultat de la dernière", [ATTENDRE], "iso.etat --attendre", "avancement progression fini suivi", "lecture"),
     "iso.arreter": (iso_arreter, "Arrêter la création en cours", [], "iso.arreter", "annuler stopper interrompre", ""),
     "iso.lister": (iso_lister, "Lister les ISO prêtes", [], "iso.lister", "voir images", "lecture"),
     "usb.lister": (usb_lister, "Lister les clés USB branchées, avec leur numéro", [], "usb.lister", "disque voir", "lecture"),
@@ -579,7 +635,8 @@ ACTIONS = {
     "kit.copier": (kit_copier, "Copier le kit sans Internet sur une clé USB, sans l'effacer", [CLE], "kit.copier --cle /dev/sdb", "hors ligne déconnecté réseau", ""),
 }
 NATURES = {"lecture": "ne change rien", "efface": "efface la cible : --confirmer obligatoire", "personne": "à lancer par une personne : demande une phrase de passe"}
-COMMUNES = [Option("simuler", "vérifie et dit ce qui serait fait, sans rien changer"), Option("json", "résultat structuré")]
+COMMUNES = [Option("simuler", "vérifie et dit ce qui serait fait, sans rien changer"), Option("json", "résultat structuré"),
+            Option("dossier", "dossier des clés et des ISO, à la place du dossier personnel ; à redonner à chaque commande", "DOSSIER")]
 
 
 def simple(texte):
@@ -612,6 +669,7 @@ def montrer(f, detail):
         for o in f["options"]:
             valeur = " " + ("|".join(o["choix"]) or o["valeur"]) if o["valeur"] else ""
             print(f"      {o['nom'] + valeur:<38} {'obligatoire ; ' if o['obligatoire'] else ''}{o['aide']}")
+        print("    Avec toutes les actions : --simuler, --json, --dossier DOSSIER (clés et ISO rangées ailleurs que dans le dossier personnel)")
         print(f"    Exemple : {f['exemple']}")
 
 
@@ -643,6 +701,9 @@ def texte(valeur, marge=""):
         if isinstance(v, list):
             print(f"{marge}{k} :" + ("" if v else " aucun"))
             for x in v:
+                if k == "etapes":
+                    print(f"  {x['numero']:>2}. {x['etape']}\n      {x['etat']} ; {x['qui']} : {x['comment']}")
+                    continue
                 print(f"{marge}  - " + ("   ".join(str(y) if c != "octets" else taille(y) for c, y in x.items()) if isinstance(x, dict) else str(x)))
         elif v is not None:
             print(f"{marge}{k} : {'oui' if v is True else 'non' if v is False else v}")

@@ -14,7 +14,7 @@ profil = "dr"
 source_heure = "10.99.0.5"
 
 [conservation]
-jours = 365                 # 180 à 730 ; 365 au moins avec le profil dr
+jours = 365                 # 12 mois ; de 180 à 730 ; 365 au moins avec le profil dr
 
 [sauvegarde]
 frequence = "quotidien"     # ou un jour : lundi à dimanche
