@@ -302,7 +302,7 @@ Sécurités du PIN :
   refusé pendant ce délai ;
 - la session administrateur se ferme seule après 15 minutes d'inactivité.
 
-![Mauvais PIN](preuves/2026-11-18-finale/passe1/pin/03-mauvais-pin.png)
+![Cinq mauvais PIN : administration verrouillée](captures/borne/manuel/pin-verrouille.png)
 
 *Borne connectée (v2.6.0)* : ce PIN partagé ne sert que jusqu'à ce que le serveur distribue les
 PIN personnels des administrateurs ; ensuite il est refusé (§12.6).
@@ -381,7 +381,7 @@ du temps : ne la retirez pas.
 
 ![Confirmation du blanchiment](captures/borne/jour/06-blanchir-confirmation.png)
 
-![Effacement en cours](preuves/2026-11-18-finale/passe1/blanchiment/04-effacement-en-cours.png)
+![Effacement en cours](captures/borne/manuel/effacement-en-cours.png)
 
 ## Clés démarrables (Ventoy, Rufus, Etcher)
 
@@ -395,7 +395,7 @@ fichier. La borne ne la recopie donc **jamais**.
 
 ![Clé Ventoy : choix « Blanchir en gardant démarrable »](captures/borne/manuel/ventoy-resultat.png)
 
-![Clé Ventoy blanchie : elle démarre](preuves/2026-11-18-finale/passe1/ventoy/05-demarrage-ventoy.png)
+![Clé Ventoy blanchie : elle démarre](captures/borne/manuel/ventoy-demarrage.png)
 
 - **Clé Rufus ou Etcher** : un avertissement s'affiche. **Blanchir en gardant démarrable** relit
   l'image de la clé ; si c'est une image officielle de la **liste blanche** (déclarée par
