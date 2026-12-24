@@ -197,7 +197,7 @@ fn carte_maj(c: &mut Html, ctx: &Contexte, v: &Vue) {
             avis(
                 c,
                 "",
-                "Mise à jour en cours : la Console va se couper quelques minutes.",
+                "Mise à jour en cours : la Console va se couper quelques minutes, puis redemander la connexion.",
             );
         }
         if let Some(r) = m.resultat.as_ref().filter(|r| r.reussie) {

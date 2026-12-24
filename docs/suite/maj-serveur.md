@@ -121,7 +121,7 @@ Page **Serveur → Mise à jour du serveur**, réservée aux administrateurs :
 1. **Déposer** le paquet `.bms` et sa signature `.minisig`.
 2. Le serveur le recopie hors de portée de la Console, **contrôle la signature et la version**, puis affiche la version proposée.
 3. Un administrateur **demande** la mise à jour ; un second **valide** (ou le mot de passe est redemandé, en mode administrateur seul).
-4. La Console et la Liaison bornes s'arrêtent quelques minutes. La page Serveur montre ensuite le résultat.
+4. La Console et la Liaison bornes s'arrêtent quelques minutes. Se reconnecter ensuite : la page Serveur montre le résultat.
 
 | Risque | Mesure |
 |---|---|

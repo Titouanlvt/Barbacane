@@ -444,7 +444,7 @@ impl Web {
                 barbacane_passerelle::maj_serveur::demander(&self.stockage()?, sha256, &a)?;
                 (
                     format!(
-                        "Mise à jour du serveur en {logiciel} lancée ({mode}). La Console va se couper quelques minutes : rechargez ensuite cette page."
+                        "Mise à jour du serveur en {logiciel} lancée ({mode}). La Console va se couper quelques minutes : reconnectez-vous ensuite sur cette page."
                     ),
                     None,
                 )
