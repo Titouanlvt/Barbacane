@@ -174,9 +174,9 @@ poste s'ouvre sans saisie ; dans un autre poste, il demande la clé de secours.
 - TPM et clé perdus, les journaux le sont aussi : **les exporter régulièrement**, avant toute réparation ou
   réinstallation, et les garder la durée exigée (IGI 1300 : 3 ans au niveau Secret, 5 ans au niveau Très Secret).
 
-### Essais à faire sur le PVE
+### Essais
 
-Dans la [liste unique de la 2.12.0](essais-2.12.0.md), partie C.
+[Liste de la 2.12.0](essais-2.12.0.md), partie C ; résultats dans les [notes de version](../notes-de-version/v2.12.0.md#preuves).
 
 ## 7. Migration d'une borne en ligne 2.4.0
 

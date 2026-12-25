@@ -1,0 +1,85 @@
+Disque chiffré, TPM logiciel. Lignes de résultat seulement.
+
+== Avec TPM, puis sans
+OK : LUKS2, AES-XTS 512 bits
+OK : un seul emplacement (TPM) : phrase d'installation effacée
+OK : aucune saisie au démarrage
+OK : état : chiffré, clé de secours à créer
+OK : la clé de secours ouvre le disque, la précédente est effacée
+OK : état : clé de secours créée
+OK : clé absente du journal et des fichiers de la borne
+OK : PCR 7 modifié : le TPM refuse, aucune clé créée
+OK : autre TPM : clé demandée, saisie, borne démarrée
+OK : pilotes du clavier retirés avant le démarrage du système
+OK : état : à sceller de nouveau
+OK : disque scellé au nouveau TPM, clé du coffre toujours valable
+OK : démarrage suivant par le TPM seul
+BORNE HORS LIGNE CHIFFRÉE FIN 0 (13 OK)
+OK : sans TPM : installation finie, disque en clair
+OK : état publié : non chiffré
+OK : initramfs-tools gardé, dracut absent
+SANS TPM FIN 0 (3 OK)
+
+== Démarrage sécurisé
+== ISO d'essai : console série et diagnostic posé dans la borne (ESSAI SEULEMENT)
+== 1. poste avec TPM 2.0 : installation sans question
+OK : LUKS2, AES-XTS 512 bits
+OK : un seul emplacement (TPM) : phrase d'installation effacée
+== 2. démarrage par le TPM, clé de secours
+OK : démarrage sécurisé actif
+OK : aucune saisie au démarrage
+OK : état : chiffré, clé de secours à créer
+OK : la clé de secours ouvre le disque, la précédente est effacée
+OK : état : clé de secours créée
+OK : clé absente du journal et des fichiers de la borne
+OK : PCR 7 modifié : le TPM refuse, aucune clé créée
+== 3. autre TPM : clé de secours, puis nouveau scellement
+OK : démarrage sécurisé désactivé : clé demandée, saisie, borne démarrée
+OK : pilotes du clavier retirés avant le démarrage du système
+OK : état : à sceller de nouveau
+OK : disque scellé au nouveau TPM, clé du coffre toujours valable
+OK : démarrage suivant par le TPM seul
+BORNE HORS LIGNE CHIFFRÉE FIN 0 (14 OK)
+
+== Disque détaché, puis dans une autre VM
+OK : disque remis : TPM seul
+OK : autre VM : clé demandée
+
+== Nouveau noyau, NVMe de 2 To
+OK : aucune saisie, avant et après la mise à jour
+OK : nouveau noyau démarré
+OK : le TPM ouvre le disque après le nouveau noyau
+OK : racine 1827 Gio, travail 913 Gio
+C6 C10 FIN 0 (5 OK)
+
+== Clé de secours au clavier USB, borne hors ligne
+OK : azerty : borne démarrée puis éteinte (205 Mo écrits)
+OK : sans : borne démarrée puis éteinte (275 Mo écrits)
+OK : tirets : borne démarrée puis éteinte (269 Mo écrits)
+OK : fausses : borne démarrée puis éteinte (269 Mo écrits)
+
+== Clé de secours au clavier USB, borne en ligne
+OK : azerty : borne démarrée puis éteinte (390 Mo écrits)
+OK : sans : borne démarrée puis éteinte (389 Mo écrits)
+
+== Borne en ligne 2.5.0, puis 2.11.0, mise à jour vers la 2.12.0
+OK : borne 2.5.0 enrôlée (22b5feb7-f2c4-40ae-9048-90b34c53db4d), disque chiffré, clé de secours déposée
+OK : mise à jour 202612250259 acceptée par le serveur (signature des bornes vérifiée)
+OK : redémarrages après la mise à jour par le TPM seul (aucune saisie)
+OK : état de départ : barbacane 2.11.0
+OK : version 2.12.0 installée par la mise à jour signée
+OK : paquets du noyau : usbsas-server 2.12.0, usbsas-hid 0.5.1
+OK : binaire renommé : /usr/libexec/usbsas présent, usbsas-usbsas retiré
+OK : usbsas-server actif, sans redémarrage (configuration acceptée)
+OK : aucune option refusée par usbsas 0.3.5
+OK : max_disk_images = 0 ajouté par le postinst à la configuration locale
+OK : surcharge Barbacane : MemoryHigh 7 Gio, MemoryMax 8 Gio
+OK : service amont durci conservé (DevicePolicy=closed, MemoryDenyWriteExecute)
+OK : borne toujours enrôlée et connectée après la mise à jour
+OK : disque toujours chiffré, ouvert par le TPM, clé de secours présente
+OK : initramfs refait avec la saisie de la clé
+OK : crypttab : tries=0
+OK : barbacane-disque livré par barbacane
+ÉCHEC : AUDIT_DPKG 0 HID absent
+MIGRATION FIN 1 (17 OK)
+ECHOUES 1 ● clamav-freshclam-once.service loaded failed failed Update ClamAV virus database once 

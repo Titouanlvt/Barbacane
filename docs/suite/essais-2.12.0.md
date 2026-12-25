@@ -1,24 +1,8 @@
 # Essais de la 2.12.0 sur le PVE (une seule campagne)
 
-VM 950, puis une VM neuve. ISO de TEST faite de la tête assemblée. Rust récent sur la VM 902 : le noyau usbsas ne compile pas avec la 1.97,
-il compile avec la 1.101. Les essais de la [2.11.0](durcissement.md) (serveur) restent à part.
-
-## Déjà passés sur d23774dc
-
-La campagne a trouvé un défaut : aucune opération n'était inscrite dans les rapports. Sous systemd, l'état d'admind est un montage à part, et
-le rapport ne pouvait pas en être renommé vers son dossier. Seuls `barbacane-admind`, l'interface et un banc ont changé. Reconstruire
-paquets et ISO, puis :
-- **à refaire** : A6 (et `operations` dans chaque rapport), A3 (les rapports exportés contiennent les opérations), A10, A11 (nouveau), et
-  C9, pas encore passé ;
-- **à rejouer si possible** : les deux contrôles corrigés de `tests/iso/qemu-hors-ligne-chiffre.sh`, avec TPM et `SANS_TPM=1` ;
-- **à garder** : tout le reste.
-
-## Déjà passés sur f4f78774 et 0f1b5049
-
-B4 a trouvé un défaut : avec un deuxième antivirus, usbsas refusait le rapport d'analyse et rien n'était copié. Seul
-`barbacane-analyzer` a changé, et seulement quand un deuxième moteur est installé. Reconstruire le paquet et l'ISO, puis :
-- **à refaire** : B4, B5 et B6 ; un transfert ordinaire sans deuxième moteur, avec la nouvelle ISO ;
-- **à garder** : tout le reste.
+Campagne faite le 25/12/2026 sur le labo Proxmox : résultats et limites dans les [notes de version](../notes-de-version/v2.12.0.md#preuves).
+Restent à essayer : une vraie machine de borne (vrai clavier AZERTY compris), un vrai deuxième antivirus, une vraie clé démarrable (A6), et la
+comparaison des durées avec la 2.10.1 (B2, B8, C9).
 
 ## A. Traçabilité et profils
 

@@ -1,7 +1,7 @@
 # Deuxième antivirus et liste blanche (v2.12.0)
 
-État au 25/12/2026 : écrit et essayé en conteneur. **ClamAV et YARA sont les seuls moteurs fournis.** Le raccord
-d'un deuxième antivirus est facultatif ; aucun moteur n'est livré ni essayé.
+État au 25/12/2026 : essayé en machine virtuelle, avec un programme d'essai pour le raccord. **ClamAV et YARA sont les seuls moteurs fournis.** Le raccord
+d'un deuxième antivirus est facultatif ; aucun vrai produit n'est livré ni essayé.
 
 ## 1. Pourquoi
 
@@ -97,6 +97,6 @@ au retour à l'accueil. Il est imposé par le profil « Préparation IGI 1300 »
 - Si l'antivirus ne redémarre pas, ou ne répond pas en 5 minutes, la borne est hors service et réessaie seule.
 - La durée est écrite dans le journal système de la borne : `antivirus prêt en N s`.
 
-## 6. Essais à faire sur le PVE
+## 6. Essais
 
-Dans la [liste unique de la 2.12.0](essais-2.12.0.md), partie B.
+[Liste de la 2.12.0](essais-2.12.0.md), partie B ; résultats dans les [notes de version](../notes-de-version/v2.12.0.md#preuves).

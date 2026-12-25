@@ -1,4 +1,4 @@
-# Avancement — Barbacane (état au 25/12/2026 : v1.0.0 à v2.11.0 publiées)
+# Avancement — Barbacane (état au 25/12/2026 : v1.0.0 à v2.12.0 publiées)
 
 ## Versions publiées
 - **v1.0.0** (19/11/2026) : borne hors ligne — [notes](docs/notes-de-version/v1.0.0.md),
@@ -11,7 +11,8 @@
 - **v2.0.2** (21/11), **v2.0.3** (22/11), **v2.1.0** (22/11), **v2.2.0** (22/11), **v2.3.0** (23/11),
   **v2.4.0** (01/12), **v2.5.0** (08/12, sur 3a1d2bd), **v2.5.1** (08/12, sur 1c76adb),
   **v2.6.0** (22/12), **v2.7.0** (23/12), **v2.8.0** (23/12),
-  **v2.9.0** (23/12), **v2.10.0** (24/12), **v2.10.1** (25/12), **v2.11.0** (25/12) : détail
+  **v2.9.0** (23/12), **v2.10.0** (24/12), **v2.10.1** (25/12), **v2.11.0** (25/12),
+  **v2.12.0** (25/12) : détail
   ci-dessous, notes dans [docs/notes-de-version/](docs/notes-de-version/).
 - Vue d'ensemble FAIT/PRÉVU : [docs/suite/README.md](docs/suite/README.md).
 
@@ -19,9 +20,8 @@
 - **Clé de signature de production** : à créer pour l'étape « première borne réelle », avant toute mise en service.
 - **Reste à essayer de la v2.11.0** : certificat sur une vraie carte à puce ou clé de sécurité ; `sauvegarde.restaurer` sur un serveur neuf
   ([notes](docs/notes-de-version/v2.11.0.md)).
-- **v2.12.0** : raccord facultatif d'un deuxième antivirus (aucun fourni), liste de fichiers autorisés, antivirus neuf à chaque passage, traçabilité de la borne
-  autonome, profil « Préparation IGI 1300 », chiffrement du disque des bornes hors ligne
-  ([notes](docs/notes-de-version/v2.12.0.md)). Reste une campagne PVE unique ([liste](docs/suite/essais-2.12.0.md)).
+- **Reste à essayer de la v2.12.0** : vraie machine de borne, vrai deuxième antivirus, vraie clé démarrable
+  ([notes](docs/notes-de-version/v2.12.0.md)).
 - **Installateur graphique** (maquette du 23/12) : non validé par l'utilisateur ; la 2.10.0 garde l'installateur Debian,
   sans question, au style de l'Atelier.
 
