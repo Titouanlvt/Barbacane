@@ -1,0 +1,22 @@
+sed: can't read /travail/v2110-guide/durci/demarrage.log: No such file or directory
+OK : console série : compte d'administration système barbadmin connecté (mot de passe initial changé), root par sudo
+OK : départ : Liaison bornes et Console en service, chacune sous son compte, aucune unité en échec
+minuterie et dossier : enabled verrou 
+OK : premier contrôle d'intégrité (référence) : aucun écart (10 s)
+OK : contrôle suivant : aucun écart (4 s)
+OK : après un premier redémarrage : aucun écart (10 s)
+OK : après un second redémarrage : aucun écart (8 s)
+OK : après deux redémarrages : Liaison bornes et Console en service, chacune sous son compte, aucune unité en échec
+OK : programme ajouté : écart signalé avec son chemin
+OK : écart accepté : nouvelle référence
+== verrouillage de la console
+OK : cinq mots de passe faux : le bon est refusé à la vraie console
+OK : décompte effacé par un redémarrage : connexion rétablie
+== restauration
+OK : événement postérieur à la sauvegarde barbacane-sauvegarde-barbacane-serveur-20261225T000712Z.cms inscrit
+OK : sauvegarde.restaurer : code 0
+OK : après restauration : Liaison bornes et Console en service, chacune sous son compte, aucune unité en échec
+OK : données de la sauvegarde revenues : événement postérieur absent, journal intègre, site présent
+OK : après restauration : aucun écart (8 s)
+OK : Console ouverte avec le compte de la sauvegarde
+BILAN : tout est bon

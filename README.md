@@ -53,7 +53,7 @@ La Borne autonome de la v2 est identique à celle de la v1.0.0.
 | `v2.9.0` | 23/12/2026 | Atelier expliqué, commande `barbacane` sans question, installation au style de l'Atelier | [notes](docs/notes-de-version/v2.9.0.md) · [preuves](docs/preuves/2026-12-23-v2.9.0/) |
 | `v2.10.0` | 24/12/2026 | Premier démarrage du serveur guidé, commande `barbacane` sur le serveur, sauvegardes et mise à jour depuis la Console, préréglages, administrateur seul, objets 3D redessinés | [notes](docs/notes-de-version/v2.10.0.md) · [preuves](docs/preuves/2026-12-24-v2.10.0/) |
 | `v2.10.1` | 25/12/2026 | Lecteur optique USB (Dell DW316) jamais pris pour une clé, affichage de la Console corrigé, installation plus claire | [notes](docs/notes-de-version/v2.10.1.md) · [preuves](docs/preuves/2026-12-24-v2.10.1/) |
-| `v2.11.0` | 25/12/2026 | Serveur : rôles séparés, modules, certificat d'administrateur sur carte à puce, verrouillage après échecs, contrôle d'intégrité | [notes](docs/notes-de-version/v2.11.0.md) |
+| `v2.11.0` | 25/12/2026 | Serveur : rôles séparés, modules, certificat d'administrateur sur carte à puce, verrouillage après échecs, contrôle d'intégrité | [notes](docs/notes-de-version/v2.11.0.md) · [preuves](docs/preuves/2026-12-25-v2.11.0/) |
 
 Suite : la [feuille de route](AVANCEMENT.md).
 

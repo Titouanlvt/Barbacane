@@ -1,0 +1,214 @@
+== contrôle de l'ISO
+OK : ISO : 225 paquets, aucun interdit
+OK : preseed : aucun réseau à l'installation
+OK : preseed : disque chiffré, AES-256 (clé XTS de 512 bits : partman double 256)
+== installation (sans intervention, TPM logiciel swtpm)
+installation : 9 min
+OK : installation terminée (fin-installation-serveur.sh jusqu'au bout)
+== premier démarrage (déverrouillage par le TPM)
+OK : démarré sans phrase de passe (TPM) : état du serveur lu sur la console
+OK : ports de la passerelle tirés à l'installation : 28403 et 32990 (D4)
+OK : port redirigé 47003 (443/22 sur l'interface bornes) : aucune réponse
+OK : port redirigé 47004 (443/22 sur l'interface bornes) : aucune réponse
+== état du serveur (console)
+=== BARBACANE-ETAT DEBUT 2026-12-25T01:03:49+01:00
+--- version
+suite-202612242351
+--- mise-a-jour
+logiciel : 2.11.0
+mise à jour : aucune depuis l'installation
+retour possible : non
+--- mode
+production
+--- disque
+NAME                     TYPE  FSTYPE       SIZE MOUNTPOINTS
+fd0                      disk                 4K
+sr0                      rom               1024M
+vda                      disk                24G
+├─vda1                   part  vfat         512M /boot/efi
+├─vda2                   part  ext4         977M /boot
+└─vda3                   part  crypto_LUKS 22.5G
+  └─vda3_crypt           crypt LVM2_member 22.5G
+    ├─barbacane-racine   lvm   ext4         3.7G /
+    ├─barbacane-var      lvm   ext4         4.3G /var
+    ├─barbacane-journaux lvm   ext4         2.2G /var/log
+    ├─barbacane-audit    lvm   ext4         476M /var/log/audit
+    ├─barbacane-home     lvm   ext4         188M /home
+    └─barbacane-donnees  lvm   ext4        11.7G /var/lib/barbacane-serveur
+vdb                      disk  ext4         128M
+type:    LUKS2
+cipher:  aes-xts-plain64
+keysize: 512 bits
+device:  /dev/vda3
+jeton : systemd-recovery
+jeton : systemd-tpm2
+emplacements de clé : 2
+--- interfaces
+ens8 présente : ens8 UP 10.0.2.15/24
+ens9 présente : ens9 UP 10.0.3.15/24
+--- routes
+10.0.2.0/24 dev ens8 proto kernel scope link src 10.0.2.15
+10.0.3.0/24 dev ens9 proto kernel scope link src 10.0.3.15
+--- pare-feu
+table inet barbacane {
+	set syslog {
+		type ipv4_addr . inet_proto . inet_service
+	}
+	chain entree {
+		type filter hook input priority filter; policy drop;
+		iif "lo" accept
+		ct state invalid drop
+		ct state established,related accept
+		iifname "ens8" ip daddr 10.0.2.15 tcp dport { 28403, 32990 } ct state new accept
+		iifname "ens9" ip daddr 10.0.3.15 tcp dport 443 ct state new accept
+		limit rate 6/minute burst 5 packets log prefix "barbacane-refus-entree "
+	}
+	chain transit {
+		type filter hook forward priority filter; policy drop;
+		limit rate 6/minute burst 5 packets log prefix "barbacane-refus-transit "
+	}
+	chain sortie {
+		type filter hook output priority filter; policy drop;
+		oif "lo" accept
+		ct state established,related accept
+		oifname "ens9" meta skuid 999 ip daddr . meta l4proto . th dport @syslog ct state new accept
+		limit rate 6/minute burst 5 packets log prefix "barbacane-refus-sortie "
+	}
+}
+--- ecoute
+--- heure
+local stratum 10
+MS Name/IP address         Stratum Poll Reach LastRx Last sample
+===============================================================================
+Reference ID    : 7F7F0101 ()
+Stratum         : 10
+Leap status     : Normal
+--- services
+nftables active
+chrony active
+systemd-networkd active
+systemd-journald active
+auditd active
+user@999 active
+user@997 active
+utilisateur:barbacane-images active condition=yes compte=barbacane-svc
+utilisateur:barbacane-passerelle inactive condition=no compte=barbacane-bornes
+utilisateur:barbacane-web inactive condition=no compte=barbacane-svc
+--- passerelle-pki
+drwxr-x--- barbacane-svc pki
+-r--r----- barbacane-svc passerelle.conf
+○ barbacane-passerelle.service - Passerelle mTLS des bornes Barbacane (Podman sans root)
+     Loaded: loaded (/var/lib/barbacane-serveur/bornes/.config/containers/systemd/barbacane-passerelle.container; generated)
+     Active: inactive (dead)
+  Condition: start condition unmet at Fri 2026-12-25 01:03:43 CET; 6s ago
+             └─ ConditionPathExists=/var/lib/barbacane-serveur/svc/pki/ca-bornes.pem was not met
+No jobs running.
+--- web
+drwx------ barbacane-svc web
+-r-------- barbacane-svc web.conf
+-r--r--r-- barbacane-svc cle-audit.pub
+○ barbacane-web.service - Interface web d'administration Barbacane (Podman sans root)
+     Loaded: loaded (/var/lib/barbacane-serveur/svc/.config/containers/systemd/barbacane-web.container; generated)
+     Active: inactive (dead)
+  Condition: start condition unmet at Fri 2026-12-25 01:03:44 CET; 5s ago
+             └─ ConditionPathExists=/var/lib/barbacane-serveur/svc/pki/chaine.pem was not met
+sonde 10.0.3.15:443 : connexion TCP refusée ou sans réponse
+Dec 25 01:03:44 barbacane-serveur podman[1261]: 2026-12-25 01:03:44.002646805 +0100 CET m=+1.903762734 image tag 88d3016b2037722047e896d5c0e350e38a56cf19c0e3bbe1dbfcbc127db2965f localhost/barbacane-web:suite-202612242351
+Dec 25 01:03:44 barbacane-serveur systemd[1136]: barbacane-web.service - Interface web d'administration Barbacane (Podman sans root) skipped, unmet condition check ConditionPathExists=/var/lib/barbacane-serveur/svc/pki/chaine.pem
+--- registre
+Aucune demande en attente.
+Comparer l'empreinte à celle affichée par la borne AVANT de valider.
+--- conteneurs
+--- processus-passerelle
+--- processus-web
+--- cles
+barbacane-cles active
+barbacane-cles       /usr/local/sbin/barbacane-cles servir /etc/barbacane-cles/cles.conf
+mode production ; moteur tpm
+serveur	Tpm	NeeDansLeTpm	fc70302ebc082fe9117ba174a651d87805cb01024d76721b92a6d24e546b43c3
+ca-bornes	Tpm	NeeDansLeTpm	7f3dca3c96a36541bea5b9bc702acd37f32461fc735c1467d2bc226b021dd2e5
+ca-administrateurs	Tpm	NeeDansLeTpm	0bedb56aefe72aad732a11f8fe19f82d09753ea72ad3d8a987afc5265933a6dc
+audit	Tpm	NeeDansLeTpm	1dc49276a35dbb391439b06058b0c3d862271c99a2accba3e3b1c346ac59731b
+sauvegarde	Tpm	NeeDansLeTpm	2524d9e639669f1d6a0f8e47e2bf9888a0c0111a8bac7bb1abbc0e066f215a45
+syslog-client	Tpm	NeeDansLeTpm	69d1490687e74149622c9021c47a8e4f7c2d2ba6ea97f57fc8897c5637af5a7a
+pseudonyme	Scellee	TireeParLeService	(secret)
+poivre-pin	Scellee	TireeParLeService	(secret)
+quarantaine	Scellee	TireeParLeService	(secret)
+secours	Tpm	NeeDansLeTpm	6da5d585cb7e6563773a28cf1a22d5ee31dfba28a0ec29f8811b1bb51aa66dbc
+aucune clé privée ni secret en fichier
+À FAIRE : PKI de production à déposer : sudo barbacane-pki demandes /media/… (cérémonie), puis barbacane-pki deposer
+--- paquets
+installés : 289
+--- integrite
+aucun contrôle encore (10 minutes après le démarrage)
+--- conservation
+conservation : non réglée (posée à la première passe)
+passages : 0
+minuterie enabled active
+segments du journal d'audit : 0
+Journal intègre : 1 enregistrements (n° 1 à 1) dans 1 fichier(s), 0 points de contrôle, 1 postérieurs au dernier point.
+Attention : sans export (empreintes conservées hors du serveur), une réécriture complète ou une troncature n'est pas détectable.
+--- syslog
+service enabled active ; surveillance du réglage active
+réglage : aucun
+		type ipv4_addr . inet_proto . inet_service
+{"etat":"desactive","cible":null,"curseur":0,"dernier":0,"en_attente":0,"debordement":false,"derniere_erreur":null,"depuis":1798157020,"maj_le":1798157020,"remis_le":null,"pertes":0}
+--- journal
+File path: /var/log/journal/71b80a220fd04bdaadcaffdb85ded550/system.journal
+/var/log/journal/71b80a220fd04bdaadcaffdb85ded550/
+--- mise-en-service
+À FAIRE : Clé de secours du disque rangée au coffre
+À FAIRE : Date et heure vérifiées
+À FAIRE : Fichier de réglages relu et appliqué (celui de l'ISO, ou un autre)
+À FAIRE : Préréglage choisi : standard, NIS 2 ou DR
+À FAIRE : Clé publique des mises à jour du serveur
+À FAIRE : Clé publique des mises à jour des bornes
+À FAIRE : Certificats de l'organisme (cérémonie)
+À FAIRE : Premier administrateur de la Console
+À FAIRE : Second administrateur, créé dans la Console
+À FAIRE : Certificat de la clé de sauvegarde
+À FAIRE : Clé publique de signature copiée hors du serveur
+À FAIRE : Support de sauvegarde
+À FAIRE : Sauvegardes planifiées
+À FAIRE : Première sauvegarde réussie
+Suite de la mise en service : sudo barbacane
+--- cle-de-secours
+À FAIRE : clé de secours du disque encore dans /root/cle-de-secours-luks.txt : la transcrire (coffre) puis « shred -u » ce fichier
+=== BARBACANE-ETAT FIN alertes=0
+OK : racine sur volume ouvert aes-xts-plain64, 512 bits
+OK : volume LUKS2
+OK : aucune route par défaut : 10.0.2.0/24 dev ens8 proto kernel scope link src 10.0.2.15;10.0.3.0/24 dev ens9 proto kernel scope link src 10.0.3.15;
+OK : pare-feu : chaîne entree, politique drop
+OK : pare-feu : chaîne transit, politique drop
+OK : pare-feu : chaîne sortie, politique drop
+OK : pare-feu : sortie Syslog limitée à l'ensemble « syslog », au compte barbacane-svc et à l'interface d'administration
+OK : pare-feu : ensemble syslog vide à l'installation (aucune sortie)
+OK : pare-feu : 6 règles d'acceptation, toutes attendues
+OK : écoute réseau :  
+OK : chrony : aucune source externe configurée
+OK : chrony : aucune source active (MS Name/IP address Stratum Poll Reach LastRx Last sample)
+OK : service nftables actif
+OK : service chrony actif
+OK : service systemd-networkd actif
+OK : service systemd-journald actif
+OK : service auditd actif
+OK : gestionnaires systemd des 2 compte(s) de service actifs (linger)
+OK : images chargées depuis l'ISO
+OK : passerelle en attente de PKI (sans échec)
+OK : interface web en attente de la CA des administrateurs (sans échec)
+OK : aucun paquet interdit installé (installés : 289)
+OK : journal persistant (/var/log/journal)
+OK : état : aucune alerte
+== démarrage SANS TPM (doit s'arrêter sur la demande de clé)
+OK : sans TPM : démarrage bloqué à la demande de clé
+qemu-system-x86_64: terminating on signal 15 from pid 1236459 (bash)
+== en-tête LUKS du disque (sans clé)
+OK : en-tête LUKS2
+OK : AES-XTS, clé de 512 bits
+OK : jeton systemd-tpm2 lié au PCR 7 ("tpm2-pcrs":[7])
+OK : jeton de clé de secours
+OK : 2 emplacements de clé (TPM + secours)
+OK : phrase de passe d'installation effacée du disque
+OK : une seule partition en clair (/boot)
+TPM : logiciel (swtpm Corp.), banc de test uniquement
+SERVEUR QEMU : OK
