@@ -1,4 +1,4 @@
-# Chiffrement des bornes (v2.5.0)
+# Chiffrement des bornes (v2.5.0, bornes hors ligne : 2.12.0)
 
 Écarts traités : E1 « chiffrement des données au repos sur la borne » et « effacement des données
 résiduelles » (S-08). Choix pris par Claude, à valider : `decisions.md`, entrée du 02/12/2026
@@ -7,16 +7,16 @@ validation pour les actions sensibles (v2.2.0).
 
 ## 1. Ce qui est chiffré, sur quelle borne
 
-| Donnée | Borne EN LIGNE (2.5.0) | Borne HORS LIGNE (v1, inchangée) |
+| Donnée | Borne EN LIGNE (2.5.0) | Borne HORS LIGNE |
 |---|---|---|
-| Disque système (racine, journaux, rapports, état de l'agent, clé de la borne) | **LUKS2 AES-XTS 512 bits**, déverrouillé par le **TPM 2.0** de la borne (PCR 7) ; clé de secours chiffrée pour le serveur | en clair (comme la v1) |
+| Disque système (racine, journaux, rapports, état de l'agent, clé de la borne) | **LUKS2 AES-XTS 512 bits**, déverrouillé par le **TPM 2.0** de la borne (PCR 7) ; clé de secours chiffrée pour le serveur | **2.12.0** : idem si le poste a un TPM 2.0 et démarre en UEFI, clé de secours notée et gardée au coffre ; sinon en clair (§6) |
 | Espace de travail (fichiers lus sur les clés, fichiers sains préparés, disques optiques) | dm-crypt, clé aléatoire jetée **à chaque fin de session** et à chaque démarrage | idem |
 | Swap | dm-crypt, clé aléatoire **à chaque démarrage** (`barbacane-swap`) | idem (**nouveau en 2.5.0**) |
 | `/tmp` | en mémoire (tmpfs de Debian 13) ; ses pages échangées vont dans la swap chiffrée | idem |
 
 ## 2. Disque de la borne en ligne : LUKS2 + TPM
 
-Installation (`systeme/iso/partman-en-ligne.cfg`, `chiffrer-en-ligne.sh`) : `EFI | /boot (ext4,
+Installation (`systeme/iso/partman-chiffre.cfg`, `chiffrer-disque.sh`) : `EFI | /boot (ext4,
 non chiffré) | LUKS2 → LVM « barbacane » (racine, swap)`. L'installateur crée le volume avec une
 phrase **temporaire tirée au hasard à chaque construction d'ISO** ; à la fin de l'installation, le
 volume est scellé au TPM (`systemd-cryptenroll --tpm2-device=auto --tpm2-pcrs=7`) puis la phrase
@@ -44,7 +44,7 @@ par le TPM ; sinon il demande la clé de secours sur la console.
   PCR 7 ne distingue plus les chaînes de démarrage : le manuel l'exige activé sur les bornes en
   ligne (le banc QEMU fonctionne sans, marqué comme tel).
 
-**Sans TPM : installation REFUSÉE** (`chiffrer-en-ligne.sh`, message à l'écran), en accord avec
+**Sans TPM : installation REFUSÉE** (`chiffrer-disque.sh`, message à l'écran), en accord avec
 D9 (« TPM exigé sur les bornes en ligne »). Un mode dégradé (disque en clair, ou phrase à saisir
 à chaque démarrage) a été écarté : le premier contredit l'objectif sans que l'exploitant le voie,
 le second est inexploitable sur une borne en libre-service. La borne hors ligne reste
@@ -104,8 +104,16 @@ du parc, au niveau de l'export de la quarantaine.
 
 ## 4. Récupération par la clé de secours et rescellement
 
-1. Au démarrage, le TPM n'ouvre plus le disque : la borne affiche « Please enter recovery key »
-   (clavier de service branché sur la borne).
+1. Au démarrage, le TPM n'ouvre plus le disque : la borne affiche « clé de secours du disque » (clavier USB de service
+   branché sur la borne). Module dracut `90barbacane-clavier` (2.12.0) :
+   - il charge les pilotes de clavier USB, interdits par `hid.conf` jusque dans l'initramfs, quand la clé est demandée,
+     et les retire avant de démarrer le système, qui n'a donc toujours aucun pilote clavier ;
+   - `barbacane-cle` remplace l'agent de systemd. L'initramfs est en QWERTY et systemd exige les tirets : le « - » d'un
+     clavier AZERTY y devient « 6 ». Seules les lettres comptent donc, aux mêmes places sur les deux claviers ;
+   - `tries=0` dans `/etc/crypttab` : une faute de frappe est signalée et la clé redemandée. La clé fait 256 bits :
+     des essais illimités ne l'affaiblissent pas.
+
+   Jusqu'à la 2.11.0, seul un clavier PS/2 marchait, avec les tirets exacts et un seul essai par démarrage.
 2. La clé est obtenue dans la Console (§3) puis saisie : la borne démarre.
 3. Dans l'administration de la borne (PIN), page **Serveur** : « Disque : démarré par la clé de
    secours » → **Sceller au TPM**, saisir la même clé : le disque est scellé au TPM dans l'état de
@@ -129,16 +137,46 @@ du serveur). Un démarrage modifié ne peut pas se faire accepter seul.
 - Limite : pendant la session elle-même, les fichiers sont lisibles par root dans le volume
   monté (nécessaire au traitement).
 
-## 6. Borne hors ligne (v1)
+## 6. Borne hors ligne (2.12.0)
 
-**Inchangée pour le disque** (D12 : l'ISO hors ligne reste celle de la v1 ; `tests/iso/hors-ligne.sh`
-le vérifie). Raisons : pas de serveur pour garder une clé de secours (une phrase par borne serait à
-saisir à chaque démarrage, ou une clé de secours à conserver hors système, à décider par
-l'organisme) ; le TPM n'y est pas exigé ; la borne hors ligne ne garde que ses journaux et rapports
-(noms de fichiers) entre deux sessions, les contenus étant dans l'espace de travail et la swap,
-désormais tous deux à clé éphémère. Évolution possible : option de construction
-`--chiffrement` (TPM + clé de secours remise à l'installation). **Retenu le 24/12/2026 pour la 2.12.0**
-([decisions.md](decisions.md)) ; la forme de la clé de secours reste à choisir.
+**Automatique, sans question ni option.** L'installateur (`choisir-disque.sh`) regarde le poste :
+
+| Poste | Disque système |
+|---|---|
+| TPM 2.0 actif **et** démarrage UEFI | LUKS2 scellé au TPM, exactement comme la borne en ligne (§2, mêmes fichiers `partman-chiffre.cfg` et `chiffrer-disque.sh`) |
+| sinon (vieux poste, TPM 1.2, démarrage BIOS) | en clair, partitionnement et initramfs de la v1 ; **« NON chiffré » affiché** dans Administration → État de la borne et → Disque |
+
+- **Pourquoi ne pas refuser l'installation sans TPM**, comme en ligne : la borne hors ligne vise aussi des postes
+  anciens, et n'a entre deux sessions que ses journaux et rapports (noms de fichiers). Une phrase à saisir à chaque
+  démarrage a été écartée : inexploitable en libre-service, et elle finirait notée sur le poste.
+- **Pour un usage DR**, choisir un poste avec TPM 2.0 : le profil ANSSI des stations blanches demande le chiffrement
+  complet du disque (E2, C4) ; une borne « NON chiffré » n'y répond pas.
+- **TPM présent mais défaillant** : l'installation s'arrête avec un message. L'effacer dans le micrologiciel, ou le
+  désactiver pour installer sans chiffrement.
+- **Bornes déjà installées** : la mise à jour ne chiffre pas le disque (§7, mêmes raisons) ; réinstaller.
+
+**Clé de secours.** Aucun serveur ne la garde. Administration (PIN) → **Disque** → **Créer la clé de secours** :
+elle est affichée **une seule fois**, à noter sur papier. Tant qu'elle n'existe pas, le menu d'administration le
+rappelle. Elle n'est écrite dans aucun fichier, journal ni export ; elle ne vit que dans la mémoire du script root,
+d'`admind` et de l'interface, le temps de l'affichage. La remplacer efface la précédente. Sa création exige que le
+TPM ouvre le disque : un démarrage modifié n'en obtient pas.
+
+**Récupération** : même déroulé qu'au §4, avec la clé du coffre et la page **Disque**. La clé reste valable ensuite.
+Le TPM est lié au poste, pas au port : un disque retiré (rangé dans un meuble de sécurité) puis remis dans le **même**
+poste s'ouvre sans saisie ; dans un autre poste, il demande la clé de secours.
+
+**Ce que ce chiffrement n'est pas** (étude E3, IGI 1300) :
+- LUKS2 n'est pas, à notre connaissance, agréé par l'ANSSI : c'est une **défense en profondeur**, jamais le moyen qui
+  protège une information classifiée ;
+- perdre ou effacer la clé ne permet **ni de réaffecter ni de déclasser** le disque : il garde le niveau de ce qu'il a
+  contenu et suit la procédure de destruction de l'organisme ;
+- la clé de secours se conserve **hors de la borne**, protégée au même niveau que ses données ;
+- TPM et clé perdus, les journaux le sont aussi : **les exporter régulièrement**, avant toute réparation ou
+  réinstallation, et les garder la durée exigée (IGI 1300 : 3 ans au niveau Secret, 5 ans au niveau Très Secret).
+
+### Essais à faire sur le PVE
+
+Dans la [liste unique de la 2.12.0](essais-2.12.0.md), partie C.
 
 ## 7. Migration d'une borne en ligne 2.4.0
 
@@ -170,3 +208,5 @@ Console ; aucune autre donnée ne change.
 `serveur/web/tests/disques.rs`, `borne/admind` (rescellement), `tests/serveur/tpm.sh` (ECDH dans
 swtpm), `tests/iso/en-ligne.sh` et `hors-ligne.sh` (ISO), `tests/iso/qemu-chiffrement.sh` (banc
 QEMU swtpm), `tests/iso/migration-v250.sh` ; résultats : notes de version 2.5.0.
+Borne hors ligne : `borne/client` (écrans), `borne/admind` (session exigée, clé refusée en ligne),
+`tests/iso/qemu-hors-ligne-chiffre.sh`.

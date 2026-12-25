@@ -419,13 +419,19 @@ maj_bornes() {
     [ ! -d "$KIT" ] || version="Version de Barbacane apportée par la clé"
     [ -f "$SECRETE" ] || { message "Clé secrète absente" "Il faut la clé secrète pour signer :\n$SECRETE\n\nRecopiez-la ici, ou créez-la avec le menu « Clé de signature »."; return; }
     en_cours && { message "Création en cours" "Attendez la fin de la création de l'ISO."; return; }
-    d --title " Préparer une mise à jour " --separate-output --no-tags --checklist "\nPour des bornes déjà installées. L'Atelier fabrique un fichier signé, à apporter sur une clé USB ou à déposer dans la Console. L'antivirus est à refaire au moins chaque semaine.\n\nQue doit-elle contenir ? Espace ou clic pour cocher." 17 74 4 \
+    d --title " Préparer une mise à jour " --separate-output --no-tags --checklist "\nPour des bornes déjà installées. L'Atelier fabrique un fichier signé, à apporter sur une clé USB ou à déposer dans la Console. L'antivirus est à refaire au moins chaque semaine.\n\nQue doit-elle contenir ? Espace ou clic pour cocher." 19 74 6 \
         antivirus "Antivirus" on barbacane "$version" off \
-        yara "Règles de détection YARA" off images "Images officielles (ISO Windows, Debian)" off || return
+        debian "Mises à jour de Debian (demande l'ISO de la borne)" off \
+        yara "Règles de détection YARA" off images "Images officielles (ISO Windows, Debian)" off \
+        fichiers "Fichiers autorisés, copiés sans analyse" off || return
     choix=" ${R//$'\n'/ } "
     [ -n "${choix// /}" ] || { message "Rien de coché" "Cochez au moins un élément avec la barre d'espace."; return; }
     [[ $choix = *" antivirus "* ]] || options+=(--sans-antivirus)
     [[ $choix != *" barbacane "* ]] || options+=(--version-barbacane)
+    if [[ $choix = *" debian "* ]]; then
+        d --title " Mises à jour de Debian " --inputbox "\nISO qui a installé la borne (rien à ressortir de la borne) :" 10 74 "$ISOS/barbacane-borne-autonome.iso" || return
+        options+=(--debian --iso-borne "$R")
+    fi
     if [[ $choix = *" yara "* ]]; then
         d --title " Règles YARA " --inputbox "\nDossier qui contient les fichiers .yar :" 10 74 "$HOME/yara" || return
         options+=(--yara "$R")
@@ -433,6 +439,10 @@ maj_bornes() {
     if [[ $choix = *" images "* ]]; then
         d --title " Images officielles " --inputbox "\nDossier des ISO téléchargées chez l'éditeur :" 10 74 "$HOME/images-officielles" || return
         options+=(--images "$R")
+    fi
+    if [[ $choix = *" fichiers "* ]]; then
+        d --title " Fichiers autorisés " --inputbox "\nDossier des fichiers que les bornes copieront SANS les analyser, reconnus par leur empreinte exacte.\n\nCette liste remplace la précédente. Un dossier vide retire toutes les autorisations." 14 74 "$HOME/fichiers-autorises" || return
+        options+=(--fichiers "$R")
     fi
     agir maj-borne.preparer "${options[@]}" --simuler || { echec "À corriger"; return; }
     d --title " Signature " --insecure --passwordbox "\nPhrase de passe de votre clé de signature :" 10 74 || return

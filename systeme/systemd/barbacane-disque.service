@@ -1,6 +1,5 @@
 [Unit]
 Description=Barbacane : état du disque chiffré (TPM, clé de secours) pour l'administration
-ConditionPathExists=/etc/barbacane/agent.toml
 After=local-fs.target
 
 [Service]

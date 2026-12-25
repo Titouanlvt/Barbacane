@@ -333,14 +333,14 @@ pub fn controles(s: &Stockage, profil: Profil, f: &Faits, t: u64) -> Result<Vec<
         "Plusieurs moteurs antivirus",
         ["", "ANSSI, sas et stations blanches (FS5)"],
         false,
-        "un seul moteur antivirus, avec des règles YARA : second moteur prévu en 2.12.0",
+        "ClamAV et règles YARA livrés ; deuxième antivirus facultatif sur les bornes (2.12.0), non fourni",
         None,
     );
     l.ajouter(
         "Disque des bornes hors ligne chiffré",
         ["", "ANSSI, sas et stations blanches (FS6)"],
         false,
-        "prévu en 2.12.0 ; bornes connectées et serveur déjà chiffrés",
+        "chiffré depuis la 2.12.0 si le poste a un TPM 2.0 ; à vérifier sur chaque borne, page Disque",
         None,
     );
     if profil == Profil::Standard {

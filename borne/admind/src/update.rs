@@ -3,13 +3,16 @@
 //!
 //! Contenu du paquet :
 //! ```text
-//! manifest.json   {"format":1,"version":N,"date":"…","files":{"chemin":"sha256",…}}
+//! manifest.json   {"format":1 ou 2,"version":N,"date":"…","files":{"chemin":"sha256",…}}
 //! clamav/*.cvd|cld|cud   signatures ClamAV
 //! yara/*.yar|yara        règles YARA
 //! listes/images-officielles.sha256  images officielles (ISO, IMG, WIM) reconnues sans extraction
+//! listes/fichiers-autorises.sha256  fichiers copiés sans analyse, par empreinte exacte
 //! debs/*.deb             paquets Debian (OS, usbsas, Barbacane)
 //! cles/maj.pub           (facultatif) nouvelle clé publique de signature
 //! ```
+//! Format 2 (v2.12.0) : paquets Debian calculés depuis l'ISO, sans connaître la borne ; elle ne met à
+//! jour que ce qu'elle a déjà. Une borne plus ancienne, qui installerait tout, refuse ce format.
 //! Ordre : signature du fichier entier → version strictement supérieure à la
 //! version installée (anti-retour arrière) → extraction → empreintes du
 //! manifeste → application (sauvegarde puis remplacement ; restauration si
@@ -122,7 +125,7 @@ pub fn unpack(pkg: &Path, dst: &Path) -> Result<Manifest> {
         &std::fs::read(dst.join("manifest.json")).context("manifest.json absent")?,
     )
     .context("manifest.json invalide")?;
-    if m.format != 1 {
+    if !(1..=2).contains(&m.format) {
         bail!("format de paquet {} non pris en charge", m.format);
     }
     for (rel, want) in &m.files {
@@ -203,7 +206,10 @@ fn restore_dir(dir: &Path, backup: &Path) -> Result<()> {
 ///   `update-initramfs` déclenché par un paquet y produisait un initramfs SANS pilotes de disque,
 ///   et la borne ne redémarrait plus (lab 18/11) ;
 /// - un script de paquet qui arrête ou redémarre admind ne tue plus apt en pleine installation.
-pub(crate) fn apt_install_argv(debs: &[PathBuf]) -> Vec<String> {
+///
+/// `present_seulement` (format 2) : met à jour les paquets déjà installés et ajoute leurs nouvelles
+/// dépendances, rien d'autre.
+pub(crate) fn apt_install_argv(debs: &[PathBuf], present_seulement: bool) -> Vec<String> {
     let mut argv: Vec<String> = [
         "systemd-run",
         "--wait",
@@ -229,6 +235,9 @@ pub(crate) fn apt_install_argv(debs: &[PathBuf]) -> Vec<String> {
     .iter()
     .map(|s| s.to_string())
     .collect();
+    if present_seulement {
+        argv.extend(["--only-upgrade", "--no-install-recommends"].map(String::from));
+    }
     argv.extend(debs.iter().map(|d| d.display().to_string()));
     argv
 }
@@ -296,10 +305,16 @@ pub fn apply_from(ctx: &Ctx, dir: &Path, attendue: Option<u64>) -> Result<Outcom
             }
             replace_dir(&listes, &c.listes_dir, &backup.join("listes"))?;
             done_listes = true;
-            report += &format!(
-                "- liste d'images officielles : {} image(s)\n",
-                listes.iter().map(|l| compter_lignes(l)).sum::<usize>()
-            );
+            for l in &listes {
+                let n = compter_lignes(l);
+                report += &if est_liste_fichiers(l) {
+                    format!(
+                        "- fichiers autorisés sans analyse : {n} (remplace la liste précédente)\n"
+                    )
+                } else {
+                    format!("- liste d'images officielles : {n} image(s)\n")
+                };
+            }
         }
         if done_clam || done_yara || done_listes {
             ctx.run(&["systemctl", "restart", "barbacane-analyzer"])?;
@@ -323,7 +338,7 @@ pub fn apply_from(ctx: &Ctx, dir: &Path, attendue: Option<u64>) -> Result<Outcom
     }
     let mut reboot = false;
     if !debs.is_empty() {
-        let argv = apt_install_argv(&debs);
+        let argv = apt_install_argv(&debs, m.format == 2);
         let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
         if let Err(e) = ctx.run(&argv) {
             // Même raison que pour apt : hors du confinement d'admind (initramfs).
@@ -343,7 +358,7 @@ pub fn apply_from(ctx: &Ctx, dir: &Path, attendue: Option<u64>) -> Result<Outcom
                  version du paquet non enregistrée : réappliquez un paquet corrigé."
             );
         }
-        report += &format!("- paquets Debian : {} installé(s)\n", debs.len());
+        report += &format!("- paquets Debian : {} fourni(s), appliqué(s)\n", debs.len());
         reboot = true;
     }
     // Rotation de la clé de signature : la nouvelle clé publique arrive signée par l'ancienne.
@@ -369,7 +384,12 @@ pub fn apply_from(ctx: &Ctx, dir: &Path, attendue: Option<u64>) -> Result<Outcom
     })
 }
 
-/// Liste d'images officielles : une ligne « <sha256 hexadécimal> [<taille>] <nom> » par image, rien d'autre.
+fn est_liste_fichiers(p: &Path) -> bool {
+    p.file_name()
+        .is_some_and(|n| n == "fichiers-autorises.sha256")
+}
+
+/// Liste signée (images officielles, fichiers autorisés) : une ligne « <sha256 hexadécimal> [<taille>] <nom> » par image, rien d'autre.
 fn verifier_liste(p: &Path) -> Result<()> {
     let texte = std::fs::read_to_string(p).with_context(|| format!("{}", p.display()))?;
     for (i, l) in texte.lines().enumerate() {
@@ -378,13 +398,21 @@ fn verifier_liste(p: &Path) -> Result<()> {
         }
         let (h, nom) = l.split_once(char::is_whitespace).unwrap_or((l, ""));
         if h.len() != 64 || !h.bytes().all(|b| b.is_ascii_hexdigit()) || nom.trim().is_empty() {
-            bail!("liste d'images officielles, ligne {} invalide", i + 1);
+            bail!(
+                "{}, ligne {} invalide",
+                if est_liste_fichiers(p) {
+                    "liste des fichiers autorisés"
+                } else {
+                    "liste d'images officielles"
+                },
+                i + 1
+            );
         }
     }
     Ok(())
 }
 
-fn compter_lignes(p: &Path) -> usize {
+pub(crate) fn compter_lignes(p: &Path) -> usize {
     std::fs::read_to_string(p)
         .map(|t| {
             t.lines()

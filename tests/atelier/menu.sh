@@ -153,6 +153,17 @@ code 2 executer configuration.verifier --fichier "$W/faux.toml" --json; json '"i
 printf 'format = 1\nresponsable = "Essai"\nprofil = "dr"\nconservation.jours = 200\n[sauvegarde]\nfrequence = "jour"\nheure = "25:00"\ngarder = 999\n[sites.Atelier]\nmode = "x"\n' > "$W/faux.toml"
 code 2 executer iso.creer --type serveur --configuration "$W/faux.toml" --json
 json 'all(m in r["erreur"] for m in ("365 au moins", "frequence", "heure", "garder", "site « Atelier »", "mode"))'
+echo "- commandes : mises à jour Debian d'une borne, depuis son ISO"
+code 2 executer maj-borne.preparer --iso-borne "$iso" --simuler; code 2 executer maj-borne.preparer --debian --iso-borne "$W/absente.iso" --simuler
+code 0 executer maj-borne.preparer --debian --sans-antivirus --simuler
+echo "- commandes : mise à jour des bornes, fichiers autorisés sans analyse"
+mkdir -p "$W/permis/outils" "$W/vide"; echo outil > "$W/permis/outils/mon outil.exe"
+code 2 executer maj-borne.preparer --sans-antivirus --fichiers "$W/absent"
+code 0 executer maj-borne.preparer --sans-antivirus --fichiers "$W/vide" --simuler --json; json '"autoriser 0 fichier(s)" in r["simulation"][1]'
+ENTREE="$W/phrase" code 0 executer maj-borne.preparer --sans-antivirus --fichiers "$W/permis" --json
+tar --zstd -xOf "$(ls "$W"/maison2/iso-barbacane/mises-a-jour/*.bcu)" --wildcards '*fichiers-autorises.sha256' \
+    | grep -qx "$(echo outil | sha256sum | cut -c1-64)  outils/mon outil.exe"
+rm -rf "$W/maison2/iso-barbacane/mises-a-jour"
 echo "- commandes : mise à jour du serveur, avec sa propre clé"
 code 3 executer maj-serveur.preparer
 echo "PHRASE-SERVEUR-1" > "$W/phrase2"; ENTREE="$W/phrase2" code 0 executer cle.creer --pour serveur

@@ -49,6 +49,10 @@ pub struct State {
     pub entries: Vec<Entry>,
     pub antivirus: Antivirus,
     pub yara: bool,
+    /// Deuxième antivirus : (nom, version)
+    pub second: Option<(String, String)>,
+    /// Fichiers vus par le deuxième antivirus / total, pendant son passage
+    pub second_avance: Option<(usize, usize)>,
     pub started: jiff::ZonedDateTime,
     pub finished: Option<jiff::ZonedDateTime>,
 }
@@ -80,6 +84,8 @@ impl Job {
                 entries: Vec::new(),
                 antivirus: Antivirus::default(),
                 yara: false,
+                second: None,
+                second_avance: None,
                 started: jiff::ZonedDateTime::now(),
                 finished: None,
             }),

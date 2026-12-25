@@ -5,8 +5,8 @@
 # Contenu possible :
 #   - signatures ClamAV (téléchargées avec freshclam, ou dossier fourni) ;
 #   - règles YARA (dépôts git / URL listés dans un fichier, ou dossier fourni) ;
-#   - paquets Debian : mises à jour des paquets installés sur la borne, calculées
-#     à partir de l'état exporté par la borne (dpkg-status, menu « Exporter ») ;
+#   - paquets Debian : mises à jour de tout ce que contient l'ISO de la borne (--iso-borne), sans
+#     rien ressortir de la borne ; elle n'installe que ce qu'elle a déjà, et ses dépendances ;
 #   - paquets supplémentaires (.deb usbsas / Barbacane construits) ;
 #   - nouvelle clé publique de signature (rotation).
 #
@@ -20,7 +20,12 @@
 #     --images-officielles FICHIER  liste « sha256 taille nom » (ou sortie de sha256sum) d'images officielles (ISO Windows,
 #                              Debian…) que la borne reconnaît sans les ouvrir ; calculer chaque
 #                              empreinte sur l'image téléchargée chez l'éditeur (sha256sum)
-#     --etat-borne FICHIER     dpkg-status exporté par la borne : inclut les mises à jour Debian
+#     --fichiers-autorises FICHIER  liste « sha256  nom » (sortie de sha256sum) de fichiers que la borne copie
+#                              SANS les analyser ; remplace la liste précédente, un fichier vide la retire
+#     --iso-borne FICHIER      ISO qui a installé la borne : inclut les mises à jour Debian (cumulées
+#                              depuis cette ISO ; borne en 2.12.0 ou plus)
+#     --etat-borne FICHIER     ancienne méthode, borne d'avant la 2.12.0 : dpkg-status exporté par la
+#                              borne. À éviter : une clé sortie de la borne va sur un poste connecté
 #     --debs DOSSIER           paquets .deb supplémentaires (usbsas, Barbacane)
 #     --nouvelle-cle FICHIER   clé publique minisign remplaçant l'actuelle après application
 #
@@ -30,7 +35,7 @@ set -euo pipefail
 die() { echo "ERREUR : $*" >&2; exit 1; }
 etape() { echo; echo "== $*"; }
 
-CLE='' SORTIE='' VERSION='' CLAMAV='' SANS_CLAMAV=0 YARA_SRC='' YARA_DIR='' ETAT='' DEBS='' NOUVELLE_CLE='' IMAGES=''
+CLE='' SORTIE='' VERSION='' CLAMAV='' SANS_CLAMAV=0 YARA_SRC='' YARA_DIR='' ETAT='' ISO_BORNE='' FORMAT=1 DEBS='' NOUVELLE_CLE='' IMAGES='' AUTORISES=''
 while [ $# -gt 0 ]; do
     case "$1" in
         --cle) CLE="$2"; shift 2 ;;
@@ -41,10 +46,12 @@ while [ $# -gt 0 ]; do
         --yara-sources) YARA_SRC="$2"; shift 2 ;;
         --yara) YARA_DIR="$2"; shift 2 ;;
         --images-officielles) IMAGES="$2"; shift 2 ;;
+        --fichiers-autorises) AUTORISES="$2"; shift 2 ;;
+        --iso-borne) ISO_BORNE="$2"; FORMAT=2; shift 2 ;;
         --etat-borne) ETAT="$2"; shift 2 ;;
         --debs) DEBS="$2"; shift 2 ;;
         --nouvelle-cle) NOUVELLE_CLE="$2"; shift 2 ;;
-        -h|--help) sed -n '2,27p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
         *) die "option inconnue : $1 (voir --help)" ;;
     esac
 done
@@ -53,6 +60,8 @@ done
 VERSION="${VERSION:-$(date -u +%Y%m%d%H%M)}"
 [[ "$VERSION" =~ ^[0-9]+$ ]] || die "--version doit être un entier"
 for outil in minisign tar zstd sha256sum; do command -v "$outil" >/dev/null || die "outil manquant : $outil"; done
+
+[ -z "$ETAT" ] || [ -z "$ISO_BORNE" ] || die "--etat-borne ou --iso-borne, pas les deux"
 
 TRAVAIL="$(mktemp -d)"
 trap 'rm -rf "$TRAVAIL"' EXIT
@@ -134,6 +143,20 @@ if [ -n "$IMAGES" ]; then
     echo "$(wc -l < "$P/listes/images-officielles.sha256") image(s) officielle(s)"
 fi
 
+if [ -n "$AUTORISES" ]; then
+    etape "Fichiers autorisés sans analyse"
+    [ -f "$AUTORISES" ] || die "--fichiers-autorises : fichier introuvable"
+    mkdir -p "$P/listes"
+    L="$P/listes/fichiers-autorises.sha256"
+    echo "# Fichiers copiés sans analyse, reconnus par leur empreinte exacte" > "$L"
+    while read -r h nom || [ -n "$h" ]; do
+        [[ "$h" = '' || "$h" = '#'* ]] && continue
+        [[ "$h" =~ ^[0-9a-fA-F]{64}$ ]] && [ -n "$nom" ] || die "ligne invalide : $h $nom (attendu : sha256  nom)"
+        echo "$h  $nom" >> "$L"
+    done < "$AUTORISES"
+    echo "$(($(wc -l < "$L") - 1)) fichier(s) autorisé(s) ; cette liste remplace la précédente"
+fi
+
 if [ -n "$ETAT" ]; then
     etape "Paquets Debian (mises à jour de la borne)"
     [ -f "$ETAT" ] || die "--etat-borne : fichier introuvable"
@@ -145,6 +168,73 @@ if [ -n "$ETAT" ]; then
     if [ -s "$TRAVAIL/uris" ]; then
         "${APT[@]}" -qq -y --download-only dist-upgrade || die "téléchargement des paquets échoué"
         cp "$TRAVAIL"/apt/*.deb "$P/debs/"
+    fi
+    echo "$(find "$P/debs" -name '*.deb' | wc -l) paquet(s) Debian"
+fi
+
+if [ -n "$ISO_BORNE" ]; then
+    etape "Paquets Debian (mises à jour depuis l'ISO de la borne)"
+    [ -f "$ISO_BORNE" ] || die "--iso-borne : fichier introuvable"
+    for outil in xorriso apt-get apt-cache; do command -v "$outil" >/dev/null || die "outil manquant : $outil"; done
+    # Des paquets d'une autre distribution casseraient la borne.
+    grep -q '^VERSION_CODENAME=trixie$' /etc/os-release || die "--iso-borne : à lancer sur Debian 13 (trixie), comme la borne"
+    if [ "$(id -u)" = 0 ]; then apt-get update -qq || die "liste des paquets Debian non actualisée"; fi
+    xorriso -report_about SORRY -indev "$ISO_BORNE" -find / -type f -name '*.deb' 2>/dev/null \
+        | sed "s|^'||; s|'\$||" > "$TRAVAIL/iso" || die "ISO illisible : $ISO_BORNE"
+    grep -q '^/barbacane/debs/barbacane_' "$TRAVAIL/iso" || die "$ISO_BORNE n'est pas une ISO de borne Barbacane"
+    apt-cache dumpavail > "$TRAVAIL/disponibles" || die "liste des paquets Debian illisible"
+    python3 -I - "$TRAVAIL/iso" "$TRAVAIL/disponibles" "$DEBS" > "$TRAVAIL/choix" <<'PY' || die "calcul des mises à jour échoué"
+import glob, os, re, subprocess, sys
+from urllib.parse import unquote
+# Paquets de l'ISO : nom -> version la plus récente présente (sans époque, absente des noms de fichiers).
+def sans_epoque(v): return v.split(":", 1)[-1]
+def plus_recent(a, b): return subprocess.run(["dpkg", "--compare-versions", a, "gt", b]).returncode == 0
+iso = {}
+for l in open(sys.argv[1]):
+    m = re.fullmatch(r"([a-z0-9.+-]+)_([^_]+)_(amd64|all)\.deb", unquote(os.path.basename(l.strip())))
+    if m and not m[1].startswith(("barbacane", "usbsas")):
+        v = sans_epoque(m[2])
+        if m[1] not in iso or plus_recent(v, iso[m[1]]):
+            iso[m[1]] = v
+# Paquets disponibles : version, dépendances, noms virtuels fournis.
+dispo, fournis = {}, {}
+for bloc in open(sys.argv[2], errors="replace").read().split("\n\n"):
+    c = dict(re.findall(r"^(Package|Version|Architecture|Depends|Pre-Depends|Provides): (.*)$", bloc, re.M))
+    if c.get("Architecture") in ("amd64", "all"):
+        dispo[c["Package"]] = c
+        for p in re.findall(r"(?:^|, *)([a-z0-9.+-]+)", c.get("Provides", "")):
+            fournis.setdefault(p, []).append(c["Package"])
+nouveaux = {n for n, v in iso.items() if n in dispo and plus_recent(sans_epoque(dispo[n]["Version"]), v)}
+presents = set(iso)
+dependances = lambda c: [c[k] for k in ("Pre-Depends", "Depends") if k in c]
+a_voir = [(n, dependances(dispo[n])) for n in sorted(nouveaux)]
+for d in glob.glob(sys.argv[3] + "/*.deb") if sys.argv[3] else []:  # nouvelle version de Barbacane
+    champ = lambda k: subprocess.run(["dpkg-deb", "-f", d, k], check=True, capture_output=True, text=True).stdout.strip()
+    presents.add(champ("Package"))
+    a_voir.append((champ("Package"), [champ("Pre-Depends"), champ("Depends")]))
+present = lambda n: n in presents or any(p in presents for p in fournis.get(n, []))
+while a_voir:  # nouvelles dépendances (un nouveau noyau, par exemple)
+    nom, champs = a_voir.pop()
+    for groupe in filter(None, re.split(r", *", ", ".join(champs))):
+        noms = [re.match(r"[a-z0-9.+-]+", x.strip())[0] for x in groupe.split("|")]
+        if any(present(n) for n in noms):
+            continue
+        n = next((x for x in (n if n in dispo else next(iter(fournis.get(n, [])), None) for n in noms) if x), None)
+        if n is None:
+            sys.exit(f"dépendance introuvable : {groupe} (demandée par {nom})")
+        presents.add(n); nouveaux.add(n); a_voir.append((n, dependances(dispo[n])))
+absents = sorted(n for n in iso if n not in dispo)
+if absents:
+    print(f"ATTENTION : {len(absents)} paquet(s) de l'ISO absents des sources de ce poste (contrib, non-free, "
+          f"non-free-firmware activés ?) : {' '.join(absents[:20])}", file=sys.stderr)
+for n in sorted(nouveaux):
+    print(f"{n}={dispo[n]['Version']}")
+PY
+    mkdir -p "$P/debs"
+    if [ -s "$TRAVAIL/choix" ]; then
+        mapfile -t CHOIX < "$TRAVAIL/choix"
+        (cd "$P/debs" && apt-get -qq -o APT::Sandbox::User=root download "${CHOIX[@]}") || die "téléchargement des paquets échoué"
+        [ "$(find "$P/debs" -name '*.deb' | wc -l)" = "${#CHOIX[@]}" ] || die "téléchargement des paquets incomplet"
     fi
     echo "$(find "$P/debs" -name '*.deb' | wc -l) paquet(s) Debian"
 fi
@@ -171,10 +261,10 @@ etape "Manifeste"
     done
 ) > "$TRAVAIL/empreintes"
 [ -s "$TRAVAIL/empreintes" ] || die "paquet vide : rien à mettre à jour"
-python3 -I - "$TRAVAIL/empreintes" "$VERSION" > "$P/manifest.json" <<'PY'
+python3 -I - "$TRAVAIL/empreintes" "$VERSION" "$FORMAT" > "$P/manifest.json" <<'PY'
 import json, sys, datetime
 files = dict(l.rstrip("\n").split("\t") for l in open(sys.argv[1]))
-print(json.dumps({"format": 1, "version": int(sys.argv[2]),
+print(json.dumps({"format": int(sys.argv[3]), "version": int(sys.argv[2]),
                   "date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
                   "files": files}, indent=1))
 PY

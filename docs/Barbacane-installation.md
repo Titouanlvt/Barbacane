@@ -16,7 +16,7 @@ archives) puis :
 - **copie** les seuls fichiers sains vers une clé de sortie ;
 - ou **blanchit** le support : effacement complet, puis réécriture des seuls fichiers sains.
 
-Aucune connaissance du projet n'est nécessaire. Ce manuel correspond à **Barbacane v2.11.0**.
+Aucune connaissance du projet n'est nécessaire. Ce manuel correspond à **Barbacane v2.12.0**.
 
 ## Les noms utilisés
 
@@ -100,8 +100,11 @@ Avant l'installation :
 
 1. Mode de démarrage **UEFI**.
 2. Autoriser le démarrage sur USB (le temps de l'installation seulement).
-3. Désactiver Secure Boot seulement si le poste refuse de démarrer sur la clé (**Borne
-   connectée, v2.5.0 : Secure Boot activé et TPM 2.0 activé, obligatoires**, §12.1).
+3. **Activer le TPM 2.0** (« Security Chip », « PTT », « fTPM ») si le poste en a un : le disque de la borne sera
+   chiffré tout seul. Sans TPM 2.0, l'installation se fait quand même, disque en clair (§8, « Disque de la borne »).
+4. Laisser Secure Boot activé ; ne le désactiver que si le poste refuse de démarrer sur la clé. **Le régler avant
+   l'installation** : le changer ensuite fait demander la clé de secours du disque.
+   (**Borne connectée : Secure Boot et TPM 2.0 activés, obligatoires**, §12.1.)
 
 Après l'installation (§5) :
 
@@ -289,6 +292,8 @@ Règles à connaître :
 ![Écran d'accueil](captures/borne/jour/01-accueil.png)
 
 5. Appliquer les réglages BIOS « après l'installation » (§2).
+6. Après le choix du PIN (§5), créer la **clé de secours du disque** si le menu d'administration le demande
+   (§8, « Disque de la borne »).
 
 # 5. Premier démarrage et PIN
 
@@ -472,8 +477,12 @@ borne/update/barbacane-update-prepare --cle ~/cles-barbacane/barbacane-maj.key -
 Copier `barbacane-maj-<version>.bcu` et `.bcu.minisig` à la racine d'une clé USB. Sur la borne :
 Administration → **Mettre à jour** → brancher la clé sur le port ENTRÉE → **Lire et appliquer**.
 
+Pour ajouter les mises à jour de Debian, cochez « Mises à jour de Debian » dans le menu, ou ajoutez
+`--iso-borne` suivi de l'ISO qui a installé la borne (v2.12.0). Rien ne ressort de la borne : gardez
+cette ISO. Une borne plus ancienne doit d'abord recevoir la 2.12.0.
+
 Quand le paquet contient des paquets Debian (nouvelle version de Barbacane, `--debs` ou
-`--etat-borne`), le rapport se termine par **« Redémarrage nécessaire »** : revenir au menu,
+`--iso-borne`), le rapport se termine par **« Redémarrage nécessaire »** : revenir au menu,
 **Redémarrer**, **Confirmer**. La borne redémarre sur la nouvelle version (vérifié le 18/11/2026,
 `preuves/2026-11-18-maj-paquets/`).
 
@@ -521,6 +530,29 @@ Sur la borne (v2.1.0), pour un fichier à la racine de la clé dont la taille fi
 La liste n'entre sur la borne que dans un paquet **signé** (preuves : `preuves/liste-blanche/`,
 `preuves/2026-11-22-v2.1.0/`).
 
+### Fichiers autorisés sans analyse (2.12.0)
+
+Un outil interne pris à tort pour une menace, ou un gros fichier sûr copié chaque semaine, peut être autorisé : la borne le
+reconnaît à son **empreinte SHA-256 exacte** et le copie sans l'analyser. Un seul octet changé, et il est analysé comme les
+autres. Le rapport remis avec la clé signale chaque fichier copié ainsi.
+
+Rassembler ces fichiers dans un dossier, puis, au menu **Mettre à jour**, cocher « Fichiers autorisés ». Sans le menu :
+
+```sh
+barbacane executer maj-borne.preparer --fichiers ~/fichiers-autorises
+```
+
+La liste remplace la précédente : un fichier retiré du dossier redevient analysé, un dossier vide retire toutes les
+autorisations. Elle n'entre sur la borne que dans un paquet **signé** ; Administration, « État de la borne », en donne le nombre.
+N'autoriser que des fichiers obtenus à la source : aucun antivirus de la borne ne les lira.
+
+### Deuxième antivirus (2.12.0, facultatif)
+
+**ClamAV et les règles YARA sont les seuls moteurs fournis**, et ils suffisent au fonctionnement de la borne. Un organisme qui
+possède déjà un autre antivirus peut le raccorder : il relit tout ce que ClamAV
+et YARA ont jugé sain, contenu des archives compris. S'il ne répond plus, si sa licence expire ou s'il ne reconnaît pas le fichier
+d'essai présenté avant chaque transfert, rien n'est copié. Mise en place : `suite/moteurs-et-liste-blanche.md`.
+
 ### Grandes images ISO non déclarées : analyse complète
 
 Une image disque (ISO, IMG, WIM…) qui n'est pas dans la liste est ouverte et **tout son contenu
@@ -555,11 +587,48 @@ impose de réinstaller les bornes avec une ISO contenant la nouvelle clé publiq
 
 ## Exporter les journaux et rapports
 
-Administration → **Exporter les journaux** → brancher une clé sur le port SORTIE (elle est
-effacée) → **Exporter**. La clé reçoit les journaux de la borne, les rapports et l'état des
-paquets (`dpkg-status`), utile pour préparer une mise à jour Debian.
+Administration → **Journaux** → brancher une clé sur le port SORTIE (elle est effacée) →
+**Exporter le nouveau**. La clé reçoit tout ce qui n'a pas encore été exporté : journal, rapports,
+état de la borne et comparaison avec les textes. **Tout exporter** reprend l'ensemble.
+
+Le même écran règle la durée de conservation : 1, 3 ou 5 ans. La borne ne supprime rien d'ancien
+avant de l'avoir exporté. Si l'accueil affiche « Journaux à exporter », faites un export sans attendre.
+Ne branchez pas cette clé sur un poste relié à Internet.
+
+## Date, heure et profil de sécurité (borne autonome)
+
+- Administration → **Date et heure** : l'ancienne et la nouvelle heure sont inscrites au journal.
+- Administration → **Profil de sécurité** : aligne les réglages sur un niveau et montre ce qui reste à
+  faire. Un profil ne vaut ni agrément ni homologation ([détail](suite/profils-borne.md)).
 
 ![Export terminé](captures/borne/manuel/export-termine.png)
+
+## Disque de la borne (2.12.0)
+
+*Borne autonome. Pour une Borne connectée, voir §12.7.*
+
+**Administration → Disque** indique l'état du disque :
+
+- **Chiffré, déverrouillé par le TPM** : le disque s'ouvre seul au démarrage de ce poste. Retiré de la borne, il est
+  illisible sans la clé de secours ;
+- **NON chiffré** : le poste n'avait pas de TPM 2.0 actif, ne démarrait pas en UEFI, ou la borne a été installée avant
+  la 2.12.0. Pour chiffrer : activer le TPM 2.0 dans le BIOS, exporter les journaux, réinstaller (§4).
+
+**Juste après l'installation** : **Créer la clé de secours**, la recopier sur papier, la relire, puis
+**La clé est notée**. Elle n'est affichée **qu'une fois**. La ranger au coffre, hors de la borne, protégée
+comme les données de la borne. En cas de doute sur la copie, en créer une autre : la précédente est effacée.
+
+**La borne demande la « clé de secours du disque » au démarrage** (carte mère remplacée, TPM effacé, Secure Boot modifié) :
+
+1. brancher un clavier **USB** et taper les 8 groupes de lettres de la clé, avec ou sans tirets, en minuscules ou en majuscules,
+   puis Entrée. AZERTY et QWERTY conviennent : les lettres de la clé y sont aux mêmes places. En cas d'erreur, la borne
+   le dit et redemande la clé, autant de fois que nécessaire ;
+   la clé acceptée, la borne démarre, puis débrancher le clavier : elle n'en accepte aucun une fois démarrée ;
+2. **Administration → Disque → Sceller au TPM**, saisir la même clé : les démarrages suivants se font sans saisie.
+
+Sans TPM **ni** clé de secours, le disque est perdu avec ses journaux et rapports : **exportez-les régulièrement**, et
+avant toute réparation. Ce chiffrement est une protection supplémentaire en cas de vol ou de réparation ; il n'est pas
+agréé pour protéger une information classifiée, et ne permet ni de réutiliser ailleurs ni de déclasser le disque.
 
 # 9. Dépannage
 
@@ -1363,7 +1432,7 @@ est révoqué perd son PIN sur les bornes au battement suivant ; un administrate
 ## 12.7 Clé de secours du disque (v2.5.0)
 
 Le TPM n'ouvre plus le disque quand la carte mère ou le TPM est remplacé, le TPM effacé, ou
-Secure Boot modifié. La borne affiche alors au démarrage **« Please enter recovery key »**.
+Secure Boot modifié. La borne affiche alors au démarrage **« clé de secours du disque »** (avant la 2.12.0 : « Please enter recovery key »).
 
 1. **Console**, page **Disques des bornes** (administrateurs) : chaque borne y figure avec l'état
    de son disque (« Chiffré », « NON chiffré » : borne installée avant la 2.5.0, à réinstaller,
@@ -1374,7 +1443,10 @@ Secure Boot modifié. La borne affiche alors au démarrage **« Please enter rec
 2. **Demander la clé de secours** de la borne. Un **second administrateur** (autre compte) ouvre
    la même page et **Valide** dans l'heure : vous seul (le demandeur) pouvez alors **Télécharger
    la clé de secours**, **une fois**, dans l'heure. Tout est inscrit au journal d'audit.
-3. Brancher un clavier sur la borne et saisir la clé (8 groupes de 8 lettres). La borne démarre.
+3. Brancher sur la borne un clavier **USB** et taper les 8 groupes de lettres de la clé, avec ou sans tirets, en minuscules ou en majuscules,
+   puis Entrée. AZERTY et QWERTY conviennent : les lettres de la clé y sont aux mêmes places. En cas d'erreur, la borne
+   le dit et redemande la clé, autant de fois que nécessaire.
+   La clé acceptée, la borne démarre.
 4. Sur la borne : Administration (PIN) → **Serveur** → « Disque : démarré par la clé de secours »
    → **Sceller au TPM** → saisir la même clé → **Sceller**. Le disque s'ouvre de nouveau par le
    TPM ; une **nouvelle** clé de secours est créée et déposée au serveur, l'ancienne ne sert plus.
@@ -1472,14 +1544,13 @@ refuse tout certificat de la PKI de TEST.
   `systemd-pcrlock`), GNSS/radio.
 - **Audit et mises à jour** : export automatique des empreintes, `chattr +a`,
   clé distincte pour le `.bcu` serveur, plancher étendu, diffusion par lot avec double validation.
-- **Conformité** : second antivirus, liste blanche et disque chiffré des bornes hors ligne (2.12.0).
 - **Console** : pare-feu d'administration, facteur matériel des
   administrateurs, comparaison aux exports d'audit, lecture de la fin
   du journal.
 - **Utilisateurs et clés USB** : rattachement aux rapports, synchronisation périodique de
   l'annuaire, mode par borne, rôles de site ; LDAPS sur un vrai annuaire.
 - **Borne connectée** : clé de la borne dans le TPM, session jointe aux rapports, captures des
-  nouveaux écrans ; chiffrement du disque des bornes hors ligne (à décider).
+  nouveaux écrans.
 - **Rapports de passage** : rapport d'analyse en échec, signature par la borne, analyse réelle de
   bout en bout.
 - **Quarantaine** : chiffrement sur la borne pour une clé d'analyste hors

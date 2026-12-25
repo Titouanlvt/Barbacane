@@ -15,6 +15,8 @@ fn ctx(dir: &Path) -> Ctx {
         yara_dir: dir.join("yara"),
         listes_dir: dir.join("listes"),
         update_pubkey: dir.join("maj.pub"),
+        journal_dir: dir.join("journal"),
+        journald_conf: dir.join("journald.conf"),
         dry_run: true,
         // Absente : borne hors ligne (profil v1), sauf dans les tests « serveur ».
         agent_config: dir.join("agent.toml"),
@@ -203,6 +205,283 @@ fn export() {
     );
 }
 
+/// Export suivi : le suivant n'emporte que le nouveau ; rien n'est supprimé sans export confirmé.
+#[test]
+fn exports_suivis_et_purge() {
+    let t = tempfile::tempdir().unwrap();
+    let c = ctx(t.path());
+    let tok = login(&c);
+    let op = |op: &str| req(&c, json!({"op": op, "token": tok}));
+    let exportes = || -> Vec<String> {
+        let d = std::fs::read_dir(&c.conf.export_dir)
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        let mut v: Vec<String> = std::fs::read_dir(d.join("rapports"))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        v.sort();
+        v
+    };
+    let r = |n: &str| c.conf.reports_dir.join(n);
+    let vieillir = |n: &str, jours: u64| {
+        std::fs::File::options()
+            .write(true)
+            .open(r(n))
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() - Duration::from_secs(jours * 86400))
+            .unwrap()
+    };
+    for n in ["ancien.json", "recent.json"] {
+        std::fs::write(r(n), "{}").unwrap();
+    }
+    vieillir("ancien.json", 400);
+    // Lien posé dans le dossier de l'analyseur : jamais suivi ni exporté.
+    std::os::unix::fs::symlink(c.path("pin"), r("lien.json")).unwrap();
+    assert!(op("confirmer_export").is_err(), "aucun export préparé");
+
+    op("prepare_export").unwrap();
+    assert_eq!(exportes(), ["ancien.json", "recent.json"]);
+    // Clé débranchée : export non confirmé, tout repart au suivant, rien n'est supprimé.
+    op("prepare_export").unwrap();
+    assert_eq!(exportes().len(), 2);
+    assert!(r("ancien.json").exists());
+    op("confirmer_export").unwrap();
+    assert!(!r("ancien.json").exists(), "plus d'un an et exporté");
+    assert!(r("recent.json").exists());
+    assert_eq!(std::fs::read_dir(&c.conf.export_dir).unwrap().count(), 0);
+
+    // Un rapport complété depuis repart ; un vieux rapport jamais exporté reste.
+    op("prepare_export").unwrap();
+    assert!(exportes().is_empty());
+    std::fs::write(r("jamais.json"), "{}").unwrap();
+    op("confirmer_export").unwrap();
+    vieillir("jamais.json", 800);
+    vieillir("recent.json", 1);
+    let j = req(&c, json!({"op": "status"})).unwrap()["journaux"].clone();
+    assert_eq!(j["rapports_a_exporter"], 2);
+    assert!(j["dernier_export"].is_i64());
+    assert!(r("jamais.json").exists());
+    op("prepare_export").unwrap();
+    assert_eq!(exportes(), ["jamais.json", "recent.json"]);
+    op("confirmer_export").unwrap();
+    req(
+        &c,
+        json!({"op": "prepare_export", "complet": true, "token": tok}),
+    )
+    .unwrap();
+    assert_eq!(exportes(), ["recent.json"], "export complet");
+}
+
+#[test]
+fn conservation_et_profils() {
+    let t = tempfile::tempdir().unwrap();
+    let c = ctx(t.path());
+    let tok = login(&c);
+    let duree = |n: u64| {
+        req(
+            &c,
+            json!({"op": "set_conservation", "annees": n, "token": tok}),
+        )
+    };
+    let profil = |p: &str| req(&c, json!({"op": "set_profil", "profil": p, "token": tok}));
+    let etat = || req(&c, json!({"op": "status"})).unwrap();
+    let constat = |titre: &str| {
+        etat()["profil"]["points"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["titre"] == titre)
+            .unwrap_or_else(|| panic!("{titre}"))["constat"]
+            .clone()
+    };
+    assert!(req(&c, json!({"op": "set_conservation", "annees": 3})).is_err());
+    assert!(duree(2).is_err());
+    assert!(profil("secret").is_err());
+    duree(3).unwrap();
+    let conf = std::fs::read_to_string(&c.conf.journald_conf).unwrap();
+    assert!(conf.contains("SystemMaxUse=3G") && conf.contains("MaxRetentionSec=0"));
+
+    // Sans clé enrôlée, le mode n'est pas activé (la borne n'écrirait plus rien) : écart affiché.
+    let m = profil("igi1300").unwrap()["message"].to_string();
+    assert!(m.contains("enrôler"), "{m}");
+    assert_eq!(etat()["journaux"]["annees"], 5);
+    assert_eq!(constat("Clés de sortie enrôlées seulement"), "ecart");
+    assert_eq!(constat("Compte administrateur individuel"), "logiciel");
+    assert_eq!(constat("Analyse de risques et homologation"), "organisme");
+    assert!(duree(3).is_err(), "le profil fixe 5 ans au moins");
+    assert_eq!(etat()["antivirus_neuf"], true);
+    assert_eq!(
+        constat("Antivirus remis à neuf entre deux passages"),
+        "respecte"
+    );
+    let neuf = |b: bool| {
+        req(
+            &c,
+            json!({"op": "set_antivirus_neuf", "enabled": b, "token": tok}),
+        )
+    };
+    assert!(neuf(false).is_err(), "le profil l'impose");
+    req(&c, json!({"op": "enroll_add", "token": tok, "vendorid": 1, "productid": 2, "serial": "S", "description": "d"})).unwrap();
+    assert_eq!(constat("Clés de sortie enrôlées seulement"), "respecte");
+    assert!(
+        req(
+            &c,
+            json!({"op": "set_enrolled_mode", "enabled": false, "token": tok})
+        )
+        .is_err(),
+        "le profil l'impose"
+    );
+    // Revenir en arrière ne raccourcit rien et ne désactive rien.
+    profil("dr").unwrap();
+    assert_eq!(etat()["journaux"]["annees"], 5);
+    assert_eq!(etat()["enrolled_mode"], true);
+    duree(1).unwrap();
+    neuf(false).unwrap();
+
+    profil("igi1300").unwrap();
+    req(&c, json!({"op": "prepare_export", "token": tok})).unwrap();
+    let d = std::fs::read_dir(&c.conf.export_dir)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let md = std::fs::read_to_string(d.join("comparaison.md")).unwrap();
+    assert!(md.contains(profil::AVERTISSEMENT) && md.contains("§6.8.2"));
+    assert!(!md.to_lowercase().contains("| conforme"));
+}
+
+#[test]
+fn heure_reglee_et_tracee() {
+    let t = tempfile::tempdir().unwrap();
+    let c = ctx(t.path());
+    let tok = login(&c);
+    let regler = |h: &str| req(&c, json!({"op": "regler_heure", "heure": h, "token": tok}));
+    assert!(
+        req(
+            &c,
+            json!({"op": "regler_heure", "heure": "2027-01-02T03:04"})
+        )
+        .is_err()
+    );
+    for h in [
+        "",
+        "2027-02-30T10:00",
+        "2027-01-02T25:00",
+        "1999-01-01T00:00",
+    ] {
+        assert!(regler(h).is_err(), "{h}");
+    }
+    std::fs::write(
+        c.path("exports.json"),
+        r#"{"curseur":"s=1","date":5,"rapports":{}}"#,
+    )
+    .unwrap();
+    regler("2027-01-02T03:04").unwrap();
+    let r = req(&c, json!({"op": "status"})).unwrap()["heure"]["dernier_reglage"].clone();
+    assert!(
+        r["nouvelle"]
+            .as_str()
+            .unwrap()
+            .starts_with("02/01/2027 03:04")
+    );
+    assert!(r["ecart_secondes"].is_i64() && !r["ancienne"].as_str().unwrap().is_empty());
+    // Le prochain export reprend tout le journal.
+    let e: Value = c.read_json("exports.json");
+    assert!(e["curseur"].is_null() && e["date"] == 5);
+}
+
+#[test]
+fn trace_des_cles_dans_le_rapport() {
+    let t = tempfile::tempdir().unwrap();
+    let mut c = ctx(t.path());
+    // Comme sous systemd, où StateDirectory fait de l'état d'admind un montage à part : aucun
+    // renommage possible de l'état vers les rapports.
+    let autre = tempfile::tempdir_in("/dev/shm").unwrap();
+    c.conf.reports_dir = autre.path().into();
+    let ailleurs = std::fs::rename(c.path("pin.absent"), autre.path().join("x"));
+    assert_eq!(ailleurs.unwrap_err().raw_os_error(), Some(libc::EXDEV));
+    let id = "0123abcd-0123-4123-8123-0123456789ab";
+    let nom = format!("20261224-233000-{id}.json");
+    let p = c.conf.reports_dir.join(&nom);
+    let analyse =
+        json!({"id": id, "files": [{"path": "é.txt", "sha256": "00"}], "summary": {"files": 1}});
+    std::fs::write(&p, analyse.to_string()).unwrap();
+    let cle = |s: &str| json!({"fabricant": "F\nfaux", "modele": "M", "serie": s, "vendorid": 0x1234, "productid": 5});
+    req(&c, json!({"op": "trace_debut", "id": id, "operation": "analyse", "source": cle("SRC"), "reussite": true, "duree": 90})).unwrap();
+    let r = req(
+        &c,
+        json!({"op": "trace_debut", "id": id, "operation": "copie", "source": cle("SRC"),
+        "destination": cle("DST"), "detail": "exFAT"}),
+    )
+    .unwrap();
+    let lire = || -> Value { serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap() };
+    let date = |k: &str| -> jiff::ZonedDateTime {
+        lire()["operations"][0][k]
+            .as_str()
+            .unwrap()
+            .parse()
+            .unwrap()
+    };
+    let duree = date("fin").timestamp().as_second() - date("debut").timestamp().as_second();
+    assert!((90..=91).contains(&duree), "durée de l'analyse : {duree} s");
+    assert_eq!(lire()["operations"][1]["resultat"], "en cours");
+    let fin = json!({"op": "trace_fin", "rapport": r["rapport"], "numero": r["numero"], "reussite": false, "erreur": "clé retirée"});
+    req(&c, fin.clone()).unwrap();
+    assert!(req(&c, fin).is_err(), "déjà terminée");
+    let v = lire();
+    assert_eq!(v["files"], analyse["files"], "contenu du rapport gardé");
+    let o = &v["operations"][1];
+    assert_eq!(
+        (&o["source"]["serie"], &o["destination"]["serie"]),
+        (&json!("SRC"), &json!("DST"))
+    );
+    assert_eq!(
+        (&o["resultat"], &o["erreur"]),
+        (&json!("échec"), &json!("clé retirée"))
+    );
+    assert!(!o["source"]["fabricant"].as_str().unwrap().contains('\n'));
+
+    // Image officielle : aucun rapport d'analyse, un rapport réduit est créé.
+    let r = req(&c, json!({"op": "trace_debut", "id": "", "operation": "image officielle", "source": cle("S2")})).unwrap();
+    assert!(
+        c.conf
+            .reports_dir
+            .join(r["rapport"].as_str().unwrap())
+            .is_file()
+    );
+    // Coupure pendant l'écriture : le reste n'est pas exporté, puis disparaît au démarrage.
+    let reste = c.conf.reports_dir.join(".rapport-abc");
+    std::fs::write(&reste, "{").unwrap();
+    assert_eq!(c.etat_journaux()["rapports_a_exporter"], 2);
+    c.nettoyer_temporaires();
+    assert!(!reste.exists() && p.is_file());
+    // Refus : opération inconnue, chemin, lien posé à la place du rapport.
+    assert!(req(&c, json!({"op": "trace_debut", "id": id, "operation": "x"})).is_err());
+    assert!(
+        req(
+            &c,
+            json!({"op": "trace_fin", "rapport": "../pin", "numero": 0, "reussite": true})
+        )
+        .is_err()
+    );
+    std::fs::remove_file(&p).unwrap();
+    std::os::unix::fs::symlink(c.path("cible"), &p).unwrap();
+    std::fs::write(c.path("cible"), "{}").unwrap();
+    assert!(
+        req(
+            &c,
+            json!({"op": "trace_debut", "id": id, "operation": "copie"})
+        )
+        .is_err()
+    );
+    assert_eq!(std::fs::read_to_string(c.path("cible")).unwrap(), "{}");
+}
+
 /// Construit un paquet signé ; `tamper` modifie le contenu après signature.
 fn paquet(
     dir: &Path,
@@ -242,10 +521,18 @@ fn paquet_x(
         format!("{}  Win11_26H2_French_x64.iso\n", "ab".repeat(32)),
     )
     .unwrap();
+    // Le paquet 2 autorise un fichier ; les suivants livrent une liste vide, qui retire l'autorisation.
+    let autorise = format!("{}  outil.exe\n", "cd".repeat(32));
+    std::fs::write(
+        src.join("listes/fichiers-autorises.sha256"),
+        if version == 2 { &autorise } else { "# vide\n" },
+    )
+    .unwrap();
     let mut rels = vec![
         "clamav/daily.cld",
         "yara/regles.yar",
         "listes/images-officielles.sha256",
+        "listes/fichiers-autorises.sha256",
     ];
     if let Some(c) = cle {
         std::fs::create_dir_all(src.join("cles")).unwrap();
@@ -344,6 +631,19 @@ fn mises_a_jour() {
         std::fs::read_to_string(c.conf.listes_dir.join("images-officielles.sha256"))
             .unwrap()
             .contains("Win11")
+    );
+    let autorises = c.conf.listes_dir.join("fichiers-autorises.sha256");
+    assert!(
+        std::fs::read_to_string(&autorises)
+            .unwrap()
+            .contains("outil.exe")
+    );
+    assert!(
+        r["report"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("fichiers autorisés sans analyse : 1 "),
+        "{r}"
     );
     assert!(
         r["report"].as_str().unwrap_or_default().contains("1 image"),
@@ -526,7 +826,7 @@ fn installation_des_paquets_sans_no_download() {
     let debs = vec![std::path::PathBuf::from(
         "/var/lib/barbacane/admin/maj-x/debs/a_1-2_amd64.deb",
     )];
-    let argv = crate::update::apt_install_argv(&debs);
+    let argv = crate::update::apt_install_argv(&debs, false);
     // apt hors du confinement d'admind (initramfs sans modules sinon)
     assert_eq!(argv[..3], ["systemd-run", "--wait", "--pipe"]);
     let apt = argv.iter().position(|a| a == "apt-get").unwrap();
@@ -537,6 +837,11 @@ fn installation_des_paquets_sans_no_download() {
     // conffiles modifiés sur la borne : version locale gardée, sans question
     assert!(argv.contains(&"Dpkg::Options::=--force-confold".to_string()));
     assert!(argv.contains(&"Dpkg::Options::=--force-confdef".to_string()));
+    assert!(argv.last().unwrap().starts_with('/'));
+    assert!(!argv.iter().any(|a| a == "--only-upgrade"));
+    // format 2 : seulement ce que la borne a déjà, et les nouvelles dépendances
+    let argv = crate::update::apt_install_argv(&debs, true);
+    assert!(argv.contains(&"--only-upgrade".to_string()));
     assert!(argv.last().unwrap().starts_with('/'));
 }
 
@@ -1018,19 +1323,23 @@ fn utilisateurs_relayes_pin_jamais_ecrit() {
 }
 
 #[test]
-fn rescellement_du_disque_borne_en_ligne_session_et_cle_exigees() {
+fn rescellement_du_disque_session_et_cle_exigees() {
     let cle = "cbdefghi-jklnrtuv-cbdefghi-jklnrtuv-cbdefghi-jklnrtuv-cbdefghi-jklnrtuv";
-    // Borne hors ligne : refusé.
+    // Borne hors ligne : la clé du coffre reste valable, rien n'est déposé à un serveur.
     let t = tempfile::tempdir().unwrap();
     let c = ctx(t.path());
+    assert!(
+        req(&c, json!({"op": "disque_resceller", "cle": cle})).is_err(),
+        "sans session"
+    );
     let tok = login(&c);
-    let e = req(
+    let r = req(
         &c,
         json!({"op": "disque_resceller", "token": tok, "cle": cle}),
     )
-    .unwrap_err()
-    .to_string();
-    assert!(e.contains("hors ligne"), "{e}");
+    .unwrap();
+    let m = r["message"].as_str().unwrap();
+    assert!(m.contains("coffre") && !m.contains("serveur"), "{r}");
     // Borne en ligne : session administrateur exigée, clé strictement contrôlée.
     let t = tempfile::tempdir().unwrap();
     let c = ctx(t.path());
@@ -1065,6 +1374,27 @@ fn rescellement_du_disque_borne_en_ligne_session_et_cle_exigees() {
         r["message"].as_str().unwrap().contains("scellé au TPM"),
         "{r}"
     );
+}
+
+#[test]
+fn cle_de_secours_affichee_hors_ligne_seulement() {
+    let t = tempfile::tempdir().unwrap();
+    let c = ctx(t.path());
+    let op = json!({"op": "disque_cle_secours"});
+    assert!(req(&c, op.clone()).is_err(), "sans session");
+    let tok = login(&c);
+    let op = json!({"op": "disque_cle_secours", "token": tok});
+    // Aucune commande exécutée dans les tests : sortie vide, donc jamais une fausse clé.
+    let e = req(&c, op).unwrap_err().to_string();
+    assert!(e.contains("non créée"), "{e}");
+    let t = tempfile::tempdir().unwrap();
+    let c = ctx(t.path());
+    en_ligne(&c, t.path());
+    let tok = login(&c);
+    let e = req(&c, json!({"op": "disque_cle_secours", "token": tok}))
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("déposée au serveur"), "{e}");
 }
 
 // ───────────────────────────── PIN nominatifs (v2.6.0) ─────────────────────────────────────────
@@ -1290,4 +1620,26 @@ fn pin_nominatif_verrouillages() {
     assert!(e.contains("mode administrateur verrouillé 15 min"), "{e}");
     let e = connexion(&c, "alice", "502817").unwrap_err().to_string();
     assert!(e.contains("trop d'échecs"), "{e}");
+}
+
+#[test]
+fn antivirus_neuf_reglage_trace_et_session() {
+    let t = tempfile::tempdir().unwrap();
+    let c = ctx(t.path());
+    let session = || req(&c, json!({"op": "nouvelle_session"}));
+    // Désactivé par défaut ; sans PIN, refusé
+    assert_eq!(c.status()["antivirus_neuf"], false);
+    session().unwrap();
+    assert!(req(&c, json!({"op": "set_antivirus_neuf", "enabled": true})).is_err());
+    let tok = login(&c);
+    assert!(req(&c, json!({"op": "set_antivirus_neuf", "token": tok})).is_err());
+    for actif in [true, true, false, false] {
+        req(
+            &c,
+            json!({"op": "set_antivirus_neuf", "enabled": actif, "token": tok}),
+        )
+        .unwrap();
+        assert_eq!(c.status()["antivirus_neuf"], actif);
+        session().unwrap();
+    }
 }

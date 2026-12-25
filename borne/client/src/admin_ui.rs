@@ -24,14 +24,22 @@ pub enum Page {
     NouveauPin,
     /// Thème Jour / Nuit (valeur enregistrée « pierre » / « nuit »), animations réduites
     Affichage,
+    /// Borne autonome seulement : réglage de l'heure
+    Heure,
+    /// Borne autonome seulement : profil de sécurité et comparaison avec les textes
+    Profil,
     /// Crédits : projets sur lesquels repose Barbacane
     APropos,
     /// Borne en ligne seulement : liaison avec le serveur de gestion
     Serveur,
     /// Borne en ligne seulement : saisie du jeton d'enrôlement
     Jeton,
-    /// Borne en ligne seulement (v2.5.0) : clé de secours pour sceller de nouveau le disque au TPM
+    /// Clé de secours saisie pour sceller de nouveau le disque au TPM
     Resceller,
+    /// Borne hors ligne : état du disque, création de la clé de secours
+    Disque,
+    /// Borne hors ligne : clé de secours, affichée une seule fois
+    CleSecours,
     Confirmer(&'static str),
 }
 
@@ -47,10 +55,17 @@ pub enum AdminMsg {
     Resp(&'static str, Result<Value, String>),
     /// Lire la clé admin (via usbsas) puis appliquer la mise à jour
     LireMaj,
-    Exporter,
+    /// Exporter ce qui ne l'a pas encore été, ou tout
+    Exporter(bool),
+    /// Durée de conservation (années)
+    Conservation(u64),
+    /// Date et heure saisies : à régler par admind
+    ReglerHeure,
+    Profil(&'static str),
     Enroler(UsbDevice),
     Retirer(Value),
     ModeEnrole(bool),
+    AntivirusNeuf(bool),
     Limite(&'static str, i64),
     EnregistrerLimites,
     EnregistrerPin,
@@ -63,7 +78,7 @@ pub enum AdminMsg {
     AppliquerMajServeur,
     /// Relire l'état (page Serveur)
     Actualiser,
-    /// Borne en ligne : clé de secours saisie, disque à sceller de nouveau au TPM
+    /// Clé de secours saisie, disque à sceller de nouveau au TPM
     Resceller,
 }
 
@@ -82,6 +97,8 @@ pub struct AdminUi {
     /// « non enrôlée » (défaut du labo 21/11 : il restait affiché sur la borne connectée).
     message_jeton: Option<String>,
     limits: Value,
+    /// Clé de secours à noter : effacée dès que l'écran est quitté
+    cle_secours: Option<zeroize::Zeroizing<String>>,
     busy: bool,
 }
 
@@ -98,6 +115,7 @@ impl AdminUi {
             message: None,
             message_jeton: None,
             limits: json!({}),
+            cle_secours: None,
             busy: false,
         }
     }
@@ -151,6 +169,7 @@ pub fn update(app: &mut App, m: AdminMsg) -> Task<Msg> {
         AdminMsg::Ouvrir => {
             page_connexion(a, nomin);
             a.identifiant.clear();
+            a.cle_secours = None;
             a.message = None;
             app.screen = Screen::Admin;
             return app.refresh_etat();
@@ -173,10 +192,16 @@ pub fn update(app: &mut App, m: AdminMsg) -> Task<Msg> {
         }
         AdminMsg::Aller(p) => {
             a.message = None;
+            a.cle_secours = None;
             a.input = if p == Page::Jeton {
                 Input {
                     visible: true,
                     ..Input::text(40)
+                }
+            } else if p == Page::Heure {
+                Input {
+                    visible: true,
+                    ..Input::digits(12)
                 }
             } else if p == Page::Resceller {
                 Input {
@@ -217,6 +242,12 @@ pub fn update(app: &mut App, m: AdminMsg) -> Task<Msg> {
                     a.message = None;
                 }
                 ("logout", _) => (),
+                ("disque_cle_secours", Ok(v)) => {
+                    a.message = None;
+                    a.cle_secours = v["cle"].as_str().map(|c| c.to_string().into());
+                    a.page = Page::CleSecours;
+                    return app.refresh_etat();
+                }
                 ("prepare_export", Ok(_)) => {
                     // Fichiers prêts : écriture sur la clé admin via usbsas.
                     let dst: Vec<_> = app.devices.destinations().map(|(_, d)| d.clone()).collect();
@@ -265,12 +296,15 @@ pub fn update(app: &mut App, m: AdminMsg) -> Task<Msg> {
                 (_, Ok(v)) => {
                     app.admin.message =
                         Some((true, v["message"].as_str().unwrap_or("Fait.").to_string()));
+                    if tag == "regler_heure" {
+                        app.admin.input.value.clear();
+                    }
                     if tag == "set_pin" {
                         app.admin.page = Page::Menu;
                     }
                     if tag == "disque_resceller" {
                         app.admin.input = Input::digits(12);
-                        app.admin.page = Page::Serveur;
+                        app.admin.page = page_disque(app.etat.as_ref().unwrap_or(&Value::Null));
                     }
                     if tag == "serveur_jeton" {
                         app.admin.message_jeton =
@@ -279,6 +313,14 @@ pub fn update(app: &mut App, m: AdminMsg) -> Task<Msg> {
                         app.admin.page = Page::Serveur;
                     }
                     return app.refresh_etat();
+                }
+                ("confirmer_export", Err(e)) => {
+                    a.message = Some((
+                        false,
+                        format!(
+                            "Export écrit sur la clé, mais non inscrit ({e}) : le prochain le reprendra."
+                        ),
+                    ));
                 }
                 ("login", Err(e)) => a.message = Some((false, e)),
                 (_, Err(e)) => {
@@ -301,9 +343,37 @@ pub fn update(app: &mut App, m: AdminMsg) -> Task<Msg> {
             a.message = None;
             return a.call("arm_import", json!({"op": "arm_import"}));
         }
-        AdminMsg::Exporter => {
+        AdminMsg::Exporter(complet) => {
             a.message = None;
-            return a.call("prepare_export", json!({"op": "prepare_export"}));
+            return a.call(
+                "prepare_export",
+                json!({"op": "prepare_export", "complet": complet}),
+            );
+        }
+        AdminMsg::Conservation(n) => {
+            a.message = None;
+            return a.call(
+                "set_conservation",
+                json!({"op": "set_conservation", "annees": n}),
+            );
+        }
+        AdminMsg::Profil(p) => {
+            a.message = None;
+            return a.call("set_profil", json!({"op": "set_profil", "profil": p}));
+        }
+        AdminMsg::ReglerHeure => {
+            a.message = None;
+            match heure_iso(&a.input.value) {
+                Some(h) => {
+                    return a.call("regler_heure", json!({"op": "regler_heure", "heure": h}));
+                }
+                None => {
+                    a.message = Some((
+                        false,
+                        "Saisissez les 12 chiffres : jour, mois, année, heure, minutes.".into(),
+                    ))
+                }
+            }
         }
         AdminMsg::Enroler(d) => {
             return a.call(
@@ -319,6 +389,12 @@ pub fn update(app: &mut App, m: AdminMsg) -> Task<Msg> {
             return a.call(
                 "set_enrolled_mode",
                 json!({"op": "set_enrolled_mode", "enabled": on}),
+            );
+        }
+        AdminMsg::AntivirusNeuf(on) => {
+            return a.call(
+                "set_antivirus_neuf",
+                json!({"op": "set_antivirus_neuf", "enabled": on}),
             );
         }
         AdminMsg::Limite(k, delta) => {
@@ -406,16 +482,48 @@ pub fn analysed(app: &mut App, r: Result<(), String>) -> Task<Msg> {
     }
 }
 
-pub fn exported(app: &mut App, r: Result<(), String>) -> Task<Msg> {
+pub fn exported(app: &mut App, r: Result<UsbDevice, String>) -> Task<Msg> {
     app.admin.busy = false;
-    app.admin.message = Some(match r {
-        Ok(()) => (
-            true,
-            "Journaux et rapports exportés. Vous pouvez retirer la clé.".into(),
+    match r {
+        // Écrit sur la clé : admind l'inscrit, puis supprime ce qui a dépassé la durée choisie.
+        Ok(d) => app.admin.call(
+            "confirmer_export",
+            json!({"op": "confirmer_export", "destination": crate::worker::support(&d)}),
         ),
-        Err(e) => (false, format!("Export impossible : {e}")),
-    });
-    Task::none()
+        Err(e) => {
+            app.admin.message = Some((false, format!("Export impossible : {e}")));
+            Task::none()
+        }
+    }
+}
+
+/// « JJMMAAAAHHMM » → « AAAA-MM-JJTHH:MM » ; admind contrôle la date.
+fn heure_iso(s: &str) -> Option<String> {
+    (s.len() == 12 && s.bytes().all(|c| c.is_ascii_digit())).then(|| {
+        format!(
+            "{}-{}-{}T{}:{}",
+            &s[4..8],
+            &s[2..4],
+            &s[..2],
+            &s[8..10],
+            &s[10..]
+        )
+    })
+}
+
+/// Saisie en cours, avec des repères : « 24/12/20__ __:__ ».
+fn heure_saisie(s: &str) -> String {
+    let mut c = s.chars();
+    "JJ/MM/AAAA HH:MM"
+        .chars()
+        .map(|m| {
+            if m.is_alphabetic() {
+                c.next().unwrap_or('_')
+            } else {
+                m
+            }
+        })
+        .collect()
 }
 
 fn am(m: AdminMsg) -> Msg {
@@ -480,23 +588,32 @@ pub fn view(app: &App) -> Element<'_, Msg> {
                 _ => String::new(),
             }),
             {
-                let r = row![menu_btn("État de la borne", Page::Etat), menu_btn("Mettre à jour", Page::MiseAJour), menu_btn("Exporter les journaux", Page::Export)].spacing(20);
-                // Borne en ligne seulement (absent en profil hors ligne : menu v1 inchangé).
-                if profil_en_ligne(&etat) { r.push(menu_btn("Serveur", Page::Serveur)) } else { r }
+                let r = row![menu_btn("État de la borne", Page::Etat), menu_btn("Mettre à jour", Page::MiseAJour), menu_btn("Journaux", Page::Export)].spacing(20);
+                // Borne en ligne : liaison avec le serveur, qui porte aussi les préréglages.
+                if profil_en_ligne(&etat) { r.push(menu_btn("Serveur", Page::Serveur)) } else { r.push(menu_btn("Profil de sécurité", Page::Profil)) }
             },
             {
                 let r = row![menu_btn("Clés de sortie enrôlées", Page::Enrolement), menu_btn("Limites d'analyse", Page::Limites)].spacing(20);
                 // PIN nominatifs : changés dans la Console du serveur, jamais sur la borne.
-                if nomin { r } else { r.push(menu_btn("Changer le PIN", Page::NouveauPin)) }
+                let r = if nomin { r } else { r.push(menu_btn("Changer le PIN", Page::NouveauPin)) };
+                if profil_en_ligne(&etat) { r } else { r.push(menu_btn("Date et heure", Page::Heure)) }
             },
-            row![
-                menu_btn("Affichage", Page::Affichage),
-                menu_btn("À propos", Page::APropos),
-                bouton("Redémarrer", am(AdminMsg::Aller(Page::Confirmer("reboot"))), style::secondaire),
-                bouton("Éteindre", am(AdminMsg::Aller(Page::Confirmer("poweroff"))), style::secondaire),
-            ]
-            .spacing(20),
-            msg,
+            {
+                let r = if profil_en_ligne(&etat) { row![] } else { row![menu_btn("Disque", Page::Disque)] };
+                r.push(menu_btn("Affichage", Page::Affichage))
+                    .push(menu_btn("À propos", Page::APropos))
+                    .push(bouton("Redémarrer", am(AdminMsg::Aller(Page::Confirmer("reboot"))), style::secondaire))
+                    .push(bouton("Éteindre", am(AdminMsg::Aller(Page::Confirmer("poweroff"))), style::secondaire))
+                    .spacing(20)
+            },
+            if a.message.is_none() && sans_cle_secours(&etat) {
+                container(texte_c("Disque chiffré sans clé de secours : si la carte mère tombe en panne, ses données seront perdues. Ouvrez « Disque ».", style::c().menace))
+                    .padding(12)
+                    .style(style::alerte)
+                    .into()
+            } else {
+                msg
+            },
             bouton("Quitter le mode administrateur", am(AdminMsg::Quitter), style::primaire),
         ]
         .spacing(20)
@@ -505,12 +622,15 @@ pub fn view(app: &App) -> Element<'_, Msg> {
         Page::Etat => {
             let mut c = Column::new().spacing(6);
             let line = |k: &str, v: String| row![text(format!("{k} :")).size(style::TEXTE_TAILLE).width(Length::Fixed(380.0)), texte(&v)];
-            c = c.push(line("Version Barbacane", etat["versions"]["barbacane"].as_str().unwrap_or("?").into()));
-            c = c.push(line("Version usbsas", etat["versions"]["usbsas"].as_str().unwrap_or("?").into()));
-            c = c.push(line("ClamAV", etat["versions"]["clamav"].as_str().unwrap_or("?").into()));
-            c = c.push(line("Âge des signatures", etat["signatures_age_days"].as_u64().map_or("? jours".into(), |d| crate::app::nombre(d as usize, "jour", "jours"))));
+            // Lignes regroupées : l'écran doit tenir en 1280×768 avec son bouton de retour.
+            let v = |k: &str| etat["versions"][k].as_str().unwrap_or("?").to_string();
+            c = c.push(line("Versions", format!("Barbacane {}, usbsas {}", v("barbacane"), v("usbsas"))));
+            c = c.push(line("Antivirus", format!("{}, signatures de {}", v("clamav"), etat["signatures_age_days"].as_u64().map_or("? jours".into(), |d| crate::app::nombre(d as usize, "jour", "jours")))));
             c = c.push(line("Règles YARA", etat["yara_rules"].as_u64().map(|n| crate::app::nombre(n as usize, "fichier", "fichiers")).unwrap_or("?".into())));
-            c = c.push(line("Version du dernier paquet de mise à jour", etat["update_version"].as_u64().map(|n| n.to_string()).unwrap_or("aucun".into())));
+            c = c.push(line("Deuxième antivirus", etat["second_moteur"].as_str().unwrap_or("aucun").into()));
+            c = c.push(line("Fichiers autorisés sans analyse", etat["fichiers_autorises"].as_u64().map_or("?".into(), |n| n.to_string())));
+            c = c.push(line("Dernier paquet de mise à jour", etat["update_version"].as_u64().map(|n| n.to_string()).unwrap_or("aucun".into())));
+            c = c.push(line("Disque", disque_lisible(&etat).into()));
             c = c.push(line("Espace disque libre", etat["disk_free"].as_str().unwrap_or("?").into()));
             c = c.push(line("Espace de travail (analyse)", espace_travail(&etat["espace_travail"])));
             c = c.push(line("Transferts journalisés", etat["reports"].as_u64().map(|n| n.to_string()).unwrap_or("?".into())));
@@ -530,17 +650,59 @@ pub fn view(app: &App) -> Element<'_, Msg> {
         .align_x(Alignment::Center)
         .into(),
         Page::Export => column![
-            titre("Exporter les journaux et rapports"),
+            titre("Journaux et rapports"),
             carte(column![
-                texte("Branchez la clé administrateur sur le port de sortie."),
-                texte_c("Elle sera effacée et formatée en exFAT.", style::c().menace),
+                [1u64, 3, 5].into_iter().fold(row![texte("Durée de conservation")].spacing(20).align_y(Alignment::Center), |r, n| {
+                    let j = &etat["journaux"];
+                    r.push(choix(
+                        &crate::app::nombre(n as usize, "an", "ans"),
+                        j["annees"].as_u64() == Some(n),
+                        AdminMsg::Conservation(n),
+                    ))
+                }),
+                petit("Rien d'ancien n'est supprimé avant d'avoir été exporté."),
             ]),
+            carte(column![
+                texte(&resume_journaux(&etat["journaux"])),
+                texte_c("Clé administrateur sur le port de sortie : elle sera effacée et formatée en exFAT.", style::c().menace),
+                petit("« Exporter le nouveau » : ce qui ne l'a pas encore été. « Tout exporter » : si une clé d'export a été perdue."),
+            ]),
+            match etat["journaux"]["alerte"].as_str() {
+                Some(t) => container(texte_c(t, style::c().menace)).padding(12).style(style::alerte).into(),
+                None => Element::from(Space::new().height(0)),
+            },
             msg,
-            row![retour, bouton_busy("Exporter", am(AdminMsg::Exporter), a.busy)].spacing(30),
+            row![
+                retour,
+                bouton_secondaire("Tout exporter", am(AdminMsg::Exporter(true)), a.busy),
+                bouton_busy("Exporter le nouveau", am(AdminMsg::Exporter(false)), a.busy)
+            ]
+            .spacing(30),
         ]
-        .spacing(20)
+        .spacing(12) // tient en 1280×768 avec une alerte et un message
         .align_x(Alignment::Center)
         .into(),
+        Page::Heure => column![
+            titre("Date et heure"),
+            texte(&format!(
+                "Heure de la borne : {} ({})",
+                etat["heure"]["locale"].as_str().unwrap_or("?"),
+                etat["heure"]["fuseau"].as_str().unwrap_or("?")
+            )),
+            // l'un ou l'autre : les deux ne tiennent pas en 1280×768
+            if a.message.is_some() {
+                msg
+            } else {
+                petit("Saisissez jour, mois, année, heure et minutes. L'ancienne et la nouvelle heure sont inscrites au journal.")
+            },
+            container(text(heure_saisie(&a.input.value)).size(30).font(style::MONO)).padding(8).width(Length::Fixed(360.0)).style(style::creux),
+            a.input.view(|k| am(AdminMsg::Key(k))),
+            row![retour, bouton_busy("Régler l'heure", am(AdminMsg::ReglerHeure), a.busy)].spacing(30),
+        ]
+        .spacing(5) // tient en 1280×768
+        .align_x(Alignment::Center)
+        .into(),
+        Page::Profil => view_profil(&etat["profil"], msg, retour),
         Page::Enrolement => {
             let on = etat["enrolled_mode"].as_bool() == Some(true);
             let mut list = Column::new().spacing(8);
@@ -588,13 +750,6 @@ pub fn view(app: &App) -> Element<'_, Msg> {
             let p = &etat["preferences"];
             let nuit = p["theme"].as_str() == Some("nuit");
             let reduites = p["animations_reduites"].as_bool() == Some(true);
-            let choix = |lib: &str, actif: bool, m: AdminMsg| {
-                bouton(
-                    &if actif { format!("✓ {lib}") } else { lib.to_string() },
-                    am(m),
-                    if actif { style::primaire } else { style::secondaire },
-                )
-            };
             column![
                 titre("Affichage"),
                 carte(column![
@@ -674,6 +829,7 @@ pub fn view(app: &App) -> Element<'_, Msg> {
         }
         Page::Limites => {
             let l = &a.limits;
+            let neuf = etat["antivirus_neuf"].as_bool() == Some(true);
             let ligne = |lib: &str, k: &'static str, v: String| {
                 row![
                     text(lib.to_string()).size(style::TEXTE_TAILLE).width(Length::Fixed(420.0)),
@@ -696,7 +852,17 @@ pub fn view(app: &App) -> Element<'_, Msg> {
                     ),
                 ]),
                 msg,
-                row![retour, bouton_busy("Enregistrer", am(AdminMsg::EnregistrerLimites), a.busy)].spacing(30),
+                // Sur la ligne des boutons : une carte de plus ne tient pas en 1280×768.
+                row![
+                    retour,
+                    bouton(
+                        if neuf { "Antivirus neuf à chaque passage : oui" } else { "Antivirus neuf à chaque passage : non" },
+                        am(AdminMsg::AntivirusNeuf(!neuf)),
+                        style::secondaire
+                    ),
+                    bouton_busy("Enregistrer", am(AdminMsg::EnregistrerLimites), a.busy)
+                ]
+                .spacing(14),
             ]
             .spacing(20)
             .align_x(Alignment::Center)
@@ -731,13 +897,13 @@ pub fn view(app: &App) -> Element<'_, Msg> {
         .into(),
         Page::Resceller => column![
             titre("Sceller de nouveau le disque au TPM"),
-            texte("Saisissez la clé de secours remise par le serveur (8 groupes de 8 lettres)."),
-            petit("Une nouvelle clé de secours sera ensuite créée et déposée au serveur : celle-ci ne servira plus."),
+            texte(if profil_en_ligne(&etat) { "Saisissez la clé de secours remise par le serveur (8 groupes de 8 lettres)." } else { "Saisissez la clé de secours gardée au coffre (8 groupes de 8 lettres)." }),
+            petit(if profil_en_ligne(&etat) { "Une nouvelle clé de secours sera ensuite créée et déposée au serveur : celle-ci ne servira plus." } else { "Elle restera valable ensuite." }),
             container(text(a.input.value.to_lowercase()).size(22).font(style::MONO)).padding(8).width(Length::Fixed(1000.0)).style(style::creux),
             a.input.view(|k| am(AdminMsg::Key(k))),
             msg,
             row![
-                bouton("Annuler", am(AdminMsg::Aller(Page::Serveur)), style::secondaire),
+                bouton("Annuler", am(AdminMsg::Aller(page_disque(&etat))), style::secondaire),
                 bouton_busy("Sceller", am(AdminMsg::Resceller), a.busy),
             ]
             .spacing(30),
@@ -745,8 +911,26 @@ pub fn view(app: &App) -> Element<'_, Msg> {
         .spacing(12) // tient en 1280×768
         .align_x(Alignment::Center)
         .into(),
+        Page::Disque => view_disque(&etat, msg, retour, a.busy),
+        Page::CleSecours => column![
+            titre("Clé de secours du disque"),
+            carte(column![
+                texte("Notez-la maintenant sur papier, elle ne sera plus jamais affichée :"),
+                text(cle_groupee(a.cle_secours.as_ref().map_or("", |c| c.as_str()))).size(34).font(style::MONO),
+                texte("Relisez-la, puis rangez-la au coffre, hors de la borne, protégée comme les données de la borne."),
+                petit("Elle rouvre le disque si le TPM ne le fait plus. Toute clé de secours précédente est effacée."),
+            ].spacing(12)),
+            bouton("La clé est notée", am(AdminMsg::Aller(Page::Disque)), style::primaire),
+        ]
+        .spacing(20)
+        .align_x(Alignment::Center)
+        .into(),
         Page::Confirmer(op) => column![
-            titre(if *op == "reboot" { "Redémarrer la borne ?" } else { "Éteindre la borne ?" }),
+            titre(match *op {
+                "reboot" => "Redémarrer la borne ?",
+                "disque_cle_secours" => "Remplacer la clé de secours ? Celle du coffre ne servira plus.",
+                _ => "Éteindre la borne ?",
+            }),
             msg,
             row![retour, bouton("Confirmer", am(AdminMsg::Executer(op)), style::primaire)].spacing(30),
         ]
@@ -758,6 +942,96 @@ pub fn view(app: &App) -> Element<'_, Msg> {
         .center_x(Length::Fill)
         .center_y(Length::Fill)
         .into()
+}
+
+/// Bouton d'un choix exclusif, coché s'il est actif.
+fn choix<'a>(lib: &str, actif: bool, m: AdminMsg) -> Element<'a, Msg> {
+    bouton(
+        &if actif {
+            format!("✓ {lib}")
+        } else {
+            lib.to_string()
+        },
+        am(m),
+        if actif {
+            style::primaire
+        } else {
+            style::secondaire
+        },
+    )
+}
+
+/// « Dernier export : il y a 12 jours ; 34 rapports à exporter. »
+fn resume_journaux(j: &Value) -> String {
+    let n = j["rapports_a_exporter"].as_u64().unwrap_or(0) as usize;
+    format!(
+        "Dernier export : {} ; {} à exporter.",
+        il_y_a(j["dernier_export"].as_u64()),
+        crate::app::nombre(n, "rapport", "rapports")
+    )
+}
+
+const PROFILS: [(&str, &str); 4] = [
+    ("standard", "Standard"),
+    ("nis2", "NIS 2, ISO 27001"),
+    ("dr", "Diffusion Restreinte"),
+    ("igi1300", "Préparation IGI 1300"),
+];
+
+/// Profil actif et comparaison, point par point, groupée par ce qu'il reste à faire.
+fn view_profil<'a>(p: &Value, msg: Element<'a, Msg>, retour: Element<'a, Msg>) -> Element<'a, Msg> {
+    let mut liste = Column::new().spacing(6).width(Length::Fill);
+    let points: Vec<&Value> = p["points"].as_array().into_iter().flatten().collect();
+    for (constat, libelle, couleur) in [
+        ("ecart", "À régler sur la borne", style::c().menace),
+        ("logiciel", "Manque dans le logiciel", style::c().menace),
+        ("organisme", "À la charge de l'organisme", style::c().encre),
+        ("respecte", "Respecté", style::c().sain),
+    ] {
+        let groupe: Vec<_> = points.iter().filter(|x| x["constat"] == constat).collect();
+        if groupe.is_empty() {
+            continue;
+        }
+        liste = liste.push(texte_c(&format!("{libelle} ({})", groupe.len()), couleur));
+        for x in groupe {
+            let s = |k: &str| x[k].as_str().unwrap_or_default().to_string();
+            let reference = match s("reference") {
+                r if r.is_empty() => r,
+                r => format!(" ({r})"),
+            };
+            liste = liste.push(petit(&format!(
+                "• {} : {}{reference}",
+                s("titre"),
+                s("detail")
+            )));
+        }
+    }
+    column![
+        titre("Profil de sécurité"),
+        PROFILS.iter().fold(row![].spacing(12), |r, (id, nom)| {
+            r.push(choix(nom, p["profil"] == *id, AdminMsg::Profil(id)))
+        }),
+        container(petit(p["avertissement"].as_str().unwrap_or_default()))
+            .padding(8)
+            .style(style::alerte),
+        container(scrollable(liste).height(Length::Fixed(236.0)))
+            .width(Length::Fixed(1160.0))
+            .padding(12)
+            .style(style::carte),
+        row![msg, retour].spacing(20).align_y(Alignment::Center),
+    ]
+    .spacing(14)
+    .align_x(Alignment::Center)
+    .into()
+}
+
+/// Second choix, indisponible pendant une opération.
+fn bouton_secondaire<'a>(t: &str, m: Msg, busy: bool) -> Element<'a, Msg> {
+    if busy {
+        Space::new().into()
+    } else {
+        bouton(t, m, style::secondaire)
+    }
 }
 
 fn bouton_busy<'a>(t: &str, m: Msg, busy: bool) -> Element<'a, Msg> {
@@ -835,11 +1109,82 @@ fn mode_lisible(mode: Option<&str>) -> &'static str {
     }
 }
 
-/// État du disque (v2.5.0) publié par admind.
-fn disque_lisible(d: &Value) -> &'static str {
+/// Page qui montre le disque : « Serveur » (borne en ligne) ou « Disque ».
+fn page_disque(etat: &Value) -> Page {
+    if profil_en_ligne(etat) {
+        Page::Serveur
+    } else {
+        Page::Disque
+    }
+}
+
+/// Borne hors ligne au disque chiffré dont personne n'a encore noté de clé de secours.
+fn sans_cle_secours(etat: &Value) -> bool {
+    let d = &etat["disque"];
+    !profil_en_ligne(etat) && d["chiffre"] == true && d["secours"] == false
+}
+
+/// Clé de secours sur deux lignes de quatre groupes.
+fn cle_groupee(c: &str) -> String {
+    let g: Vec<&str> = c.split('-').collect();
+    g.chunks(4)
+        .map(|l| l.join("-"))
+        .collect::<Vec<_>>()
+        .join("-\n")
+}
+
+fn view_disque<'a>(
+    etat: &Value,
+    msg: Element<'a, Msg>,
+    retour: Element<'a, Msg>,
+    busy: bool,
+) -> Element<'a, Msg> {
+    let d = &etat["disque"];
+    let mut c = column![texte(disque_lisible(etat))].spacing(10);
+    let mut actions = row![retour].spacing(30);
+    if d["chiffre"] == true {
+        c = c.push(texte(if d["secours"] == true {
+            "Clé de secours : créée. Elle doit être au coffre, hors de la borne."
+        } else {
+            "Clé de secours : AUCUNE. Créez-la et notez-la."
+        }));
+        c = c.push(petit("Sans TPM (carte mère changée) ni clé de secours, journaux et rapports sont perdus : exportez-les régulièrement."));
+        actions = actions.push(if d["tpm"] == true {
+            if d["secours"] == true {
+                menu_btn(
+                    "Remplacer la clé de secours",
+                    Page::Confirmer("disque_cle_secours"),
+                )
+            } else {
+                bouton_busy(
+                    "Créer la clé de secours",
+                    am(AdminMsg::Executer("disque_cle_secours")),
+                    busy,
+                )
+            }
+        } else {
+            bouton(
+                "Sceller au TPM",
+                am(AdminMsg::Aller(Page::Resceller)),
+                style::primaire,
+            )
+        });
+    } else if d["chiffre"] == false {
+        c = c.push(petit("Le disque est chiffré à l'installation si le poste a un TPM 2.0 actif et démarre en UEFI. Journaux et rapports y sont lisibles ; les fichiers des clés, eux, restent dans l'espace de travail chiffré."));
+    }
+    column![titre("Disque de la borne"), carte(c), msg, actions]
+        .spacing(20)
+        .align_x(Alignment::Center)
+        .into()
+}
+
+/// État du disque publié par admind.
+fn disque_lisible(etat: &Value) -> &'static str {
+    let d = &etat["disque"];
     match (d["chiffre"].as_bool(), d["tpm"].as_bool()) {
         (Some(true), Some(true)) => "Chiffré, déverrouillé par le TPM",
         (Some(true), _) => "Chiffré, démarré par la clé de secours : à sceller de nouveau au TPM",
+        (Some(false), _) if !profil_en_ligne(etat) => "NON chiffré",
         (Some(false), _) => "NON chiffré (installée avant la 2.5.0) : à réinstaller",
         _ => "inconnu",
     }
@@ -869,7 +1214,7 @@ fn view_serveur<'a>(
     c = c.push(line("État", mode_lisible(ag["mode"].as_str()).into()));
     let disque = &etat["disque"];
     let resceller = disque["chiffre"] == true && disque["tpm"] == false;
-    c = c.push(line("Disque", disque_lisible(disque).into()));
+    c = c.push(line("Disque", disque_lisible(etat).into()));
     if let Some(e) = ag["empreinte"].as_str() {
         c = c.push(texte(
             "Empreinte de la demande, à faire retaper par l'administrateur du serveur :",
@@ -948,13 +1293,34 @@ mod tests {
 
     #[test]
     fn etat_du_disque_lisible() {
+        let hl = |d: Value| json!({"disque": d});
         assert_eq!(
-            disque_lisible(&json!({"chiffre": true, "tpm": true})),
+            disque_lisible(&hl(json!({"chiffre": true, "tpm": true}))),
             "Chiffré, déverrouillé par le TPM"
         );
-        assert!(disque_lisible(&json!({"chiffre": true, "tpm": false})).contains("clé de secours"));
-        assert!(disque_lisible(&json!({"chiffre": false})).contains("NON chiffré"));
+        assert!(
+            disque_lisible(&hl(json!({"chiffre": true, "tpm": false}))).contains("clé de secours")
+        );
+        assert_eq!(
+            disque_lisible(&hl(json!({"chiffre": false}))),
+            "NON chiffré"
+        );
+        let el = json!({"serveur": {}, "disque": {"chiffre": false}});
+        assert!(disque_lisible(&el).contains("à réinstaller"));
         assert_eq!(disque_lisible(&Value::Null), "inconnu");
+    }
+
+    #[test]
+    fn rappel_de_la_cle_de_secours_hors_ligne() {
+        let etat = |s: bool| json!({"disque": {"chiffre": true, "tpm": true, "secours": s}});
+        assert!(sans_cle_secours(&etat(false)));
+        assert!(!sans_cle_secours(&etat(true)));
+        assert!(!sans_cle_secours(&json!({"disque": {"chiffre": false}})));
+        assert!(!sans_cle_secours(&Value::Null));
+        let mut el = etat(false);
+        el["serveur"] = json!({});
+        assert!(!sans_cle_secours(&el), "clé confiée au serveur");
+        assert_eq!(cle_groupee("a-b-c-d-e-f-g-h"), "a-b-c-d-\ne-f-g-h");
     }
 
     #[test]
@@ -1025,6 +1391,17 @@ mod tests {
         assert_eq!(g.lines().count(), 2);
         assert_eq!(g.replace([' ', '\n'], ""), e);
         assert!(g.starts_with("0123 4567 89ab cdef"));
+    }
+
+    #[test]
+    fn saisie_de_l_heure() {
+        assert_eq!(heure_saisie("2412"), "24/12/____ __:__");
+        assert_eq!(heure_saisie("241220262330"), "24/12/2026 23:30");
+        assert_eq!(
+            heure_iso("241220262330").as_deref(),
+            Some("2026-12-24T23:30")
+        );
+        assert_eq!(heure_iso("2412"), None);
     }
 
     #[test]

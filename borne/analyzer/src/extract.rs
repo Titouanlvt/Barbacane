@@ -466,7 +466,7 @@ const LIENS_IGNORES: [&str; 2] = [
 const MESSAGES_MAX: u64 = 16 << 20;
 
 /// Lit au plus `max` octets ; vrai si la sortie a été coupée (la suite est inconnue).
-fn lire_borne(r: impl Read, max: u64) -> (String, bool) {
+pub(crate) fn lire_borne(r: impl Read, max: u64) -> (String, bool) {
     let mut v = Vec::new();
     let _ = r.take(max + 1).read_to_end(&mut v);
     let coupe = v.len() as u64 > max;

@@ -20,7 +20,8 @@ La clé est **renouvelée** :
 - à chaque démarrage de la borne ;
 - à la fin de chaque session utilisateur : quand l'interface revient à l'accueil après une
   analyse, elle demande au service d'administration l'opération `nouvelle_session`, qui
-  redémarre le volume (usbsas et l'analyseur, qui en dépendent, redémarrent avec lui).
+  redémarre le volume (usbsas et l'analyseur, qui en dépendent, redémarrent avec lui). Avec le réglage `antivirus_neuf`, ClamAV redémarre aussi
+  (`docs/suite/moteurs-et-liste-blanche.md`, §5).
 
 Pourquoi pas un effacement garanti (écriture de zéros) ? Effacer des centaines de Go à chaque
 session prendrait des dizaines de minutes et userait le SSD ; et sur un SSD, l'effacement logique

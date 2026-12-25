@@ -130,7 +130,7 @@ relèvent du périmètre du SI DR qui les héberge (D1).
 | Ce que Barbacane **NE peut PAS** revendiquer | aucun agrément ; aucun composant (ClamAV, rustls, LUKS, usbsas, Debian) n'est agréé pour du classifié à notre connaissance ; la borne en ligne, le dépôt vers le SI, Syslog, le contrôle des postes et la quarantaine centralisée sont **incompatibles en l'état** avec un SI classifié relié à un SI de niveau inférieur ; Claude ne peut ni homologuer ni fournir de produit agréé. |
 | Usage éventuel | au mieux une **borne hors ligne v1** dédiée, intégrée à l'intérieur d'un SI classifié homologué, comme outil complémentaire, avec décision explicite de l'AH ; serveur et borne connectée à réserver à un réseau du même niveau, une machine par rôle (point du 21/11). |
 | Conclusion | le dossier et les documents ne doivent jamais écrire « conforme IGI 1300 ». |
-| Suite (24/12/2026) | objectif futur retenu par l'utilisateur : étude E3 après la 2.12.0, borne autonome hors ligne seule, avec la liste de ce qui manque. |
+| Suite (24/12/2026) | objectif futur retenu par l'utilisateur : [étude E3](etude-conformite-e3.md), borne autonome hors ligne seule, avec la liste de ce qui manque. Elle corrige deux points ci-dessus : place de l'ANSSI dans la commission, champ de l'agrément. |
 
 ## 6. Synthèse
 

@@ -66,6 +66,8 @@ for d in barbacane usbsas-server usbsas-hid; do
     fi
     if [ "$d" = barbacane ]; then
         mkdir -p "$W/b"; dpkg-deb -x "$W/$f" "$W/b"
+        # Sans ce module de l'initramfs, aucun clavier USB à l'invite de la clé de secours (hid.conf).
+        [ -x "$W/b/usr/lib/dracut/modules.d/90barbacane-clavier/module-setup.sh" ] || echec "module dracut 90barbacane-clavier absent du paquet"
         nft=$(find "$W/b" -name 'nftables.conf' | head -1)
         [ -n "$nft" ] || { echec "nftables.conf absent du paquet barbacane"; continue; }
         # Politique de sortie : drop ; seule règle acceptée : la boucle locale.
@@ -83,10 +85,17 @@ xorriso -osirrox on -indev "$ISO" -extract /barbacane/preseed.cfg "$W/preseed.cf
 grep -q '^d-i netcfg/enable boolean false' "$W/preseed.cfg" || echec "preseed : réseau non désactivé (netcfg/enable)"
 grep -q '^d-i pkgsel/run_tasksel boolean false' "$W/preseed.cfg" || echec "preseed : tasksel actif"
 if grep -E '^d-i pkgsel/include' "$W/preseed.cfg" | grep -q .; then echec "preseed : pkgsel/include tire des paquets du pool"; fi
-# v2.5.0 : la borne hors ligne garde le partitionnement de la v1 (disque non chiffré, décision
-# de chiffrement-bornes.md §6) ; seules la swap et l'espace de travail sont chiffrés (clés éphémères).
+# Sans TPM 2.0, partitionnement de la v1 ; avec, choisir-disque.sh charge chiffrement/partman.cfg.
 grep -qx 'd-i partman-auto/method string regular' "$W/preseed.cfg" || echec "preseed : partitionnement de la v1 modifié"
-grep -q 'partman-crypto' "$W/preseed.cfg" && echec "preseed : chiffrement du profil en ligne dans l'ISO hors ligne"
+for x in partman.cfg paquets.txt chiffrer-disque.sh; do
+    xorriso -osirrox on -indev "$ISO" -extract "/barbacane/chiffrement/$x" "$W/$x" >/dev/null 2>&1 || echec "chiffrement/$x absent"
+done
+grep -qx 'd-i partman-auto/method string crypto' "$W/partman.cfg" || echec "partman.cfg : disque non chiffré"
+phrase=$(sed -n 's/^d-i partman-crypto\/passphrase password //p' "$W/partman.cfg")
+[[ "$phrase" =~ ^[A-Za-z0-9]{32,}$ ]] || echec "partman.cfg : phrase temporaire absente ou trop courte"
+while read -r p; do
+    grep -q "^${p}_" "$W/debs.txt" || echec "paquet $p absent de l'ISO (disque chiffré)"
+done < "$W/paquets.txt"
 
 [ "$ko" = 0 ] && echo "OK : ISO hors ligne sans agent, sans paquet réseau, sortie bloquée (boucle locale seule)"
 exit "$ko"

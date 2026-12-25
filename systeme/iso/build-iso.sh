@@ -209,10 +209,8 @@ cp "$DEBS"/usbsas-server_*.deb "$DEBS"/usbsas-hid_*.deb "$DEBS"/barbacane_*.deb 
 [ "$PROFIL" = en-ligne ] && cp "$DEBS"/barbacane-agent_*.deb "$T/chroot/debs/"
 journal chroot "$T/chroot" apt-get update -qq
 mapfile -t PAQUETS < <(grep -vE '^\s*(#|$)|^(barbacane|usbsas-server|usbsas-hid)$' "$ICI/paquets.txt")
-# Borne en ligne (v2.5.0) : disque chiffré déverrouillé par le TPM (jamais dans l'ISO hors ligne).
-if [ "$PROFIL" = en-ligne ]; then
-    mapfile -t -O "${#PAQUETS[@]}" PAQUETS < <(grep -vE '^\s*(#|$)' "$ICI/paquets-en-ligne.txt")
-fi
+# Disque chiffré déverrouillé par le TPM
+mapfile -t -O "${#PAQUETS[@]}" PAQUETS < <(grep -vE '^\s*(#|$)' "$ICI/paquets-chiffrement.txt")
 journal chroot "$T/chroot" sh -c 'apt-get install -y -qq --download-only --no-install-recommends "$@" /debs/*.deb' sh "${PAQUETS[@]}"
 cp "$T"/chroot/var/cache/apt/archives/*.deb "$T"/chroot/debs/*.deb "$B/debs/"
 fi
@@ -239,6 +237,16 @@ fi
 # L'installateur exige un mot de passe root : aléatoire, jamais conservé, compte verrouillé ensuite
 sed "s|@HACHE_ROOT@|$(head -c 32 /dev/urandom | base64 | openssl passwd -6 -stdin)|" "$ICI/preseed.cfg" > "$B/preseed.cfg"
 cp "$ICI/choisir-disque.sh" "$ICI/fin-installation.sh" "$ICI/configurer.sh" "$B/"
+# Disque chiffré (LUKS2 → LVM) : phrase TEMPORAIRE propre à cette ISO, effacée à la fin de
+# l'installation (disque scellé au TPM de la borne). Borne hors ligne : utilisé si un TPM 2.0 est présent.
+X="$B/chiffrement"
+mkdir -p "$X"
+cp "$ICI/chiffrer-disque.sh" "$X/"
+grep -vE '^\s*(#|$)' "$ICI/paquets-chiffrement.txt" > "$X/paquets.txt"
+PHRASE=$(head -c 32 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 40)
+[ "${#PHRASE}" -ge 32 ] || { echo "phrase temporaire trop courte" >> "$JOURNAL"; false; }
+sed "s|@PHRASE_TEMPORAIRE@|$PHRASE|" "$ICI/partman-chiffre.cfg" > "$X/partman.cfg"
+unset PHRASE
 if [ "$PROFIL" = en-ligne ]; then
     # Borne en ligne : configuration de l'agent, CA épinglée, pare-feu, réseau, restriction
     # d'adresse du service ; posés par fin-en-ligne.sh après fin-installation.sh (inchangé).
@@ -274,16 +282,10 @@ TOML
     } > "$E/10-barbacane.network"
     printf '# Écrit par build-iso.sh --profil en-ligne : seule adresse joignable par l'"'"'agent.\n[Service]\nIPAddressAllow=%s/32\n' \
         "$SERVEUR" > "$E/serveur.conf"
-    cp "$ICI/fin-en-ligne.sh" "$ICI/chiffrer-en-ligne.sh" "$E/"
-    # v2.5.0 : disque chiffré (LUKS2 → LVM), phrase TEMPORAIRE propre à cette ISO, effacée à la
-    # fin de l'installation (disque scellé au TPM de la borne).
-    PHRASE=$(head -c 32 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 40)
-    [ "${#PHRASE}" -ge 32 ] || { echo "phrase temporaire trop courte" >> "$JOURNAL"; false; }
+    cp "$ICI/fin-en-ligne.sh" "$E/"
+    # v2.5.0 : disque toujours chiffré (TPM exigé).
     sed -i -e '/^d-i partman-auto\/method string regular$/d' -e '/^d-i partman-auto\/choose_recipe select atomic$/d' "$B/preseed.cfg"
-    sed "s|@PHRASE_TEMPORAIRE@|$PHRASE|" "$ICI/partman-en-ligne.cfg" > "$E/partman.cfg"
-    sed -i "/^d-i partman\/early_command /r $E/partman.cfg" "$B/preseed.cfg"
-    rm -f "$E/partman.cfg"
-    unset PHRASE
+    sed -i "/^d-i partman\/early_command /r $X/partman.cfg" "$B/preseed.cfg"
     grep -q '^d-i partman-auto/method string crypto$' "$B/preseed.cfg" || { echo "preseed : partitionnement chiffré non posé" >> "$JOURNAL"; false; }
     if grep -q '@PHRASE_TEMPORAIRE@\|method string regular' "$B/preseed.cfg"; then echo "preseed : partitionnement incohérent" >> "$JOURNAL"; false; fi
     sed -i 's|^d-i preseed/late_command string sh /cdrom/barbacane/fin-installation.sh$|d-i preseed/late_command string sh /cdrom/barbacane/fin-installation.sh \&\& sh /cdrom/barbacane/en-ligne/fin-en-ligne.sh|' "$B/preseed.cfg"

@@ -486,7 +486,8 @@ if test_actif captures; then
         ouvrir "Administration" "Saisissez le PIN"; c 11-admin-pin
         "${B[@]}" pin "$PIN"; cliquer "Valider" || "${B[@]}" xy 730 638; attendre "Quitter le mode administrateur" 30; c 12-admin-menu
         for p in "État de la borne:13-admin-etat" "Clés de sortie enrôlées:14-admin-enrolement" "Mettre à jour:16-admin-mise-a-jour" \
-                 "Exporter les journaux:17-admin-export" "Limites d'analyse:18-admin-limites" "À propos:19-admin-a-propos"; do
+                 "Journaux:17-admin-export" "Limites d'analyse:18-admin-limites" "À propos:19-admin-a-propos" \
+                 "Date et heure:20-admin-heure" "Profil de sécurité:21-admin-profil"; do
             cliquer "${p%%:*}"; sleep 3; c "${p##*:}"; cliquer "Retour" || true; voir "Quitter le mode administrateur" 20 || true
         done
         [ "$theme" = jour ] && { cliquer "Affichage"; sleep 3; c 15-admin-affichage; cliquer "Retour" || true; }
@@ -898,8 +899,8 @@ fi
 # === export des journaux et rapports =====================================================
 if test_actif export; then
     debut export "export des journaux et rapports sur la clé $SERIE_SORTIE"
-    admin; cliquer "Exporter les journaux"; attendre "Exporter les journaux et rapports" 30
-    brancher usb1 "$SERIE_SORTIE"; sleep 5; cliquer "Exporter"
+    admin; cliquer "Journaux"; attendre "Journaux et rapports" 30
+    brancher usb1 "$SERIE_SORTIE"; sleep 5; cliquer "Exporter le nouveau"
     si voir "exportés" 600 "$D/01-export-termine.png" -- "export terminé" "export échoué"
     cliquer "Retour au menu"; debrancher usb1; quitter_admin
     monter_ro "$SERIE_SORTIE"; (cd "$T/m" && find . -type f | sort) > "$D/contenu-cle.txt"
@@ -908,6 +909,8 @@ if test_actif export; then
     si grep -q 'journal' "$D/contenu-cle.txt" -- "journal de la borne exporté" "journal absent de l'export"
     si grep -qE '/rapports/[^/]+\.json$' "$D/contenu-cle.txt" -- "rapports exportés ($(grep -cE '/rapports/[^/]+\.json$' "$D/contenu-cle.txt") rapports JSON)" "rapports absents de l'export"
     si grep -rqi 'eicar' "$D/cle/" --include='*.json' -- "rapports exportés : détections EICAR présentes" "rapports exportés sans les détections"
+    si grep -rq '"operations"' "$D/cle/" --include='*.json' -- "rapports exportés : opération et clés présentes" "rapports exportés sans l'opération ni les clés"
+    si grep -q 'comparaison.md' "$D/contenu-cle.txt" -- "comparaison avec les textes exportée" "comparaison absente de l'export"
 fi
 
 # === clavier : un clavier USB ne peut rien taper (S-06) ===================================

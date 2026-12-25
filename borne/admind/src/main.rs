@@ -10,8 +10,12 @@
 //! le cache haché reçu du serveur ; chaque action est rapportée au serveur au nom de
 //! l'administrateur ([`nominatif`]). Borne hors ligne : PIN partagé, comportement v1 inchangé.
 
+mod heure;
+mod journaux;
 mod nominatif;
+mod profil;
 mod serveur;
+mod traces;
 mod update;
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -41,6 +45,9 @@ pub struct Config {
     /// Listes fournies par les mises à jour signées (images officielles reconnues)
     pub listes_dir: PathBuf,
     pub update_pubkey: PathBuf,
+    /// Journal système (taille, alertes) et réglage de sa durée, écrit par admind
+    pub journal_dir: PathBuf,
+    pub journald_conf: PathBuf,
     /// Tests : n'exécute aucune commande système (systemctl, apt-get, reboot…)
     pub dry_run: bool,
     /// Borne en ligne seulement : configuration de l'agent. Absente (borne hors ligne) → aucune
@@ -65,6 +72,9 @@ impl Default for Config {
             yara_dir: "/var/lib/barbacane/yara".into(),
             listes_dir: "/var/lib/barbacane/listes".into(),
             update_pubkey: "/etc/barbacane/maj.pub".into(),
+            journal_dir: "/var/log/journal".into(),
+            // Lu après « barbacane.conf » (ordre alphabétique).
+            journald_conf: "/etc/systemd/journald.conf.d/conservation-barbacane.conf".into(),
             dry_run: false,
             agent_config: "/etc/barbacane/agent.toml".into(),
             agent_compte: "barbacane-agent".into(),
@@ -368,11 +378,8 @@ impl Ctx {
             "?".into()
         };
         let count = |d: &Path| std::fs::read_dir(d).map(|r| r.count()).unwrap_or(0);
-        let clamav = ureq::get(format!("{}/barbacane/v1/status", self.conf.analyzer_url))
-            .call()
-            .ok()
-            .and_then(|mut r| r.body_mut().read_json::<Value>().ok())
-            .and_then(|v| v["clamav"]["version"].as_str().map(str::to_string))
+        let clamav = self
+            .version_clamav()
             .unwrap_or_else(|| "indisponible".into());
         let usbsas = if self.conf.dry_run {
             "?".into()
@@ -391,6 +398,9 @@ impl Ctx {
             "signatures_age_days": self.signatures_age_days(),
             "versions": {"barbacane": env!("CARGO_PKG_VERSION"), "usbsas": usbsas, "clamav": clamav},
             "yara_rules": count(&self.conf.yara_dir),
+            "second_moteur": second_moteur(),
+            "antivirus_neuf": self.antivirus_neuf(),
+            "fichiers_autorises": update::compter_lignes(&self.conf.listes_dir.join("fichiers-autorises.sha256")),
             "update_version": self.update_version(),
             "disk_free": free,
             "espace_travail": espace_travail(),
@@ -399,21 +409,76 @@ impl Ctx {
             "pin_set": self.path("pin").exists(),
             "pin_mode": pin_mode,
             "preferences": self.read_json::<Preferences>("preferences.json"),
+            "journaux": self.etat_journaux(),
+            "heure": self.etat_heure(),
         });
-        // Borne en ligne seulement : sans configuration d'agent, l'état est celui de la v1.
+        // Disque chiffré (TPM, clé de secours), publié par barbacane-disque.
+        v["disque"] = std::fs::read(ETAT_DISQUE)
+            .ok()
+            .and_then(|o| serde_json::from_slice(&o).ok())
+            .unwrap_or(Value::Null);
+        if !Path::new(&self.conf.agent_config).exists() {
+            v["profil"] = self.etat_profil(&v);
+        }
+        // Borne en ligne seulement.
         match serveur::Liaison::ouvrir(self) {
-            Ok(Some(l)) => {
-                v["serveur"] = l.etat();
-                // v2.5.0 : disque chiffré (TPM, clé de secours), publié par barbacane-disque.
-                v["disque"] = std::fs::read(ETAT_DISQUE)
-                    .ok()
-                    .and_then(|o| serde_json::from_slice(&o).ok())
-                    .unwrap_or(Value::Null);
-            }
+            Ok(Some(l)) => v["serveur"] = l.etat(),
             Ok(None) => (),
             Err(e) => v["serveur"] = json!({"erreur": format!("{e:#}")}),
         }
         v
+    }
+
+    /// Réglage « antivirus neuf après chaque passage » (PG-076) : un simple fichier de présence, pour
+    /// qu'un contenu abîmé ne le désactive pas.
+    fn antivirus_neuf(&self) -> bool {
+        self.path("antivirus-neuf").exists()
+    }
+
+    fn set_antivirus_neuf(&self, actif: bool) -> Result<()> {
+        if !actif && self.profil().antivirus_neuf() {
+            bail!(
+                "le profil « {} » impose un antivirus neuf à chaque passage",
+                self.profil().nom()
+            );
+        }
+        let p = self.path("antivirus-neuf");
+        if actif {
+            std::fs::create_dir_all(&self.conf.state_dir)?;
+            std::fs::write(&p, "")?;
+        } else if p.exists() {
+            std::fs::remove_file(&p)?;
+        }
+        log::info!("antivirus redémarré après chaque passage : {actif}");
+        Ok(())
+    }
+
+    /// clamd recharge toute sa base : l'interface n'accepte pas de clé avant sa réponse.
+    fn attendre_antivirus(&self) -> Result<()> {
+        if self.conf.dry_run {
+            return Ok(());
+        }
+        let debut = Instant::now();
+        while debut.elapsed() < Duration::from_secs(300) {
+            if self.version_clamav().is_some() {
+                log::info!("antivirus prêt en {} s", debut.elapsed().as_secs());
+                return Ok(());
+            }
+            std::thread::sleep(Duration::from_millis(500));
+        }
+        bail!("l'antivirus ne répond pas après son redémarrage")
+    }
+
+    fn version_clamav(&self) -> Option<String> {
+        // clamd accepte la connexion mais se tait tant qu'il charge sa base : attente bornée.
+        ureq::get(format!("{}/barbacane/v1/status", self.conf.analyzer_url))
+            .config()
+            .timeout_global(Some(Duration::from_secs(5)))
+            .build()
+            .call()
+            .ok()
+            .and_then(|mut r| r.body_mut().read_json::<Value>().ok())
+            .and_then(|v| v["clamav"]["version"].as_str().map(str::to_string))
     }
 
     fn set_limits(&self, l: &Value) -> Result<()> {
@@ -445,60 +510,6 @@ impl Ctx {
         self.run(&["systemctl", "restart", "barbacane-analyzer"])?;
         log::info!("limites modifiées : profondeur {d}, fichiers {f}, taille {s}");
         Ok(())
-    }
-
-    fn prepare_export(&self) -> Result<usize> {
-        let dir = &self.conf.export_dir;
-        std::fs::create_dir_all(dir)?;
-        for e in std::fs::read_dir(dir)? {
-            let p = e?.path();
-            if p.is_dir() {
-                std::fs::remove_dir_all(&p)?
-            } else {
-                std::fs::remove_file(&p)?
-            }
-        }
-        let stamp = jiff::ZonedDateTime::now()
-            .strftime("%Y%m%d-%H%M%S")
-            .to_string();
-        let out = dir.join(format!("barbacane-export-{stamp}"));
-        let rapports = out.join("rapports");
-        std::fs::create_dir_all(&rapports)?;
-        let mut n = 0;
-        if let Ok(rd) = std::fs::read_dir(&self.conf.reports_dir) {
-            for e in rd {
-                let p = e?.path();
-                if p.is_file() {
-                    std::fs::copy(&p, rapports.join(p.file_name().unwrap()))?;
-                    n += 1;
-                }
-            }
-        }
-        let journal = if self.conf.dry_run {
-            "(journal non disponible en mode test)\n".to_string()
-        } else {
-            self.run(&[
-                "journalctl",
-                "--no-pager",
-                "-o",
-                "short-iso",
-                "--since",
-                "-90d",
-            ])
-            .unwrap_or_else(|e| format!("journal indisponible : {e}\n"))
-        };
-        std::fs::write(out.join("journal.txt"), journal)?;
-        std::fs::write(
-            out.join("etat.json"),
-            serde_json::to_vec_pretty(&self.status())?,
-        )?;
-        // État des paquets Debian : sert à calculer le prochain paquet de mise à jour.
-        if !self.conf.dry_run {
-            let _ = std::fs::copy("/var/lib/dpkg/status", out.join("dpkg-status"));
-        }
-        // Lisible par usbsas (source « dossier local »).
-        let _ = self.run(&["chmod", "-R", "a+rX", &dir.display().to_string()]);
-        Ok(n + 2)
     }
 
     fn arm_import(&self) -> Result<()> {
@@ -544,9 +555,20 @@ impl Ctx {
         // Fin de session utilisateur (interface revenue à l'accueil) : l'espace de travail chiffré
         // est recréé avec une clé neuve. Sans PIN : ne fait que jeter des données de session.
         if op == "nouvelle_session" {
-            let _g = self.op.lock().unwrap();
-            self.run(&["/usr/lib/barbacane/barbacane-travail", "nouvelle-session"])?;
+            let neuf = self.antivirus_neuf();
+            {
+                let _g = self.op.lock().unwrap();
+                // Redémarre aussi usbsas et l'analyseur (donc YARA), qui dépendent du volume.
+                self.run(&["/usr/lib/barbacane/barbacane-travail", "nouvelle-session"])?;
+                // Après l'effacement, qui ne doit pas dépendre de l'antivirus.
+                if neuf {
+                    self.run(&["systemctl", "restart", "clamav-daemon"])?;
+                }
+            }
             log::info!("espace de travail recréé (nouvelle clé de session)");
+            if neuf {
+                self.attendre_antivirus()?;
+            }
             return Ok(json!({"ok": true, "message": "Espace de travail recréé."}));
         }
         // Borne en ligne seulement : rapport minimal d'une analyse terminée (sans PIN : l'interface
@@ -569,6 +591,16 @@ impl Ctx {
                 req["serial"].as_str().unwrap_or_default(),
             )?;
             return Ok(json!({"ok": true, "parties": n}));
+        }
+        // Trace d'une opération (clé source, clé de sortie, résultat), sans PIN : ne fait qu'ajouter
+        // au rapport local et au journal.
+        if op == "trace_debut" || op == "trace_fin" {
+            let _g = self.op.lock().unwrap();
+            return if op == "trace_debut" {
+                self.trace_debut(&req)
+            } else {
+                self.trace_fin(&req)
+            };
         }
         let _g = self.op.lock().unwrap();
         if op == "login" {
@@ -620,6 +652,7 @@ impl Ctx {
                         && k["productid"] == key["productid"])
                 });
                 e.keys.push(key);
+                e.mode |= self.profil().sorties_enrolees();
                 self.write_json("enroles.json", &e)?;
                 log::info!("clé enrôlée : {}", req["description"]);
                 "Clé enrôlée.".into()
@@ -639,6 +672,9 @@ impl Ctx {
             "set_enrolled_mode" => {
                 let mut e: Enrolled = self.read_json("enroles.json");
                 e.mode = req["enabled"].as_bool().unwrap_or(false);
+                if !e.mode {
+                    self.exiger_sorties_enrolees()?;
+                }
                 if e.mode && e.keys.is_empty() {
                     bail!("enrôlez au moins une clé avant d'activer ce mode");
                 }
@@ -654,6 +690,16 @@ impl Ctx {
             "set_limits" => {
                 self.set_limits(&req["limits"])?;
                 "Limites enregistrées.".into()
+            }
+            "set_antivirus_neuf" => {
+                let actif = req["enabled"].as_bool().context("enabled manquant")?;
+                self.set_antivirus_neuf(actif)?;
+                if actif {
+                    "Antivirus redémarré après chaque passage."
+                } else {
+                    "Antivirus gardé chargé entre les passages."
+                }
+                .into()
             }
             "set_preferences" => {
                 let theme = req["theme"].as_str().unwrap_or_default();
@@ -672,7 +718,14 @@ impl Ctx {
                 );
                 "Affichage enregistré.".into()
             }
-            "prepare_export" => format!("{} fichier(s) prêts", self.prepare_export()?),
+            "set_conservation" => {
+                self.set_conservation(req["annees"].as_u64().unwrap_or(0))?;
+                "Durée de conservation enregistrée.".into()
+            }
+            "set_profil" => self.set_profil(&req["profil"])?,
+            "regler_heure" => self.regler_heure(req["heure"].as_str().unwrap_or_default())?,
+            "prepare_export" => return self.prepare_export(req["complet"] == true),
+            "confirmer_export" => self.confirmer_export(&req["destination"])?,
             "arm_import" => {
                 self.arm_import()?;
                 "Prêt à lire la clé.".into()
@@ -689,10 +742,10 @@ impl Ctx {
                 "Jeton enregistré : la demande d'enrôlement va être envoyée au serveur.".into()
             }
             // v2.5.0 : après une récupération par la clé de secours (TPM remplacé, démarrage
-            // modifié), le disque est de nouveau scellé au TPM avec cette clé ; une nouvelle clé de
-            // secours est ensuite créée et déposée au serveur (celle-ci a été vue).
+            // modifié), le disque est de nouveau scellé au TPM avec cette clé. Borne en ligne : une
+            // nouvelle clé de secours est ensuite créée et déposée au serveur (celle-ci a été vue).
             "disque_resceller" => {
-                serveur::Liaison::exiger(self)?;
+                let en_ligne = serveur::Liaison::ouvrir(self)?.is_some();
                 let cle = zeroize::Zeroizing::new(
                     req["cle"]
                         .as_str()
@@ -722,7 +775,33 @@ impl Ctx {
                     format!("{}\n", cle.as_str()).as_bytes(),
                 )?;
                 log::info!("disque de nouveau scellé au TPM (clé de secours saisie)");
-                "Disque de nouveau scellé au TPM : une nouvelle clé de secours va être créée et déposée au serveur.".into()
+                if en_ligne {
+                    "Disque de nouveau scellé au TPM : une nouvelle clé de secours va être créée et déposée au serveur."
+                } else {
+                    "Disque de nouveau scellé au TPM. La clé de secours reste valable : remettez-la au coffre."
+                }
+                .into()
+            }
+            // Borne hors ligne : clé de secours créée et affichée une seule fois, gardée hors de la
+            // borne par l'organisme. Jamais journalisée ni écrite.
+            "disque_cle_secours" => {
+                if serveur::Liaison::ouvrir(self)?.is_some() {
+                    bail!("borne en ligne : la clé de secours est déposée au serveur");
+                }
+                let sortie = zeroize::Zeroizing::new(self.run(&[
+                    "systemd-run",
+                    "--wait",
+                    "--pipe",
+                    "--quiet",
+                    "--collect",
+                    "/usr/lib/barbacane/barbacane-disque",
+                    "cle-secours",
+                ])?);
+                let cle = sortie.trim();
+                if !cle_secours_valide(cle) {
+                    bail!("clé de secours non créée");
+                }
+                return Ok(json!({"cle": cle}));
             }
             "serveur_appliquer_maj" => {
                 let l = serveur::Liaison::exiger(self)?;
@@ -759,7 +838,23 @@ fn serve_conn(ctx: &Ctx, s: UnixStream) -> Result<()> {
     };
     let mut out = serde_json::to_vec(&rep)?;
     out.push(b'\n');
-    (&s).write_all(&out)?;
+    let r = (&s).write_all(&out);
+    // La réponse peut porter la clé de secours du disque.
+    zeroize::Zeroize::zeroize(&mut out);
+    Ok(r?)
+}
+
+/// Vide un dossier (créé s'il manque), sans suivre de lien.
+fn vider_dossier(d: &Path) -> Result<()> {
+    std::fs::create_dir_all(d)?;
+    for e in std::fs::read_dir(d)? {
+        let e = e?;
+        if e.file_type()?.is_dir() {
+            std::fs::remove_dir_all(e.path())?
+        } else {
+            std::fs::remove_file(e.path())?
+        }
+    }
     Ok(())
 }
 
@@ -804,6 +899,7 @@ fn main() -> Result<()> {
         println!("PIN enregistré.");
         return Ok(());
     }
+    ctx.nettoyer_temporaires();
     let sock = &ctx.conf.socket;
     if let Some(p) = sock.parent() {
         std::fs::create_dir_all(p)?;
@@ -821,6 +917,9 @@ fn main() -> Result<()> {
             "groupe {} introuvable : socket réservée à root",
             ctx.conf.socket_group
         );
+    }
+    if let Err(e) = ctx.appliquer_journald() {
+        log::error!("durée du journal système non appliquée : {e:#}");
     }
     log::info!("écoute sur {}", sock.display());
     std::thread::scope(|sc| {
@@ -856,7 +955,14 @@ fn espace_travail() -> Value {
     })
 }
 
-/// État du disque publié par `barbacane-disque etat` (borne en ligne, v2.5.0).
+/// Nom du deuxième antivirus, posé par le paquet qui l'apporte ; `null` : aucun.
+fn second_moteur() -> Option<String> {
+    let t = std::fs::read_to_string("/etc/barbacane/second-moteur.toml").ok()?;
+    let v: toml::Value = toml::from_str(&t).ok()?;
+    Some(v.get("nom")?.as_str()?.to_string())
+}
+
+/// État du disque publié par `barbacane-disque etat`.
 const ETAT_DISQUE: &str = "/run/barbacane/disque.json";
 
 /// Clé de secours au format de `systemd-cryptenroll --recovery-key` (8 groupes de 8 caractères

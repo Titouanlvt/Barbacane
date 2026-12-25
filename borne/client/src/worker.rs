@@ -7,12 +7,21 @@ use barbacane_parcours::{
     proto::common::{FsType, UsbDevice},
 };
 use iced::futures::channel::mpsc::UnboundedSender;
+use serde_json::{Value, json};
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::Duration;
 use usbsas_comm::Comm;
 
 type Usbsas = Comm<barbacane_parcours::proto::usbsas::Request, UnixStream, UnixStream>;
+
+/// Clé telle qu'elle se déclare, numéro de série complet (admind nettoie ces textes).
+pub fn support(d: &UsbDevice) -> Value {
+    json!({
+        "fabricant": d.manufacturer, "modele": d.description, "serie": d.serial,
+        "vendorid": d.vendorid, "productid": d.productid,
+    })
+}
 
 /// Ordres de l'interface.
 #[derive(Debug, Clone)]
@@ -50,9 +59,12 @@ pub enum Ev {
     Op(Event),
     Analysed(Result<std::sync::Arc<parcours::Analysis>, String>),
     Written(Result<u64, String>),
-    Exported(Result<(), String>),
+    /// Clé où l'export a été écrit
+    Exported(Result<UsbDevice, String>),
     /// Réponse à `Verifier` ; `None` : pas de réponse d'usbsas, à redemander
     Verifie(UsbDevice, Option<bool>),
+    /// Une opération n'a pas pu être inscrite au rapport
+    NonInscrite,
     /// Avancement d'une opération sur le disque optique (phase, %, secondes restantes)
     Optique(crate::optique::Avancement),
 }
@@ -65,6 +77,8 @@ pub struct Dirs {
     /// Socket de barbacane-optique et dossier où le disque est extrait
     pub optique_socket: String,
     pub optique_entree: String,
+    /// Socket de barbacane-admind : trace des opérations
+    pub admin_socket: String,
 }
 
 pub struct Worker {
@@ -173,7 +187,16 @@ impl Worker {
         });
         match cmd {
             Cmd::Analyse(src) => {
+                let debut = std::time::Instant::now();
                 let r = self.analyse(&src, &etx);
+                let (id, e) = match &r {
+                    Ok(a) => (a.report.id.as_str(), None),
+                    Err(e) => ("", Some(e)),
+                };
+                self.tracer(json!({
+                    "op": "trace_debut", "id": id, "operation": "analyse", "source": support(&src),
+                    "reussite": e.is_none(), "erreur": e, "duree": debut.elapsed().as_secs(),
+                }));
                 self.send(Ev::Analysed(
                     r.map(std::sync::Arc::new).map_err(|e| e.to_string()),
                 ));
@@ -188,6 +211,28 @@ impl Worker {
                 fstype,
                 officielle,
             } => {
+                let operation = if officielle.is_some() {
+                    "image officielle"
+                } else if image {
+                    "réécriture de l'image"
+                } else if parcours::est_optique(&dst) {
+                    "gravure"
+                } else if demarrable {
+                    "clé démarrable reconstruite"
+                } else if wipe {
+                    "blanchiment"
+                } else {
+                    "copie"
+                };
+                let detail = officielle.as_ref().map_or_else(
+                    || parcours::nom_format(fstype).to_string(),
+                    |o| format!("{} ({})", o.nom, parcours::nom_format(fstype)),
+                );
+                // Avant d'écrire : une coupure de courant laisse la trace « en cours ».
+                let trace = self.tracer(json!({
+                    "op": "trace_debut", "id": job, "operation": operation, "source": support(&src),
+                    "destination": support(&dst), "detail": detail,
+                }));
                 let r = if let Some(o) = officielle {
                     self.ecrire_officielle(&src, &dst, wipe, &o, fstype, &etx)
                 } else if image {
@@ -195,6 +240,12 @@ impl Worker {
                 } else {
                     self.write(&src, &dst, wipe, demarrable, fstype, &job, &etx)
                 };
+                if let Some(t) = trace {
+                    self.tracer(json!({
+                        "op": "trace_fin", "rapport": t["rapport"], "numero": t["numero"],
+                        "reussite": r.is_ok(), "erreur": r.as_ref().err(),
+                    }));
+                }
                 self.send(Ev::Written(r.map_err(|e| e.to_string())));
             }
             Cmd::Export { dst } => {
@@ -208,6 +259,17 @@ impl Worker {
         }
         drop(etx);
         let _ = relay.join();
+    }
+
+    /// Inscrit une opération au rapport local et au journal de la borne. Un échec n'arrête pas le
+    /// transfert (il est journalisé et affiché) : la borne resterait sinon bloquée par un disque plein.
+    fn tracer(&self, req: Value) -> Option<Value> {
+        crate::admin::request(&self.dirs.admin_socket, req)
+            .map_err(|e| {
+                log::error!("opération non inscrite au rapport : {e}");
+                self.send(Ev::NonInscrite);
+            })
+            .ok()
     }
 
     fn analyse(
@@ -407,11 +469,11 @@ impl Worker {
         Some(parcours::sortie_possible(&mut s, id))
     }
 
-    fn export(&mut self, dst: &[UsbDevice], ev: &Sender<Event>) -> Result<(), String> {
+    fn export(&mut self, dst: &[UsbDevice], ev: &Sender<Event>) -> Result<UsbDevice, String> {
         let export = self.dirs.export.clone();
         let Some(d) = dst.iter().find(|d| self.sortie_possible(d) == Some(true)) else {
             return Err("aucune clé où écrire sur le port de sortie (un lecteur de CD ou DVD ne convient pas)".into());
         };
-        self.write_stage(d, ev, &export)
+        self.write_stage(d, ev, &export).map(|()| d.clone())
     }
 }

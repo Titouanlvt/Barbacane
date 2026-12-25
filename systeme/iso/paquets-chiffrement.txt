@@ -1,0 +1,10 @@
+# Disque chiffré (LUKS2) déverrouillé par le TPM 2.0 de la borne (systemd-cryptenroll, initramfs
+# systemd par dracut, comme le serveur). Borne en ligne : toujours installés. Borne hors ligne :
+# installés seulement si le disque est chiffré (fin-installation.sh retire sinon les paquets nommés
+# ici : n'y mettre aucune bibliothèque dont d'autres paquets de l'ISO dépendent). cryptsetup-bin : voir paquets.txt.
+cryptsetup
+systemd-cryptsetup
+dracut
+lvm2
+# Outils du TPM (exigés par dracut) ; tirent les bibliothèques TSS, l'accès à /dev/tpmrm0 et tpm-udev
+tpm2-tools

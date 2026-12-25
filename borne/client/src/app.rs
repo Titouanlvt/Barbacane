@@ -106,6 +106,8 @@ pub struct App {
     pub devices: Devices,
     /// Clés de sortie candidates interrogées (`None` : réponse attendue), oubliées au retrait
     sorties: Vec<(UsbDevice, Option<bool>)>,
+    /// Une opération manque au rapport depuis le démarrage : affiché jusqu'au redémarrage
+    non_inscrite: bool,
     src: Option<UsbDevice>,
     dst: Option<UsbDevice>,
     mode: Mode,
@@ -113,6 +115,7 @@ pub struct App {
     /// Vitesse et temps restant de l'étape en cours
     mesure: Mesure,
     analysis_progress: (u64, u64, u64),
+    analysis_second: Option<barbacane_parcours::Second>,
     input: Input,
     analysis: Option<Arc<Analysis>>,
     pub analyzer: Analyzer,
@@ -144,6 +147,8 @@ pub struct App {
     /// Espace de travail de la session précédente NON recréé (S-08, v2.5.0) : aucune nouvelle
     /// analyse tant que le renouvellement n'a pas réussi (nouvel essai à chaque minute).
     travail_ko: bool,
+    /// Renouvellement de la session demandé, réponse attendue
+    renouvellement: bool,
     /// Blanchiment « en gardant démarrable » choisi (clé Ventoy reconstruite)
     demarrable: bool,
     /// « Maintenir pour effacer » : début de l'appui
@@ -268,12 +273,14 @@ impl App {
             cmd: None,
             devices: Devices::default(),
             sorties: Vec::new(),
+            non_inscrite: false,
             src: None,
             dst: None,
             mode: Mode::Copier,
             progress: None,
             mesure: Mesure::default(),
             analysis_progress: (0, 0, 0),
+            analysis_second: None,
             input: Input::text(128),
             analysis: None,
             analyzer,
@@ -292,6 +299,7 @@ impl App {
             // session) : l'espace de travail est recréé au premier passage par l'accueil.
             session_sale: true,
             travail_ko: false,
+            renouvellement: false,
             demarrable: false,
             maintien: None,
             barre_val: 0.0,
@@ -313,7 +321,17 @@ impl App {
 
     /// Fin de session : l'espace de travail chiffré est recréé avec une clé neuve (l'ancienne
     /// est oubliée : rien de la session ne reste lisible). Échec → borne hors service.
-    fn renouveler_travail(&self) -> Task<Msg> {
+    /// L'antivirus se recharge entre deux passages (réglage d'administration) : aucune clé acceptée.
+    fn antivirus_en_attente(&self) -> bool {
+        self.renouvellement
+            && self
+                .etat
+                .as_ref()
+                .is_some_and(|e| e["antivirus_neuf"].as_bool() == Some(true))
+    }
+
+    fn renouveler_travail(&mut self) -> Task<Msg> {
+        self.renouvellement = true;
         let sock = self.cfg.admin_socket.clone();
         Task::perform(
             async move {
@@ -341,8 +359,10 @@ impl App {
                 self.cfg.analyzer_url.clone(),
                 self.cfg.optique_socket.clone(),
                 self.cfg.optique_entree.clone(),
+                self.cfg.admin_socket.clone(),
             ),
-            |(sock, stage, export, url, optique_socket, optique_entree)| {
+            |(sock, stage, export, url, optique_socket, optique_entree, admin_socket)| {
+                let admin_socket = admin_socket.clone();
                 let (sock, stage, export, url) =
                     (sock.clone(), stage.clone(), export.clone(), url.clone());
                 let (optique_socket, optique_entree) =
@@ -359,6 +379,7 @@ impl App {
                                 export,
                                 optique_socket,
                                 optique_entree,
+                                admin_socket,
                             },
                             Analyzer::new(&url),
                             tx,
@@ -447,7 +468,7 @@ impl App {
         match &self.screen {
             Screen::Connexion => self.screen = Screen::Accueil,
             Screen::Accueil => {
-                if let Some(s) = first_src {
+                if let Some(s) = first_src.filter(|_| !self.antivirus_en_attente()) {
                     self.src = Some(s);
                     self.entrer_source();
                 }
@@ -515,7 +536,13 @@ impl App {
         }
         match &self.screen {
             // Un disque de données inséré est une source inconnue, comme une clé.
-            Screen::Accueil if e.present && e.donnees && !occupe && !self.disque_ecarte => {
+            Screen::Accueil
+                if e.present
+                    && e.donnees
+                    && !occupe
+                    && !self.disque_ecarte
+                    && !self.antivirus_en_attente() =>
+            {
                 self.src = Some(barbacane_parcours::optique(&e.libelle));
                 self.entrer_source();
             }
@@ -852,7 +879,7 @@ impl App {
             Msg::Worker(ev) => self.on_worker(ev),
             Msg::Choisir(_) if self.travail_ko => {
                 self.screen = Screen::Erreur {
-                    message: "Borne hors service : les fichiers de la session précédente n'ont pas pu être effacés de l'espace de travail. Aucune analyse n'est possible ; redémarrez la borne ou prévenez votre administrateur.".into(),
+                    message: "Borne hors service : elle n'a pas pu se remettre à neuf après le passage précédent. Aucune analyse n'est possible ; redémarrez la borne ou prévenez votre administrateur.".into(),
                     retry: false,
                 };
                 Task::none()
@@ -872,6 +899,7 @@ impl App {
                     self.progress = None;
                     self.optique_avance = None;
                     self.analysis_progress = (0, 0, 0);
+                    self.analysis_second = None;
                     self.estimation = None;
                     self.screen = Screen::Analyse;
                     self.send(Cmd::Analyse(src));
@@ -973,12 +1001,16 @@ impl App {
                     log::info!("session abandonnée : retour à l'accueil, espace de travail recréé");
                     self.reset();
                 }
-                if self.travail_ko && matches!(self.screen, Screen::Accueil) {
+                // Une seule demande à la fois : chacune redémarre des services.
+                if self.travail_ko && !self.renouvellement && matches!(self.screen, Screen::Accueil)
+                {
                     return Task::batch([self.refresh_etat(), self.renouveler_travail()]);
                 }
                 self.refresh_etat()
             }
             Msg::SessionRenouvelee(r) => {
+                let attendait = self.antivirus_en_attente();
+                self.renouvellement = false;
                 match &r {
                     Ok(()) => {
                         if self.travail_ko {
@@ -990,6 +1022,10 @@ impl App {
                         log::error!("espace de travail non recréé : {e}");
                         self.travail_ko = true;
                     }
+                }
+                if attendait {
+                    // Clé branchée pendant l'attente : prise en compte maintenant.
+                    self.on_devices(self.devices.clone());
                 }
                 self.refresh_etat()
             }
@@ -1116,6 +1152,7 @@ impl App {
             }
             Ev::Connected(true) => (),
             Ev::Devices(d) => self.on_devices(d),
+            Ev::NonInscrite => self.non_inscrite = true,
             Ev::Verifie(d, r) => {
                 self.sorties.retain(|(s, _)| *s != d);
                 if r.is_some() {
@@ -1137,7 +1174,11 @@ impl App {
                 done,
                 total,
                 scanned,
-            }) => self.analysis_progress = (done, total, scanned),
+                second,
+            }) => {
+                self.analysis_progress = (done, total, scanned);
+                self.analysis_second = second;
+            }
             Ev::Op(Event::Password(req)) => {
                 if matches!(self.screen, Screen::Analyse | Screen::MotDePasse(_)) {
                     self.input = Input::text(128);
@@ -1266,12 +1307,16 @@ impl App {
                     sequences::vue(sequences::Seq::EmblemePivot, i, sequences::COTE)
                 },
                 // Charte : « clé à analyser » / « disque à analyser » ; les deux si un lecteur existe
-                titre(if self.optique.is_some() {
+                titre(if self.antivirus_en_attente() {
+                    "Préparation de la borne"
+                } else if self.optique.is_some() {
                     "Insérez la clé ou le disque à analyser"
                 } else {
                     "Insérez la clé à analyser"
                 }),
-                texte(if self.optique.is_some() {
+                texte(if self.antivirus_en_attente() {
+                    "L'antivirus redémarre avant le prochain passage. Patientez un instant."
+                } else if self.optique.is_some() {
                     "sur le port d'entrée ou dans le lecteur de la borne."
                 } else {
                     "sur le port d'entrée de la borne."
@@ -1457,6 +1502,21 @@ impl App {
                 )
             }
             None => (),
+        }
+        let alerte = if self.non_inscrite {
+            Some("⚠ Opération non inscrite au rapport : prévenez l'administrateur")
+        } else {
+            self.etat
+                .as_ref()
+                .is_some_and(|e| e["journaux"]["alerte"].is_string())
+                .then_some("⚠ Journaux à exporter : prévenez l'administrateur")
+        };
+        if let Some(t) = alerte {
+            r = r.push(
+                container(text(t).size(style::PETIT).shaping(text::Shaping::Advanced))
+                    .padding(8)
+                    .style(style::alerte),
+            );
         }
         container(r)
             .padding([14, 30])
@@ -1659,9 +1719,15 @@ impl App {
         }
         let (done, total, scanned) = self.analysis_progress;
         if matches!(self.screen, Screen::Analyse) && total > 0 {
-            details = Some(format!(
-                "{done} / {total} fichiers ({scanned} avec le contenu des archives)"
-            ));
+            details = Some(match &self.analysis_second {
+                Some(s) => format!(
+                    "Deuxième antivirus ({}) : {} / {} fichiers",
+                    s.nom, s.done, s.total
+                ),
+                None => {
+                    format!("{done} / {total} fichiers ({scanned} avec le contenu des archives)")
+                }
+            });
         }
         if let Some(e) = etape_txt {
             c = c.push(texte(&e));

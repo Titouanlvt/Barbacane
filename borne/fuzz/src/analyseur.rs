@@ -104,6 +104,8 @@ fn transfert(fichiers: &[(&[u8], &[u8])]) {
         work: job.work.path().to_path_buf(),
         import: None,
         officielles: Default::default(),
+        autorises: Default::default(),
+        second: None,
     }
     .run(&tar_path)
     .expect("tar valide");

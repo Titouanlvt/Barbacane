@@ -67,7 +67,13 @@ pub enum Event {
         total: u64,
     },
     /// Avancement de l'analyse (fichiers de la clé analysés / total, fichiers analysés au total)
-    Analysis { done: u64, total: u64, scanned: u64 },
+    Analysis {
+        done: u64,
+        total: u64,
+        scanned: u64,
+        /// Passage du deuxième antivirus, s'il y en a un et qu'il a commencé
+        second: Option<Second>,
+    },
     /// L'analyseur attend un mot de passe (répondre avec [`Analyzer::answer`])
     Password(PasswordRequest),
     /// Plus de mot de passe attendu
@@ -97,6 +103,17 @@ pub struct Progress {
     pub total: u64,
     pub scanned: u64,
     pub password_request: Option<PasswordRequest>,
+    /// Absent avec un analyseur central plus ancien
+    #[serde(default)]
+    pub second: Option<Second>,
+}
+
+/// Avancement du deuxième antivirus.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct Second {
+    pub nom: String,
+    pub done: u64,
+    pub total: u64,
 }
 
 /// Ligne du rapport détaillé de l'analyseur.
@@ -895,6 +912,7 @@ fn analyse_source(
                         done: p.done,
                         total: p.total,
                         scanned: p.scanned,
+                        second: p.second.clone(),
                     });
                     let mut req = p.password_request;
                     if let Some(r) = req.as_mut() {

@@ -17,6 +17,9 @@ mod report;
 #[path = "../../analyzer/src/scan.rs"]
 mod scan;
 #[allow(dead_code)]
+#[path = "../../analyzer/src/second.rs"]
+mod second;
+#[allow(dead_code)]
 #[path = "../../analyzer/src/stage.rs"]
 mod stage;
 

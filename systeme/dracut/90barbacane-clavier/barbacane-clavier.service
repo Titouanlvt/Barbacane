@@ -1,0 +1,11 @@
+[Unit]
+Description=Barbacane : clavier USB pour la clé
+DefaultDependencies=no
+Conflicts=shutdown.target initrd-switch-root.target
+Before=shutdown.target initrd-switch-root.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/barbacane/barbacane-clavier charger
+ExecStop=/usr/lib/barbacane/barbacane-clavier retirer

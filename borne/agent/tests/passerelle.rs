@@ -88,7 +88,12 @@ fn config_agent(b: &Banc, ca: &Path, port_service: u16) -> ConfigAgent {
 fn agent(b: &Banc) -> Agent<CoffreFichier> {
     let c = config_agent(b, &b.pki.join("ca-serveur/cert.pem"), b.config.port);
     let coffre = CoffreFichier::nouveau(&c.etat);
-    Agent::nouveau(c, coffre).unwrap()
+    let mut a = Agent::nouveau(c, coffre).unwrap();
+    // Base antivirale du jour : ne pas dépendre du ClamAV de la machine qui lance le test.
+    a.signatures = b.dossier.path().join("signatures");
+    std::fs::create_dir_all(&a.signatures).unwrap();
+    std::fs::write(a.signatures.join("daily.cvd"), "").unwrap();
+    a
 }
 
 fn deposer_jeton(b: &Banc, a: &Agent<CoffreFichier>) {

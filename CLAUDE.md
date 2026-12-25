@@ -140,6 +140,10 @@ Un seul workspace Cargo ; `.cargo/config.toml` fait pointer `USBSAS_BIN_PATH` su
   Un fichier écrit par les deux comptes passe par `FICHIER_PARTAGE` et un dossier partagé ; n'y jamais suivre un lien. Nouveau réglage de
   `configuration.toml` : l'ajouter aussi dans `configuration_valide` de `systeme/barbacane`. Bancs : `ROLES=1 tests/suite/agent-bout-en-bout.sh`, `tests/serveur/integrite.sh`.
 
+- v2.12.0 : borne autonome, `journaux.rs`, `traces.rs`, `heure.rs`, `profil.rs` d'admind. journald ne supprime plus rien par ancienneté : la purge
+  suit un export CONFIRMÉ. Le dossier des rapports appartient à l'analyseur : ne jamais y suivre un lien. Un admind d'essai doit régler
+  `journal_dir` et `journald_conf`, sinon il écrit dans `/etc`. Paquet `.bcu` au format 2 = Debian calculé depuis l'ISO (`--iso-borne`).
+
 ## Travail autonome (règles de l'utilisateur, 17/11/2026)
 - Toute commande longue : `timeout`, en arrière-plan avec journal dans `/root/BARBACANE/logs/`,
   attente par `lab/attendre.sh JOURNAL MOTIF ÉCHÉANCE [BLOCAGE]` (jamais `pgrep -f` : se trouve lui-même).

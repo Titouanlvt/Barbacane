@@ -65,7 +65,7 @@ for p in $INTERDITS; do
 done
 
 # 3. Fichiers propres au profil en ligne
-for x in agent.toml ca-serveur.pem nftables.conf 10-barbacane.network serveur.conf fin-en-ligne.sh chiffrer-en-ligne.sh; do
+for x in agent.toml ca-serveur.pem nftables.conf 10-barbacane.network serveur.conf fin-en-ligne.sh; do
     extraire "/barbacane/en-ligne/$x" "$W/$x" || true
     [ -s "$W/$x" ] || echec "/barbacane/en-ligne/$x absent"
 done
@@ -141,7 +141,8 @@ grep -q 'method string regular\|choose_recipe select atomic' "$W/preseed.cfg" &&
 grep -qx 'd-i partman-crypto/keysize string 256' "$W/preseed.cfg" || echec "preseed : clé XTS de 512 bits attendue"
 phrase=$(sed -n 's/^d-i partman-crypto\/passphrase password //p' "$W/preseed.cfg")
 [ "${#phrase}" -ge 32 ] && [ "$phrase" != "@PHRASE_TEMPORAIRE@" ] || echec "preseed : phrase temporaire absente ou trop courte"
-c="$W/chiffrer-en-ligne.sh"
+c="$W/chiffrer-disque.sh"
+extraire /barbacane/chiffrement/chiffrer-disque.sh "$c"
 grep -q 'systemd-cryptenroll --tpm2-device=auto --tpm2-pcrs=7' "$c" || echec "chiffrement : jeton TPM2 sur le PCR 7 absent"
 grep -q 'systemd-cryptenroll --wipe-slot=password' "$c" || echec "chiffrement : phrase d'installation non effacée"
 grep -q '\[ -e /dev/tpmrm0 \] ||' "$c" || echec "chiffrement : pas de refus sans TPM"

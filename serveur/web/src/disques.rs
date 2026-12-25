@@ -247,7 +247,7 @@ impl Web {
              {}\n\
              \n\
              À saisir au démarrage de la borne quand son TPM ne déverrouille plus le disque\n\
-             (« Please enter passphrase / recovery key »), puis re-sceller le disque au TPM\n\
+             (« clé de secours du disque »), puis re-sceller le disque au TPM\n\
              (mode administrateur de la borne) : une nouvelle clé de secours est alors créée et\n\
              déposée, celle-ci devient inutilisable. DÉTRUIRE CE FICHIER après usage.\n",
             date_utc(f.depot.cree_le),

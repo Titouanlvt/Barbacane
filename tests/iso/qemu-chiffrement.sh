@@ -213,7 +213,7 @@ if [ -s "$FICHE" ] && grep -q '"disque_chiffre": true' "$FICHE"; then
 else
     echec "aucune clé de secours déposée en 10 min"
 fi
-lisible "$W/demarrage-1.log" | grep -qiE 'please enter (passphrase|recovery)' \
+lisible "$W/demarrage-1.log" | grep -qiE 'please enter (passphrase|recovery)|clé de secours du disque' \
     && echec "phrase ou clé de secours demandée au démarrage (le TPM aurait dû ouvrir le disque)" \
     || ok "aucune demande de phrase au démarrage : déverrouillage par le TPM seul"
 eteindre "$VM"
@@ -369,7 +369,7 @@ tpm "$W/tpm-autre"
 demarrer "$W/demarrage-3.log" "${AVEC_TPM[@]}"
 demande=0
 for _ in $(seq 120); do
-    if lisible "$W/demarrage-3.log" | grep -qiE 'please enter (passphrase|recovery key)'; then demande=1; break; fi
+    if lisible "$W/demarrage-3.log" | grep -qiE 'please enter (passphrase|recovery)|clé de secours du disque'; then demande=1; break; fi
     sleep 2
 done
 if [ "$demande" = 1 ]; then
@@ -396,7 +396,7 @@ AVANT=$(stat -c %Y "$FICHE")
 tpm "$W/tpm-autre"
 demarrer "$W/demarrage-4.log" "${AVEC_TPM[@]}" -nic user,model=virtio-net-pci
 for _ in $(seq 120); do
-    lisible "$W/demarrage-4.log" | grep -qiE 'please enter (passphrase|recovery key)' && break
+    lisible "$W/demarrage-4.log" | grep -qiE 'please enter (passphrase|recovery)|clé de secours du disque' && break
     kill -0 "$VM" 2>/dev/null || break
     sleep 2
 done
@@ -421,7 +421,7 @@ grep -q '^NOUVEAU_DEPOT oui' "$W/diag-3.txt" && [ "$NOUVELLE" = 1 ] \
 tpm "$W/tpm-autre"
 demarrer "$W/demarrage-5.log" "${AVEC_TPM[@]}"
 attendre_fin
-lisible "$W/demarrage-5.log" | grep -qiE 'please enter (passphrase|recovery key)' \
+lisible "$W/demarrage-5.log" | grep -qiE 'please enter (passphrase|recovery)|clé de secours du disque' \
     && echec "après rescellement : clé encore demandée" || ok "après rescellement : démarrage par le TPM seul"
 lire_diag 4
 grep -q '^TPM_AVANT ouvre' "$W/diag-4.txt" && ok "après rescellement : le TPM ouvre le disque" || echec "après rescellement : TPM"

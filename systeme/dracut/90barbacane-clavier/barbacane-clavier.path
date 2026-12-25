@@ -1,0 +1,11 @@
+[Unit]
+Description=Barbacane : attente d'une demande de clé
+DefaultDependencies=no
+Before=paths.target cryptsetup.target
+Conflicts=shutdown.target initrd-switch-root.target
+Before=shutdown.target initrd-switch-root.target
+
+[Path]
+Unit=barbacane-cle.service
+DirectoryNotEmpty=/run/systemd/ask-password
+MakeDirectory=yes

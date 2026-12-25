@@ -99,9 +99,11 @@ for p in barbacane-agent openssh-server openssh-client dropbear network-manager 
     if grep -qx "$p" <<<"$installes"; then echo "ÉCHEC : paquet réseau installé sur la borne : $p" >&2; ko=1; fi
 done
 [ "$ko" = 0 ] && echo "OK : aucun paquet réseau installé ($(wc -l <<<"$installes") paquets)"
+# Seulement avant l'extinction de la VM (les erreurs d'arrêt ne comptent pas). Par « systemd » et non par
+# service : admind relance journald au premier démarrage, et des lignes « Started » y perdent leur service.
+# awk lit tout : sortir avant la fin couperait journalctl (pipefail).
+avant=$("${J[@]}" -o short -t systemd | awk '/Stopping barbacane-admind/ { fin = 1 } !fin')
 for u in barbacane-analyzer barbacane-admind barbacane-kiosk usbsas-server clamav-daemon; do
-    # Seulement avant l'extinction de la VM (les erreurs d'arrêt ne comptent pas)
-    avant=$(awk '/Stopping / { exit } { print }' "$W/services.log")
     if grep -q "Started $u.service" <<<"$avant" && ! grep -q "$u.service: Failed\|Failed to start $u" <<<"$avant"; then
         echo "OK : $u"
     else

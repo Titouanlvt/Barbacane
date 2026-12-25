@@ -17,6 +17,10 @@ pub struct Config {
     /// Liste d'images officielles (« sha256  nom » par ligne), livrée par mise à jour signée :
     /// une image dont l'empreinte y figure est reconnue sans être ouverte.
     pub images_officielles: Option<PathBuf>,
+    /// Fichiers autorisés sans analyse (« sha256  nom » par ligne), livrés de la même façon
+    pub fichiers_autorises: Option<PathBuf>,
+    /// Deuxième antivirus : réglages posés par le paquet du moteur ; fichier absent = aucun
+    pub second_moteur: Option<PathBuf>,
     /// Exécutable 7-Zip
     pub seven_zip: PathBuf,
     /// Exécutable bubblewrap ; vide = pas de bac à sable (tests uniquement)
@@ -27,7 +31,8 @@ pub struct Config {
     pub reports_dir: Option<PathBuf>,
     /// Paquets de mise à jour lus sur la clé admin (après armement par barbacane-admind)
     pub import_dir: PathBuf,
-    /// Nombre de rapports locaux conservés (rotation)
+    /// Nombre de rapports locaux conservés (rotation) ; 0 : tous. Sur une borne, admind supprime les
+    /// anciens, une fois exportés (v2.12.0).
     pub max_reports: usize,
     pub limits: Limits,
     pub server: Option<Server>,
@@ -85,6 +90,8 @@ impl Default for Config {
             clamd_socket: "/run/clamav/clamd.ctl".into(),
             yara_rules_dir: Some("/var/lib/barbacane/yara".into()),
             images_officielles: Some("/var/lib/barbacane/listes/images-officielles.sha256".into()),
+            fichiers_autorises: Some("/var/lib/barbacane/listes/fichiers-autorises.sha256".into()),
+            second_moteur: Some("/etc/barbacane/second-moteur.toml".into()),
             seven_zip: "/usr/bin/7z".into(),
             bwrap: Some("/usr/bin/bwrap".into()),
             stage_dir: "/var/lib/barbacane/travail/sortie".into(),

@@ -224,7 +224,7 @@ demarrer "$W/demarrage-maj.log" "${AVEC_TPM[@]}"
 for _ in $(seq 240); do kill -0 "$VM" 2>/dev/null || break; sleep 5; done
 eteindre
 "$R" "$W/console.conf" maj-etat > "$W/maj-etat.txt" 2>&1 || true
-lisible "$W/demarrage-maj.log" | grep -qiE 'please enter (passphrase|recovery)' \
+lisible "$W/demarrage-maj.log" | grep -qiE 'please enter (passphrase|recovery)|clé de secours du disque' \
     && echec "phrase ou clé de secours demandée après la mise à jour" || ok "redémarrages après la mise à jour par le TPM seul (aucune saisie)"
 monter ro
 cp "$W/rw/var/log/diag-migration.txt" "$W/diag-migration.txt" || true

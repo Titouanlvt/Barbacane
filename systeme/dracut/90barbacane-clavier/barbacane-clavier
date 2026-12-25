@@ -1,0 +1,18 @@
+#!/bin/sh
+# Pilotes de clavier USB dans l'initramfs, le temps de saisir la clé de secours du disque.
+# « modprobe -i » passe outre les « install … /bin/true » de hid.conf, pour le seul module nommé.
+case "$1" in
+    charger) for m in hid usbhid hid_generic; do modprobe -i "$m"; done ;;
+    retirer) # la borne démarrée ne garde aucun pilote clavier (pilotes de marque d'abord : ils tiennent hid)
+        for _ in 1 2 3 4 5; do
+            for h in /sys/module/usbhid/holders/* /sys/module/hid/holders/*; do
+                [ ! -e "$h" ] || modprobe -r "${h##*/}" 2>/dev/null
+            done
+            modprobe -r hid 2>/dev/null
+            [ -e /sys/module/hid ] || exit 0
+            sleep 1
+        done
+        echo "barbacane : pilotes clavier non retirés" > /dev/kmsg
+        exit 1 ;;
+    *) exit 2 ;;
+esac

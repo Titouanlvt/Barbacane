@@ -543,3 +543,123 @@ fn image_officielle_reconnue() {
         .collect::<String>();
     assert!(rep.contains("image officielle reconnue"), "rapport : {rep}");
 }
+
+/// Deuxième antivirus (faux moteur, dans le vrai bac à sable) et fichiers autorisés.
+#[test]
+fn second_antivirus_et_fichiers_autorises() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = tempfile::tempdir().unwrap();
+    // Le bac à sable masque /tmp : le moteur doit être ailleurs, comme un vrai moteur installé.
+    let bin = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let moteur = bin.path().join("moteur.sh");
+    // Écrire dans le dossier reçu doit échouer (lecture seule) ; sinon tout serait « sain ».
+    std::fs::write(
+        &moteur,
+        "#!/bin/sh\n[ \"$1\" = --version ] && { echo '7.1 (essai)'; exit 0; }\n\
+         touch \"$1/x\" 2>/dev/null && exit 0\ngrep -rqE 'EICAR|SECOND' \"$1\" && exit 1\nexit 0\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&moteur, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let second = tmp.path().join("second-moteur.toml");
+    std::fs::write(
+        &second,
+        format!(
+            "nom = \"Moteur <b>\"\ncommande = [\"{m}\"]\nversion = [\"{m}\", \"--version\"]\n\
+             codes_sains = [0]\ncodes_menace = [1]\n",
+            m = moteur.display()
+        ),
+    )
+    .unwrap();
+
+    let cle = tmp.path().join("cle");
+    let src = tmp.path().join("src");
+    std::fs::create_dir_all(&cle).unwrap();
+    std::fs::create_dir_all(&src).unwrap();
+    std::fs::write(cle.join("sain.txt"), "rien").unwrap();
+    std::fs::write(cle.join("vu.txt"), "SECOND").unwrap();
+    std::fs::write(cle.join("autorise.txt"), "SECOND autorisé").unwrap();
+    std::fs::write(src.join("bon.txt"), "bon").unwrap();
+    std::fs::write(src.join("mauvais.txt"), "SECOND dans une archive").unwrap();
+    let st = Command::new("zip")
+        .current_dir(&src)
+        .args([
+            "-q",
+            cle.join("a.zip").to_str().unwrap(),
+            "bon.txt",
+            "mauvais.txt",
+        ])
+        .status()
+        .unwrap();
+    assert!(st.success());
+    let sha = {
+        use sha2::{Digest, Sha256};
+        hex::encode(Sha256::digest("SECOND autorisé"))
+    };
+    let liste = tmp.path().join("fichiers-autorises.sha256");
+    std::fs::write(&liste, format!("{sha}  outil interne\n")).unwrap();
+    let tar = tmp.path().join("b.tar");
+    make_tar(&cle, &tar);
+    let a = start_analyzer_avec(
+        tmp.path(),
+        18046,
+        &format!(
+            "second_moteur = \"{}\"\nfichiers_autorises = \"{}\"",
+            second.display(),
+            liste.display()
+        ),
+    );
+    let id = scan(&a, &tar, &HashMap::new());
+    let get = |chemin: &str| -> Value {
+        let r = a.http.get(format!("{}{chemin}", a.url)).send().unwrap();
+        r.json().unwrap()
+    };
+    let u = get(&format!("/api/scanbundle/borne1/{id}"));
+    for (f, attendu) in [
+        ("sain.txt", "CLEAN"),
+        ("vu.txt", "DIRTY"),
+        ("autorise.txt", "CLEAN"),
+        ("a.zip", "DIRTY"),
+    ] {
+        assert_eq!(u["files"][f]["status"], attendu, "{f} : {u}");
+    }
+    // Relu par le type d'usbsas : un champ manquant lui fait refuser toute l'analyse.
+    let relu: usbsas_proto::common::AnalyzeReport = serde_json::from_value(u.clone()).unwrap();
+    assert_eq!(relu.antivirus["Moteur <b>"].version, "7.1 (essai)");
+    let r = get(&format!("/barbacane/v1/scans/{id}/report"));
+    let ligne = |p: &str| {
+        let l = r["files"].as_array().unwrap().iter();
+        l.clone().find(|e| e["path"] == p).unwrap().clone()
+    };
+    assert_eq!(ligne("vu.txt")["reason"], "menace détectée par Moteur <b>");
+    assert_eq!(ligne("a.zip/mauvais.txt")["engine"], "Moteur <b>");
+    assert_eq!(ligne("a.zip/bon.txt")["output"], "a.zip.extrait/bon.txt");
+    assert_eq!(ligne("a.zip")["output"], Value::Null);
+    assert_eq!(ligne("autorise.txt")["engine"], "liste blanche");
+    let p = get(&format!("/barbacane/v1/scans/{id}"));
+    assert_eq!(p["second"]["done"], p["second"]["total"], "{p}");
+
+    let st = a
+        .http
+        .post(format!("{}/barbacane/v1/scans/{id}/stage", a.url))
+        .json(&json!({"device": "Clé"}))
+        .send()
+        .unwrap();
+    assert!(st.status().is_success());
+    let lire = |ext: &str| {
+        std::fs::read_dir(&a.stage)
+            .unwrap()
+            .flatten()
+            .find(|e| {
+                let n = e.file_name().to_string_lossy().into_owned();
+                n.starts_with("rapport-barbacane-") && n.ends_with(ext)
+            })
+            .map(|e| std::fs::read_to_string(e.path()).unwrap())
+            .unwrap()
+    };
+    let (txt, html) = (lire(".txt"), lire(".html"));
+    assert!(txt.contains(" + Moteur <b> 7.1 (essai)"), "{txt}");
+    assert!(txt.contains("[LISTE]  autorise.txt\n"), "{txt}");
+    assert!(html.contains("Moteur &lt;b&gt;"), "{html}");
+    assert!(html.contains("<li>autorise.txt</li>"), "{html}");
+    assert!(!a.stage.join("vu.txt").exists());
+}

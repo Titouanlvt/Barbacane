@@ -1,0 +1,11 @@
+[Unit]
+Description=Barbacane : saisie de la clé
+DefaultDependencies=no
+Wants=barbacane-clavier.service
+After=barbacane-clavier.service systemd-vconsole-setup.service
+OnFailure=systemd-ask-password-console.service
+Conflicts=emergency.service shutdown.target initrd-switch-root.target
+Before=emergency.service shutdown.target initrd-switch-root.target
+
+[Service]
+ExecStart=/usr/lib/barbacane/barbacane-cle

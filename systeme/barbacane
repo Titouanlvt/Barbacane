@@ -16,7 +16,7 @@ interdit), 4 occupé (une création est en cours). Le déroulement va sur la sor
 Un secret n'est jamais une option ni un résultat : il est lu sur l'entrée standard, ou saisi au clavier.
 Le menu (systeme/atelier.sh) lance ces mêmes actions. Manuel, §3.6.
 """
-import getpass, json, os, random, re, shlex, shutil, signal, subprocess, sys, tempfile, time, tomllib, unicodedata
+import getpass, hashlib, json, os, random, re, shlex, shutil, signal, subprocess, sys, tempfile, time, tomllib, unicodedata
 from pathlib import Path
 
 DEPOT = Path(__file__).resolve().parent.parent
@@ -475,21 +475,40 @@ def cle_copier(o):
 def maj_borne_preparer(o):
     libre()
     sortie, options = ISOS / "mises-a-jour", []
-    if o["sans-antivirus"] and not (o["version-barbacane"] or o["yara"] or o["images"]):
-        raise incorrect("rien à mettre dans la mise à jour : --version-barbacane, --yara ou --images")
+    if o["sans-antivirus"] and not any(o[k] for k in ("version-barbacane", "debian", "yara", "images", "fichiers")):
+        raise incorrect("rien à mettre dans la mise à jour : --version-barbacane, --debian, --yara, --images ou --fichiers")
     if o["yara"] and not Path(o["yara"]).is_dir():
         raise incorrect(f"Ce dossier n'existe pas : {o['yara']}")
     images = sorted(Path(o["images"]).glob("*.iso")) if o["images"] else []
     if o["images"] and not images:
         raise incorrect(f"Aucune ISO dans : {o['images']}")
+    iso = Path(o["iso-borne"] or ISOS / "barbacane-borne-autonome.iso") if o["debian"] else None
+    if o["iso-borne"] and not o["debian"]:
+        raise incorrect("--iso-borne sert avec --debian")
+    if iso and KIT.exists():
+        raise incorrect("--debian : à préparer sur un poste Debian 13 relié à Internet")
+    if iso and not iso.is_file():
+        raise incorrect(f"ISO de la borne introuvable : {iso}. Donnez celle qui a installé la borne avec --iso-borne")
+    autorises = []
+    if o["fichiers"]:
+        dossier = Path(o["fichiers"])
+        if not dossier.is_dir():
+            raise incorrect(f"Ce dossier n'existe pas : {dossier}")
+        autorises = sorted(f for f in dossier.rglob("*") if f.is_file())
+        if any(not str(f).isprintable() for f in autorises):
+            raise incorrect(f"Un nom de fichier contient un caractère interdit dans : {dossier}")
     cle_secrete(SECRETE)
-    simuler(o, [f"créer et signer un fichier .bcu dans {sortie} ; phrase de passe lue sur l'entrée standard"])
+    simuler(o, [f"créer et signer un fichier .bcu dans {sortie} ; phrase de passe lue sur l'entrée standard"]
+            + ([f"autoriser {len(autorises)} fichier(s) sans analyse ; cette liste remplace la précédente"] if o["fichiers"] else []))
     phrase = secret("Phrase de passe de la clé de signature")
     outils("minisign", "zstd", *([] if KIT.exists() else ["clamav-freshclam"]))
     if o["sans-antivirus"]:
         options.append("--sans-clamav")
     elif KIT.exists():
         options += ["--clamav", KIT / "clamav"]
+    if iso:
+        outils("xorriso")
+        options += ["--iso-borne", iso]
     if o["yara"]:
         options += ["--yara", o["yara"]]
     if o["version-barbacane"]:
@@ -497,7 +516,13 @@ def maj_borne_preparer(o):
             lancer([DEPOT / "systeme/build-debs.sh"])
         options += ["--debs", KIT / "version" if KIT.exists() else DEPOT / "systeme/mkosi/paquets"]
     avant = set(sortie.glob("*.bcu"))
-    with tempfile.NamedTemporaryFile("w") as liste:
+    with tempfile.NamedTemporaryFile("w") as liste, tempfile.NamedTemporaryFile("w") as permis:
+        if o["fichiers"]:
+            for f in autorises:
+                with f.open("rb") as contenu:
+                    permis.write(f"{hashlib.file_digest(contenu, 'sha256').hexdigest()}  {f.relative_to(dossier)}\n")
+            permis.flush()
+            options += ["--fichiers-autorises", permis.name]
         if images:
             liste.write(subprocess.run(["sha256sum", *images], stdout=subprocess.PIPE, text=True, check=True).stdout)
             liste.flush()
@@ -672,10 +697,13 @@ ACTIONS = {
     "cle.creer": (cle_creer, "Créer la clé de signature des mises à jour, une seule fois", [POUR], "cle.creer", "signer générer phrase passe", "personne"),
     "cle.copier": (cle_copier, "Copier la clé de signature sur une clé USB à garder au coffre",
                    [CLE, POUR, Option("publique-seule", "seulement la clé publique, à poser sur un serveur installé sans elle")], "cle.copier --cle /dev/sdb", "sauvegarder sauvegarde coffre", ""),
-    "maj-borne.preparer": (maj_borne_preparer, "Préparer et signer une mise à jour des bornes : antivirus, Barbacane, règles YARA, images officielles",
+    "maj-borne.preparer": (maj_borne_preparer, "Préparer et signer une mise à jour des bornes : antivirus, Barbacane, règles YARA, images officielles, fichiers autorisés",
                            [Option("sans-antivirus", "sans la base antivirus du jour"), Option("version-barbacane", "avec cette version de Barbacane"),
-                            Option("yara", "dossier de règles .yar", "DOSSIER"), Option("images", "dossier d'ISO téléchargées chez l'éditeur", "DOSSIER")],
-                           "maj-borne.preparer", "mettre jour actualiser clamav signatures", "personne"),
+                            Option("debian", "avec les mises à jour Debian, calculées depuis l'ISO de la borne : rien à ressortir de la borne"),
+                            Option("iso-borne", "ISO qui a installé la borne ; par défaut celle de la borne autonome créée ici", "FICHIER"),
+                            Option("yara", "dossier de règles .yar", "DOSSIER"), Option("images", "dossier d'ISO téléchargées chez l'éditeur", "DOSSIER"),
+                            Option("fichiers", "dossier de fichiers sûrs, copiés ensuite sans analyse ; la liste remplace la précédente, un dossier vide la retire", "DOSSIER")],
+                           "maj-borne.preparer", "mettre jour actualiser clamav signatures liste blanche autoriser", "personne"),
     "maj-borne.copier": (maj_borne_copier, "Copier une mise à jour signée sur une clé USB, sans l'effacer",
                          [CLE, Option("fichier", "fichier .bcu ; par défaut le dernier préparé", "FICHIER")], "maj-borne.copier --cle /dev/sdb", "mettre jour apporter", ""),
     "maj-borne.plancher": (signer_avec("serveur/maj/barbacane-plancher-prepare", ["version-min"], SECRETE, "plancher.json"),

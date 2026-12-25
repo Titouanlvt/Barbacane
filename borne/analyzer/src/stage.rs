@@ -203,7 +203,7 @@ fn unique(rel: PathBuf, taken: &mut HashMap<String, Pris>) -> PathBuf {
     cur
 }
 
-/// Rapport JSON local, avec rotation.
+/// Rapport JSON local, avec rotation si `max` n'est pas nul.
 pub fn save_report(dir: &Path, max: usize, job: &Job, s: &State) -> Result<()> {
     std::fs::create_dir_all(dir)?;
     let name = format!("{}-{}.json", s.started.strftime("%Y%m%d-%H%M%S"), job.id);
@@ -211,6 +211,9 @@ pub fn save_report(dir: &Path, max: usize, job: &Job, s: &State) -> Result<()> {
         dir.join(name),
         serde_json::to_vec_pretty(&report::detailed(job, s))?,
     )?;
+    if max == 0 {
+        return Ok(());
+    }
     let mut all: Vec<_> = std::fs::read_dir(dir)?
         .filter_map(|e| e.ok().map(|e| e.path()))
         .collect();

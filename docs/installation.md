@@ -62,7 +62,7 @@ fournir une). La CI publie aussi une ISO de test (artefact `barbacane-iso`, sans
 6. Appliquer les réglages BIOS du §2 (désactiver le démarrage USB).
 
 Les ports USB n'ont pas à être configurés : par défaut tout port peut servir
-d'entrée ou de sortie. Les restreindre reste possible (§3.3).
+d'entrée ou de sortie. Ne pas les restreindre à la main (§3.3).
 
 ## 3 bis. Installation par script (maquette ou développement uniquement)
 
@@ -127,6 +127,12 @@ ports_hid = [ [1, 4] ]                     # souris
 ```
 
 Étiqueter physiquement les ports (« ENTRÉE », « SORTIE », souris) et obturer les autres.
+
+> **Déconseillé jusqu'à la 2.12.0 comprise.** Linux peut donner un autre numéro de bus au même port à chaque démarrage. Ces chemins
+> deviennent alors faux : clés et souris refusées ou, avec plusieurs contrôleurs USB, **entrée et sortie échangées**. La clé à analyser
+> pourrait alors être proposée comme clé de sortie, donc effacée. Sans cette section, tout port est accepté et l'écran nomme chaque clé :
+> c'est le réglage conseillé. Si la section est déjà en place, la retirer et
+> redémarrer la borne.
 
 ### 3.4 Redémarrer
 

@@ -9,9 +9,13 @@
 #                                au TPM dans l'état de démarrage actuel (PCR 7), puis demande une
 #                                NOUVELLE clé de secours (celle qui vient d'être saisie a été vue :
 #                                elle est effacée dès que la nouvelle est créée et déposée).
+#                                Borne hors ligne : la clé de secours reste celle du coffre.
+#   barbacane-disque cle-secours borne HORS LIGNE : crée une clé de secours, l'écrit sur la sortie
+#                                standard et nulle part ailleurs (ni fichier, ni journal), puis
+#                                efface l'ancienne. L'administration l'affiche une seule fois.
 #
-# Le rescellement n'est PAS automatique : il exige la clé de secours (remise par le serveur après
-# double validation), saisie par un administrateur de la borne. Un démarrage modifié (PCR 7 :
+# Le rescellement n'est PAS automatique : il exige la clé de secours (borne en ligne : remise par le
+# serveur après double validation ; borne hors ligne : gardée au coffre), saisie par un administrateur de la borne. Un démarrage modifié (PCR 7 :
 # démarrage sécurisé désactivé, autres clés de confiance) ne peut donc pas se faire accepter seul.
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
@@ -75,15 +79,30 @@ resceller() {
     # Contrôle : le nouveau jeton ouvre le disque dans l'état actuel.
     cryptsetup open --test-passphrase --token-only --token-type systemd-tpm2 "$dev" >/dev/null 2>&1 \
         || { journal "ÉCHEC : le nouveau jeton TPM2 n'ouvre pas le disque"; exit 1; }
-    journal "disque $(cryptsetup luksUUID "$dev") de nouveau scellé au TPM (PCR 7) ; nouvelle clé de secours demandée"
-    # La clé saisie a été vue : nouvelle clé de secours au prochain battement (l'agent redemande la
+    journal "disque $(cryptsetup luksUUID "$dev") de nouveau scellé au TPM (PCR 7)"
+    # Borne en ligne : la clé saisie a été vue ; nouvelle clé de secours au prochain battement (l'agent redemande la
     # clé d'échange, barbacane-secours crée la nouvelle clé et efface l'ancienne).
     rm -f "$AGENT/secours.json" "$AGENT/secours-depose" "$AGENT/secours-demande.json"
     etat >/dev/null
 }
 
+cle_secours() {
+    local dev cle
+    [ ! -e /etc/barbacane/agent.toml ] || { journal "REFUS : borne en ligne, la clé de secours est déposée au serveur"; exit 1; }
+    dev=$(luks_racine)
+    [ -n "$dev" ] || { journal "REFUS : disque non chiffré"; exit 1; }
+    # Autorisée par le TPM ; l'ancienne clé n'est effacée qu'APRÈS l'ajout de la nouvelle.
+    cle=$(systemd-cryptenroll --unlock-tpm2-device=auto --recovery-key --wipe-slot=recovery "$dev" 2>/dev/null \
+        | grep -oE '[cbdefghijklnrtuv]{8}(-[cbdefghijklnrtuv]{8}){7}') \
+        || { journal "ÉCHEC : clé de secours non créée (le TPM n'ouvre pas le disque ? sceller d'abord)"; exit 1; }
+    journal "nouvelle clé de secours créée pour le disque $(cryptsetup luksUUID "$dev")"
+    etat >/dev/null
+    printf '%s\n' "$cle"
+}
+
 case "${1:-}" in
     etat) etat ;;
     resceller) resceller ;;
-    *) echo "usage : $0 etat|resceller" >&2; exit 2 ;;
+    cle-secours) cle_secours ;;
+    *) echo "usage : $0 etat|resceller|cle-secours" >&2; exit 2 ;;
 esac

@@ -5,6 +5,7 @@ use crate::av::{Detection, Engines};
 use crate::config::Limits;
 use crate::extract::{Extractor, Outcome, sniff};
 use crate::job::{Answer, Job};
+use crate::second::{Avis, Second};
 use anyhow::Result;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -73,9 +74,12 @@ pub struct Scanner<'a> {
     pub import: Option<PathBuf>,
     /// Images officielles reconnues sans extraction (sha256 → nom), voir `charger_officielles`
     pub officielles: std::collections::HashMap<String, String>,
+    /// Fichiers autorisés sans analyse (sha256 → nom), même format de liste
+    pub autorises: std::collections::HashMap<String, String>,
+    pub second: Option<&'a Second>,
 }
 
-/// Lit la liste d'images officielles ; absente ou illisible : liste vide (rien n'est reconnu).
+/// Lit une liste signée (images officielles, fichiers autorisés) ; absente ou illisible : liste vide (rien n'est reconnu).
 pub fn charger_officielles(p: Option<&Path>) -> std::collections::HashMap<String, String> {
     let Some(texte) = p.and_then(|p| std::fs::read_to_string(p).ok()) else {
         return Default::default();
@@ -98,6 +102,8 @@ pub fn charger_officielles(p: Option<&Path>) -> std::collections::HashMap<String
 }
 
 const TAR_DATA_DIR: &str = "data/";
+/// `engine` d'un fichier reconnu par une liste signée : aucun moteur ne l'a lu.
+pub const LISTE_BLANCHE: &str = "liste blanche";
 const CLEAN_REASON: &str = "aucune menace détectée";
 
 impl Scanner<'_> {
@@ -137,7 +143,8 @@ impl Scanner<'_> {
             files.push((path, local));
         }
         self.job.set_progress(0, files.len());
-        let mut out = Vec::new();
+        let mut noeuds: Vec<Node> = Vec::new();
+        let mut vus = 0;
         for (i, (path, local)) in files.into_iter().enumerate() {
             // Limites par fichier racine (une ISO, une archive…) et non pour toute la clé : une
             // grosse ISO d'installation ne doit pas épuiser le budget des fichiers suivants.
@@ -149,7 +156,7 @@ impl Scanner<'_> {
                 std::fs::create_dir_all(dir)?;
                 std::fs::copy(&local, dir.join(&path))?;
                 let (size, sha256) = hash(&local).unwrap_or((0, String::new()));
-                out.push(Entry {
+                let entry = Entry {
                     path,
                     container: None,
                     size,
@@ -163,15 +170,74 @@ impl Scanner<'_> {
                     signature: None,
                     output: None,
                     local,
+                };
+                noeuds.push(Node {
+                    entry,
+                    children: Vec::new(),
+                    limit: false,
                 });
+                vus += 1;
                 continue;
             }
-            let mut node = self.node(&local, path.clone(), None, 0, &mut budget);
-            assign_output(&mut node, path);
-            flatten(node, &mut out);
-            self.job.set_progress(i + 1, out.len());
+            let node = self.node(&local, path, None, 0, &mut budget);
+            vus += compter(&node);
+            noeuds.push(node);
+            self.job.set_progress(i + 1, vus);
+        }
+        if let Some(s) = self.second {
+            self.second_avis(s, &mut noeuds)?;
+        }
+        let mut out = Vec::with_capacity(vus);
+        for mut n in noeuds {
+            let path = n.entry.path.clone();
+            assign_output(&mut n, path);
+            flatten(n, &mut out);
         }
         Ok(out)
+    }
+
+    /// Deuxième antivirus sur tout ce que le premier a jugé sain, contenu des archives compris.
+    fn second_avis(&self, second: &Second, noeuds: &mut [Node]) -> Result<()> {
+        let mut sains = Vec::new();
+        for n in noeuds.iter_mut() {
+            a_revoir(n, &mut sains);
+        }
+        if sains.is_empty() {
+            return Ok(());
+        }
+        let total = sains.len();
+        self.job.lock().second_avance = Some((0, total));
+        let avis = {
+            let fichiers: Vec<&Path> = sains.iter().map(|(e, _)| e.local.as_path()).collect();
+            second.examiner(&self.work, &fichiers, |n| {
+                self.job.lock().second_avance = Some((n, total));
+            })?
+        };
+        let nom = &second.conf.nom;
+        for ((e, ouvert), avis) in sains.into_iter().zip(avis) {
+            match avis {
+                Avis::Sain => (),
+                Avis::Menace => {
+                    e.verdict = Verdict::Dirty;
+                    e.reason = format!("menace détectée par {nom}");
+                    e.engine = Some(nom.clone());
+                }
+                // Archive à mot de passe ou format qu'il ne sait pas ouvrir : Barbacane l'a ouverte, et
+                // chaque fichier qu'elle contient reçoit son propre avis.
+                Avis::Impossible(why) if ouvert => {
+                    log::info!("{nom} ne lit pas l'archive {} ({why})", e.path);
+                }
+                Avis::Impossible(why) => {
+                    log::error!("analyse de {} par {nom} : {why}", e.path);
+                    e.verdict = Verdict::Dirty;
+                    e.reason = format!("analyse impossible par {nom} ({why})");
+                }
+            }
+        }
+        for n in noeuds {
+            propager(n);
+        }
+        Ok(())
     }
 
     fn node(
@@ -213,9 +279,17 @@ impl Scanner<'_> {
         // Image officielle de la liste de l'administrateur (mise à jour signée) : reconnue par son
         // empreinte, ni ouverte ni analysée (une ISO Windows contient plus d'un million de
         // fichiers dans install.wim : impossible à extraire dans l'espace de travail).
-        if let Some(nom) = self.officielles.get(&entry.sha256) {
-            entry.reason = format!("image officielle reconnue (liste de l'administrateur : {nom})");
-            entry.engine = Some("liste blanche".into());
+        let reconnu = match self.officielles.get(&entry.sha256) {
+            Some(nom) => Some(format!(
+                "image officielle reconnue (liste de l'administrateur : {nom})"
+            )),
+            None => self.autorises.get(&entry.sha256).map(|nom| {
+                format!("fichier autorisé, non analysé (liste de l'administrateur : {nom})")
+            }),
+        };
+        if let Some(raison) = reconnu {
+            entry.reason = raison;
+            entry.engine = Some(LISTE_BLANCHE.into());
             return Node {
                 entry,
                 children: Vec::new(),
@@ -502,18 +576,7 @@ impl Scanner<'_> {
             node.entry.reason =
                 "archive contenant des chemins dangereux (les fichiers sains sont extraits)".into();
         }
-        if node
-            .children
-            .iter()
-            .any(|c| c.entry.verdict == Verdict::Dirty)
-        {
-            node.entry.verdict = Verdict::Dirty;
-            if node.entry.engine.is_none() {
-                node.entry.reason =
-                    "archive contenant des fichiers refusés (les fichiers sains sont extraits)"
-                        .into();
-            }
-        }
+        refuser_selon_contenu(node);
     }
 
     /// Analyse le contenu brut des liens symboliques ; ne rend que les refusés : un lien sain n'a pas
@@ -579,6 +642,44 @@ impl Scanner<'_> {
         }
         Err("archive chiffrée : mot de passe incorrect".into())
     }
+}
+
+/// Une archive dont un fichier est refusé n'est pas copiée telle quelle.
+fn refuser_selon_contenu(node: &mut Node) {
+    if node
+        .children
+        .iter()
+        .any(|c| c.entry.verdict == Verdict::Dirty)
+    {
+        node.entry.verdict = Verdict::Dirty;
+        if node.entry.engine.is_none() {
+            node.entry.reason =
+                "archive contenant des fichiers refusés (les fichiers sains sont extraits)".into();
+        }
+    }
+}
+
+/// Même règle sur tout l'arbre, des fichiers vers la racine.
+fn propager(node: &mut Node) {
+    for c in &mut node.children {
+        propager(c);
+    }
+    refuser_selon_contenu(node);
+}
+
+/// Fichiers jugés sains par un moteur (pas par une liste signée), avec « archive ouverte ou non ».
+fn a_revoir<'n>(node: &'n mut Node, v: &mut Vec<(&'n mut Entry, bool)>) {
+    let ouvert = !node.children.is_empty();
+    if node.entry.verdict == Verdict::Clean && node.entry.engine.as_deref() != Some(LISTE_BLANCHE) {
+        v.push((&mut node.entry, ouvert));
+    }
+    for c in &mut node.children {
+        a_revoir(c, v);
+    }
+}
+
+fn compter(node: &Node) -> usize {
+    1 + node.children.iter().map(compter).sum::<usize>()
 }
 
 /// Décide où chaque fichier est écrit : un nœud sain est copié tel quel ;

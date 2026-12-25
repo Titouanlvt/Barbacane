@@ -2,7 +2,7 @@
 //! lisibles écrits sur la clé de sortie.
 
 use crate::job::{Job, State, Status};
-use crate::scan::{Entry, Verdict, human};
+use crate::scan::{Entry, LISTE_BLANCHE, Verdict, human};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
@@ -25,12 +25,17 @@ pub fn usbsas(job: &Job, s: &State) -> Value {
             (e.path.clone(), json!({"status": st, "sha256": e.sha256}))
         })
         .collect();
+    let mut antivirus = json!({"ClamAV": s.antivirus});
+    if let Some((nom, version)) = &s.second {
+        // usbsas exige les deux champs pour chaque moteur ; la version suffit à décrire celui-ci.
+        antivirus[nom] = json!({"version": version, "database_version": ""});
+    }
     json!({
         "id": job.id,
         "status": "scanned",
         "version": 2,
         "files": files,
-        "antivirus": {"ClamAV": s.antivirus},
+        "antivirus": antivirus,
     })
 }
 
@@ -45,7 +50,11 @@ pub fn detailed(job: &Job, s: &State) -> Value {
         "error": s.error,
         "started": s.started.to_string(),
         "finished": s.finished.as_ref().map(|t| t.to_string()),
-        "antivirus": {"ClamAV": s.antivirus, "YARA": s.yara},
+        "antivirus": {
+            "ClamAV": s.antivirus,
+            "YARA": s.yara,
+            "second": s.second.as_ref().map(|(nom, version)| json!({"nom": nom, "version": version})),
+        },
         "summary": {"files": s.entries.len(), "copied": copied, "refused": refused},
         "files": s.entries,
     })
@@ -82,6 +91,26 @@ fn lisible(x: &str) -> String {
         .collect()
 }
 
+/// Moteurs passés après ClamAV, tels qu'écrits dans les rapports.
+fn moteurs(s: &State) -> String {
+    let mut m = String::new();
+    if s.yara {
+        m += " + YARA";
+    }
+    if let Some((nom, version)) = &s.second {
+        m += &lisible(format!(" + {nom} {version}").trim_end());
+    }
+    m
+}
+
+/// Fichiers qu'aucun moteur n'a lus, y compris dans une archive copiée entière.
+fn non_analyses(s: &State) -> Vec<&Entry> {
+    s.entries
+        .iter()
+        .filter(|e| e.engine.as_deref() == Some(LISTE_BLANCHE))
+        .collect()
+}
+
 pub fn text(job: &Job, s: &State, device: &str) -> String {
     let ouverts = conteneurs(&s.entries);
     let mut t = String::new();
@@ -97,7 +126,7 @@ pub fn text(job: &Job, s: &State, device: &str) -> String {
         s.antivirus.version,
         s.antivirus.database_version,
         s.antivirus.database_timestamp,
-        if s.yara { " + YARA" } else { "" }
+        moteurs(s)
     );
     let copied: Vec<_> = s.entries.iter().filter(|e| e.output.is_some()).collect();
     let refused: Vec<_> = s
@@ -112,6 +141,16 @@ pub fn text(job: &Job, s: &State, device: &str) -> String {
             lisible(e.output.as_deref().unwrap_or_default()),
             human(e.size)
         );
+    }
+    let reconnus = non_analyses(s);
+    if !reconnus.is_empty() {
+        t += &format!(
+            "\nRECONNUS PAR LA LISTE DE L'ADMINISTRATEUR, NON ANALYSÉS ({})\n",
+            reconnus.len()
+        );
+        for e in &reconnus {
+            t += &format!("  [LISTE]  {}\n", lisible(&e.path));
+        }
     }
     t += &format!("\nFICHIERS REFUSÉS ({})\n", refused.len());
     for e in &refused {
@@ -188,6 +227,15 @@ pub fn html(job: &Job, s: &State, device: &str) -> String {
             );
         }
     }
+    let mut reconnus = String::new();
+    for e in non_analyses(s) {
+        reconnus += &format!("<li>{}</li>\n", esc(&e.path));
+    }
+    if !reconnus.is_empty() {
+        reconnus = format!(
+            "<h2>Reconnus par la liste de l'administrateur, non analysés</h2><ul>\n{reconnus}</ul>\n"
+        );
+    }
     format!(
         r#"<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Rapport Barbacane</title>
 <style>:root{{color-scheme:light}}body{{font:15px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif;margin:0;color:{encre};background:{surface}}}
@@ -199,7 +247,7 @@ th{{background:{sol_bas}}}.ok{{color:{sain}}}.ko{{color:{menace}}}code{{font:13p
 <p>Date : {date}<br>Clé source : {dev}<br>Identifiant : {id}<br>Antivirus : ClamAV {av} (base {db} du {dbd}){yara}</p>
 <h2 class="ok">✓ Fichiers copiés</h2><table><tr><th>Fichier</th><th>Taille</th><th>SHA-256</th></tr>
 {rows_ok}</table>
-<h2 class="ko">✕ Fichiers refusés</h2><table><tr><th>Fichier</th><th>Raison</th></tr>
+{reconnus}<h2 class="ko">✕ Fichiers refusés</h2><table><tr><th>Fichier</th><th>Raison</th></tr>
 {rows_ko}</table>
 <h2>Archives non copiées, remplacées par leur contenu sain</h2><table><tr><th>Archive</th><th>Raison</th></tr>
 {rows_ar}</table></main></body></html>
@@ -210,7 +258,7 @@ th{{background:{sol_bas}}}.ok{{color:{sain}}}.ko{{color:{menace}}}code{{font:13p
         av = esc(&s.antivirus.version),
         db = esc(&s.antivirus.database_version),
         dbd = esc(&s.antivirus.database_timestamp),
-        yara = if s.yara { " + YARA" } else { "" },
+        yara = esc(&moteurs(s)),
         encre = jeton("encre"),
         surface = jeton("surface"),
         surface_haute = jeton("surface_haute"),

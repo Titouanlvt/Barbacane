@@ -10,8 +10,8 @@ Sur l'écran d'accueil (ou l'écran « Clé détectée »), bouton discret
 - **5 échecs** → verrouillage 15 min, puis 30, 60 min… à chaque nouvel échec.
 - La session administrateur expire après **15 min** d'inactivité.
 
-Menu : État de la borne · Mettre à jour · Exporter les journaux · Clés de sortie
-enrôlées · Limites d'analyse · Changer le PIN · Redémarrer · Éteindre.
+Menu : État de la borne · Mettre à jour · Journaux · Profil de sécurité · Clés de sortie
+enrôlées · Limites d'analyse · Changer le PIN · Date et heure · Disque · Affichage · Redémarrer · Éteindre.
 
 PIN perdu : **réinstaller la borne** avec l'ISO (les clés enrôlées et les réglages sont
 perdus, à refaire). Il n'existe volontairement aucune porte dérobée : root est verrouillé,
@@ -43,28 +43,41 @@ la clé publique à la main sur chaque borne (mode maintenance).
 
 ### 2.2 Préparer un paquet (poste connecté)
 
-1. Sur la borne : **Exporter les journaux** (§3). Le dossier exporté contient
-   `dpkg-status`, l'état des paquets Debian de la borne.
-2. Sur le poste (Debian 13, `apt-get update` fait, outils : `minisign zstd
-   clamav-freshclam git`) :
+**Rien ne ressort de la borne** (v2.12.0) : les mises à jour Debian se calculent depuis l'ISO qui l'a installée. Une clé sortie d'une
+borne ne doit pas aller sur un poste connecté à Internet.
+
+1. Sur le poste, Debian 13 relié à Internet : menu de l'Atelier **Mettre à jour**, case « Mises à jour de Debian », ou
+   `systeme/barbacane executer maj-borne.preparer --debian`.
+2. Ou directement (`apt-get update` fait, outils : `minisign zstd clamav-freshclam git xorriso`) :
 
 ```shell
 borne/update/barbacane-update-prepare \
     --cle ~/cles-barbacane/barbacane-maj.key --sortie ./maj \
     --yara-sources borne/update/yara-sources.exemple \
-    --etat-borne /media/export/barbacane-export-*/dpkg-status \
+    --iso-borne ~/iso-barbacane/barbacane-borne-autonome.iso \
     --debs systeme/mkosi/paquets          # usbsas / Barbacane reconstruits
 ```
 
 Le script télécharge les signatures ClamAV (freshclam), les règles YARA, les
-mises à jour Debian **calculées sur l'état de la borne** (avec leurs
+mises à jour Debian de tout ce que contient l'ISO (avec leurs nouvelles
 dépendances), écrit un manifeste (versions, sha256, date), compresse
 (`.bcu` = tar.zst) et signe (`.bcu.minisig`). La version est un entier croissant
 (par défaut `AAAAMMJJHHMM`).
 
+Chaque paquet reprend tout depuis l'ISO : inutile de savoir ce que la borne a déjà reçu. La borne n'installe que les mises à jour de ce
+qu'elle a. Garder l'ISO de chaque borne. Un avertissement cite les paquets de l'ISO absents des sources du poste (activer `contrib`,
+`non-free` et `non-free-firmware`).
+
+Une borne **antérieure à la 2.12.0** refuse ce paquet : lui livrer d'abord la 2.12.0 (`--debs`, sans `--iso-borne`). L'ancienne méthode
+(`--etat-borne`, avec le `dpkg-status` exporté) reste possible, mais fait passer une clé de la borne sur un poste connecté.
+
 Paquet minimal (signatures seules) : `--cle … --sortie …` sans autre option.
 
 3. Copier `barbacane-maj-<version>.bcu` et `.bcu.minisig` à la racine d'une clé USB.
+
+Fichiers autorisés sans analyse : `--fichiers-autorises LISTE`, où LISTE est la sortie de `sha256sum`. Elle remplace la
+précédente ; un fichier vide retire toutes les autorisations. Deuxième antivirus : voir
+[moteurs-et-liste-blanche.md](suite/moteurs-et-liste-blanche.md).
 
 ### 2.3 Appliquer sur la borne
 
@@ -83,15 +96,46 @@ Administration → **Mettre à jour** → brancher la clé sur le port **d'entr�
 Âge des signatures : affiché en permanence en haut à droite ; **alerte** au-delà
 de 7 jours (`signatures_max_age_days` dans `/etc/barbacane/client.toml`).
 
-## 3. Exporter journaux et rapports
+## 3. Journaux et rapports
 
-Administration → **Exporter les journaux** → clé sur le port de **sortie** (elle
-est effacée et formatée en exFAT). Contenu : `rapports/` (un JSON détaillé par
-transfert), `journal.txt` (journald, 90 jours), `etat.json`, `dpkg-status`.
+Administration → **Journaux** :
 
-Rapports conservés localement : `/var/lib/barbacane/rapports/` (5 000 derniers,
-`max_reports` dans `analyzer.toml`). Journal système : persistant, 1 Go maximum.
+- **Durée de conservation** : 1, 3 ou 5 ans. La place est vérifiée avant d'accepter (environ 2 Go par an).
+- **Exporter le nouveau** : tout ce qui n'a pas encore été exporté, quelle que soit la date du dernier export.
+- **Tout exporter** : tout ce que la borne garde encore, si une clé d'export a été perdue.
+
+La clé se branche sur le port de **sortie** ; elle est effacée et formatée en exFAT. Contenu : `rapports/` (un JSON par transfert, avec
+la clé source, la clé de sortie, l'opération, le début, la fin et le résultat), `journal.txt`, `etat.json`, `comparaison.md` (profil,
+ci-dessous) et `dpkg-status`.
+
+**Rien d'ancien n'est supprimé par la borne avant d'avoir été exporté** : la suppression de ce qui dépasse la durée choisie a lieu à la
+fin d'un export réussi. Seule limite : si le journal approche sa taille maximale ou si le disque se remplit, l'accueil affiche « Journaux à
+exporter : prévenez l'administrateur ». Passé 100 %, les plus anciennes entrées du journal sont perdues, et l'export suivant le signale.
+
+Un transfert n'est pas arrêté si son inscription échoue : « Opération non inscrite au rapport » s'affiche alors en haut de l'écran jusqu'au
+redémarrage. L'opération reste en principe au journal système ; en chercher la cause (disque plein, rapport abîmé) avant de continuer.
+
+L'export n'est ni signé ni chaîné : conserver la clé en lieu sûr. La signature est prévue juste après la 2.12.0.
+
+Rapports : `/var/lib/barbacane/rapports/`. Journal système : persistant, 1 Go par an de conservation.
 Envoi vers un syslog distant : prévu dans `/etc/systemd/journald.conf.d/barbacane.conf`, désactivé.
+
+## 3 bis. Date et heure
+
+Administration → **Date et heure**, borne autonome seulement : saisir jour, mois, année, heure et minutes au pavé. L'ancienne heure, la
+nouvelle et l'écart sont inscrits au journal avant et après le changement. Contrôler l'heure contre une source de confiance à chaque
+export : la borne n'a aucune source de temps extérieure.
+
+## 3 ter. Profil de sécurité
+
+Administration → **Profil de sécurité**, borne autonome seulement : Standard, NIS 2 et ISO 27001, Diffusion Restreinte, Préparation
+IGI 1300. L'écran compare les réglages aux textes. Détail et limites : [profils-borne.md](suite/profils-borne.md).
+
+## 3 quater. Disque et clé de secours (v2.12.0)
+
+Administration → **Disque** : état du disque (chiffré et scellé au TPM, ou non chiffré), création de la clé de secours
+(affichée une seule fois, à garder au coffre hors de la borne), nouveau scellement au TPM après une récupération.
+Détails : [chiffrement des bornes](suite/chiffrement-bornes.md) §6.
 
 ## 4. Clés de sortie enrôlées
 
@@ -115,6 +159,9 @@ ce qui refusait toute ISO d'installation. Les autres limites (rapport de compres
 et mémoire 2 Go par extraction, délai de saisie du mot de passe 300 s, 3 essais)
 se règlent dans `/etc/barbacane/analyzer.toml`. Dépasser une limite **refuse tout
 le conteneur racine**.
+
+Même écran, bouton **Antivirus neuf à chaque passage : oui / non** (non par défaut) : ClamAV repart à neuf au retour à l'accueil.
+Pendant ce temps, la borne affiche « Préparation de la borne » et n'accepte aucune clé.
 
 ## 5 bis. Affichage : thème et animations
 

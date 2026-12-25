@@ -1,13 +1,13 @@
 #!/bin/bash
-# Borne EN LIGNE (v2.5.0, docs/suite/chiffrement-bornes.md) : scelle le disque système (LUKS2
-# créé par l'installateur avec une phrase temporaire) au TPM 2.0 de la borne. Exécuté dans le
-# système installé (in-target) par fin-en-ligne.sh ; toute erreur arrête l'installation.
-#   - TPM 2.0 EXIGÉ (D9) : sans lui, l'installation est REFUSÉE (pas de borne en ligne au disque
-#     déverrouillable sans TPM ni de repli silencieux vers un disque en clair) ;
+# Scelle le disque système (LUKS2 créé par l'installateur avec une phrase temporaire) au TPM 2.0
+# de la borne (docs/suite/chiffrement-bornes.md). Exécuté dans le système installé (in-target) par
+# fin-installation.sh quand le disque est chiffré ; toute erreur arrête l'installation.
+#   - borne EN LIGNE : TPM 2.0 EXIGÉ (D9) ; sans lui, l'installation est REFUSÉE. Borne HORS LIGNE
+#     sans TPM 2.0 : choisir-disque.sh n'a pas chiffré le disque, ce script n'est pas lancé ;
 #   - jeton TPM2 lié au PCR 7 (état du démarrage sécurisé : activé ou non, clés PK/KEK/db/dbx,
 #     autorités qui ont vérifié le chargeur) ; choix justifié dans chiffrement-bornes.md §2 ;
 #   - phrase temporaire (la même pour toutes les installations d'une ISO) EFFACÉE : reste le TPM ;
-#     la clé de secours est créée au premier enrôlement, chiffrée pour le serveur ;
+#     la clé de secours est créée ensuite (enrôlement, ou administration de la borne hors ligne) ;
 #   - initramfs systemd (dracut) : déverrouillage par le TPM ; sinon, demande de la clé de
 #     secours sur la console.
 set -euo pipefail
@@ -25,12 +25,14 @@ PASSWORD=$(cat /mnt/barbacane-temp/phrase)
 export PASSWORD
 mkdir -p /run/cryptsetup
 cryptsetup luksDump "$dev" | grep -q systemd-tpm2 \
-    || systemd-cryptenroll --tpm2-device=auto --tpm2-pcrs=7 "$dev"
+    || systemd-cryptenroll --tpm2-device=auto --tpm2-pcrs=7 "$dev" \
+    || { journal "ÉCHEC : le TPM refuse de sceller le disque. Effacez le TPM dans le micrologiciel et recommencez ; pour une borne HORS LIGNE, le désactiver permet d'installer sans chiffrement."; exit 1; }
 systemd-cryptenroll --wipe-slot=password "$dev"
 unset PASSWORD
 journal "disque $(cryptsetup luksUUID "$dev") scellé au TPM (PCR 7), phrase d'installation effacée"
 # Pas de « discard » (il révélerait l'occupation du disque).
-printf '# Barbacane (v2.5.0) : disque scellé au TPM (PCR 7) ; clé de secours (Console, double validation) sinon\n%s %s none luks,tpm2-device=auto\n' \
+# tries=0 : autant d'essais que nécessaire (par défaut, une seule faute de frappe imposait de redémarrer).
+printf '# Barbacane : disque scellé au TPM (PCR 7) ; clé de secours sinon\n%s %s none luks,tpm2-device=auto,tries=0\n' \
     "$nom" "$src" > /etc/crypttab
 # Swap (volume « swap » du disque chiffré) : rouverte à chaque démarrage avec une clé éphémère.
 /usr/lib/barbacane/barbacane-swap convertir

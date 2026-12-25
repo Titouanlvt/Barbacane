@@ -8,6 +8,7 @@ mod job;
 mod relay;
 mod report;
 mod scan;
+mod second;
 mod stage;
 
 use anyhow::Context;
@@ -31,6 +32,7 @@ use tokio::io::AsyncWriteExt;
 struct App {
     conf: config::Config,
     engines: av::Engines,
+    second: Option<second::Second>,
     extractor: extract::Extractor,
     jobs: Mutex<HashMap<String, Arc<Job>>>,
     /// La prochaine analyse est la lecture d'une clé admin (paquets de mise à jour)
@@ -98,11 +100,18 @@ async fn main() -> anyhow::Result<()> {
         Ok(()) => log::info!("bac à sable des archives : OK"),
         Err(e) => log::error!("bac à sable des archives INUTILISABLE (archives refusées) : {e:#}"),
     }
+    let second = second::Second::charger(conf.second_moteur.as_deref(), conf.bwrap.clone())
+        .context("deuxième antivirus")?;
+    match &second {
+        Some(s) => log::info!("deuxième antivirus : {} {}", s.conf.nom, s.version()),
+        None => log::info!("deuxième antivirus : aucun"),
+    }
     let listen = conf.listen.clone();
     let server = conf.server.clone();
     let app: Shared = Arc::new(App {
         conf,
         engines,
+        second,
         extractor,
         jobs: Mutex::new(HashMap::new()),
         import_armed: Default::default(),
@@ -306,9 +315,14 @@ async fn upload(
 
 fn run_scan(app: &App, job: &Job, tar_path: &std::path::Path, import: Option<std::path::PathBuf>) {
     let av = app.engines.clamav_version();
+    let second = app
+        .second
+        .as_ref()
+        .map(|s| (s.conf.nom.clone(), s.version()));
     {
         let mut s = job.lock();
         s.yara = app.engines.yara_enabled();
+        s.second = second;
         if let Ok((v, db, date)) = &av {
             s.antivirus = job::Antivirus {
                 version: v.clone(),
@@ -325,6 +339,8 @@ fn run_scan(app: &App, job: &Job, tar_path: &std::path::Path, import: Option<std
         work: job.work.path().to_path_buf(),
         import,
         officielles: scan::charger_officielles(app.conf.images_officielles.as_deref()),
+        autorises: scan::charger_officielles(app.conf.fichiers_autorises.as_deref()),
+        second: app.second.as_ref(),
     };
     // Sans antivirus, rien ne passe : l'analyse échoue (usbsas avorte le transfert).
     let res = av.and_then(|_| scanner.run(tar_path));
@@ -371,6 +387,9 @@ fn progress_json(j: &Job) -> serde_json::Value {
         "total": s.total,
         "scanned": s.scanned,
         "password_request": s.pending,
+        "second": s.second.as_ref().zip(s.second_avance).map(|((nom, _), (done, total))| {
+            json!({"nom": nom, "done": done, "total": total})
+        }),
     })
 }
 
@@ -543,6 +562,7 @@ async fn status(State(app): State<Shared>) -> Response {
         "clamav": av.as_ref().ok().map(|(v, db, date)| json!({"version": v, "database_version": db, "database_timestamp": date})),
         "clamav_error": av.err().map(|e| format!("{e:#}")),
         "yara": app.engines.yara_enabled(),
+        "second": app.second.as_ref().map(|s| &s.conf.nom),
         "limits": {
             "max_depth": app.conf.limits.max_depth,
             "max_files": app.conf.limits.max_files,

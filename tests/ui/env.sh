@@ -49,6 +49,8 @@ reports_dir = "$W/rapports"
 clamav_dir = "$W/clamav"
 yara_dir = "$W/yara"
 update_pubkey = "$W/maj.pub"
+journal_dir = "$W/journal"
+journald_conf = "$W/journald.conf"
 dry_run = true
 EOF
 cat > "$W/client.toml" <<EOF

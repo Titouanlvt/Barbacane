@@ -22,7 +22,10 @@ analyzer_url = "http://127.0.0.1:9"
 import_dir = "$T/import"
 clamav_dir = "$T/clamav"
 yara_dir = "$T/yara"
+listes_dir = "$T/listes"
 update_pubkey = "$T/cles/maj.pub"
+journal_dir = "$T/journal"
+journald_conf = "$T/journald.conf"
 dry_run = true
 EOF
 echo 246813 | "$B/target/debug/barbacane-admind" -c "$T/admind.toml" --set-pin >/dev/null
@@ -36,10 +39,10 @@ s = socket.socket(socket.AF_UNIX); s.connect(sys.argv[1])
 s.sendall((sys.argv[2] + "\n").encode()); print(s.makefile().readline().strip())' "$T/admin.sock" "$1"; }
 TOK=$(req '{"op":"login","pin":"246813"}' | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["token"])')
 
-prepare() { # version clé
+prepare() { # version clé [options]
     rm -rf "$T/out"
     "$B/borne/update/barbacane-update-prepare" --cle "$T/cles/$2.key" --sortie "$T/out" --version "$1" \
-        --clamav "$T/src/clamav" --yara "$B/tests/fixtures/yara" >/dev/null
+        --clamav "$T/src/clamav" --yara "$B/tests/fixtures/yara" "${@:3}" >/dev/null
 }
 deposer() { rm -f "$T"/import/*; cp "$T"/out/* "$T/import/"; }
 appliquer() { req "{\"op\":\"apply_update\",\"token\":\"$TOK\"}"; }
@@ -57,4 +60,45 @@ python3 -I -c 'import sys; p=sys.argv[1]; b=bytearray(open(p,"rb").read()); b[le
 attendu "signature invalide" "$(appliquer)"; ok "paquet corrompu refusé"
 prepare 103 maj; deposer; rm "$T"/import/*.minisig; attendu "signature" "$(appliquer)"; ok "signature absente refusée"
 attendu '"update_version":100' "$(req '{"op":"status"}')"; ok "version installée inchangée après les refus"
+A="$T/listes/fichiers-autorises.sha256"; H=$(printf 'ab%.0s' $(seq 32))
+echo "$H  outil interne.exe" > "$T/permis"
+prepare 104 maj --fichiers-autorises "$T/permis"; deposer; attendu "fichiers autorisés sans analyse : 1 " "$(appliquer)"
+grep -qx "$H  outil interne.exe" "$A"; ok "fichier autorisé sans analyse"
+echo "abcd  court" > "$T/faux"
+if (prepare 105 maj --fichiers-autorises "$T/faux") 2>/dev/null; then echo "ÉCHEC : empreinte invalide acceptée" >&2; exit 1; fi
+ok "empreinte invalide refusée"
+: > "$T/permis"; prepare 105 maj --fichiers-autorises "$T/permis"; deposer; attendu "sans analyse : 0 " "$(appliquer)"
+if grep -q "$H" "$A"; then echo "ÉCHEC : autorisation toujours là" >&2; exit 1; fi
+ok "liste vide : autorisations retirées"
+
+# Paquets Debian calculés depuis l'ISO de la borne (dépôts simulés) : ni paquet absent de l'ISO, ni paquet déjà à jour.
+if grep -q '^VERSION_CODENAME=trixie$' /etc/os-release; then
+    mkdir -p "$T/bin" "$T/iso/pool" "$T/iso/barbacane/debs" "$T/vrai/DEBIAN"
+    chmod 755 "$T/vrai/DEBIAN"
+    touch "$T"/iso/pool/{noyau_1_amd64,noyau-1_1_amd64,ajour_2%3a5_all,retire_1_all}.deb "$T/iso/barbacane/debs/barbacane_2.12.0-1_amd64.deb"
+    xorriso -as mkisofs -quiet -R -o "$T/borne.iso" "$T/iso" 2>/dev/null
+    printf 'Package: x\nVersion: 1\nArchitecture: all\nMaintainer: x <x@x>\nDescription: x\n' > "$T/vrai/DEBIAN/control"
+    dpkg-deb -b "$T/vrai" "$T/x.deb" >/dev/null
+    cat > "$T/bin/apt-cache" <<'EOF'
+#!/bin/bash
+p() { printf 'Package: %s\nVersion: %s\nArchitecture: %s\n%s\n' "$@"; }
+p noyau 1:2 amd64 $'Depends: noyau-2 (= 2), absent | virtuel\n'
+p noyau-1 1 amd64 ''; p noyau-2 2 amd64 ''; p ajour 2:5 all ''; p pas-sur-la-borne 9 all ''
+p fournisseur 1 all $'Provides: virtuel (= 1)\n'
+EOF
+    cat > "$T/bin/apt-get" <<EOF
+#!/bin/bash
+[[ " \$* " == *" download "* ]] || exit 0
+for a in "\${@##* }"; do case "\$a" in *=[0-9]*) cp "$T/x.deb" "\${a%%=*}_1_all.deb"; echo "\$a" >> "$T/telecharges" ;; esac; done
+EOF
+    chmod +x "$T"/bin/*
+    rm -rf "$T/out"
+    PATH="$T/bin:$PATH" "$B/borne/update/barbacane-update-prepare" --cle "$T/cles/maj.key" --sortie "$T/out" --version 110 \
+        --sans-clamav --iso-borne "$T/borne.iso" > "$T/sortie" 2>&1 || { cat "$T/sortie" >&2; exit 1; }
+    [ "$(sort "$T/telecharges" | tr '\n' ' ')" = "fournisseur=1 noyau-2=2 noyau=1:2 " ] || { echo "ÉCHEC : paquets choisis"; cat "$T/telecharges"; exit 1; } >&2
+    grep -q "ISO absents des sources de ce poste.*retire" "$T/sortie"; grep -q '"format": 2' "$T/sortie"
+    deposer; attendu '"version":110' "$(appliquer)"; ok "mises à jour Debian calculées depuis l'ISO, sans rien ressortir de la borne"
+else
+    echo "NON ESSAYÉ : mises à jour depuis l'ISO de la borne (Debian 13 seulement)"
+fi
 echo "Tous les scénarios de mise à jour passent."

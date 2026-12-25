@@ -1,0 +1,36 @@
+#!/bin/sh
+# Saisie de la clé de secours du disque dans l'initramfs, à la place de l'agent de systemd, qui exige les
+# tirets au caractère près alors que le clavier y est en QWERTY (« - » d'un clavier AZERTY = « 6 »).
+# Les lettres de la clé (cbdefghijklnrtuv) sont aux mêmes places en AZERTY et en QWERTY : elles seules
+# comptent ; tirets, espaces, chiffres et majuscules sont ignorés ou rétablis.
+cd /run/systemd/ask-password || exit 1
+demande() { # socket de la demande en cours
+    for a in ask.*; do [ ! -f "$a" ] || { sed -n 's/^Socket=//p' "$a"; return 0; }; done
+    return 1
+}
+dialogue() ( # CONSOLE
+    # shellcheck disable=SC2094 # console : lue et écrite
+    exec < "$1" > "$1" 2>&1 || exit 1
+    envoyee='' avis=''
+    while :; do
+        s=$(demande) && [ "$s" != "$envoyee" ] || { sleep 1; continue; }
+        if [ -n "$envoyee" ]; then
+            avis="Clé refusée : vérifiez-la et recommencez."
+            echo "<3>barbacane : clé de secours refusée" > /dev/kmsg
+        fi
+        envoyee=''
+        printf '\033[H\033[2J\n  BARBACANE : clé de secours du disque\n\n  Le TPM n'\''a pas ouvert le disque. Sur un clavier USB, tapez les 8 groupes de\n  8 lettres de la clé de secours, avec ou sans tirets, puis Entrée.\n\n  %s\n\n  Clé : ' "$avis"
+        IFS= read -r l || { sleep 1; continue; }
+        cle=$(printf %s "$l" | tr '[:upper:]' '[:lower:]' | tr -cd '[:lower:]')
+        autres=$(printf %s "$cle" | tr -d 'cbdefghijklnrtuv')
+        if [ -n "$autres" ]; then avis="Ces lettres n'existent dans aucune clé : $autres. Recommencez."; continue; fi
+        if [ ${#cle} != 64 ]; then avis="La clé a 64 lettres, vous en avez tapé ${#cle}. Recommencez."; continue; fi
+        s=$(demande) || continue
+        printf '\033[H\033[2J\n  Vérification de la clé…\n'
+        printf %s "$cle" | sed 's/......../&-/g; s/-$//' | /usr/lib/systemd/systemd-reply-password 1 "$s" && envoyee=$s
+    done
+)
+read -r consoles < /sys/class/tty/console/active
+for c in $consoles; do dialogue "/dev/$c" & done
+wait
+exit 1 # aucune console utilisable : l'agent de systemd prend le relais (OnFailure)

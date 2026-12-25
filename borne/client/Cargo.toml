@@ -37,6 +37,8 @@ revision = "1"
 depends = "$auto, usbsas-server, cryptsetup-bin, e2fsprogs, cage, libpam-systemd, ca-certificates, clamav-daemon, 7zip, bubblewrap, nftables, libwayland-egl1, libegl-mesa0, libgl1-mesa-dri, libgbm1, fonts-dejavu-core"
 recommends = "usbsas-hid, 7zip-rar"
 provides = "usbsas-kiosk"
+# État du disque : dans barbacane-agent jusqu'à la 2.11
+replaces = "barbacane-agent (<< 2.12.0~)"
 section = "utility"
 priority = "optional"
 maintainer-scripts = "../../systeme/deb/"
@@ -59,6 +61,16 @@ assets = [
   # v2.5.0 (S-08) : swap chiffrée par une clé éphémère
   ["../../systeme/travail/barbacane-swap", "usr/lib/barbacane/", "755"],
   ["../../systeme/systemd/barbacane-swap.service", "usr/lib/systemd/system/", "644"],
+  # État du disque chiffré, clé de secours, rescellement au TPM
+  ["../../systeme/secours/barbacane-disque", "usr/lib/barbacane/", "755"],
+  ["../../systeme/systemd/barbacane-disque.service", "usr/lib/systemd/system/", "644"],
+  # Initramfs du disque chiffré : clavier USB le temps de saisir la clé de secours
+  ["../../systeme/dracut/90barbacane-clavier/module-setup.sh", "usr/lib/dracut/modules.d/90barbacane-clavier/", "755"],
+  ["../../systeme/dracut/90barbacane-clavier/barbacane-clavier", "usr/lib/dracut/modules.d/90barbacane-clavier/", "755"],
+  ["../../systeme/dracut/90barbacane-clavier/barbacane-clavier.path", "usr/lib/dracut/modules.d/90barbacane-clavier/", "644"],
+  ["../../systeme/dracut/90barbacane-clavier/barbacane-cle", "usr/lib/dracut/modules.d/90barbacane-clavier/", "755"],
+  ["../../systeme/dracut/90barbacane-clavier/barbacane-cle.service", "usr/lib/dracut/modules.d/90barbacane-clavier/", "644"],
+  ["../../systeme/dracut/90barbacane-clavier/barbacane-clavier.service", "usr/lib/dracut/modules.d/90barbacane-clavier/", "644"],
   ["../../systeme/systemd/barbacane-admind.service", "usr/lib/systemd/system/", "644"],
   ["../../systeme/systemd/barbacane-kiosk.service", "usr/lib/systemd/system/", "644"],
   ["../../systeme/systemd/usbsas-server.service.d/barbacane.conf", "usr/lib/systemd/system/usbsas-server.service.d/", "644"],

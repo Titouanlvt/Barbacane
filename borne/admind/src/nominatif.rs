@@ -86,7 +86,7 @@ fn nanos() -> u128 {
         .unwrap_or(0)
 }
 
-fn uuid() -> Result<String> {
+pub(crate) fn uuid() -> Result<String> {
     let mut o = [0u8; 16];
     getrandom::fill(&mut o).map_err(|e| anyhow::anyhow!("{e}"))?;
     o[6] = (o[6] & 0x0f) | 0x40;

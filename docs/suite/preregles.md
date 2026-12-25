@@ -29,5 +29,5 @@ Il se joint au [dossier d'homologation](dossier-homologation.md) ou à un audit.
 
 ## 3. IGI 1300
 
-Aucun préréglage : la suite en ligne n'est pas prévue pour ce niveau. L'objectif retenu est la **borne autonome hors ligne seule**, à étudier
-après la 2.12.0 (étude E3).
+Aucun préréglage du serveur : la suite en ligne n'est pas prévue pour ce niveau. La **borne autonome hors ligne** a son propre profil
+« Préparation IGI 1300 » (v2.12.0) : [profils-borne.md](profils-borne.md), d'après l'[étude E3](etude-conformite-e3.md).

@@ -383,3 +383,30 @@ dépendante d'un serveur ou d'un réseau.
 - **Clé sur support** : le mot de passe provisoire va au validateur, pas au demandeur ([comptes](comptes-administrateurs.md) §4.1).
 - **Verrouillage** : 5 échecs, 15 minutes, réouverture automatique ; pas de verrouillage définitif, le compte étant souvent unique.
 - **Intégrité** : AIDE, contrôle quotidien, référence gardée sur le serveur et tracée au journal ([durcissement.md](durcissement.md)).
+
+## 25/12/2026 — v2.12.0 (traçabilité de la borne autonome)
+
+L'utilisateur demande de viser l'IGI 1300 au plus près, par les profils. Il remplace ainsi « il n'y a pas de préréglage IGI 1300 » du 24/12.
+Choix de Claude, à valider :
+- **Le profil s'appelle « Préparation IGI 1300 »** et vit sur la borne autonome, pas sur le serveur. Il rappelle à l'écran qu'il n'autorise
+  pas à traiter des informations classifiées ([profils-borne.md](profils-borne.md)).
+- **Rien d'ancien n'est supprimé avant un export confirmé**, plutôt qu'une suppression à date fixe. Contrepartie : sans export, la durée
+  choisie est dépassée ; à signaler dans l'[AIPD](aipd.md).
+- **Heure** : réglable sur la borne autonome seulement. Sur une borne connectée, reculer l'heure prolongerait la validité des PIN gardés.
+- **Mises à jour Debian depuis l'ISO**, toujours cumulées, avec un format que les bornes plus anciennes refusent.
+
+## 25/12/2026 — disque des bornes hors ligne (2.12.0, choix de Claude, à valider)
+
+- Chiffré automatiquement si le poste a un TPM 2.0 et démarre en UEFI ; sinon installé en clair, et affiché comme tel.
+  Écartés : refuser les postes sans TPM, demander une phrase à chaque démarrage, une option de construction de l'ISO.
+- Clé de secours créée par l'administrateur après l'installation, affichée une seule fois, notée sur papier et gardée
+  au coffre. Écartés : l'afficher à la fin de l'installation (personne n'est devant l'écran), l'écrire sur une clé USB.
+- Présenté comme une défense en profondeur, jamais comme la protection d'une information classifiée
+  ([chiffrement-bornes.md](chiffrement-bornes.md) §6).
+
+## 25/12/2026 — antivirus et fichiers autorisés (2.12.0, décisions de l'utilisateur)
+
+- **Liste des fichiers autorisés signée sur le poste de préparation** (« Garde ce choix »), et non gérée sur le serveur comme prévu le
+  21/11 : un serveur piraté ne peut pas faire accepter un virus aux bornes.
+- **Aucun antivirus payant** (« Si rien en gratuit, on peut pas ») : ClamAV et YARA sont les seuls moteurs fournis. Le raccord d'un
+  deuxième antivirus reste, facultatif. Le point « plusieurs moteurs » du profil ANSSI PG-076 n'est donc pas couvert d'origine.
