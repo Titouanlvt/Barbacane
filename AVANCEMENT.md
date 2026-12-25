@@ -1,4 +1,4 @@
-# Avancement — Barbacane (état au 25/12/2026 : v1.0.0 à v2.10.1 publiées)
+# Avancement — Barbacane (état au 25/12/2026 : v1.0.0 à v2.11.0 publiées)
 
 ## Versions publiées
 - **v1.0.0** (19/11/2026) : borne hors ligne — [notes](docs/notes-de-version/v1.0.0.md),
@@ -11,15 +11,14 @@
 - **v2.0.2** (21/11), **v2.0.3** (22/11), **v2.1.0** (22/11), **v2.2.0** (22/11), **v2.3.0** (23/11),
   **v2.4.0** (01/12), **v2.5.0** (08/12, sur 3a1d2bd), **v2.5.1** (08/12, sur 1c76adb),
   **v2.6.0** (22/12), **v2.7.0** (23/12), **v2.8.0** (23/12),
-  **v2.9.0** (23/12), **v2.10.0** (24/12), **v2.10.1** (25/12) : détail
+  **v2.9.0** (23/12), **v2.10.0** (24/12), **v2.10.1** (25/12), **v2.11.0** (25/12) : détail
   ci-dessous, notes dans [docs/notes-de-version/](docs/notes-de-version/).
 - Vue d'ensemble FAIT/PRÉVU : [docs/suite/README.md](docs/suite/README.md).
 
 ## En cours
 - **Clé de signature de production** : à créer pour l'étape « première borne réelle », avant toute mise en service.
-- **v2.11.0** : rôles séparés, modules, certificat sur carte à puce, verrouillage et intégrité écrits et essayés en conteneur
-  ([notes](docs/notes-de-version/v2.11.0.md)). Reste la campagne PVE
-  ([liste](docs/suite/durcissement.md)).
+- **Reste à essayer de la v2.11.0** : certificat sur une vraie carte à puce ou clé de sécurité ; `sauvegarde.restaurer` sur un serveur neuf
+  ([notes](docs/notes-de-version/v2.11.0.md)).
 - **Installateur graphique** (maquette du 23/12) : non validé par l'utilisateur ; la 2.10.0 garde l'installateur Debian,
   sans question, au style de l'Atelier.
 
@@ -146,7 +145,7 @@ Choix à valider : `docs/suite/decisions.md` (22/12) et délais du [plan de MCS]
   serveur, changement de clé d'une CA du serveur sans réinstallation.
 - **Enrôlement** : PostgreSQL (double validation des révocations massives : faite en 2.2.0).
 - **ISO serveur** : machine physique avec TPM matériel et démarrage sécurisé, re-scellement (shim,
-  `systemd-pcrlock`), faillock, AIDE, GNSS/radio, sauvegarde planifiée (2.10.0).
+  `systemd-pcrlock`), ~~faillock, AIDE~~ (2.11.0), GNSS/radio, sauvegarde planifiée (2.10.0).
 - **Audit et mises à jour** : export automatique des empreintes (le scellement quotidien est fait en 2.3.0), `chattr +a`,
   clé distincte pour le `.bcu` serveur, plancher étendu, diffusion par lot avec double validation.
 - **Interface web** : service systemd durci, pare-feu d'administration, facteur matériel

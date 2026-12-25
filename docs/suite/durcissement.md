@@ -38,6 +38,7 @@ Podman sans root pour un gain faible.
 
 - `sudo tests/serveur/integrite.sh` : référence, écarts vus, réglage admis, acceptation.
 - `pam_faillock` essayé avec `pamtester` : 4 échecs puis succès, 5 échecs puis refus du bon mot de passe, déverrouillage.
-- **À faire sur le PVE avant publication** : installation de l'ISO 2.11.0 ; mise à jour 2.10.x vers 2.11.0 puis retour arrière ; coupure
-  pendant la mise à jour ; restauration d'une sauvegarde ; verrouillage à la vraie console ; premier contrôle d'intégrité et durée ;
-  aucun écart après deux redémarrages ; enrôlement et passage d'une borne ; certificat sur une vraie carte ou clé de sécurité.
+- Labo Proxmox, 25/12/2026 (`tests/serveur/qemu-durcissement.sh`) : verrouillage à la vraie console, décompte effacé par un redémarrage,
+  premier contrôle d'intégrité en 10 à 20 secondes, aucun écart après deux redémarrages ni après une restauration. Le reste de la
+  campagne est dans les [notes de version](../notes-de-version/v2.11.0.md).
+- **Pas encore essayé** : certificat sur une vraie carte à puce ou clé de sécurité ; `sauvegarde.restaurer` sur un serveur neuf.

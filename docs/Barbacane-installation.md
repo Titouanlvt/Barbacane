@@ -1114,7 +1114,8 @@ l'export s'ils servent. Tout est présent par défaut.
 La Console ne peut pas vérifier que la clé est vraiment sur un support matériel : c'est à vous de vous en assurer. Exemple de commandes :
 `docs/suite/comptes-administrateurs.md`, §4.1.
 
-**Compte verrouillé.** À la console du serveur, cinq mots de passe faux en 15 minutes bloquent le compte 15 minutes. Il se rouvre seul.
+**Compte verrouillé.** À la console du serveur, cinq mots de passe faux en 15 minutes bloquent le compte 15 minutes. Il se rouvre seul ; un redémarrage
+efface aussi le décompte.
 
 **Alerte « Fichiers du serveur modifiés ».** Le serveur compare chaque nuit ses programmes et réglages à une référence.
 
@@ -1458,9 +1459,8 @@ refuse tout certificat de la PKI de TEST.
   d'administration dédié).
 - Preuves faites avec un **TPM logiciel** (swtpm) seulement ; à vérifier sur un TPM matériel. Perte
   du TPM = nouvelle cérémonie et ré-enrôlement des bornes.
-- Liaison bornes et Console sous le même compte système (séparation par conteneur ; comptes
-  distincts en 2.11).
-- Certificat d'administrateur sur carte à puce ou clé de sécurité : possible depuis la 2.11.0, page Comptes. FIDO2 : pas encore.
+- Certificat d'administrateur sur carte à puce ou clé de sécurité : possible depuis la 2.11.0, page Comptes, mais aucune vraie carte ni clé
+  essayée. FIDO2 : pas encore.
 - Limites de la borne v1 toujours valables.
 
 ## 14.4 Prévu (feuille de route 2.6 à 3.0)
@@ -1469,11 +1469,11 @@ refuse tout certificat de la PKI de TEST.
   serveur sans réinstallation.
 - **Enrôlement** : PostgreSQL.
 - **ISO serveur** : machine physique avec TPM matériel et démarrage sécurisé, re-scellement (shim,
-  `systemd-pcrlock`), faillock, AIDE, GNSS/radio.
+  `systemd-pcrlock`), GNSS/radio.
 - **Audit et mises à jour** : export automatique des empreintes, `chattr +a`,
   clé distincte pour le `.bcu` serveur, plancher étendu, diffusion par lot avec double validation.
 - **Conformité** : second antivirus, liste blanche et disque chiffré des bornes hors ligne (2.12.0).
-- **Console** : service systemd durci, pare-feu d'administration, facteur matériel des
+- **Console** : pare-feu d'administration, facteur matériel des
   administrateurs, comparaison aux exports d'audit, lecture de la fin
   du journal.
 - **Utilisateurs et clés USB** : rattachement aux rapports, synchronisation périodique de
