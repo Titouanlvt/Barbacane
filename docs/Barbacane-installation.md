@@ -1227,18 +1227,187 @@ Par commande : `reseau.etat`, `reseau.autoriser`, `reseau.retirer`, `reseau.regl
 
 ## 10.14 Supervision par Checkmk (v2.15.0, facultatif)
 
-Votre Checkmk peut lire l'état du serveur, sans rien commander : services, disques, sauvegardes, certificats, bornes, antivirus, annuaire. Rien n'est
-ouvert par défaut. Le serveur Checkmk doit avoir une adresse dans le **réseau d'administration**.
+Votre Checkmk peut surveiller le serveur Barbacane : services, disques, sauvegardes, certificats, bornes, antivirus. Il **lit** et ne commande rien.
+C'est **fermé par défaut**. Essayé avec Checkmk 2.4 et 2.5, éditions gratuites. Comptez une demi-heure, à deux administrateurs, ou seul (§10.6 bis).
 
-1. Page **Serveur** → **Supervision par Checkmk**. Lancer sur Checkmk la commande affichée à l'étape 1.
-2. Coller la demande de certificat et l'adresse de Checkmk ; un second administrateur compare l'empreinte et valide.
+### Comment ça marche
+
+1. Le serveur relève l'état du système : services et disques chaque minute, sauvegardes et fichiers modifiés chaque heure. La Console y ajoute ce qu'elle
+   sait déjà : bornes, certificats, antivirus.
+2. La Console met le tout dans une page de texte, écrite comme la réponse d'un agent Checkmk.
+3. Checkmk lit cette page avec `curl`, en HTTPS, au lieu de contacter un agent. C'est une fonction normale de Checkmk, la règle « Individual program
+   call instead of agent access ».
+
+Rien n'est installé sur le serveur et aucun port n'est ouvert. Checkmk reçoit un certificat qui n'ouvre que cette page, depuis une seule adresse. La
+page ne contient ni nom de personne, de borne ou de site, ni ligne du journal.
+
+### Avant de commencer
+
+| Il faut | Pourquoi |
+|---|---|
+| Une adresse IPv4 fixe pour Checkmk **dans le réseau d'administration** (au besoin, une seconde carte réseau) | le serveur Barbacane n'a pas de route vers les autres réseaux |
+| Rien entre les deux qui change l'adresse de Checkmk (NAT, relais) | la Console n'accepte que cette adresse |
+| Un terminal sur le serveur Checkmk, compte du site | la clé y est créée et n'en sort pas |
+| Un compte Checkmk administrateur | la règle demande le droit « Can add or modify executables » |
+| Deux administrateurs de la Console, ou le mode administrateur seul (§10.6 bis) | l'un demande, l'autre valide dans l'heure ; seul, vous confirmez avec votre mot de passe |
+
+En **Diffusion Restreinte**, le serveur Checkmk entre dans le périmètre à homologuer : `docs/suite/checkmk.md`, §4.
+
+Dans l'exemple qui suit, le serveur Barbacane est en `10.0.0.2`, Checkmk en `10.0.0.5`, et le site Checkmk s'appelle `supervision`.
+
+### Étape 1 : créer la clé, sur Checkmk
+
+1. Dans la Console, ouvrez **Serveur**, puis, dans la carte « Supervision par Checkmk », **Régler et voir ce qu'il lit**. Gardez cette page ouverte : elle
+   donne tout ce qui est à copier.
+2. Sur le serveur Checkmk, passez sous le compte du site : `sudo omd su supervision`.
+3. Collez-y la commande de l'étape « 1. Créer la clé » de la page. Elle affiche une **demande de certificat**, puis son **empreinte** (64 caractères, par
+   groupes de quatre). Gardez cet affichage pour l'étape 2.
+
+### Étape 2 : autoriser, dans la Console
+
+1. Dans « Autoriser Checkmk », tapez l'adresse de Checkmk (celle qui est en gris n'est qu'un exemple) et collez la demande, lignes `-----BEGIN…` et `-----END…` comprises. Cliquez sur
+   **Demander l'autorisation**.
+
+   ![Console : adresse de Checkmk et demande de certificat](captures/checkmk/01-console-demande.png)
+
+2. Le **second administrateur** ouvre la même page avec son compte. Il compare l'empreinte affichée avec celle du terminal de Checkmk, puis clique sur
+   **Valider (second administrateur)**. Si elles diffèrent, il annule : la demande a été changée en route.
+
    **Vous êtes seul** (§10.6 bis) : comparez l'empreinte vous-même, puis **Confirmer** avec votre mot de passe.
-3. Copier sur Checkmk les deux fichiers affichés, puis créer l'hôte et ses deux règles comme indiqué.
 
-![Supervision par Checkmk : demande, état et réglage](preuves/serveur-web/captures/checkmk-jour.png)
+   ![Console : le second administrateur compare l'empreinte et valide](captures/checkmk/02-console-validation.png)
 
-Le certificat remis à Checkmk n'ouvre que cette lecture, depuis cette seule adresse. Services surveillés, dépannage et précautions en DR :
-`docs/suite/checkmk.md`.
+### Étape 3 : déposer les deux fichiers, sur Checkmk
+
+Rechargez la page de la Console : `checkmk.pem` y est maintenant affiché, au-dessus de `racine.pem`. Dans le terminal de Checkmk, toujours sous le compte
+du site :
+
+1. tapez `cat > ~/etc/barbacane/checkmk.pem`, puis Entrée ; collez le contenu de `checkmk.pem` ; appuyez sur Entrée, puis Ctrl+D ;
+2. faites de même avec `cat > ~/etc/barbacane/racine.pem` et le contenu de `racine.pem`.
+
+Essayez tout de suite : collez dans ce terminal la ligne de l'étape « 4. Ajouter le serveur dans Checkmk » de la page, en remplaçant, pour cet essai
+seulement, `$HOSTADDRESS$` par l'adresse du serveur Barbacane. Une liste qui commence par `<<<check_mk>>>` s'affiche. Sinon, voyez « Pannes courantes ».
+
+### Étape 4 : ajouter le serveur, dans Checkmk
+
+Les menus sont donnés en anglais, langue par défaut de Checkmk. Les captures viennent de la version 2.4 ; en 2.5, l'aspect change un peu.
+
+1. **L'hôte.** **Setup** → **Hosts** → **Hosts**, puis **Add host**. Nom : `barbacane`. Cochez la petite case à droite de **IPv4 address** et tapez l'adresse du serveur Barbacane.
+   Laissez le reste. Cliquez sur **Save & view folder**, pas sur la découverte : elle échouerait, la règle n'existe pas encore.
+
+   ![Checkmk : l'hôte du serveur Barbacane](captures/checkmk/04-checkmk-hote.png)
+
+2. **La lecture.** **Setup** → **Agents** → **Other integrations**, rubrique « Custom integrations », **Individual program call instead of agent access**,
+   puis **Add rule**. Dans **Command line to execute**, collez la ligne de la page de la Console **sans rien changer**, `$HOSTADDRESS$` compris. Cochez
+   **Explicit hosts**, choisissez `barbacane`, puis **Save**.
+
+   ![Checkmk : la ligne à lancer, pour ce seul hôte](captures/checkmk/05-checkmk-regle-commande.png)
+
+   **N'oubliez pas « Explicit hosts »** : sans lui, la règle remplacerait l'agent de tous vos serveurs.
+
+3. **La présence.** Le serveur Barbacane ne répond pas au ping. **Setup** → **Hosts** → **Host monitoring rules** → **Host check command**, puis
+   **Add rule**. Choisissez **Use the state of the Check_MK service** (en 2.4 : « Use the status of the Check_MK Service »). Cochez encore **Explicit
+   hosts**, choisissez `barbacane`, puis **Save**.
+
+   ![Checkmk : présence jugée sur la lecture, pas sur le ping](captures/checkmk/06-checkmk-regle-hote.png)
+
+4. **Les services.** **Setup** → **Hosts** → **Hosts**, icône **Run service discovery** (cube jaune) sur la ligne `barbacane`. La page dit
+   d'abord « No cached data available » : c'est normal. Cliquez sur **Rescan** : douze services
+   apparaissent, les onze « Barbacane … » et « Check_MK Agent ». Cliquez sur **Accept all**.
+
+   ![Checkmk : services trouvés après Rescan](captures/checkmk/07-checkmk-services.png)
+
+5. **L'activation.** En 2.5 : **Changes**, dans le menu de gauche, puis **Activate pending changes**. En 2.4 : le nombre de changements, en haut à
+   droite, puis **Activate on selected sites**.
+
+### Vérifier
+
+- Dans Checkmk, **Monitor** → **All hosts** → `barbacane` : après cinq minutes au plus, les services ont un état et l'hôte est « UP ». Checkmk y ajoute
+  ses propres services, « Check_MK » et « Check_MK Discovery ».
+
+  ![Checkmk : le serveur Barbacane supervisé](captures/checkmk/08-checkmk-supervision.png)
+
+- Dans la Console, la même page que plus haut dit « Ouverte en lecture seule », et « Dernière lecture » date de moins de deux minutes.
+
+  ![Console : lecture ouverte, adresse et dernière lecture](captures/checkmk/03-console-ouverte.png)
+
+- Un service déjà en alerte n'est pas un défaut de la mise en place. Dans l'exemple, « Barbacane Sauvegardes » est critique parce qu'aucun support de
+  sauvegarde n'est préparé (§10.8).
+
+### Services et seuils
+
+Les seuils sont décidés par le serveur Barbacane : ils ne se règlent pas dans Checkmk.
+
+| Service | Attention (WARN) | Critique (CRIT) |
+|---|---|---|
+| Barbacane Services | une unité du système en échec | un service de Barbacane à l'arrêt ; aucun relevé depuis 5 minutes |
+| Barbacane Disques | volume rempli à 80 % | à 90 % |
+| Barbacane Sauvegardes | aucune planifiée | en échec, sans support préparé, ou aucune réussie depuis 2 jours (plan quotidien) ou 8 jours (hebdomadaire) |
+| Barbacane Intégrité | aucun contrôle encore fait | fichier du système modifié, ou aucun contrôle depuis 3 jours |
+| Barbacane Version | mise à jour non appliquée, redémarrage attendu | |
+| Barbacane Certificats | certificat à moins de 30 jours ; liste de révocation à moins de 2 jours | 7 jours ; 1 jour |
+| Barbacane Bornes | une borne muette ou à l'heure fausse de plus de 5 minutes, hors service, ou dont le certificat finit dans moins de 30 jours | |
+| Barbacane Antivirus | base d'une borne de plus de 7 jours | |
+| Barbacane Enrôlements | **nouvel équipement** : une borne attend une décision, une machine inconnue demande une adresse, ou les adresses des bornes sont à vérifier | |
+| Barbacane Annuaire | à vérifier dans la Console | |
+| Barbacane Syslog | à vérifier dans la Console | |
+
+Sans annuaire ou sans export Syslog, ces deux services restent OK. « UNKN » : le serveur n'a pas pu lire la donnée. Sauvegardes et Intégrité passent
+aussi en critique si le serveur ne transmet plus son état depuis 3 heures. Le détail (quelle borne, quelle erreur) se lit dans la Console.
+
+### Par commande
+
+À la console du serveur Barbacane. Lire est toujours possible ; autoriser ou arrêter ne l'est qu'**avant la création du premier compte de la
+Console** ; ensuite, la double validation est obligatoire et tout se fait dans la Console.
+
+```
+sudo barbacane executer checkmk.configurer --adresse 10.0.0.5 --demande usb:checkmk.csr --simuler
+sudo barbacane executer checkmk.configurer --adresse 10.0.0.5 --demande usb:checkmk.csr
+sudo barbacane executer checkmk.etat          ouverte ou non, adresse, certificat
+sudo barbacane executer checkmk.essayer       ce que Checkmk lit, service par service
+sudo barbacane executer checkmk.arreter
+```
+
+`checkmk.csr` est la demande créée à l'étape 1 dans `~/etc/barbacane`, copiée sur une clé USB ; `usb:` désigne la clé branchée sur le serveur. Sans la Console, la commande de l'étape 1 est celle-ci :
+
+```
+umask 077; mkdir -p ~/etc/barbacane && cd ~/etc/barbacane && openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -sha256 -nodes -keyout checkmk.key -out checkmk.csr -subj /CN=checkmk && cat checkmk.csr && openssl req -in checkmk.csr -outform DER | sha256sum | sed 's/..../& /g'
+```
+
+`--simuler` affiche l'empreinte à comparer et ne change rien. Après la création des comptes, la page de la Console donne `checkmk.pem`, `racine.pem` et la ligne de la
+règle : reprenez alors à l'étape 3.
+
+### Renouveler, changer d'adresse, arrêter
+
+**Renouveler.** Le certificat dure **un an** et ne se renouvelle pas seul. « Barbacane Certificats » avertit 30 jours avant. Refaites les étapes 1 et 2,
+avec **Demander le changement**, puis déposez le nouveau `checkmk.pem`. L'hôte et les règles ne changent pas. Dès l'étape 1, l'ancienne clé est
+remplacée et Checkmk ne lit plus : enchaînez les trois étapes, ou posez un *downtime* sur l'hôte.
+
+**Changer l'adresse de Checkmk.** Même chose : l'autorisation vaut pour une adresse et un certificat.
+
+**Arrêter**, ou en cas de doute sur la clé de Checkmk : **Demander l'arrêt**, puis validation par le second administrateur, ou votre mot de passe si vous êtes seul. Le certificat est révoqué aussitôt.
+Retirez ensuite l'hôte et ses deux règles de Checkmk.
+
+### Pannes courantes
+
+Le message se lit dans Checkmk, service « Check_MK » de l'hôte, ou dans le terminal avec l'essai de l'étape 3.
+
+| Message | Cause et remède |
+|---|---|
+| `(22) … returned error: 403` | Checkmk n'arrive pas de l'adresse autorisée. Vérifier son adresse dans le réseau d'administration et l'absence de NAT ; sinon demander le changement d'adresse. |
+| `(7) Failed to connect` ou `(28) Connection timed out` | Checkmk n'est pas dans le réseau d'administration, l'adresse de l'hôte est fausse, ou le serveur est arrêté. |
+| `(58) unable to set private key file` | `checkmk.pem` ne correspond pas à la clé : l'étape 1 a été relancée. Refaire les étapes 2 et 3. |
+| `(58) could not load PEM client certificate` | `checkmk.pem` absent ou mal collé : refaire l'étape 3. |
+| `(77) error setting certificate file` | `racine.pem` absent ou mal collé : refaire l'étape 3. |
+| `(60) SSL certificate problem` | `racine.pem` vient d'un autre serveur, ou `checkmk.pem` a été collé à sa place : refaire l'étape 3. |
+| `certificate revoked` | certificat remplacé, ou lecture arrêtée dans la Console : refaire les étapes 1 à 3. |
+| `No cached data available`, à la découverte | normal la première fois : cliquer sur **Rescan**. |
+| Hôte « DOWN » alors que les services sont lus | la règle « Host check command » manque ou ne vise pas l'hôte. |
+| « aucun relevé du système » | attendre deux minutes après l'autorisation ; sinon, à la console du serveur, `systemctl status barbacane-sante.timer`. |
+
+Une mise à jour du serveur coupe la Console quelques minutes : posez un *downtime* dans Checkmk avant de la lancer.
+
+Choix de la méthode, protections et essais : `docs/suite/checkmk.md`.
 
 # 11. Console au quotidien
 

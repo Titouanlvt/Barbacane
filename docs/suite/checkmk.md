@@ -27,75 +27,20 @@ La règle existe dans l'édition gratuite. Si la Console s'arrête, Checkmk le v
 - **Relevé du système sans droit de root** : chaque minute, sous le compte de la Console, sans réseau, seulement si Checkmk est autorisé.
 - Au journal : demandes, validations, arrêt, et une lecture refusée par heure au plus. Les lectures normales n'y sont pas.
 
-## 3. Ce que Checkmk voit
+## 3. Mise en place, services, renouvellement et pannes
 
-| Service | Attention | Critique |
-|---|---|---|
-| Barbacane Services | unité du système en échec | pare-feu, service des clés, Liaison bornes, export Syslog, heure ou audit à l'arrêt ; relevé vieux de plus de 5 minutes |
-| Barbacane Disques | volume rempli à 80 % | à 90 % |
-| Barbacane Sauvegardes | aucune planifiée | en échec, en retard ou sans support |
-| Barbacane Intégrité | aucun contrôle encore fait | fichier du système modifié, contrôle arrêté |
-| Barbacane Version | mise à jour non appliquée, redémarrage attendu | |
-| Barbacane Certificats | certificat à moins de 30 jours, liste de révocation à moins de 2 jours | 7 jours, 1 jour |
-| Barbacane Bornes | muette, hors service, à l'heure fausse, certificat à renouveler | |
-| Barbacane Antivirus | base d'une borne trop ancienne | |
-| Barbacane Enrôlements | **nouvel équipement** : une borne attend une décision, ou une machine inconnue demande une adresse ; adresses des bornes à vérifier (autre serveur DHCP, refus, suivi arrêté) | |
-| Barbacane Annuaire, Barbacane Syslog | à vérifier dans la Console | |
+Pas à pas, avec captures : **manuel, §10.14** (`docs/Barbacane-installation.md`). C'est la seule description à tenir à jour.
 
-Sans annuaire ou sans export Syslog, ces deux services restent OK. Une lecture impossible donne « inconnu », jamais OK. L'état transmis par le
-système (sauvegardes, intégrité) est écrit chaque heure ; vieux de plus de 3 heures, il devient critique.
-
-Le détail (quelle borne, quelle erreur) se lit dans la Console.
-
-## 4. Mettre en place
-
-Avant : le serveur Checkmk a une adresse **dans le réseau d'administration**. Le serveur Barbacane n'a pas de route vers les autres réseaux.
-
-Dans la Console : **Serveur** → **Supervision par Checkmk**. La page donne les commandes et les fichiers à copier.
-
-1. Sur Checkmk, sous le compte du site, lancer la commande de l'étape 1. Elle crée la clé et affiche la demande de certificat, puis son
-   empreinte.
-2. Dans la Console, saisir l'adresse de Checkmk, coller la demande, **Demander l'autorisation**. Un second administrateur compare l'empreinte et valide.
-   En mode administrateur seul : comparer l'empreinte soi-même, puis confirmer avec son mot de passe.
-3. Sur Checkmk, écrire dans `~/etc/barbacane` les deux fichiers affichés : `checkmk.pem` et `racine.pem`.
-4. Dans Checkmk, créer un hôte avec l'adresse du serveur, puis deux règles **pour ce seul hôte** :
-   - **Individual program call instead of agent access** : la ligne affichée par la Console ;
-   - **Host check command** : *Use the status of the Checkmk Agent*. Le serveur ne répond pas au ping.
-5. Lancer la découverte des services : onze services « Barbacane … » apparaissent.
-
-**Par commande**, avant l'ouverture de la Console (ensuite, la double validation est obligatoire) :
-
-```
-sudo barbacane executer checkmk.configurer --adresse 10.0.0.5 --demande usb:checkmk.csr --simuler
-sudo barbacane executer checkmk.configurer --adresse 10.0.0.5 --demande usb:checkmk.csr
-sudo barbacane executer checkmk.etat        # certificat à copier sur Checkmk
-sudo barbacane executer checkmk.essayer     # ce que Checkmk lit
-sudo barbacane executer checkmk.arreter
-```
-
-Le certificat dure un an. Checkmk avertit 30 jours avant. Pour le renouveler : refaire les étapes 1 à 3.
-
-## 5. En cas de problème
-
-| Checkmk affiche | Cause |
-|---|---|
-| `error: 403` | mauvaise adresse source, ou autre page demandée |
-| `certificate revoked` | certificat remplacé ou lecture arrêtée : refaire les étapes 1 à 3 |
-| `certificate verify failed`, `unable to get local issuer` | `racine.pem` absent ou d'un autre serveur |
-| `Connection timed out` | Checkmk hors du réseau d'administration, ou serveur arrêté |
-| « Barbacane Services » critique, « aucun relevé du système » | attendre deux minutes après l'activation ; sinon `systemctl status barbacane-sante.timer` |
-
-Une mise à jour du serveur coupe la Console quelques minutes : prévoir une maintenance (*downtime*) dans Checkmk.
-
-## 6. Diffusion restreinte et IGI 1300
+## 4. Diffusion restreinte et IGI 1300
 
 - **DR** : possible, mais le serveur Checkmk entre alors dans le périmètre à homologuer. Il doit rester dans le réseau d'administration, avec des
   administrateurs identifiés. La page « Réglages et textes » le rappelle quand la lecture est ouverte. Sans besoin, la laisser fermée.
 - **IGI 1300** : le serveur n'est pas utilisé à ce niveau. La borne autonome, hors réseau, n'est jamais supervisée.
 - Checkmk apprend l'état de sécurité du serveur (antivirus en retard, sauvegarde manquante) : protéger son accès en conséquence.
 
-## 7. Essais
+## 5. Essais
 
 `tests/serveur/checkmk.sh` joue tout avec de vrais Checkmk en conteneur : règle recopiée de la page, découverte, pannes, attaques, arrêt.
 Bon le 26/12/2026 avec **Checkmk 2.4.0p44 (Raw)** et **2.5.0p24 (Community)** : 27 contrôles sur chacun
-([preuve](../preuves/v2.15.0-checkmk/checkmk-conteneurs.txt)). Reste à essayer sur un serveur installé : [essais-2.15.0.md](essais-2.15.0.md), partie K.
+([preuve](../preuves/v2.15.0-checkmk/checkmk-conteneurs.txt)). Le pas à pas du manuel a été
+suivi à la souris sur les deux versions, renouvellement du certificat compris. Reste à essayer sur un serveur installé : [essais-2.15.0.md](essais-2.15.0.md), partie K.
