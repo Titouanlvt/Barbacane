@@ -87,7 +87,7 @@ if [ "${1:-}" = --travail ]; then
                 xorriso -report_about SORRY -osirrox on -indev "$W/$i.iso" -extract /barbacane/debs "$K/$i"
             done
             mkdir "$K/version" "$K/programmes"
-            cp "$K"/borne-autonome/{usbsas-server,usbsas-hid,barbacane}_*.deb "$K/version/"
+            cp "$K"/borne-autonome/{usbsas-server,usbsas-hid,barbacane}_*.deb "$K"/borne-connectee/barbacane-agent_*.deb "$K/version/"
             for b in passerelle registre syslog web audit cles maj-serveur serveur; do
                 cp "${CARGO_TARGET_DIR:-$REPO/target}/release/barbacane-$b" "$K/programmes/"
             done

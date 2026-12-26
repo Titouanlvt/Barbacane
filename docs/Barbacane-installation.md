@@ -524,11 +524,8 @@ borne garde alors ses anciens programmes et leurs défauts. Pour passer à une n
 4. **vérifier** : Administration → **État de la borne**, ligne « Versions ». Borne connectée : aussi la colonne « Version » de la page
    **Bornes** de la Console, une minute après le redémarrage.
 
-**Borne connectée** : elle a un programme de plus, l'agent, que cette case n'ajoute pas. Sans lui, « État de la borne » donne la nouvelle version,
-mais la Console garde l'ancienne. Sur un poste relié à Internet, en root dans le dossier de Barbacane, ouvrir le menu par `AVEC_AGENT=1 systeme/barbacane`, et cocher aussi
-**Mises à jour de Debian** avec l'ISO de la borne connectée. Cette mise à jour n'installe que ce que chaque borne a déjà : elle convient donc
-aussi aux bornes autonomes. Sans la case Debian, ne jamais la donner à une borne autonome, elle y installerait l'agent réseau.
-Un poste sans Internet ne peut pas préparer cette mise à jour.
+La même mise à jour convient aux bornes autonomes et connectées : chacune n'installe que ce qu'elle a déjà. Une borne d'avant la 2.12.0 la refuse :
+lui donner d'abord la 2.12.0.
 
 Quand le paquet contient des paquets Debian (nouvelle version de Barbacane, `--debs` ou
 `--iso-borne`), le rapport se termine par **« Redémarrage nécessaire »** : revenir au menu,
@@ -1618,7 +1615,7 @@ Quand le serveur diffuse une mise à jour, la page affiche « Mise à jour N re�
 sur la signature. Le résultat est renvoyé au serveur. Si un redémarrage est demandé, procéder
 comme au §8. Les mises à jour par clé USB restent possibles.
 
-Nouvelle version de Barbacane : la préparer pour une borne connectée (§8), puis vérifier la colonne « Version » de la page **Bornes**.
+Nouvelle version de Barbacane : la préparer (§8), puis vérifier la colonne « Version » de la page **Bornes**.
 
 ## 12.5 Identification sur la borne
 

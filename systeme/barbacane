@@ -522,7 +522,8 @@ def maj_borne_preparer(o):
         options += ["--yara", o["yara"]]
     if o["version-barbacane"]:
         if not KIT.exists():
-            lancer([DEPOT / "systeme/build-debs.sh"])
+            # Avec l'agent des bornes connectées : une borne autonome l'ignore (paquet au format 2).
+            lancer(["env", "AVEC_AGENT=1", DEPOT / "systeme/build-debs.sh"])
         options += ["--debs", KIT / "version" if KIT.exists() else DEPOT / "systeme/mkosi/paquets"]
     avant = set(sortie.glob("*.bcu"))
     with tempfile.NamedTemporaryFile("w") as liste, tempfile.NamedTemporaryFile("w") as permis, tempfile.TemporaryDirectory() as regles:

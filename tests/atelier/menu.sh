@@ -66,7 +66,7 @@ echo "\$(basename "\$0") \$*" >> "$W/options"
 while [ \$# -gt 0 ]; do [ "\$1" = --sortie ] && S=\$2; shift; done
 for i in 1 2 3 4 5 6; do echo "[\$i/6] Étape \$i"; sleep "\$(cat "$W/lenteur")"; done
 t=\$(mktemp -d); mkdir -p "\$t/barbacane/debs"
-for p in usbsas-server usbsas-hid barbacane; do echo p > "\$t/barbacane/debs/\${p}_1_amd64.deb"; done
+for p in usbsas-server usbsas-hid barbacane \$([[ "\$S" != *connectee* ]] || echo barbacane-agent); do echo p > "\$t/barbacane/debs/\${p}_1_amd64.deb"; done
 xorriso -as mkisofs -quiet -R -o "\$S" -graft-points /barbacane="\$t/barbacane" 2>/dev/null
 echo "ISO simulée prête"; echo "  fichier  : \$S"
 FIN

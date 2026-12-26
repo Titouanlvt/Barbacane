@@ -245,6 +245,8 @@ if [ -n "$DEBS" ]; then
     mkdir -p "$P/debs"
     cp "$DEBS"/*.deb "$P/debs/" || die "aucun .deb dans $DEBS"
     for d in "$P"/debs/*.deb; do dpkg-deb --info "$d" >/dev/null 2>&1 || die "paquet invalide : $d"; done
+    # Format 2 : la borne ne met à jour que ce qu'elle a déjà. Une borne autonome n'installe jamais l'agent réseau (D12).
+    if compgen -G "$P/debs/barbacane-agent_*.deb" >/dev/null; then FORMAT=2; fi
 fi
 
 if [ -n "$NOUVELLE_CLE" ]; then

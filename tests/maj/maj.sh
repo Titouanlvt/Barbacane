@@ -101,6 +101,18 @@ ok "empreinte invalide refusée"
 if grep -q "$H" "$A"; then echo "ÉCHEC : autorisation toujours là" >&2; exit 1; fi
 ok "liste vide : autorisations retirées"
 
+# Nouvelle version de Barbacane avec l'agent des bornes connectées : format 2, une borne autonome ne l'installe pas.
+mkdir -p "$T/version"
+for p in barbacane barbacane-agent; do
+    mkdir -p "$T/p-$p/DEBIAN"; chmod 755 "$T/p-$p/DEBIAN"
+    printf 'Package: %s\nVersion: 1\nArchitecture: all\nMaintainer: x <x@x>\nDescription: x\n' "$p" > "$T/p-$p/DEBIAN/control"
+    dpkg-deb -b "$T/p-$p" "$T/version/${p}_1_all.deb" >/dev/null
+done
+manifeste() { rm -rf "$T/lu"; mkdir "$T/lu"; zstd -qdc "$T"/out/*.bcu | tar -x -C "$T/lu"; cat "$(find "$T/lu" -name manifest.json)"; }
+prepare 106 maj --debs "$T/version"; manifeste | grep -q '"format": 2'
+rm "$T/version/barbacane-agent_1_all.deb"; prepare 106 maj --debs "$T/version"; manifeste | grep -q '"format": 1'
+ok "agent des bornes connectées : jamais installé sur une borne autonome"
+
 # Paquets Debian calculés depuis l'ISO de la borne (dépôts simulés) : ni paquet absent de l'ISO, ni paquet déjà à jour.
 if grep -q '^VERSION_CODENAME=trixie$' /etc/os-release; then
     mkdir -p "$T/bin" "$T/iso/pool" "$T/iso/barbacane/debs" "$T/vrai/DEBIAN"
