@@ -299,6 +299,26 @@ pub fn controles(s: &Stockage, profil: Profil, f: &Faits, t: u64) -> Result<Vec<
         liste(&ouverts, "sur tous les sites"),
         Some("/sites"),
     );
+    let reseau = crate::reseau::lire(s);
+    let seul_si = matches!(&reseau, Ok(r) if !r.gere);
+    l.ajouter(
+        "Adresses des bornes",
+        [
+            "ReCyF 7.B, 9.1 et 9.3 ; ISO 27001 8.20 et 8.22",
+            "II 901, EXP-CI-ACCRES et EXP-CI-OS",
+        ],
+        match &reseau {
+            Ok(r) => !r.gere || profil != Profil::Dr,
+            Err(_) => false,
+        },
+        match (&reseau, profil) {
+            (Err(_), _) => "réglage illisible",
+            _ if seul_si => "données par le SI ; aucun service DHCP sur ce serveur",
+            (_, Profil::Dr) => "données par ce serveur : service de plus à justifier au dossier d'homologation, ou à rendre au SI",
+            _ => "données par ce serveur aux seuls équipements déclarés ; réseau réservé aux bornes nécessaire",
+        },
+        Some("/serveur/reseau"),
+    );
     let perimees = reg
         .supervision(t)
         .iter()

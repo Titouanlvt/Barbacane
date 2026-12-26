@@ -22,6 +22,7 @@ pub mod pins_admin;
 pub mod preregles;
 pub mod quarantaine;
 pub mod registre;
+pub mod reseau;
 pub mod sauvegarde;
 pub mod secours;
 pub mod syslog;

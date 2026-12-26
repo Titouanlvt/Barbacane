@@ -36,6 +36,11 @@
 //! barbacane-registre CONFIG maj-serveur-demande    (root) demande validée dans la Console, prise une seule fois
 //! barbacane-registre CONFIG etat-serveur           état écrit par root pour la Console (entrée standard)
 //! barbacane-registre CONFIG modules [(ajouter|retirer) MODULE]
+//! barbacane-registre CONFIG reseau                 qui donne les adresses des bornes, équipements, alertes
+//! barbacane-registre CONFIG reseau-regler (si | barbacane PREMIERE NOMBRE)
+//! barbacane-registre CONFIG reseau-autoriser [MAC [NOM]]   sans MAC : une ligne par équipement, entrée standard
+//! barbacane-registre CONFIG reseau-retirer MAC
+//! barbacane-registre CONFIG reseau-etat            état écrit par root pour la Console (entrée standard)
 //! barbacane-registre CONFIG noter ACTION           action de la console locale, au journal d'audit
 //! ```
 //! `--json` avant CONFIG : résultat en JSON sur la sortie standard (v2.10.0).
@@ -55,6 +60,7 @@ use barbacane_passerelle::admin::Admin;
 use barbacane_passerelle::modules::{self, Module};
 use barbacane_passerelle::outils::{date_utc, maintenant};
 use barbacane_passerelle::registre::{Motif, StatutBorne};
+use barbacane_passerelle::reseau;
 use barbacane_passerelle::sauvegarde::{self, Plan, Reglage};
 use barbacane_passerelle::utilisateurs::{self, Utilisateurs, nom_mode};
 use barbacane_passerelle::{Config, conservation, preregles};
@@ -63,7 +69,7 @@ use barbacane_protocole::utilisateurs::{
 };
 use serde_json::{Value, json};
 
-const USAGE: &str = "usage : barbacane-registre CONFIG (jeton SITE | demandes | valider ID EMPREINTE [NOM | --remplace UUID] | refuser ID | revoquer UUID MOTIF | crl | supervision | maj-plancher FICHIER | maj-deposer FICHIER.bcu | maj-diffuser VERSION | maj-etat | conservation | conservation-etat | sites | site-mode SITE MODE | site-entree SITE (autorisee|interdite) | cles-usb | cle-usb-enroler FABRICANT SERIE LIBELLE (SITE|tous) (entree|sortie|entree+sortie) | cle-usb-retirer ID | utilisateurs | utilisateur-creer ID | utilisateur-renommer ID NOUVEAU | utilisateur-supprimer ID | utilisateur-lier ID ID_ANNUAIRE | utilisateur-delier ID | utilisateur-deverrouiller ID | utilisateur-pin ID | profil [(apercu|appliquer) (standard|nis2|dr)] | ecarts [PROFIL [ADMINISTRATEURS]] | conservation-initiale JOURS | sauvegarde-plan [FREQUENCE HH:MM GARDER] | maj-cle | maj-serveur-demande | etat-serveur | modules [(ajouter|retirer) MODULE] | noter ACTION)";
+const USAGE: &str = "usage : barbacane-registre CONFIG (jeton SITE | demandes | valider ID EMPREINTE [NOM | --remplace UUID] | refuser ID | revoquer UUID MOTIF | crl | supervision | maj-plancher FICHIER | maj-deposer FICHIER.bcu | maj-diffuser VERSION | maj-etat | conservation | conservation-etat | sites | site-mode SITE MODE | site-entree SITE (autorisee|interdite) | cles-usb | cle-usb-enroler FABRICANT SERIE LIBELLE (SITE|tous) (entree|sortie|entree+sortie) | cle-usb-retirer ID | utilisateurs | utilisateur-creer ID | utilisateur-renommer ID NOUVEAU | utilisateur-supprimer ID | utilisateur-lier ID ID_ANNUAIRE | utilisateur-delier ID | utilisateur-deverrouiller ID | utilisateur-pin ID | profil [(apercu|appliquer) (standard|nis2|dr)] | ecarts [PROFIL [ADMINISTRATEURS]] | conservation-initiale JOURS | sauvegarde-plan [FREQUENCE HH:MM GARDER] | maj-cle | maj-serveur-demande | etat-serveur | modules [(ajouter|retirer) MODULE] | reseau | reseau-regler (si | barbacane PREMIERE NOMBRE) | reseau-autoriser [MAC [NOM]] | reseau-retirer MAC | reseau-etat | noter ACTION)";
 
 /// Empreinte lisible : groupes de 4 caractères.
 fn grouper(h: &str) -> String {
@@ -707,6 +713,70 @@ fn executer(args: &[String]) -> Result<Reponse> {
             let mut o = Vec::new();
             std::io::stdin().take(65536).read_to_end(&mut o)?;
             sauvegarde::ecrire_etat(&admin.stockage, &o)?;
+            json!({})
+        }
+        "reseau" | "reseau-regler" | "reseau-autoriser" | "reseau-retirer" => {
+            let st = &admin.stockage;
+            let mut ajoutes = None;
+            match (commande.as_str(), reste) {
+                ("reseau", []) => {}
+                ("reseau-regler", [mode, plage @ ..]) => {
+                    let p = match (mode.as_str(), plage) {
+                        ("si", []) => None,
+                        ("barbacane", [p, n]) => Some(reseau::Plage::nouvelle(p, n)?),
+                        _ => bail!(USAGE),
+                    };
+                    let change = match reseau::lire(st) {
+                        Ok(r) => r.gere != p.is_some() || (p.is_some() && r.plage != p),
+                        Err(_) => true,
+                    };
+                    if change && console_ouverte(&admin) {
+                        bail!(
+                            "la Console a déjà un compte : le réseau des bornes s'y change (page Serveur)"
+                        );
+                    }
+                    // Même réglage : nouvel essai, après un refus.
+                    if change || p.is_some() {
+                        reseau::regler(st, p, admin.acteur(), t)?;
+                    }
+                }
+                ("reseau-autoriser", [..]) if reste.len() <= 2 => {
+                    let mut o = reste.join(" ");
+                    if reste.is_empty() {
+                        std::io::stdin().take(65536).read_to_string(&mut o)?;
+                    }
+                    let l = reseau::analyser_liste(&o)?;
+                    ajoutes = Some(reseau::autoriser(st, &l, admin.acteur())?);
+                }
+                ("reseau-retirer", [mac]) => reseau::retirer(st, mac, admin.acteur())?,
+                _ => bail!(USAGE),
+            }
+            let r = reseau::lire(st)?;
+            let e = reseau::lire_etat(st)?.unwrap_or_default();
+            let mode = if r.gere { "barbacane" } else { "si" };
+            dire!(s, "Adresses données par : {mode}");
+            let equipements: Vec<Value> = r
+                .bornes
+                .iter()
+                .map(|b| {
+                    let vue = e.baux.iter().any(|x| x.mac == b.mac);
+                    dire!(s, "{}  {}", b.mac, b.nom);
+                    json!({"mac": b.mac, "nom": b.nom, "adresse": b.adresse, "en_ligne": vue})
+                })
+                .collect();
+            let inconnus: Vec<Value> = reseau::inconnues(&r, &e)
+                .iter()
+                .map(|i| json!({"mac": i.mac, "vu_le": date_utc(i.vue_le)}))
+                .collect();
+            json!({"mode": mode, "adresse_du_serveur": e.serveur, "en_service": e.actif, "refus": e.refus,
+                "plage": r.plage.map(|p| json!({"premiere": p.premiere, "derniere": p.derniere(), "nombre": p.nombre})),
+                "ajoutes": ajoutes, "equipements": equipements, "inconnus": inconnus,
+                "alertes": reseau::alertes(st, t), "reglage": r})
+        }
+        "reseau-etat" => {
+            let mut o = Vec::new();
+            std::io::stdin().take(262_144).read_to_end(&mut o)?;
+            reseau::ecrire_etat(&admin.stockage, &o)?;
             json!({})
         }
         "noter" => {
