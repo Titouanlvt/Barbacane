@@ -20,7 +20,9 @@ Déjà bon hors PVE : `tests/serveur/dhcp.sh`, `tests/serveur/checkmk.sh` (vrais
 - **A5. Clé de secours du disque** (défaut de sécurité corrigé) : sur une borne en ligne chiffrée, `systemctl start barbacane-secours.path` et une
   demande du serveur créent la clé ; `secours.json` est à `barbacane-agent`, en 0600 ; « clé de secours créée » au journal ; récupération et rescellement
   comme avant (`tests/iso/qemu-chiffrement.sh`). Borne au disque non chiffré : toujours signalée.
-- **A6. Borne autonome** : aucun de ses programmes n'a changé ; un démarrage et un transfert sur la 950 suffisent.
+- **A6. Toute borne, noyau usbsas repris** : transfert, blanchiment, gravure et mise à jour signée, sur la 950 et avec les deux vraies clés. Landlock interdit
+  maintenant de vider un fichier ouvert en lecture seule : chercher un « Permission denied » dans `journalctl -u usbsas-server`, y compris avec une
+  archive, une clé démarrable et une clé retirée en cours d'écriture.
 - **A7. Affichage** : pages Serveur, Réseau des bornes, Supervision par Checkmk, Enrôlement et tableau de bord, en 1280 × 768 et 1920 × 1080, clair et sombre.
 
 ## D. Adresses des bornes
