@@ -166,6 +166,10 @@ printf 'minuterie %s %s ; surveillance du réglage %s\n' "$(systemctl is-enabled
 echo "réglage : $(head -n 1 "$R/annuaire/pare-feu" 2>/dev/null || echo aucun)"
 nft list set inet barbacane annuaire 2>&1 | grep -E 'elements|type' || true
 if [ -f "$R/annuaire/etat.json" ]; then tr -d '\n ' < "$R/annuaire/etat.json" | head -c 400; echo; fi
+section checkmk
+printf 'lecture par Checkmk %s ; relevé du système : minuterie %s %s\n' "$([ -f "$R/checkmk/actif.json" ] && echo ouverte || echo fermée)" \
+    "$(systemctl is-enabled barbacane-sante.timer 2>&1)" "$(systemctl is-active barbacane-sante.timer 2>&1)"
+if [ -f "$R/checkmk/sante.json" ]; then head -c 1000 "$R/checkmk/sante.json"; echo; fi
 section journal
 journalctl --header 2>/dev/null | grep -m1 'File path' || true
 ls -d /var/log/journal/*/ 2>/dev/null

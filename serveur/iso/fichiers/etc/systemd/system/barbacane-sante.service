@@ -1,0 +1,42 @@
+# Serveur Barbacane : relevé du système pour la supervision Checkmk (v2.15.0, docs/suite/checkmk.md),
+# sous barbacane-svc, sans droit de root ni réseau. Sans supervision réglée : ne fait rien.
+[Unit]
+Description=Relevé du système pour la supervision (Barbacane)
+ConditionPathExists=/var/lib/barbacane-serveur/svc/registre.conf
+ConditionPathExists=/var/lib/barbacane-serveur/svc/etat/registre/checkmk/actif.json
+
+[Service]
+Type=oneshot
+User=barbacane-svc
+Group=barbacane-svc
+ExecStart=/usr/local/lib/barbacane-serveur/barbacane-registre --json /var/lib/barbacane-serveur/svc/registre.conf sante
+StandardOutput=null
+TimeoutStartSec=45
+# Chaque minute : ni début, ni fin, ni condition non remplie au journal ; un échec y reste.
+LogLevelMax=notice
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/barbacane-serveur/svc/etat/registre
+PrivateDevices=yes
+InaccessiblePaths=-/run/barbacane-cles -/var/lib/barbacane-serveur/svc/web -/var/lib/barbacane-serveur/bornes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+MemoryMax=256M
+TasksMax=16

@@ -47,6 +47,8 @@ Sans argument : les étapes de la mise en service, une par une. Avec `chercher` 
 | `reseau.etat`, `autoriser`, `retirer` | page Serveur, Réseau des bornes | **OUI** ([réseau des bornes](reseau-bornes.md)) |
 | `reseau.regler` | page Serveur, Réseau des bornes | **OUI**, avant l'ouverture de la Console seulement |
 | `annuaire.configurer`, `arreter` | Annuaire | **OUI**, avant l'ouverture de la Console seulement |
+| `checkmk.etat`, `essayer` (v2.15.0) | Serveur, Supervision par Checkmk | **OUI** ([checkmk](checkmk.md)) |
+| `checkmk.configurer`, `arreter` (v2.15.0) | Serveur, Supervision par Checkmk | **OUI**, avant l'ouverture de la Console seulement |
 | `journal.verifier`, `conservation.etat` | Journal | **OUI** |
 | `compte.seul` | — | **OUI**, une personne : voir [comptes](comptes-administrateurs.md) §3.1 |
 
@@ -55,7 +57,7 @@ Restent volontairement dans la Console, parce qu'une commande sauterait un contr
 | Action | Raison |
 |---|---|
 | comptes, rôles, certificats d'administrateur | double validation |
-| durée de conservation, export Syslog, annuaire, adresses des bornes, plan de sauvegarde après l'ouverture de la Console | double validation |
+| durée de conservation, export Syslog, annuaire, adresses des bornes, lecture par Checkmk, plan de sauvegarde après l'ouverture de la Console | double validation |
 | quarantaine, clé de secours d'une borne | double validation |
 | consultation des passages | données personnelles : droit et trace nominative |
 | PIN de borne d'un administrateur | personnel : chacun pose le sien |

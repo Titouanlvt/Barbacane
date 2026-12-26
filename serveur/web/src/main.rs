@@ -7,6 +7,9 @@
 //! barbacane-web annuaire REGISTRE.conf ACTION       console locale (vue hôte registre.conf), résultat en
 //!                                                   JSON : etat, essayer, synchroniser, configurer
 //!                                                   (réglage en JSON sur l'entrée standard), arreter
+//! barbacane-web checkmk REGISTRE.conf ACTION        console locale, résultat en JSON : etat, essayer,
+//!                                                   controler ou configurer ADRESSE (demande de
+//!                                                   certificat sur l'entrée standard), arreter
 //! barbacane-web reamorcer PASSERELLE.conf          console locale du serveur seulement (vue hôte
 //!                                                   registre.conf) : rouvre l'amorçage (un
 //!                                                   administrateur restant crée seul un second
@@ -32,7 +35,7 @@ use barbacane_web::{Config, Web, servir};
 use rustls::pki_types::CertificateDer;
 use rustls::pki_types::pem::PemObject;
 
-const USAGE: &str = "usage : barbacane-web CONFIG | barbacane-web compte IDENTIFIANT (administrateur|operateur|auditeur|lecture) CERT.pem < mot-de-passe | barbacane-web annuaire REGISTRE.conf (etat|essayer|synchroniser [--confirmer-departs|--automatique]|configurer|arreter) | barbacane-web reamorcer PASSERELLE.conf | barbacane-web --verifier-config CONFIG";
+const USAGE: &str = "usage : barbacane-web CONFIG | barbacane-web compte IDENTIFIANT (administrateur|operateur|auditeur|lecture) CERT.pem < mot-de-passe | barbacane-web annuaire REGISTRE.conf (etat|essayer|synchroniser [--confirmer-departs|--automatique]|configurer|arreter) | barbacane-web checkmk REGISTRE.conf (etat|essayer|controler ADRESSE|configurer ADRESSE|arreter) | barbacane-web reamorcer PASSERELLE.conf | barbacane-web --verifier-config CONFIG";
 
 fn executer(args: &[String]) -> Result<()> {
     match args {
@@ -66,6 +69,20 @@ fn executer(args: &[String]) -> Result<()> {
             println!(
                 "{}",
                 barbacane_web::annuaire::commande(&PathBuf::from(registre), &action, &entree)?
+            );
+            Ok(())
+        }
+        [c, registre, action @ ..] if c == "checkmk" => {
+            let action: Vec<&str> = action.iter().map(String::as_str).collect();
+            let mut entree = String::new();
+            if matches!(action[..], ["controler" | "configurer", _]) {
+                std::io::stdin()
+                    .take(8 * 1024)
+                    .read_to_string(&mut entree)?;
+            }
+            println!(
+                "{}",
+                barbacane_web::checkmk::commande(&PathBuf::from(registre), &action, &entree)?
             );
             Ok(())
         }

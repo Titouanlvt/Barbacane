@@ -23,6 +23,7 @@ pub mod preregles;
 pub mod quarantaine;
 pub mod registre;
 pub mod reseau;
+pub mod sante;
 pub mod sauvegarde;
 pub mod secours;
 pub mod syslog;
