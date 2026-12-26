@@ -524,8 +524,13 @@ borne garde alors ses anciens programmes et leurs défauts. Pour passer à une n
 4. **vérifier** : Administration → **État de la borne**, ligne « Versions ». Borne connectée : aussi la colonne « Version » de la page
    **Bornes** de la Console, une minute après le redémarrage.
 
-La même mise à jour convient aux bornes autonomes et connectées : chacune n'installe que ce qu'elle a déjà. Une borne d'avant la 2.12.0 la refuse :
-lui donner d'abord la 2.12.0.
+La même mise à jour convient aux bornes autonomes et connectées : chacune n'installe que ce qu'elle a déjà.
+
+**Borne d'avant la 2.12.0.** Elle refuse cette mise à jour (« format de paquet 2 non pris en charge ») et reste telle quelle. Deux solutions :
+
+- la réinstaller (§4), après avoir exporté les journaux ;
+- la mettre à jour en deux fois : préparer une première mise à jour avec la version 2.12.0 de Barbacane (étiquette `v2.12.0` du dépôt),
+  l'appliquer, redémarrer, puis appliquer la nouvelle.
 
 Quand le paquet contient des paquets Debian (nouvelle version de Barbacane, `--debs` ou
 `--iso-borne`), le rapport se termine par **« Redémarrage nécessaire »** : revenir au menu,

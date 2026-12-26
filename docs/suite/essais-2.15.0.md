@@ -30,6 +30,13 @@ Déjà bon hors PVE : `tests/serveur/dhcp.sh`, `tests/serveur/checkmk.sh` (vrais
      (l'ancienne ou la nouvelle) ; quelques minutes plus tard, une seule clé reste et elle ouvre.
   3. Remettre au serveur une sauvegarde d'avant ce rescellement : dans l'heure, la dernière clé est revenue et ouvre.
   4. Réinstaller la borne en remplacement (avec R2) : « Inconnu », puis la nouvelle clé, qui ouvre.
+- **A10. Mise à jour par la case seule**. Un seul paquet, préparé par le menu de cette tête avec « Nouvelle version de Barbacane » et rien d'autre
+  à la main, puis redémarrage :
+  1. borne connectée 2.14.0 : `barbacane` et `barbacane-agent` en 2.15.0 (`dpkg -l 'barbacane*'`), la page Bornes de la Console dit 2.15.0 ;
+  2. borne autonome 2.14.0 : `barbacane` en 2.15.0, `barbacane-agent` toujours absent, aucun service réseau ajouté ;
+  3. même paquet préparé sur un poste sans Internet, avec le kit : il contient aussi `barbacane-agent` ;
+  4. si une borne 2.11.0 est disponible : refus « format de paquet 2 non pris en charge », versions et base antivirale inchangées, puis 2.12.0 et
+     2.15.0 l'une après l'autre. Déjà essayé hors PVE avec le vrai `barbacane-admind` 2.11.0, sans installer de paquet Debian.
 - **A6. Toute borne, noyau usbsas repris** : transfert, blanchiment, gravure et mise à jour signée, sur la 950 et avec les deux vraies clés. Landlock interdit
   maintenant de vider un fichier ouvert en lecture seule : chercher un « Permission denied » dans `journalctl -u usbsas-server`, y compris avec une
   archive, une clé démarrable et une clé retirée en cours d'écriture. En passant, refaire trois captures du manuel qui datent de la 2.10.0
