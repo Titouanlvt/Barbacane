@@ -20,6 +20,9 @@ use barbacane_passerelle::quarantaine::{self, Action, Element, Statut};
 use barbacane_passerelle::registre::{
     Alerte, Borne, Demande, LigneSupervision, StatutBorne, StatutDemande,
 };
+use barbacane_passerelle::reseau::{
+    Bail, Borne as Equipement, EtatReseau, Inconnue, Plage, Reseau,
+};
 use barbacane_passerelle::sauvegarde::{EtatServeur, Plan, Reglage};
 use barbacane_passerelle::secours::FicheSecours;
 use barbacane_passerelle::syslog::{Actif, ConfigSyslog, Etat as EtatSyslog, Mode};
@@ -41,6 +44,7 @@ use barbacane_web::pages_comptes::{self, Remise, VueComptes};
 use barbacane_web::pages_passages;
 use barbacane_web::pages_utilisateurs::{self as pu, LigneSite, VueUtilisateurs};
 use barbacane_web::quarantaine as page_quarantaine;
+use barbacane_web::reseau as page_reseau;
 use barbacane_web::serveur;
 use barbacane_web::validations::{self, DemandeCertificat, Operation};
 
@@ -117,6 +121,72 @@ fn page_annuaire(ctx: &pages::Contexte) -> String {
             message: None,
         },
     )
+}
+
+/// `n` équipements déclarés (0 : adresses données par le SI) et `k` inconnus, aux noms les plus longs admis.
+fn vue_reseau<'a>(
+    n: u8,
+    k: u8,
+    message: Option<(bool, &'a str)>,
+    saisie: &'a str,
+) -> page_reseau::Vue<'a> {
+    let plage = Plage::nouvelle("10.20.0.100", "150").unwrap();
+    let bornes: Vec<Equipement> = (0..n)
+        .zip(plage.adresses())
+        .map(|(i, a)| Equipement {
+            mac: format!("0c:9d:92:12:34:{i:02x}"),
+            nom: match i {
+                0 => "Hall nord".into(),
+                1 => "Accueil du bâtiment principal, porte est".into(),
+                2 => "W".repeat(40),
+                3 => String::new(),
+                _ => format!("Borne {i}"),
+            },
+            adresse: Some(a),
+        })
+        .collect();
+    page_reseau::Vue {
+        etat: EtatReseau {
+            le: T,
+            serveur: "10.20.0.5/24".into(),
+            actif: n > 0,
+            etranger: (k > 10).then(|| "10.20.0.1".parse().unwrap()),
+            baux: bornes
+                .iter()
+                .take(2)
+                .map(|b| Bail {
+                    mac: b.mac.clone(),
+                    adresse: b.adresse.unwrap(),
+                    expire_le: T + 40000,
+                })
+                .collect(),
+            inconnues: (0..k)
+                .map(|i| Inconnue {
+                    mac: format!("d8:5e:d3:00:00:{i:02x}"),
+                    vue_le: T - 60 * u64::from(i),
+                    signalee: true,
+                })
+                .collect(),
+            ..Default::default()
+        },
+        reglage: Some(Reseau {
+            gere: n > 0,
+            regle_le: 1,
+            plage: (n > 0).then_some(plage),
+            bornes,
+        }),
+        alertes: match k {
+            0 => vec![],
+            1 | 2 => vec!["Nouvel équipement sur le réseau des bornes : d8:5e:d3:00:00:00. Aucune adresse ne lui a été donnée. À autoriser ou à débrancher, page Serveur, Réseau des bornes.".into()],
+            _ => vec![
+                "64 nouveaux équipements sur le réseau des bornes, ou plus. Aucune adresse ne leur a été donnée. À autoriser ou à débrancher, page Serveur, Réseau des bornes.".into(),
+                "Un autre serveur DHCP répond sur le réseau des bornes (10.20.0.1) : débranchez-le, ou rendez les adresses au SI, page Serveur, Réseau des bornes.".into(),
+            ],
+        },
+        demandes: &[],
+        message,
+        saisie,
+    }
 }
 
 fn main() {
@@ -520,10 +590,18 @@ fn main() {
         reglage: Reglage::Actif(Plan::nouveau("quotidien", "02:30", 14).unwrap()),
         etat: Some(etat.clone()),
         profil: Profil::Dr,
+        reseau: Default::default(),
         alertes: vec![],
         demandes,
         message: None,
     };
+    let demande_reseau = [barbacane_web::validations::Demande {
+        id: "d-2".into(),
+        operation: barbacane_web::validations::Operation::ConfigurerReseau {
+            plage: Some(Plage::nouvelle("10.20.0.100", "150").unwrap()),
+        },
+        ..demande_seul[0].clone()
+    }];
     let controles = |seul| {
         preregles::controles(
             &stock,
@@ -821,6 +899,39 @@ fn main() {
         (
             "serveur-seul",
             serveur::page_serveur(&ctx_seul, &vue(&demande_seul)),
+        ),
+        (
+            "reseau-vide",
+            page_reseau::page(&ctx, &vue_reseau(0, 0, None, "")),
+        ),
+        (
+            "reseau",
+            page_reseau::page(&ctx, &vue_reseau(4, 2, None, "")),
+        ),
+        (
+            "reseau-long",
+            page_reseau::page(
+                &ctx_seul,
+                &page_reseau::Vue {
+                    demandes: &demande_reseau,
+                    ..vue_reseau(120, 64, None, "")
+                },
+            ),
+        ),
+        (
+            "reseau-refus",
+            page_reseau::page(
+                &ctx,
+                &vue_reseau(
+                    4,
+                    1,
+                    Some((
+                        false,
+                        "Refusé : ligne 2 : adresse MAC attendue, par exemple 0c:9d:92:12:34:56",
+                    )),
+                    "0c:9d:92:12:34:56 Hall nord\n0c:9d:92:12:34 Accueil du bâtiment principal, porte B",
+                ),
+            ),
         ),
         (
             "reglages",

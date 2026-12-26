@@ -541,6 +541,23 @@ impl Web {
                     None,
                 )
             }
+            Operation::ConfigurerReseau { plage } => {
+                barbacane_passerelle::reseau::regler(&self.stockage()?, *plage, &a, t)?;
+                (
+                    format!(
+                        "{} ({mode}). Le serveur l'applique : rechargez cette page dans une minute.",
+                        match plage {
+                            None => "Les adresses des bornes sont rendues au SI".to_owned(),
+                            Some(p) => format!(
+                                "Ce serveur donnera les adresses {} à {}",
+                                p.premiere,
+                                p.derniere()
+                            ),
+                        }
+                    ),
+                    None,
+                )
+            }
             Operation::ChangerModule { module, present } => {
                 let m = Module::analyser(module).context("module inconnu")?;
                 modules::regler(&self.stockage()?, m, *present, &a, t)?;
@@ -913,6 +930,7 @@ impl Web {
             "journal" => self.page_journal(u, t, Some(m), None),
             "annuaire" => self.page_annuaire(u, t, Some(m)),
             "serveur" => self.page_serveur(u, t, Some(m)),
+            "reseau" => self.page_reseau(u, t, Some(m), ""),
             "reglages" => self.page_reglages(u, None, t, Some(m)),
             _ => self.page_comptes(u, t, Some(m), None),
         };

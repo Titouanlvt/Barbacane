@@ -328,18 +328,18 @@ pub(crate) fn titre_demandes(c: &mut Html, ctx: &Contexte) {
 /// Demandes en attente et leur décision ; `retour` : page affichée ensuite (vide : Comptes).
 pub(crate) fn demandes(c: &mut Html, ctx: &Contexte, v: &[Demande], retour: &str) {
     titre_demandes(c, ctx);
-    c.b("<div class=\"b-tableau-cadre\"><table class=\"b-tableau\"><thead><tr><th>Action</th><th>Demandée par</th><th>Le</th><th>Expire</th><th>Décision</th></tr></thead><tbody>");
+    c.b("<div class=\"b-tableau-cadre\"><table class=\"b-tableau b-tableau--pile\"><thead><tr><th>Action</th><th>Demandée par</th><th>Le</th><th>Expire</th><th>Décision</th></tr></thead><tbody>");
     if v.is_empty() {
         c.b("<tr><td class=\"b-vide\" colspan=\"5\">Aucune.</td></tr>");
     }
     for d in v {
         c.b("<tr><td>")
             .t(&d.operation.libelle())
-            .b("</td><td class=\"b-mono b-net\">")
+            .b("</td><td class=\"b-mono b-net\" data-titre=\"Demandée par\">")
             .t(&d.par)
-            .b("</td><td>")
+            .b("</td><td data-titre=\"Le\">")
             .date(d.le)
-            .b("</td><td>")
+            .b("</td><td data-titre=\"Expire\">")
             .date(d.le + DUREE_S)
             .b("</td><td>");
         if ctx.peut(Droit::Administrer) {

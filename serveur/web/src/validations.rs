@@ -126,6 +126,10 @@ pub enum Operation {
     },
     /// Passage en mode « administrateur seul » (v2.10.0).
     DesactiverDoubleValidation,
+    /// Adresses des bornes (v2.15.0) ; `None` : données par le SI.
+    ConfigurerReseau {
+        plage: Option<barbacane_passerelle::reseau::Plage>,
+    },
     /// Module ajouté ou retiré (v2.11.0) ; `module` : nom court.
     ChangerModule {
         module: String,
@@ -152,6 +156,7 @@ impl Operation {
             Operation::AppliquerPreregle { .. } => "preregle",
             Operation::MettreAJourServeur { .. } => "maj-serveur",
             Operation::DesactiverDoubleValidation => "administrateur-seul",
+            Operation::ConfigurerReseau { .. } => "reseau-bornes",
             Operation::ChangerModule { .. } => "module",
         }
     }
@@ -238,6 +243,14 @@ impl Operation {
             Operation::DesactiverDoubleValidation => {
                 "Désactiver la double validation (mode administrateur seul)".into()
             }
+            Operation::ConfigurerReseau { plage: None } => {
+                "Rendre les adresses des bornes au SI (le DHCP de ce serveur s'arrête)".into()
+            }
+            Operation::ConfigurerReseau { plage: Some(p) } => format!(
+                "Donner les adresses des bornes depuis ce serveur : {} à {}",
+                p.premiere,
+                p.derniere()
+            ),
             Operation::ChangerModule { module, present } => format!(
                 "{} le module {}",
                 if *present { "Ajouter" } else { "Retirer" },
@@ -292,6 +305,9 @@ impl Operation {
                 sha256[..16.min(sha256.len())].to_owned()
             }
             Operation::DesactiverDoubleValidation => "-".into(),
+            Operation::ConfigurerReseau { plage } => {
+                plage.map_or_else(|| "si".into(), |p| format!("{}:{}", p.premiere, p.nombre))
+            }
             Operation::ChangerModule { module, present } => {
                 format!("{module}:{}", if *present { "ajout" } else { "retrait" })
             }

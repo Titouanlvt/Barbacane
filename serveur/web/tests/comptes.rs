@@ -1475,6 +1475,105 @@ fn module_retire_puis_remis_a_deux_etapes() {
     assert_eq!(get(&b, a, "/quarantaine", Some(&c)).statut, 200);
 }
 
+#[test]
+fn reseau_des_bornes() {
+    let b = banc();
+    let a = &b.admin01;
+    let (c, s) = connecter(&b, a, "admin-01", MDP_ADMIN, "/tableau");
+    let envoi = |route: &str, champs: &[(&str, &str)]| {
+        let mut v = vec![("csrf", s.as_str())];
+        v.extend_from_slice(champs);
+        post(&b, a, route, &c, &v)
+    };
+    envoi(
+        "/serveur/administrateur-seul",
+        &[("mot_de_passe", MDP_ADMIN)],
+    );
+    let r = get(&b, a, "/serveur/reseau", Some(&c));
+    assert!(r.statut == 200 && r.texte().contains("Données par le SI"));
+    assert_eq!(
+        post(
+            &b,
+            a,
+            "/serveur/reseau/liste",
+            &c,
+            &[("liste", "0c:9d:92:00:00:01")]
+        )
+        .statut,
+        403,
+        "jeton anti-CSRF exigé"
+    );
+    // Saisie à l'avance ; une faute garde le texte tapé et n'écrit rien.
+    let r = envoi(
+        "/serveur/reseau/liste",
+        &[("liste", "0c:9d:92:00:00:01 <b>Hall</b>\nfaux")],
+    );
+    assert_eq!(r.statut, 400);
+    assert!(r.texte().contains("ligne 2") && r.texte().contains("&lt;b&gt;Hall&lt;/b&gt;\nfaux"));
+    assert!(r.texte().contains("Aucun équipement déclaré"));
+    let r = envoi(
+        "/serveur/reseau/liste",
+        &[("liste", "0C-9D-92-00-00-01 Hall\r\n0c:9d:92:00:00:02\r\n")],
+    );
+    assert!(
+        r.texte().contains("2 équipements déclarés"),
+        "{}",
+        r.texte()
+    );
+
+    // Adresse du serveur inconnue de la Console : pas de demande possible.
+    let plage: &[(&str, &str)] = &[("premiere", "10.20.0.100"), ("nombre", "5")];
+    assert_eq!(envoi("/serveur/reseau/regler", plage).statut, 400);
+    let stock = barbacane_passerelle::registre::Stockage::ouvrir(&b.passerelle.registre).unwrap();
+    let transmettre = |le: u64| {
+        let e = format!(
+            r#"{{"le":{le},"serveur":"10.20.0.5/24","actif":true,"inconnues":[{{"mac":"d8:5e:d3:00:00:01","vue_le":{le}}}]}}"#
+        );
+        barbacane_passerelle::reseau::ecrire_etat(&stock, e.as_bytes()).unwrap();
+    };
+    transmettre(1);
+    assert_eq!(
+        envoi(
+            "/serveur/reseau/regler",
+            &[("premiere", "10.20.0.1"), ("nombre", "10")]
+        )
+        .statut,
+        400,
+        "plage sur l'adresse du serveur"
+    );
+    let d = envoi("/serveur/reseau/regler", plage)
+        .demande("Donner les adresses des bornes depuis ce serveur");
+    assert!(!barbacane_passerelle::reseau::lire(&stock).unwrap().gere);
+    let r = envoi(
+        "/validations/valider",
+        &[
+            ("demande", &d),
+            ("mot_de_passe", MDP_ADMIN),
+            ("retour", "reseau"),
+        ],
+    );
+    assert_eq!(r.statut, 200, "{}", r.texte());
+    assert!(
+        r.texte().contains("en cours d&#39;application")
+            || r.texte().contains("en cours d'application")
+    );
+    transmettre(barbacane_passerelle::outils::maintenant() + 1);
+
+    // Alerte sur le tableau de bord, puis « Autoriser ».
+    let alerte = "Nouvel équipement sur le réseau des bornes : d8:5e:d3:00:00:01";
+    assert!(get(&b, a, "/tableau", Some(&c)).texte().contains(alerte));
+    let r = envoi(
+        "/serveur/reseau/autoriser",
+        &[("mac", "d8:5e:d3:00:00:01"), ("nom", "Accueil")],
+    );
+    assert!(r.statut == 200 && r.texte().contains("10.20.0.102"));
+    assert!(!r.texte().contains(alerte));
+    let r = envoi("/serveur/reseau/retirer", &[("mac", "0c:9d:92:00:00:01")]);
+    assert!(r.statut == 200 && !r.texte().contains("0c:9d:92:00:00:01"));
+    let r = envoi("/serveur/reseau/si", &[]).demande("Rendre les adresses des bornes au SI");
+    assert!(!r.is_empty());
+}
+
 /// Clé et demande de certificat fabriquées hors de la Console (comme sur une carte à puce).
 fn demande_de(d: &Path, nom: &str, algo: &[&str]) -> (PathBuf, String) {
     let cle = d.join(format!("{nom}.cle.pem"));

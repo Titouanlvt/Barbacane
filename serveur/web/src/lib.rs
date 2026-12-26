@@ -28,6 +28,7 @@ pub mod pages_passages;
 pub mod pages_utilisateurs;
 pub mod pkcs12;
 pub mod quarantaine;
+pub mod reseau;
 pub mod serveur;
 pub mod sessions;
 pub mod validations;
@@ -511,6 +512,7 @@ pub fn droit_route(methode: &str, chemin: &str) -> Droit {
             | journal::ROUTE_EXPORT
             | pages_annuaire::ROUTE
             | serveur::ROUTE
+            | reseau::ROUTE
             | serveur::ROUTE_REGLAGES
             | serveur::ROUTE_ETAT_DATE,
         ) => Droit::ConsulterJournal,
@@ -1151,6 +1153,10 @@ impl Web {
                 self.auditer(&u.acteur(), "consultation-serveur")?;
                 self.page_serveur(u, t, None)?
             }
+            reseau::ROUTE => {
+                self.auditer(&u.acteur(), "consultation-reseau")?;
+                self.page_reseau(u, t, None, "")?
+            }
             serveur::ROUTE_REGLAGES => {
                 self.auditer(&u.acteur(), "consultation-reglages")?;
                 self.page_reglages(u, r.parametres.get("profil").map(String::as_str), t, None)?
@@ -1513,6 +1519,9 @@ impl Web {
             return Ok(rep);
         }
         if let Some(rep) = self.post_journal(&r.chemin, f, u, t)? {
+            return Ok(rep);
+        }
+        if let Some(rep) = self.post_reseau(&r.chemin, f, u, t)? {
             return Ok(rep);
         }
         if let Some(rep) = self.post_serveur(&r.chemin, f, u, t)? {
