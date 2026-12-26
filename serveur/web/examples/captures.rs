@@ -62,7 +62,7 @@ fn ligne(
         nom: nom.into(),
         site: site.into(),
         active: true,
-        version_logiciel: Some("2.0.0".into()),
+        version_logiciel: Some("2.14.0".into()),
         etat,
         derniere_vue: Some(T - vue),
         ecart_horloge_s: Some(ecart),
@@ -197,7 +197,7 @@ fn main() {
         site: "site-2".into(),
         csr_pem: String::new(),
         empreinte: "0".repeat(64),
-        version_logiciel: "2.0.0".into(),
+        version_logiciel: "2.14.0".into(),
         deposee_le: T - 180,
         expire_le: T + 86400 - 180,
         statut: StatutDemande::EnAttente,
@@ -487,13 +487,13 @@ fn main() {
     }];
     // Serveur, réglages (v2.10.0).
     let etat: EtatServeur = serde_json::from_value(serde_json::json!({
-        "le": T - 600, "version": "2.10.0", "mode": "production", "profil": "dr",
+        "le": T - 600, "version": "2.14.0", "mode": "production", "profil": "dr",
         "source_heure": "10.0.3.10", "a_faire": [], "destinataire": true,
         "supports": [
             {"uuid": "1", "nom": "coffre-1", "derniere": {"le": T - 86400 / 2, "fichier": "x.cms", "octets": 48_300_000, "support": "coffre-1"}},
             {"uuid": "2", "nom": "coffre-2"}
         ],
-        "maj": {"paquet": {"sha256": "9c1f".repeat(16), "logiciel": "2.11.0", "version": 21100, "date": "2027-02-01", "octets": 612_000_000}}
+        "maj": {"paquet": {"sha256": "9c1f".repeat(16), "logiciel": "2.15.0", "version": 21500, "date": "2027-02-01", "octets": 612_000_000}}
     }))
     .unwrap();
     let d = tempfile::tempdir().unwrap();
@@ -510,7 +510,7 @@ fn main() {
         id: "d-1".into(),
         operation: barbacane_web::validations::Operation::MettreAJourServeur {
             sha256: "9c1f".repeat(16),
-            logiciel: "2.11.0".into(),
+            logiciel: "2.15.0".into(),
         },
         par: "admin.site-1".into(),
         par_numero: 1,

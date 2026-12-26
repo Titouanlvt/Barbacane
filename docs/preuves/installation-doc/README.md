@@ -1,4 +1,4 @@
-# Test « depuis zéro » du guide (`docs/archives/guide-installation-poste.md`, remplacé par le manuel `docs/Barbacane-installation.md`)
+# Test « depuis zéro » du guide (`guide-installation-poste.md`, retiré du dépôt le 26/12/2026 et remplacé par le manuel `docs/Barbacane-installation.md`)
 
 15/11/2026, VM 903 (Debian 13 vierge, connectée à Internet, root) : les commandes de l'**étape 1**
 du guide ont été exécutées telles quelles (journal `zero-guide.log`, non versionné, la phrase de passe
