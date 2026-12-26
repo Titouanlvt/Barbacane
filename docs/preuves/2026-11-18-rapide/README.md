@@ -5,7 +5,7 @@
   comprise) restauré avant chaque scénario : **13 restaurations, 5 à 8 s chacune**
   (`tests/proxmox/campagne-rapide.sh`, `PROPRE=1`).
 - Clés réelles passées à la VM au niveau USB, désignées par numéro de série : source SanDisk 16 Go
-  (03020611111524225725), sortie SanDisk Ultra 64 Go enrôlée.
+  (…5725), sortie SanDisk Ultra 64 Go enrôlée.
 - `resultats.txt` : **65 OK, 4 ÉCHEC**.
 
 | Scénario | Résultat | Preuve |

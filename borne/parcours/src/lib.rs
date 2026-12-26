@@ -348,9 +348,9 @@ pub fn serie_courte(s: &str) -> String {
 mod tests_affichage {
     #[test]
     fn serie_courte() {
-        assert_eq!(super::serie_courte("CA003B87786AA493"), "CA003B87786AA493");
-        let longue = "0501f66b357c3cb8eaaf6efb1d11265cc6fcdab3ce4e06b163ad06c25b56858f2dd9";
-        assert_eq!(super::serie_courte(longue), "0501f66b35…8f2dd9");
+        assert_eq!(super::serie_courte("0123456789ABCDEF"), "0123456789ABCDEF");
+        let longue = "01234567890000000000000000000000000000000000000000000000000000abcdef";
+        assert_eq!(super::serie_courte(longue), "0123456789…abcdef");
     }
 }
 

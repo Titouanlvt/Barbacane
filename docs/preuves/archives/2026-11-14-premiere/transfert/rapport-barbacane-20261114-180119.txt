@@ -2,7 +2,7 @@ BARBACANE — RAPPORT DE TRANSFERT
 ================================
 
 Date            : 14/11/2026 18:01:19
-Clé source      :  USB  SanDisk 3.2Gen1 (n° de série 03020611111524225725, 0781:5581)
+Clé source      :  USB  SanDisk 3.2Gen1 (n° de série …5725, 0781:5581)
 Identifiant     : 902aac4e-e883-46d0-9be3-2df28c6e5f5c
 Antivirus       : ClamAV ClamAV 1.4.3 (base 28183 du Sat Nov 14 07:24:17 2026) + YARA
 
