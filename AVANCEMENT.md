@@ -1,4 +1,4 @@
-# Avancement — Barbacane (état au 26/12/2026 : v1.0.0 à v2.13.0 publiées)
+# Avancement — Barbacane (état au 26/12/2026 : v1.0.0 à v2.14.0 publiées)
 
 ## Versions publiées
 - **v1.0.0** (19/11/2026) : borne hors ligne — [notes](docs/notes-de-version/v1.0.0.md),
@@ -12,7 +12,7 @@
   **v2.4.0** (01/12), **v2.5.0** (08/12, sur 3a1d2bd), **v2.5.1** (08/12, sur 1c76adb),
   **v2.6.0** (22/12), **v2.7.0** (23/12), **v2.8.0** (23/12),
   **v2.9.0** (23/12), **v2.10.0** (24/12), **v2.10.1** (25/12), **v2.11.0** (25/12),
-  **v2.12.0** (25/12), **v2.13.0** (26/12) : détail
+  **v2.12.0** (25/12), **v2.13.0** (26/12), **v2.14.0** (26/12) : détail
   ci-dessous, notes dans [docs/notes-de-version/](docs/notes-de-version/).
 - Vue d'ensemble FAIT/PRÉVU : [docs/suite/README.md](docs/suite/README.md).
 
@@ -24,6 +24,8 @@
   ([notes](docs/notes-de-version/v2.12.0.md)).
 - **Reste à essayer de la v2.13.0** : vraie machine de borne, clé USB 2 puis USB 3 dans la même prise, installation depuis le kit sans Internet
   ([notes](docs/notes-de-version/v2.13.0.md)).
+- **Reste à essayer de la v2.14.0** : un vrai Windows Server, le PIN refait d'un administrateur saisi sur une vraie borne après une restauration
+  ([notes](docs/notes-de-version/v2.14.0.md)).
 - **Installateur graphique** (maquette du 23/12) : non validé par l'utilisateur ; la 2.10.0 garde l'installateur Debian,
   sans question, au style de l'Atelier.
 
@@ -51,11 +53,11 @@ IGI 1300 » activant chaque ajout dès sa livraison :
 L'utilisateur identifié hors ligne (G2, suite) attend une version après la 2.14.0. Restent hors du logiciel : agrément ou dérogation, homologation, produit
 de chiffrement agréé, locaux, personnes. Aucun écran ni document ne dit la borne conforme.
 
-### 2.14.0 (écrite, en essai) : utilisateurs hybrides, corrections de la borne
+### 2.14.0 (publiée le 26/12/2026) : utilisateurs hybrides, corrections de la borne
 
 Comptes locaux et annuaire ensemble, liaison entre les deux, annuaire réglé dans la Console, lu toutes les heures :
 [annuaire.md](docs/suite/annuaire.md). Essayé avec un Active Directory Samba de 1 300 comptes. Sur la borne : limites de ClamAV
-plus comptées comme des menaces, durées et tailles plus justes. Essais restants :
+plus comptées comme des menaces, durées et tailles plus justes. Essais :
 [essais-2.14.0.md](docs/suite/essais-2.14.0.md).
 
 ### Étude E3, objectif d'origine (24/12/2026)

@@ -1,0 +1,42 @@
+VM d'essai, sans réseau, clés USB et CD émulés. Tête 6898c78e (code de borne identique à la version publiée).
+
+== Mise à jour 2.13.0 vers 2.14.0, puis fichiers refusés, tailles et durées
+OK [installation] : borne remise à l'état « propre » (installée, PIN, clé enrôlée)
+OK [c8] : C8 : départ en 2.13.0
+OK [c8] : C8 : mise à jour appliquée
+OK [c8] : C8 : version 2.14.0 après redémarrage
+OK [c8] : C8 : transfert : fichier sain copié, EICAR refusé
+ÉCHEC [c8] : C8 : unités en échec
+ÉCHEC [c1] : C1 : texte inattendu
+OK [c1] : C1 : aucune menace annoncée
+OK [c1] : C1 : raison à l'écran
+OK [c1] : C1 : Firefox non copié
+OK [c1] : C1 : même raison sur la clé de sortie
+OK [c1] : C1 : même raison dans le rapport gardé par la borne
+OK [c1] : C1 : même raison dans l'export
+OK [c2] : C2 : « 1 menace détectée »
+OK [c2] : C2 : les deux refusés, le fichier sain copié
+OK [c5] : C5 : raison dans le rapport
+OK [c5] : C5 : pas compté comme menace
+OK [c5] : C5 : zip non copié
+OK [c6] : C6 : disque analysé
+OK [c6] : C6 : avis de lecture seule lu
+OK [c7] : C7 : aucun « 0,0 Go »
+ÉCHEC [c7] : C7 : aucune taille en Mo lue, voir les images
+OK [c4] : C4 : clé simple : estimation lue
+OK [c4] : C4 : clé sans archive : une seule durée
+OK [c4] : C4 : fourchette annoncée
+Note : C1 : la lecture automatique de l'écran a mal lu le titre ; à l'image, il dit bien « 1 fichier écarté ». C7 : aucune petite taille à lire sur ce disque, rejoué ci-dessous. C8 : l'unité en échec est clamav-freshclam-once, qui cherche une mise à jour sur Internet, que la borne n'a pas ; même échec en 2.13.0.
+
+== Durée réelle de la clé aux nombreux installateurs (C4)
+Annonce : 2,9 Go à analyser, de 6 min à 1 h 26. Durée réelle : 3 645 s (61 min).
+
+== Disque de travail presque plein (C7)
+OK [installation] : borne remise à l'état « propre » (installée, PIN, clé enrôlée)
+OK [c8] : C8 : départ en 2.13.0
+OK [c8] : C8 : mise à jour appliquée
+OK [c8] : C8 : version 2.14.0 après redémarrage
+OK [c8] : C8 : transfert : fichier sain copié, EICAR refusé
+ÉCHEC [c8] : C8 : unités en échec
+OK [c7b] : C7 : petite taille en Mo
+Note : lu à l'écran : « 60 Mo libres sur 30,7 Go ».

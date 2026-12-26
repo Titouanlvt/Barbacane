@@ -1,7 +1,7 @@
 # Notes pour Claude Code — projet BARBACANE
 
 Borne autonome de décontamination USB (Debian 13) et suite en ligne (Serveur Barbacane, Borne connectée,
-Console, Liaison bornes, Journal, Quarantaine). Versions publiées : v1.0.0 à v2.13.0 (19/11 – 26/12/2026 ;
+Console, Liaison bornes, Journal, Quarantaine). Versions publiées : v1.0.0 à v2.14.0 (19/11 – 26/12/2026 ;
 v2.4.0 clés dans le TPM, v2.5.0 chiffrement des bornes, v2.5.1 noyau usbsas 0.3.5,
 v2.6.0 PIN par administrateur, v2.7.0 mises à jour signées du serveur,
 v2.8.0 borne en charte v2 et 3D,
@@ -9,7 +9,8 @@ v2.9.0 commande `barbacane` et Atelier expliqué,
 v2.10.0 serveur guidé, par commande et réglé dans la Console, v2.10.1 corrections,
 v2.11.0 rôles séparés et modules du serveur,
 v2.12.0 disque chiffré, traçabilité et profils de la borne autonome,
-v2.13.0 borne autonome réservée à l'entrée, comptes nominatifs, exports signés) ; feuille de route dans `AVANCEMENT.md`. Dépôt **autonome**
+v2.13.0 borne autonome réservée à l'entrée, comptes nominatifs, exports signés,
+v2.14.0 comptes locaux et annuaire ensemble) ; feuille de route dans `AVANCEMENT.md`. Dépôt **autonome**
 `Titouanlvt/Barbacane` (plus de dépôt amont ni de dépendance externe au projet), géré
 par Claude. Le noyau de lecture USB provient d'usbsas (CEA) et vit dans `noyau/`.
 

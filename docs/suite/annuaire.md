@@ -104,6 +104,6 @@ Comptes : `utilisateur.creer`, `renommer`, `supprimer`, `lier`, `delier` ([comma
 | Autorité épinglée, mot de passe jamais en clair, TLS 1.2 seulement en option | `serveur/web/tests/annuaire.rs` |
 | Double validation, comptes locaux dans la Console | `serveur/web/tests/journal.rs`, `web.rs` |
 | Mot de passe ouvert par la Console seule | `tests/iso/serveur-config.sh` |
-| Pare-feu de l'image installée | `tests/serveur/qemu-serveur.sh` (à jouer) |
+| Pare-feu de l'image installée | `tests/serveur/qemu-serveur.sh`, [preuves](../preuves/2026-12-26-v2.14.0/qemu-serveur.txt) |
 
 Pas essayé : Windows Server.

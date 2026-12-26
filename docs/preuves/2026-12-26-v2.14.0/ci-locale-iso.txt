@@ -1,0 +1,21 @@
+TETE 381200a8
+OK    audit
+OK    atelier
+OK    charte
+OK    fmt
+OK    iso
+OK    cargo
+OK    shellcheck
+journaux : journaux-ci-v2140
+OK    systeme/install.sh refuse sur un hôte Proxmox (code 1, aucune commande lancée)
+OK    systeme/iso/configurer.sh refuse sur un hôte Proxmox (code 1, aucune commande lancée)
+OK    systeme/deb/preinst refuse sur un hôte Proxmox (code 1, aucune commande lancée)
+OK    noyau/usbsas-hid/debian/preinst refuse sur un hôte Proxmox (code 1, aucune commande lancée)
+OK    noyau/usbsas/debian/preinst refuse sur un hôte Proxmox (code 1, aucune commande lancée)
+OK    systeme/install.sh passe le garde-fou hors Proxmox (premier appel : apt-get update -q)
+OK    systeme/iso/configurer.sh passe le garde-fou hors Proxmox (premier appel : install -m 644 /usr/share/barbacane/usbsas-config.toml /etc/usbsas/config.toml)
+OK    systeme/deb/preinst accepte hors Proxmox
+OK    noyau/usbsas-hid/debian/preinst accepte hors Proxmox
+OK    noyau/usbsas/debian/preinst accepte hors Proxmox
+GARDE-FOU : OK
+FIN 0

@@ -1,0 +1,18 @@
+Essais dont seul le bilan est gardé. Tête 6898c78e.
+
+== Serveur neuf suivi avec le guide
+22 OK, 0 échec
+
+== Annuaire par la commande avant la Console, horloge reculée, comptes à prévoir, sauvegardes à faire (H1, H8, H13, H14)
+33 OK, 0 échec
+
+== Rôles séparés (ROLES=1 tests/suite/agent-bout-en-bout.sh)
+5 passages, 5 réussis
+
+== Borne connectée, disque chiffré
+57 OK, 0 échec
+Note : C3 : le vrai rapport de C2 rejoué dans cette borne ; le serveur compte 1 menace et 1 refus. La clé n'y a pas été analysée.
+
+== Simulation pendant une création (A1)
+OK : A1 : simulation pendant une création : code 0, création en cours signalée
+OK : A1 : seconde création réelle refusée (code 4)

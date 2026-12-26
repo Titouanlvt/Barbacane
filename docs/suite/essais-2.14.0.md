@@ -1,8 +1,10 @@
 # Essais de la 2.14.0 sur le PVE
 
-Une seule ISO, faite sur la tête finale du lot. Règles et réglage de l'annuaire : [annuaire.md](annuaire.md).
+Campagne faite les 25 et 26/12/2026 sur le labo Proxmox : résultats et limites dans les
+[notes de version](../notes-de-version/v2.14.0.md#preuves). Restent à essayer : un vrai Windows Server, l'ancien et le nouveau PIN d'un
+administrateur saisis sur une vraie borne après une restauration (H11), et la page « Mises à jour » d'une borne connectée (C7). Règles et réglage de l'annuaire : [annuaire.md](annuaire.md).
 
-## À jouer sur l'ISO finale
+## Joués sur la version finale
 
 **Serveur**
 
@@ -18,7 +20,7 @@ Une seule ISO, faite sur la tête finale du lot. Règles et réglage de l'annuai
 - **H14. Sauvegarde** : après le préréglage et sans support, `serveur.etat` laisse le support, le plan et la première sauvegarde « à faire ». Support
   préparé : le plan est fait (`tests/serveur/qemu-guide.sh`).
 
-- **H11 (à refaire, partie PIN).** Sauvegarde faite avec cette version (un compte local et un de l'annuaire, avec un PIN choisi), restaurée sur un
+- **H11 (partie PIN).** Sauvegarde faite avec cette version (un compte local et un de l'annuaire, avec un PIN choisi), restaurée sur un
   serveur neuf. Attendu : `utilisateur.lister` et la page Utilisateurs montrent « à refaire » et comment faire ; l'ancien PIN est refusé (API de
   la Liaison bornes ou borne) ; après `utilisateur.pin`, le nouveau est accepté et l'avis disparaît quand tous sont refaits. Contre-essai : la même
   sauvegarde restaurée sur le serveur d'origine garde les PIN (« choisi »), et ils sont acceptés.
@@ -47,7 +49,7 @@ Une seule ISO, faite sur la tête finale du lot. Règles et réglage de l'annuai
 - **C8. Mise à jour d'une borne** 2.13.0 vers 2.14.0, puis un transfert.
 - **Non-régression** : CI locale (le test `archives` de l'analyseur demande 7-Zip 25.01 dans `/usr/bin/7zz`).
 
-## Déjà bons sur le PVE, à ne pas refaire
+## Joués avant
 
 H2 à H7, H9, H12 et le reste de H11, sur la tête 614a4c80. L'annuaire n'a changé depuis que par un message d'erreur. Le reste
 (commande du serveur, poste de préparation, borne, 2.13.0 du 25/12 au soir) est couvert par la liste ci-dessus.
