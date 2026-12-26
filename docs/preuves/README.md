@@ -1,5 +1,9 @@
 # Preuves : ce qui marche, ce qui ne marche pas, ce qui n'a pas pu être testé
 
+Les numéros de série des clés et disques du labo ont été masqués le 26/12/2026 : il en reste les 4 derniers caractères
+dans les textes, rien dans les captures. Les empreintes `.sha256` des rapports de passage de novembre sont celles des
+rapports d'origine : elles ne correspondent donc plus aux copies masquées. Aucune autre empreinte n'est touchée.
+
 ## Par version publiée
 
 | Version | Preuves |

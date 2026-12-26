@@ -3,8 +3,8 @@
 | Pool | Disques (toujours désignés par `/dev/disk/by-id/…`) | Taille | Usage |
 |---|---|---|---|
 | `rpool` | disque système de l'hôte | 109 Go | système Proxmox seulement (`local-zfs` vide) |
-| `nvme` | `nvme-2650_Micron_256GB_2523509303FF` + `nvme-2650_Micron_256GB_252350930419`, agrégat **sans redondance** | 476 Go | Barbacane : disques de bu (902) et de la borne 950, `/nvme/contenu`, `/nvme/correctifs`, `/nvme/virt` |
-| `clautilde` | `nvme-WDC_PC_SN730_SDBQNTY-256G-1001_20041A804255` | 238 Go | Clautilde (infra LLC) : stockages `clautilde` (VM, CT) et `clautilde-iso` (ISO, modèles, sauvegardes) |
+| `nvme` | `nvme-2650_Micron_256GB_…03FF` + `nvme-2650_Micron_256GB_…0419`, agrégat **sans redondance** | 476 Go | Barbacane : disques de bu (902) et de la borne 950, `/nvme/contenu`, `/nvme/correctifs`, `/nvme/virt` |
+| `clautilde` | `nvme-WDC_PC_SN730_SDBQNTY-256G-1001_…4255` | 238 Go | Clautilde (infra LLC) : stockages `clautilde` (VM, CT) et `clautilde-iso` (ISO, modèles, sauvegardes) |
 
 - La panne d'un des deux Micron perd tout le pool `nvme` : le code est sur GitHub ; `/travail` (bu) n'est qu'un
   espace de construction et de cache.

@@ -4,7 +4,7 @@
 
 Mode clés enrêlées : ACTIVE {seules ces clés sont acceptées en sortie} Désactiver
 
-USB SanDisk 3.2Gend {n° de série 6561f66b35..aebedb, 67815581; Retirer
+USB SanDisk 3.2Gend {n° de série …0edb, 67815581; Retirer
 
 Mode clés enrôlées activé. Retour au menu
 
@@ -14,7 +14,7 @@ Clés de sortie enrôlées
 
 Mode clés enrôlées : ACTIVÉ (seules ces clés sont acceptées en sortie) Désactiver
 
-USB SanDisk 3.2Gen1 (n° de série 65891f66b35..aeGedb, 8781:5581)
+USB SanDisk 3.2Gen1 (n° de série …0edb, 8781:5581)
 
 Pour enrôler une clé, branchez-la : elle apparaît ci-dessous.
 
@@ -22,7 +22,7 @@ Mode clés enrôlées activé. Retour au menu
 
 Barbacane 8.16 — station blanche hors ligne Mode clés enrôlées Administration
 
-USB SanDisk 3.2Gen1 {n° de série 9561f66b35...aeSedb, 9781:5581)
+USB SanDisk 3.2Gen1 {n° de série …0edb, 9781:5581)
 
 Mode clés enrôlées activé. Retour au menu
 

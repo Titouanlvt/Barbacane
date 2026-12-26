@@ -12,7 +12,7 @@ Résultat : **53 vérifications OK, aucun échec** ([resultats.txt](resultats.tx
 |---|---|
 | Borne | VM Proxmox 920 « barbacane-borne », UEFI, **8 Go de RAM**, disque 32 Go, **sans carte réseau** |
 | Installation | ISO copiée par `dd` sur la clé SanDisk Ultra 64 Go, VM démarrée dessus, aucune question ([installation/](installation/)) |
-| Clé à analyser / à blanchir | SanDisk 3.2Gen1 16 Go, n° `03020611111524225725` (vraie clé) |
+| Clé à analyser / à blanchir | SanDisk 3.2Gen1 16 Go, n° `…5725` (vraie clé) |
 | Clé de destination enrôlée | SanDisk Ultra 64 Go, n° de 120 caractères (vraie clé) |
 | Clé « autre » (non enrôlée, hostiles, mise à jour) | **clé USB émulée** (usb-storage QEMU sur une image de 4 Go) : la troisième vraie clé (Phison) n'était plus disponible |
 | Contenu de test | 4 fichiers sains, `eicar.com`, EICAR déguisé en `.jpg`, archives : mixte, imbriquée, chiffrée (mot de passe « secret »), noms piégés (`../`, absolu, contrôle, 300 caractères) |

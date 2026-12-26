@@ -2,7 +2,7 @@
 
 - ISO de production construite sur bu depuis `integration` **d4a3641**, sha256
   `080f6ff69805adea3c90d5ccaa3f86fa3e0d240596acbcb20375d7d98d7214d1` (clé publique de production embarquée).
-- VM 920, 8 Go, UEFI, sans réseau. Vraies clés en USB : SanDisk 16 Go (source, 03020611111524225725),
+- VM 920, 8 Go, UEFI, sans réseau. Vraies clés en USB : SanDisk 16 Go (source, …5725),
   SanDisk Ultra 64 Go (installation puis sortie enrôlée). Troisième clé « autre » émulée.
 - Lanceur : `lab/campagne-finale-3.sh` (`tests/proxmox/preuve.sh`).
 
