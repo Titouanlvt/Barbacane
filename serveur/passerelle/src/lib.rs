@@ -13,6 +13,7 @@
 pub mod admin;
 pub mod ca;
 pub mod conservation;
+pub mod installation;
 pub mod maj;
 pub mod maj_serveur;
 pub mod modules;

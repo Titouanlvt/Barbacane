@@ -319,6 +319,24 @@ pub fn controles(s: &Stockage, profil: Profil, f: &Faits, t: u64) -> Result<Vec<
         },
         Some("/serveur/reseau"),
     );
+    let installation = crate::installation::lire(s);
+    l.ajouter(
+        "Installation des bornes par clé USB seulement",
+        [
+            "ReCyF 7.B et 9.1 ; ISO 27001 8.9 et 8.19",
+            "II 901, intégrité des logiciels installés",
+        ],
+        matches!(&installation, Ok(r) if !r.active),
+        match &installation {
+            Err(_) => "réglage illisible".into(),
+            Ok(r) if r.active => format!(
+                "installation par le réseau activée (HTTPS Boot). {} Risque à accepter au dossier d'homologation, ou option à désactiver",
+                crate::installation::RISQUE
+            ),
+            Ok(_) => "installation par le réseau désactivée".into(),
+        },
+        Some("/serveur/installation"),
+    );
     let perimees = reg
         .supervision(t)
         .iter()

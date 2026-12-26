@@ -58,6 +58,7 @@ use anyhow::{Context, Result, bail};
 use barbacane_audit::Evenement;
 use barbacane_audit::conservation::Profil;
 use barbacane_passerelle::admin::Admin;
+use barbacane_passerelle::installation;
 use barbacane_passerelle::modules::{self, Module};
 use barbacane_passerelle::outils::{date_utc, maintenant};
 use barbacane_passerelle::registre::{Demande, Motif, StatutBorne};
@@ -70,7 +71,7 @@ use barbacane_protocole::utilisateurs::{
 };
 use serde_json::{Value, json};
 
-const USAGE: &str = "usage : barbacane-registre CONFIG (jeton SITE | demandes | valider ID EMPREINTE [NOM | --remplace UUID] [--machine-verifiee] | refuser ID | revoquer UUID MOTIF | crl | supervision | maj-plancher FICHIER | maj-deposer FICHIER.bcu | maj-diffuser VERSION | maj-etat | conservation | conservation-etat | sites | site-mode SITE MODE | site-entree SITE (autorisee|interdite) | cles-usb | cle-usb-enroler FABRICANT SERIE LIBELLE (SITE|tous) (entree|sortie|entree+sortie) | cle-usb-retirer ID | utilisateurs | utilisateur-creer ID | utilisateur-renommer ID NOUVEAU | utilisateur-supprimer ID | utilisateur-lier ID ID_ANNUAIRE | utilisateur-delier ID | utilisateur-deverrouiller ID | utilisateur-pin ID | profil [(apercu|appliquer) (standard|nis2|dr)] | ecarts [PROFIL [ADMINISTRATEURS]] | conservation-initiale JOURS | sauvegarde-plan [FREQUENCE HH:MM GARDER] | maj-cle | maj-serveur-demande | etat-serveur | sante | modules [(ajouter|retirer) MODULE] | reseau | reseau-regler (si | barbacane PREMIERE NOMBRE) | reseau-autoriser [MAC [NOM]] | reseau-retirer MAC | reseau-etat | noter ACTION)";
+const USAGE: &str = "usage : barbacane-registre CONFIG (jeton SITE | demandes | valider ID EMPREINTE [NOM | --remplace UUID] [--machine-verifiee] | refuser ID | revoquer UUID MOTIF | crl | supervision | maj-plancher FICHIER | maj-deposer FICHIER.bcu | maj-diffuser VERSION | maj-etat | conservation | conservation-etat | sites | site-mode SITE MODE | site-entree SITE (autorisee|interdite) | cles-usb | cle-usb-enroler FABRICANT SERIE LIBELLE (SITE|tous) (entree|sortie|entree+sortie) | cle-usb-retirer ID | utilisateurs | utilisateur-creer ID | utilisateur-renommer ID NOUVEAU | utilisateur-supprimer ID | utilisateur-lier ID ID_ANNUAIRE | utilisateur-delier ID | utilisateur-deverrouiller ID | utilisateur-pin ID | profil [(apercu|appliquer) (standard|nis2|dr)] | ecarts [PROFIL [ADMINISTRATEURS]] | conservation-initiale JOURS | sauvegarde-plan [FREQUENCE HH:MM GARDER] | maj-cle | maj-serveur-demande | etat-serveur | sante | modules [(ajouter|retirer) MODULE] | reseau | reseau-regler (si | barbacane PREMIERE NOMBRE) | reseau-autoriser [MAC [NOM]] | reseau-retirer MAC | reseau-etat | installation | installation-activer --accepter-risque | installation-desactiver | installation-ouvrir HEURES MAC... | installation-fermer | installation-etat | noter ACTION)";
 
 /// Empreinte lisible : groupes de 4 caractères.
 fn grouper(h: &str) -> String {
@@ -811,6 +812,65 @@ fn executer(args: &[String]) -> Result<Reponse> {
             let mut o = Vec::new();
             std::io::stdin().take(262_144).read_to_end(&mut o)?;
             reseau::ecrire_etat(&admin.stockage, &o)?;
+            json!({})
+        }
+        "installation"
+        | "installation-activer"
+        | "installation-desactiver"
+        | "installation-ouvrir"
+        | "installation-fermer" => {
+            let st = &admin.stockage;
+            let console = console_ouverte(&admin);
+            let par_la_console = || {
+                if console {
+                    bail!(
+                        "la Console a déjà un compte : l'installation par le réseau s'y ouvre, à deux administrateurs (page Serveur)"
+                    );
+                }
+                Ok(())
+            };
+            match (commande.as_str(), reste) {
+                ("installation", []) => {}
+                ("installation-activer", [r]) if r == "--accepter-risque" => {
+                    par_la_console()?;
+                    installation::activer(st, true, admin.acteur(), t)?;
+                }
+                ("installation-ouvrir", [h, macs @ ..]) => {
+                    par_la_console()?;
+                    let h = h.parse().context("durée en heures attendue")?;
+                    installation::ouvrir(st, macs, h, admin.acteur(), t)?;
+                }
+                // Refermer ne demande jamais l'accord d'un second administrateur.
+                ("installation-desactiver", []) => {
+                    installation::desactiver(st, admin.acteur(), t)?;
+                }
+                ("installation-fermer", []) => installation::fermer(st, admin.acteur(), t)?,
+                _ => bail!(USAGE),
+            }
+            let r = installation::lire(st)?;
+            let e = installation::lire_etat(st)?.unwrap_or_default();
+            let f = r.ouverte(t);
+            dire!(
+                s,
+                "Installation par le réseau : {}",
+                match (r.active, f) {
+                    (false, _) => "désactivée".to_owned(),
+                    (_, None) => "activée, fermée".to_owned(),
+                    (_, Some(f)) => format!("ouverte jusqu'au {}", date_utc(f.fin)),
+                }
+            );
+            json!({"active": r.active, "ouverte": e.ouverte && f.is_some(),
+                "fin": f.map(|f| date_utc(f.fin)), "macs": f.map(|f| &f.macs), "url": e.url,
+                "empreinte_certificat": e.empreinte, "refus": e.refus,
+                "telechargements": e.telechargements.iter().map(|x| json!({"le": date_utc(x.le),
+                    "adresse": x.adresse, "mac": x.mac, "complet": x.complet})).collect::<Vec<_>>(),
+                "alertes": installation::alertes(st, t), "risque": installation::RISQUE,
+                "etat": e, "reglage": r})
+        }
+        "installation-etat" => {
+            let mut o = Vec::new();
+            std::io::stdin().take(65536).read_to_end(&mut o)?;
+            installation::ecrire_etat(&admin.stockage, &o)?;
             json!({})
         }
         "sante" => {

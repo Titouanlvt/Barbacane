@@ -11,7 +11,7 @@ use crate::outils::{
     CONF, INTEGRITE, MAISON, REGISTRE, SERVICES, SVC, WEB, demander, exiger_terminal, incorrect,
     lancer, lire, montrer, refus, registre, registre_entree, secret, suivre,
 };
-use crate::{configuration, etat, reseau, sauvegarde, usb};
+use crate::{configuration, etat, installation, reseau, sauvegarde, usb};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Nature {
@@ -402,6 +402,72 @@ pub static ACTIONS: &[Action] = &[
             }
             reseau::apres_liste(&registre(&["reseau-retirer", mac])?)
         }
+    ),
+    // ── installation par le réseau
+    action!(
+        "installation.etat",
+        Lecture,
+        "Installation des bornes par le réseau (HTTPS Boot) : activée ou non, fenêtre, téléchargements",
+        [],
+        "installation.etat",
+        "pxe https boot réseau amorçage fenêtre",
+        |_| installation::etat()
+    ),
+    action!(
+        "installation.activer",
+        Change,
+        "Permettre l'installation des bornes par le réseau (HTTPS Boot), avant l'ouverture de la Console (ensuite : page Serveur). Risque à lire et à accepter",
+        [o(
+            "accepter-risque",
+            "",
+            "un serveur piraté, ou sa clé copiée, peut installer une fausse borne, et Secure Boot ne l'empêche pas"
+        )],
+        "installation.activer --accepter-risque",
+        "pxe https boot réseau amorçage",
+        |x| installation::activer(x.a("accepter-risque"), x.simuler)
+    ),
+    action!(
+        "installation.desactiver",
+        Change,
+        "Interdire l'installation des bornes par le réseau et détruire sa clé (réglage par défaut)",
+        [],
+        "installation.desactiver",
+        "pxe https boot réseau amorçage",
+        |x| installation::desactiver(x.simuler)
+    ),
+    action!(
+        "installation.ouvrir",
+        Change,
+        "Servir l'ISO des bornes quelques heures à des postes choisis, avant l'ouverture de la Console (ensuite : page Serveur)",
+        [
+            ob(
+                "mac",
+                "MAC[,MAC…]",
+                "adresses MAC des postes à installer, 20 au plus"
+            ),
+            ob("heures", "NOMBRE", "durée, de 1 à 8 heures")
+        ],
+        "installation.ouvrir --mac 0c:9d:92:12:34:56 --heures 2",
+        "pxe https boot réseau fenêtre poste",
+        |x| installation::ouvrir(x.exiger("mac")?, x.exiger("heures")?, x.simuler)
+    ),
+    action!(
+        "installation.fermer",
+        Change,
+        "Refermer tout de suite l'installation par le réseau",
+        [],
+        "installation.fermer",
+        "pxe https boot réseau fenêtre",
+        |x| installation::fermer(x.simuler)
+    ),
+    action!(
+        "installation.certificat",
+        Lecture,
+        "Copier le certificat d'installation, à mettre dans le BIOS de chaque poste",
+        [DOSSIER, CLE],
+        "installation.certificat --dossier usb:bios",
+        "pxe https boot réseau bios uefi",
+        |x| installation::copier_certificat(x.exiger("dossier")?, x.cle(), x.simuler)
     ),
     // ── modules
     action!(

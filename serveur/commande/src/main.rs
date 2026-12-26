@@ -5,6 +5,7 @@ mod actions;
 mod configuration;
 mod etat;
 mod guide;
+mod installation;
 mod maj;
 mod outils;
 mod reseau;
@@ -361,6 +362,7 @@ fn service(nom: &str) -> Result<Value> {
             etat::publier()?;
             r
         }
+        "installation" => installation::appliquer(),
         "reseau" => reseau::appliquer(),
         "reseau-suivi" => reseau::suivre(),
         "maj-depot" => maj::controler_depot(),
@@ -399,6 +401,11 @@ fn principal(args: &[String]) -> Result<u8> {
             Ok(u8::from(trouvees.is_empty()))
         }
         ["executer", nom, ..] => Ok(executer(nom, &args[2..])),
+        // Sous le compte du serveur d'installation, sans aucun droit : une connexion.
+        ["service", "installation-http"] => {
+            installation::repondre()?;
+            Ok(0)
+        }
         ["service", nom] => {
             println!("{}", service(nom)?);
             Ok(0)
