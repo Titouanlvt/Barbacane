@@ -12,25 +12,25 @@
 
 <p align="center">
   <img src="docs/captures/borne/jour/05-resultat.png" width="49%" alt="Résultat de l'analyse : menaces détectées et fichiers refusés">
-  <img src="docs/preuves/2026-11-18-optique/lecteur/01-disque-detecte.png" width="49%" alt="Disque optique détecté : copier, graver ou blanchir">
+  <img src="docs/preuves/serveur-web/captures/tableau-jour.png" width="49%" alt="Console du serveur : supervision des bornes">
 </p>
 
 ## Ce que c'est
 
-- **Borne autonome** (v1) : poste dédié sous Debian 13, **jamais relié au réseau**. Elle lit une
+- **Borne autonome** : poste dédié sous Debian 13, **jamais relié au réseau**. Elle lit une
   clé USB ou un disque optique **sans le monter** (pile USB en espace utilisateur issue d'usbsas,
   processus isolés par seccomp et Landlock), analyse chaque fichier, archives comprises (ClamAV,
   règles YARA si l'organisme en fournit, extraction dans bubblewrap), puis **copie** les fichiers sains vers une clé de sortie, les
   **grave**, ou **blanchit** le support. Rapport à chaque passage ; en cas de doute, tout est refusé.
-- **Suite en ligne** (v2) : le **Serveur Barbacane** (ISO durcie, PKI, **Liaison bornes** en TLS 1.3
+- **Suite en ligne** : le **Serveur Barbacane** (ISO durcie, PKI, **Liaison bornes** en TLS 1.3
   mutuel, **Console** d'administration web, **Journal** d'audit chaîné, mises à jour centralisées,
-  utilisateurs, ISO des bornes, **Quarantaine** optionnelle, comptes administrateurs à double
+  utilisateurs locaux et annuaire, ISO des bornes, **Quarantaine** optionnelle, comptes administrateurs à double
   validation, export **Syslog**, clés du serveur dans le **TPM**) et la **Borne connectée** (la même
   borne + `barbacane-agent`, seule connexion sortante, vers le serveur ; disque chiffré LUKS2
   déverrouillé par son TPM, clé de secours déposée chiffrée au serveur). Aucun nom de fichier ne
   quitte la borne.
 
-La Borne autonome de la v2 est identique à celle de la v1.0.0.
+La Borne autonome fonctionne sans serveur : aucun code réseau n'entre dans son ISO.
 
 ## Versions publiées
 
@@ -110,12 +110,12 @@ ne produit qu'une PKI de **TEST**, refusée par un serveur en mode production.
 
 | Dossier | Contenu |
 |---|---|
-| `noyau/` | pile de lecture/écriture USB isolée, issue d'usbsas (CEA), maintenue ici ([écarts](docs/noyau/ecarts.md)) |
+| `noyau/` | pile de lecture/écriture USB isolée, issue d'usbsas (CEA) ([écarts](docs/noyau/ecarts.md)) |
 | `borne/` | `client` (interface), `analyzer`, `optique`, `admind`, `parcours`, `update`, `agent` (Borne connectée) |
-| `serveur/` | `pki`, `cles` (service des clés, TPM), `protocole`, `passerelle`, `audit`, `maj`, `web`, `iso`, `iso-bornes`, `sauvegarde` ([README](serveur/README.md)) |
+| `serveur/` | `pki`, `cles` (service des clés, TPM), `protocole`, `passerelle`, `audit`, `maj`, `web`, `iso`, `iso-bornes`, `sauvegarde`, `commande` (commande `barbacane`), `maj-serveur` ([README](serveur/README.md)) |
 | `systeme/` | ISO de la borne (`iso/`), paquets Debian, unités systemd, pare-feu, durcissement, Ventoy, mkosi (expérimental) |
 | `tests/` | mock et EICAR, interface sous Xvfb, mises à jour, ISO sous QEMU, serveur, suite, campagnes Proxmox, CI locale |
-| `docs/` | documentation, charte, notes de version, preuves, [archives](docs/archives/README.md) |
+| `docs/` | documentation, charte, notes de version, preuves |
 
 ## Documentation
 
@@ -128,7 +128,7 @@ ne produit qu'une PKI de **TEST**, refusée par un serveur en mode production.
 | Sécurité | [revue de sécurité](docs/revue-securite.md) · [dossier d'homologation](docs/suite/dossier-homologation.md) · [incident Proxmox](docs/incident-proxmox.md) |
 | Tests et preuves | [tests](docs/tests.md) · [**preuves**](docs/preuves/README.md) · [performances](docs/performances.md) |
 | Noyau | [architecture](docs/noyau/architecture.md) · [écarts avec usbsas](docs/noyau/ecarts.md) |
-| Charte | [charte graphique](docs/charte/README.md) (borne en charte v1, Console en charte v2) |
+| Charte | [charte graphique](docs/charte/README.md) (v2, borne et Console) |
 
 ## Sécurité
 
@@ -137,8 +137,9 @@ ne produit qu'une PKI de **TEST**, refusée par un serveur en mode production.
   la décision revient à l'autorité d'homologation de l'organisme.
 - **Fait** : clés et secrets du serveur dans le TPM (v2.4.0), double validation des opérations
   sensibles (v2.2.0), cérémonie PKI de production (v2.4.0), disque des bornes en ligne chiffré
-  (v2.5.0). **Prévu** : preuve sur machine physique avec TPM matériel et démarrage sécurisé
-  (preuves avec `swtpm` seulement), re-scellement TPM, deux facteurs des administrateurs
+  (v2.5.0) et des bornes autonomes (v2.12.0), certificat d'administrateur sur carte à puce possible
+  (v2.11.0, pas encore essayé avec une vraie carte). **Prévu** : preuve sur machine physique avec TPM matériel et démarrage sécurisé
+  (preuves avec `swtpm` seulement), re-scellement TPM
   ([feuille de route](AVANCEMENT.md)). Hors projet : chiffreur IP agréé DR, poste
   d'administration dédié.
 - Les mises à jour sont des paquets `.bcu` signés hors ligne (minisign), revérifiés par la borne,
@@ -161,5 +162,6 @@ clamav-daemon 7zip bubblewrap minisign xorriso dosfstools mtools exfatprogs ntfs
 ## Licence
 
 GPLv3 ([LICENSE](LICENSE)). Le noyau de lecture USB provient d'[usbsas](https://github.com/cea-sec/usbsas)
-(CEA, GPLv3) ; Barbacane l'intègre et le maintient de façon autonome, sans suivre le dépôt d'origine.
+(CEA, GPLv3) ; Barbacane en maintient une copie dans `noyau/` et y reprend les
+correctifs du CEA ([écarts](docs/noyau/ecarts.md)).
 `noyau/fscommon` est une copie sous licence MIT.

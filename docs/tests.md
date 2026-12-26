@@ -33,7 +33,7 @@ scénarios de mise à jour, `cargo audit`.
 Réalisés sous Xvfb avec `xdotool` (clics aux coordonnées, aucun clavier) et
 usbsas mock : Copier (avec mot de passe saisi au clavier virtuel), Blanchir
 (avec « Ignorer cette archive »), connexion admin au pavé numérique, enrôlement,
-export des journaux, mise à jour signée. Captures actuelles dans [`captures/borne/`](captures/borne/) (`tests/ui/captures.sh`) ; celles du 12/11 sont dans [`archives/`](archives/README.md).
+export des journaux, mise à jour signée. Captures actuelles dans [`captures/borne/`](captures/borne/) (`tests/ui/captures.sh`).
 
 ## Fuzzing (données malformées envoyées au code qui lit les clés)
 

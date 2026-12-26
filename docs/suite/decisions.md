@@ -441,6 +441,14 @@ Choix de Claude, à valider :
   se décalent d'un cran : utilisateurs hybride 2.13 → 2.14, quarantaine par la borne 2.14 → 2.15, dépôt vers le SI 2.15 → 2.16, ergonomie
   et statistiques 2.16 → 2.17 ; 3.0.0 inchangée. Les études E1 à E3 et les entrées antérieures gardent les anciens numéros.
 
+## 26/12/2026 — feuille de route révisée (acceptée par l'utilisateur)
+
+- 2.15.0 DHCP du serveur, adresses MAC, alerte, borne réinstallée, Checkmk ; 2.16.0 installation par le réseau (UEFI HTTPS Boot) et choix de
+  l'amorçage ; 2.17.0 utilisateur identifié hors ligne ; 3.0.0 vrai matériel, relecture de sécurité, nouvelle clé de signature.
+- Quarantaine par la borne, dépôt vers le SI, ergonomie et statistiques, contrôle des postes : sans version pour l'instant. Les entrées
+  antérieures et les études E1 à E3 gardent les anciens numéros.
+- IPv4 seulement. Le DHCP du SI reste le défaut ; PXE classique non livré.
+
 ## 26/12/2026 — reconnaître une borne réinstallée (demande de l'utilisateur, v2.15.0)
 
 - Le serveur **propose**, l'administrateur valide ; l'empreinte reste à comparer.

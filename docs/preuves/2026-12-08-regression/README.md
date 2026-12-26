@@ -33,15 +33,15 @@ documentation.
 | a | idem après le correctif de la borne | `dd50fdd` | **FIN 0** (748 tests, 0 échec) | [ci-locale-dd50fdd/](ci-locale-dd50fdd/) |
 | b | Borne en ligne chiffrée (QEMU + swtpm, `tests/iso/qemu-chiffrement.sh`), 3 passages, le 1er avec installation SANS TPM refusée | `1715ae9` | **3/3** : 31, 30, 30 OK, 0 échec | [borne-qemu-1.txt](borne-qemu-1.txt), [-2](borne-qemu-2.txt), [-3](borne-qemu-3.txt) |
 | c | Serveur (ISO de banc, QEMU, `tests/serveur/qemu-serveur.sh` + comptes + journal/Syslog) | `1715ae9` | **122 OK, 0 échec**, dont la reprise Syslog : n° 1 à 80 contigus, n° 71 (dernier lot confirmé) renvoyé marqué `reprise="1"` | [qemu-serveur.txt](qemu-serveur.txt), [syslog-reprise.txt](syslog-reprise.txt) |
-| d | TPM du serveur (`tests/serveur/tpm.sh`, dans la CI) | `1715ae9`, `dd50fdd` | **34 OK, 0 échec** (deux fois) | [ci-locale-1715ae9/cargo.log](ci-locale-1715ae9/cargo.log) |
+| d | TPM du serveur (`tests/serveur/tpm.sh`, dans la CI) | `1715ae9`, `dd50fdd` | **34 OK, 0 échec** (deux fois) | ci-locale-1715ae9/cargo.log (journal brut non conservé dans le dépôt) |
 | d | Cérémonie de la racine (`tests/serveur/ceremonie-qemu.sh`, VM sans réseau, live Debian 13.8 vérifié) | `393cd12` | 1er passage 18 OK + 1 ÉCHEC (défaut du banc) ; après correction **19 OK, 0 échec** | [ceremonie-qemu.txt](ceremonie-qemu.txt), [premier passage](ceremonie-qemu-premier-passage.txt) |
 | e | Migration 2.5.0 → tête par mise à jour signée de TEST (borne en ligne chiffrée, `tests/iso/migration-v251.sh`) | ISO 2.5.0 `3a1d2bd` → `.bcu` de `1715ae9` | **14 OK, 0 échec** | [migration.txt](migration.txt), [iso-en-ligne.txt](iso-en-ligne.txt) |
 | f | Campagne complète sur la 950, passe 1 (retour à l'instantané « propre » avant chaque scénario) : installation de l'ISO de TEST hors ligne, grub, pin, enrôlement, captures Jour et Nuit, transfert, blanchiment, volumineux (5,6 Go), maj, correctif, contenus réels (bureau, Etcher, Rufus FAT32, Rufus NTFS), Ventoy, veille, grandes ISO (Windows 11 officielle, Debian 13 analysée, exFAT/NTFS/FAT32), clavier, vide, pleine, illisible, retrait, verrouillage | ISO et correctif `1715ae9`, scripts `db3f4b5` | **108 OK, 1 ÉCHEC** (`reel-rufus-ntfs` : refus voulu depuis la v2.1.0, scénario périmé et message défectueux, voir 5) | [950/passe1-resultats.txt](950/passe1-resultats.txt) |
 | f | Passe 2 enchaînée (sans retour) : transfert, maj (valide, autre clé, version ancienne), Etcher (image officielle réécrite, la clé démarre), export, journal | idem | **30 OK, 0 échec** | [950/passe2-enchainee-resultats.txt](950/passe2-enchainee-resultats.txt) |
 | f | Contre-épreuve : correctif de la tête puis clé Rufus NTFS (refus attendu, message corrigé) | `aea547c` | **7 OK, 0 échec** | [950-rufus/](950-rufus/), [écran](950-rufus/02-refus.png) |
-| g | Borne v1 hors ligne : ISO construite et testée (CI `--iso`), ISO de TEST hors ligne construite (`hors-ligne.sh` : aucun paquet réseau) puis installée sur la 950 (f, scénario installation) | `1715ae9`, `dd50fdd` | **OK** | [ci-locale-1715ae9/iso.log](ci-locale-1715ae9/iso.log), [iso-test-hors-ligne.txt](iso-test-hors-ligne.txt) |
+| g | Borne v1 hors ligne : ISO construite et testée (CI `--iso`), ISO de TEST hors ligne construite (`hors-ligne.sh` : aucun paquet réseau) puis installée sur la 950 (f, scénario installation) | `1715ae9`, `dd50fdd` | **OK** | ci-locale-1715ae9/iso.log (journal brut non conservé dans le dépôt), [iso-test-hors-ligne.txt](iso-test-hors-ligne.txt) |
 
-La 950 est éteinte à la fin (`qm status 950` : stopped, dernière ligne de [950-rufus/lanceur.log](950-rufus/lanceur.log)).
+La 950 est éteinte à la fin (`qm status 950` : stopped, dernière ligne de 950-rufus/lanceur.log (journal brut non conservé dans le dépôt)).
 
 Lanceurs (dossier `lab/` du poste, copiés ici) : [lanceurs/](lanceurs/).
 
@@ -93,7 +93,7 @@ Traces du premier lancement : [950-premier-passage/](950-premier-passage/).
 
 ## Écarts restants (non bloquants)
 
-- **ISO hors ligne, test QEMU** ([erreurs](ci-locale-1715ae9/qemu-hors-ligne-erreurs.log)) :
+- **ISO hors ligne, test QEMU** (erreurs (journal brut non conservé dans le dépôt)) :
   « Failed to activate swap dev-disk-by-diskseq-1-part3.swap - Swap Partition ». Unité créée par
   `systemd-gpt-auto-generator` pour la partition GPT de type swap ; depuis la v2.5.0 (S-08) cette
   partition est effacée puis ouverte par dm-crypt avec une clé éphémère (`barbacane-swap`) : elle
