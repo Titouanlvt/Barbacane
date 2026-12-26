@@ -54,7 +54,7 @@ use barbacane_audit::conservation::Profil;
 use barbacane_passerelle::admin::Admin;
 use barbacane_passerelle::modules::{self, Module};
 use barbacane_passerelle::outils::{date_utc, maintenant};
-use barbacane_passerelle::registre::{Motif, StatutBorne};
+use barbacane_passerelle::registre::{Demande, Motif, StatutBorne};
 use barbacane_passerelle::sauvegarde::{self, Plan, Reglage};
 use barbacane_passerelle::utilisateurs::{self, Utilisateurs, nom_mode};
 use barbacane_passerelle::{Config, conservation, preregles};
@@ -63,7 +63,7 @@ use barbacane_protocole::utilisateurs::{
 };
 use serde_json::{Value, json};
 
-const USAGE: &str = "usage : barbacane-registre CONFIG (jeton SITE | demandes | valider ID EMPREINTE [NOM | --remplace UUID] | refuser ID | revoquer UUID MOTIF | crl | supervision | maj-plancher FICHIER | maj-deposer FICHIER.bcu | maj-diffuser VERSION | maj-etat | conservation | conservation-etat | sites | site-mode SITE MODE | site-entree SITE (autorisee|interdite) | cles-usb | cle-usb-enroler FABRICANT SERIE LIBELLE (SITE|tous) (entree|sortie|entree+sortie) | cle-usb-retirer ID | utilisateurs | utilisateur-creer ID | utilisateur-renommer ID NOUVEAU | utilisateur-supprimer ID | utilisateur-lier ID ID_ANNUAIRE | utilisateur-delier ID | utilisateur-deverrouiller ID | utilisateur-pin ID | profil [(apercu|appliquer) (standard|nis2|dr)] | ecarts [PROFIL [ADMINISTRATEURS]] | conservation-initiale JOURS | sauvegarde-plan [FREQUENCE HH:MM GARDER] | maj-cle | maj-serveur-demande | etat-serveur | modules [(ajouter|retirer) MODULE] | noter ACTION)";
+const USAGE: &str = "usage : barbacane-registre CONFIG (jeton SITE | demandes | valider ID EMPREINTE [NOM | --remplace UUID] [--machine-verifiee] | refuser ID | revoquer UUID MOTIF | crl | supervision | maj-plancher FICHIER | maj-deposer FICHIER.bcu | maj-diffuser VERSION | maj-etat | conservation | conservation-etat | sites | site-mode SITE MODE | site-entree SITE (autorisee|interdite) | cles-usb | cle-usb-enroler FABRICANT SERIE LIBELLE (SITE|tous) (entree|sortie|entree+sortie) | cle-usb-retirer ID | utilisateurs | utilisateur-creer ID | utilisateur-renommer ID NOUVEAU | utilisateur-supprimer ID | utilisateur-lier ID ID_ANNUAIRE | utilisateur-delier ID | utilisateur-deverrouiller ID | utilisateur-pin ID | profil [(apercu|appliquer) (standard|nis2|dr)] | ecarts [PROFIL [ADMINISTRATEURS]] | conservation-initiale JOURS | sauvegarde-plan [FREQUENCE HH:MM GARDER] | maj-cle | maj-serveur-demande | etat-serveur | modules [(ajouter|retirer) MODULE] | noter ACTION)";
 
 /// Empreinte lisible : groupes de 4 caractères.
 fn grouper(h: &str) -> String {
@@ -102,7 +102,14 @@ fn executer(args: &[String]) -> Result<Reponse> {
     let [config, commande, reste @ ..] = args else {
         bail!(USAGE);
     };
-    let admin = Admin::ouvrir(Config::lire(&PathBuf::from(config))?)?;
+    let mut admin = Admin::ouvrir(Config::lire(&PathBuf::from(config))?)?;
+    let reste = match reste {
+        [debut @ .., fin] if commande == "valider" && fin == "--machine-verifiee" => {
+            admin.machine_verifiee = true;
+            debut
+        }
+        _ => reste,
+    };
     let t = maintenant();
     let mut s = String::new();
     let mut code = 0;
@@ -123,10 +130,20 @@ fn executer(args: &[String]) -> Result<Reponse> {
             if d.is_empty() {
                 dire!(s, "Aucune demande en attente.");
             }
+            let reg = admin.stockage.lire()?;
+            let connues = |d: &Demande| -> Vec<Value> {
+                reg.memes_machines(d)
+                    .iter()
+                    .map(|b| {
+                        json!({"uuid": b.uuid, "nom": b.nom, "site": b.site,
+                        "active": b.statut == StatutBorne::Active})
+                    })
+                    .collect()
+            };
             let liste: Vec<Value> = d
                 .iter()
                 .map(|d| {
-                    json!({"id": d.id, "site": d.site, "deposee_le": date_utc(d.deposee_le),
+                    json!({"machine_prouvee": d.machine.is_some(), "meme_machine": connues(d), "id": d.id, "site": d.site, "deposee_le": date_utc(d.deposee_le),
                         "logiciel": d.version_logiciel, "empreinte": grouper(&d.empreinte)})
                 })
                 .collect();
@@ -136,6 +153,22 @@ fn executer(args: &[String]) -> Result<Reponse> {
                 dire!(s, "  déposée    {}", date_utc(d.deposee_le));
                 dire!(s, "  logiciel   {}", d.version_logiciel);
                 dire!(s, "  empreinte  {}", grouper(&d.empreinte));
+                if d.machine.is_none() {
+                    dire!(s, "  machine    non prouvée (pas de preuve du TPM)");
+                }
+                for b in reg.memes_machines(&d) {
+                    let etat = match b.statut {
+                        StatutBorne::Active => "active",
+                        StatutBorne::Revoquee { .. } => "RÉVOQUÉE",
+                    };
+                    dire!(
+                        s,
+                        "  machine    celle de {} ({etat}, site {}) : {}",
+                        b.nom,
+                        b.site,
+                        b.uuid
+                    );
+                }
             }
             dire!(
                 s,

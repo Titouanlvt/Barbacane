@@ -21,7 +21,7 @@ lancer() { local n=$1; shift; ( timeout "${DELAI:-90m}" bash -c "$*" ) > "$J/$n.
 
 # Rapides, indépendants de la compilation
 # shellcheck disable=SC2016  # développé par le bash -c de lancer
-lancer shellcheck '${SHELLCHECK:-shellcheck} systeme/*.sh systeme/iso/*.sh systeme/kit/*.sh systeme/secours/barbacane-* systeme/dracut/*/module-setup.sh systeme/dracut/*/barbacane-cle systeme/dracut/*/barbacane-clavier systeme/travail/barbacane-* tests/*.sh tests/*/*.sh borne/update/barbacane-update-*'
+lancer shellcheck '${SHELLCHECK:-shellcheck} systeme/*.sh systeme/iso/*.sh systeme/kit/*.sh systeme/secours/barbacane-* systeme/machine/barbacane-machine systeme/dracut/*/module-setup.sh systeme/dracut/*/barbacane-cle systeme/dracut/*/barbacane-clavier systeme/travail/barbacane-* tests/*.sh tests/*/*.sh borne/update/barbacane-update-*'
 lancer fmt 'cargo fmt --all --check'
 lancer charte 'python3 docs/charte/outils/jetons.py --verifier'
 lancer audit 'command -v cargo-audit >/dev/null || cargo install -q --locked cargo-audit; cargo audit'

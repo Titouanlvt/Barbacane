@@ -63,6 +63,8 @@ pub struct Admin {
     pub stockage: Stockage,
     pub maj: DepotMaj,
     acteur: String,
+    /// L'administrateur a vérifié la machine sur place : son choix passe outre la preuve du TPM.
+    pub machine_verifiee: bool,
 }
 
 impl Admin {
@@ -74,6 +76,7 @@ impl Admin {
             stockage,
             maj,
             acteur: acteur_local(),
+            machine_verifiee: false,
         })
     }
 
@@ -95,6 +98,16 @@ impl Admin {
 
     fn auditer(&self, evenement: Evenement) -> Result<()> {
         self.stockage.auditer(&self.acteur, evenement)
+    }
+
+    /// Trace la confirmation donnée malgré (ou sans) la preuve de la machine.
+    fn auditer_machine(&self, demande: &str) -> Result<()> {
+        if !self.machine_verifiee {
+            return Ok(());
+        }
+        self.auditer(Evenement::Administration {
+            action: format!("machine-verifiee-sur-place:{demande}"),
+        })
     }
 
     fn ca(&self) -> Result<CaBornes> {
@@ -148,7 +161,9 @@ impl Admin {
         let ca = self.ca()?;
         let uuid = nouvel_uuid();
         let uuid = self.stockage.transaction(|r| {
-            let uuid = r.valider(&ca, id, empreinte, nom, &uuid, t)?;
+            let verifiee = self.machine_verifiee;
+            let uuid = r.valider(&ca, id, empreinte, nom, &uuid, verifiee, t)?;
+            self.auditer_machine(id)?;
             self.auditer(Evenement::EnrolementValide {
                 demande: id.into(),
                 borne: uuid.clone(),
@@ -171,7 +186,8 @@ impl Admin {
     ) -> Result<()> {
         let ca = self.ca()?;
         self.stockage.transaction(|r| {
-            r.remplacer(&ca, id, empreinte, uuid, t)?;
+            r.remplacer(&ca, id, empreinte, uuid, self.machine_verifiee, t)?;
+            self.auditer_machine(id)?;
             publier_crl(&ca, &self.config, r, t)?;
             self.auditer(Evenement::EnrolementValide {
                 demande: id.into(),

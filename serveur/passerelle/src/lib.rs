@@ -42,6 +42,7 @@ use barbacane_audit::{Anomalie, Evenement};
 use barbacane_protocole::administration::{
     AccuseEvenement, DemandePins, EvenementAdministration, route as route_admin,
 };
+use barbacane_protocole::machine::{AccuseMachine, PreuveMachine, route as route_machine};
 use barbacane_protocole::maj::{
     AccuseBattementMaj, AccuseRapportMaj, DemandeTelechargement, RapportMaj, route as route_maj,
 };
@@ -647,9 +648,11 @@ fn routes(table: &[(&str, &str, usize)], methode: &str, chemin: &str) -> Result<
 const ROUTES_ENROLEMENT: &[(&str, &str, usize)] = &[
     ("POST", route::DEMANDE, DemandeEnrolement::TAILLE_MAX),
     ("POST", route::RETRAIT, ConsultationDemande::TAILLE_MAX),
+    ("POST", route_machine::DEMANDE, PreuveMachine::TAILLE_MAX),
 ];
 const ROUTES_SERVICE: &[(&str, &str, usize)] = &[
     ("GET", route::SANTE, 0),
+    ("POST", route_machine::BORNE, PreuveMachine::TAILLE_MAX),
     ("POST", route::BATTEMENT, Battement::TAILLE_MAX),
     (
         "POST",
@@ -834,6 +837,22 @@ impl Passerelle {
                     },
                 )
             }
+            route_machine::DEMANDE => {
+                let p: PreuveMachine = decoder(&r.corps).map_err(Refus)?;
+                let id = p
+                    .demande_id
+                    .as_deref()
+                    .ok_or(Refus(CodeErreur::RequeteInvalide))?;
+                self.stockage
+                    .transaction(|reg| reg.joindre_machine(id, &p, t))?;
+                json(
+                    200,
+                    &AccuseMachine {
+                        version: VERSION,
+                        heure_serveur: t,
+                    },
+                )
+            }
             route::RETRAIT => {
                 let c: ConsultationDemande = decoder(&r.corps).map_err(Refus)?;
                 let (decision, cert) = self.stockage.lire()?.consulter(&c.demande_id, t)?;
@@ -994,6 +1013,29 @@ impl Passerelle {
                         ecart_s: a.ecart_s,
                         prochain_battement_s: a.prochain_battement_s,
                         mise_a_jour: self.maj()?.offre(&id.uuid)?,
+                    },
+                )
+            }
+            route_machine::BORNE => {
+                let p: PreuveMachine = decoder(&r.corps).map_err(Refus)?;
+                self.authentifier(id, t)?;
+                self.stockage.transaction(|reg| {
+                    let machine = p.verifier(&reg.cle_borne(id)?).map_err(Refus)?;
+                    if reg.noter_machine(&id.uuid, machine)? {
+                        self.stockage.auditer(
+                            ACTEUR,
+                            Evenement::Administration {
+                                action: format!("machine-differente:{}", id.uuid),
+                            },
+                        )?;
+                    }
+                    Ok(())
+                })?;
+                json(
+                    200,
+                    &AccuseMachine {
+                        version: VERSION,
+                        heure_serveur: t,
                     },
                 )
             }

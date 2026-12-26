@@ -748,7 +748,16 @@ pub static ACTIONS: &[Action] = &[
                 "celle affichée par la borne, espaces admis"
             ),
             o("nom", "NOM", "nom de la borne"),
-            o("remplace", "UUID", "borne réinstallée")
+            o(
+                "remplace",
+                "UUID",
+                "borne réinstallée (meme_machine dans borne.demandes)"
+            ),
+            o(
+                "machine-verifiee",
+                "",
+                "seulement après un refus : la machine a été vérifiée sur place"
+            )
         ],
         "borne.valider --demande ID --empreinte \"abcd …\" --nom accueil-1",
         "enrôler accepter",
@@ -769,6 +778,9 @@ pub static ACTIONS: &[Action] = &[
             }
             if let Some(n) = x.lire("nom") {
                 a.push(n);
+            }
+            if x.a("machine-verifiee") {
+                a.push("--machine-verifiee");
             }
             registre(&a)
         }

@@ -13,11 +13,14 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
+use barbacane_protocole::machine::PreuveMachine;
 use barbacane_protocole::{
     ALERTE_EXPIRATION_JOURS, ALERTE_SIGNATURES_JOURS, AccuseBattement, Battement, CodeErreur,
     DUREE_DEMANDE_S, DUREE_JETON_S, Decision, EtatBorne, PERIODE_BATTEMENT_S, SILENCE_ALERTE_S,
     VERSION, ecart_horloge,
 };
+use rustls::pki_types::CertificateDer;
+use rustls::pki_types::pem::PemObject;
 use serde::{Deserialize, Serialize};
 
 use crate::ca::{CaBornes, EntreeCrl, verifier_csr};
@@ -80,6 +83,9 @@ pub struct Demande {
     pub deposee_le: u64,
     pub expire_le: u64,
     pub statut: StatutDemande,
+    /// Empreinte de la clé du TPM, prouvée par la borne (v2.15.0) ; absente : rien de prouvé.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
 }
 
 /// Motifs de révocation (politique §5) ; `remplace` : ancien certificat après renouvellement.
@@ -132,7 +138,22 @@ pub struct Borne {
     pub derniere_vue: Option<u64>,
     pub ecart_horloge_s: Option<i64>,
     pub dernier_battement: Option<Battement>,
+    /// Empreinte de la clé du TPM, prouvée par la borne (v2.15.0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
 }
+
+/// Choix de l'administrateur contredit par la preuve de la machine : à confirmer.
+#[derive(Debug)]
+pub struct MachineAConfirmer(pub String);
+
+impl std::fmt::Display for MachineAConfirmer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for MachineAConfirmer {}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -265,8 +286,103 @@ impl Registre {
             deposee_le: maintenant,
             expire_le: maintenant + DUREE_DEMANDE_S,
             statut: StatutDemande::EnAttente,
+            machine: None,
         });
         Ok(())
+    }
+
+    /// Joint à une demande en attente la preuve de sa machine. Une preuve déjà reçue ne change plus.
+    pub fn joindre_machine(
+        &mut self,
+        id: &str,
+        preuve: &PreuveMachine,
+        maintenant: u64,
+    ) -> Result<()> {
+        let Ok(d) = self.demande_en_attente(id, maintenant) else {
+            return refus(CodeErreur::DemandeInconnue);
+        };
+        let csr = verifier_csr(&d.csr_pem).map_err(Refus)?;
+        let machine = preuve.verifier(&csr.spki).map_err(Refus)?;
+        if d.machine.get_or_insert_with(|| machine.clone()) != &machine {
+            return refus(CodeErreur::RequeteInvalide);
+        }
+        Ok(())
+    }
+
+    /// Clé publique (SubjectPublicKeyInfo DER) du certificat COURANT présenté par la borne.
+    pub fn cle_borne(&mut self, id: &Identite) -> Result<Vec<u8>> {
+        let b = self.borne(&id.uuid)?;
+        if b.serie != id.serie {
+            return refus(CodeErreur::RequeteInvalide);
+        }
+        let der = CertificateDer::from_pem_slice(b.certificat_pem.as_bytes())
+            .context("certificat de la borne")?;
+        let (_, c) = x509_parser::parse_x509_certificate(&der).context("certificat de la borne")?;
+        Ok(c.public_key().raw.to_vec())
+    }
+
+    /// Machine d'une borne authentifiée. La première enregistrée reste : seule une réinstallation
+    /// validée la change. Renvoie vrai si la borne tourne sur une AUTRE machine que la sienne.
+    pub fn noter_machine(&mut self, uuid: &str, machine: String) -> Result<bool> {
+        let connue = &mut self.borne(uuid)?.machine;
+        Ok(*connue.get_or_insert_with(|| machine.clone()) != machine)
+    }
+
+    /// Bornes (actives d'abord, puis les plus récentes) enrôlées sur la machine de la demande.
+    pub fn memes_machines(&self, d: &Demande) -> Vec<&Borne> {
+        let mut v: Vec<&Borne> = self
+            .bornes
+            .iter()
+            .filter(|b| d.machine.is_some() && b.machine == d.machine)
+            .collect();
+        v.sort_by_key(|b| {
+            (
+                b.statut != StatutBorne::Active,
+                std::cmp::Reverse(b.emis_le),
+            )
+        });
+        v
+    }
+
+    /// Contradiction entre le choix (`cible` : borne à remplacer, sinon nouvelle borne) et la
+    /// machine : erreur [`MachineAConfirmer`]. Une machine non prouvée face à une borne dont la
+    /// machine est connue en est une : sinon, il suffirait de ne rien envoyer.
+    fn controler_machine(&self, id: &str, cible: Option<&str>) -> Result<()> {
+        let d = self
+            .demandes
+            .iter()
+            .find(|d| d.id == id)
+            .context("demande inconnue")?;
+        let connues = self.memes_machines(d);
+        if cible.is_some_and(|u| connues.iter().any(|b| b.uuid == u)) {
+            return Ok(());
+        }
+        let cible = cible.and_then(|u| self.bornes.iter().find(|b| b.uuid == u));
+        let probleme = if let Some(b) = connues.first() {
+            let etat = match b.statut {
+                StatutBorne::Active => "active",
+                StatutBorne::Revoquee { .. } => "RÉVOQUÉE",
+            };
+            format!(
+                "cette machine est celle de la borne {} ({etat}, site {}, {})",
+                b.nom, b.site, b.uuid
+            )
+        } else if let Some(b) = cible.filter(|b| b.machine.is_some()) {
+            if d.machine.is_some() {
+                format!("cette machine n'est PAS celle de la borne {}", b.nom)
+            } else {
+                format!(
+                    "rien ne prouve que cette machine est celle de la borne {}",
+                    b.nom
+                )
+            }
+        } else {
+            return Ok(());
+        };
+        Err(MachineAConfirmer(format!(
+            "{probleme} : corriger le choix, ou confirmer après avoir vérifié la machine sur place"
+        ))
+        .into())
     }
 
     /// État d'une demande pour le retrait : décision et, si validée, certificat PEM.
@@ -311,6 +427,7 @@ impl Registre {
 
     /// Validation par un administrateur : l'empreinte affichée sur la borne doit être
     /// identique à celle de la demande. Renvoie l'uuid de la nouvelle borne.
+    #[allow(clippy::too_many_arguments)]
     pub fn valider(
         &mut self,
         ca: &CaBornes,
@@ -318,6 +435,7 @@ impl Registre {
         empreinte: &str,
         nom: Option<&str>,
         uuid: &str,
+        machine_verifiee: bool,
         maintenant: u64,
     ) -> Result<String> {
         if self.bornes.len() >= BORNES_MAX {
@@ -334,13 +452,17 @@ impl Registre {
                 "empreinte différente de celle de la demande : NE PAS valider, vérifier la borne"
             );
         }
+        if !machine_verifiee {
+            self.controler_machine(id, None)?;
+        }
+        let d = self.demande_en_attente(id, maintenant)?;
         let nom = match nom {
             Some(n) if nom_valide(n) => n.to_owned(),
             Some(_) => bail!("nom invalide ([a-z0-9-], 1 à 32)"),
             None => format!("b-{}", &uuid[..8]),
         };
         let csr = verifier_csr(&d.csr_pem).map_err(|c| anyhow::anyhow!("demande : {c}"))?;
-        let site = d.site.clone();
+        let (site, machine) = (d.site.clone(), d.machine.clone());
         let cert = ca.emettre(&csr, &nom, &site, uuid, maintenant)?;
         d.statut = StatutDemande::Validee {
             le: maintenant,
@@ -359,6 +481,7 @@ impl Registre {
             derniere_vue: None,
             ecart_horloge_s: None,
             dernier_battement: None,
+            machine,
         });
         Ok(uuid.into())
     }
@@ -374,6 +497,7 @@ impl Registre {
         id: &str,
         empreinte: &str,
         uuid: &str,
+        machine_verifiee: bool,
         maintenant: u64,
     ) -> Result<()> {
         let saisie: String = empreinte
@@ -387,7 +511,8 @@ impl Registre {
                 "empreinte différente de celle de la demande : NE PAS valider, vérifier la borne"
             );
         }
-        let (csr_pem, site_demande) = (d.csr_pem.clone(), d.site.clone());
+        let (csr_pem, site_demande, machine) =
+            (d.csr_pem.clone(), d.site.clone(), d.machine.clone());
         let b = self
             .bornes
             .iter()
@@ -402,9 +527,12 @@ impl Registre {
                 b.site
             );
         }
+        if !machine_verifiee {
+            self.controler_machine(id, Some(uuid))?;
+        }
         let csr = verifier_csr(&csr_pem).map_err(|c| anyhow::anyhow!("demande : {c}"))?;
-        let cert = ca.emettre(&csr, &b.nom, &b.site, uuid, maintenant)?;
         let b = self.borne(uuid)?;
+        let cert = ca.emettre(&csr, &b.nom, &b.site, uuid, maintenant)?;
         let anciennes: Vec<String> = std::iter::once(std::mem::replace(&mut b.serie, cert.serie))
             .chain(b.serie_precedente.take())
             .collect();
@@ -414,6 +542,7 @@ impl Registre {
         b.derniere_vue = None;
         b.ecart_horloge_s = None;
         b.dernier_battement = None;
+        b.machine = machine;
         for serie in anciennes {
             self.revocations.push(Revocation {
                 serie,

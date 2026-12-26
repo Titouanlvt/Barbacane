@@ -28,6 +28,7 @@
 pub mod coffre;
 pub mod config;
 pub mod file;
+pub mod machine;
 pub mod maj;
 pub mod pins;
 pub mod secours;
@@ -201,6 +202,9 @@ pub struct Agent<C: Coffre> {
     pub signatures: PathBuf,
     /// Espace de travail (espace libre annoncé dans le battement).
     pub travail: PathBuf,
+    /// Preuve de la machine signée par le TPM, écrite par le service root `barbacane-machine`.
+    pub machine: PathBuf,
+    suivi_machine: machine::Suivi,
 }
 
 impl<C: Coffre> Agent<C> {
@@ -223,6 +227,8 @@ impl<C: Coffre> Agent<C> {
             etat: EtatPublic::default(),
             signatures: "/var/lib/clamav".into(),
             travail: "/var/lib/barbacane/travail".into(),
+            machine: machine::REPONSE.into(),
+            suivi_machine: machine::Suivi::default(),
         };
         a.reparer_renouvellement()?;
         Ok(a)
@@ -392,7 +398,10 @@ impl<C: Coffre> Agent<C> {
                         .into(),
                     ..EtatPublic::default()
                 };
-                Ok(Duration::from_secs(self.config.periode_retrait_s))
+                self.signaler_machine(Some(&attente.demande_id));
+                // Première consultation rapprochée : la preuve de la machine part sans attendre.
+                let periode = self.config.periode_retrait_s.min(machine::DELAI_PREUVE_S);
+                Ok(Duration::from_secs(periode))
             }
             Reponse::Erreur(code) => {
                 self.coffre.supprimer(Emplacement::Attente)?;
@@ -448,6 +457,7 @@ impl<C: Coffre> Agent<C> {
             Some(barbacane_protocole::ecart_horloge(maintenant(), e.heure_serveur).0);
         match e.decision {
             Decision::EnAttente => {
+                self.signaler_machine(Some(&attente.demande_id));
                 self.etat.message =
                     "demande déposée : en attente de validation par l'administrateur".into();
                 Ok(Duration::from_secs(self.config.periode_retrait_s))
@@ -606,6 +616,7 @@ impl<C: Coffre> Agent<C> {
                     eprintln!("agent : clé de secours : {e:#}");
                     self.etat.message = format!("liaison établie ; clé de secours : {e:#}");
                 }
+                self.signaler_machine(None);
                 Ok(Duration::from_secs(a.prochain_battement_s.into()))
             }
             Reponse::Erreur(CodeErreur::BorneRefusee) => self.refuser("borne_refusee"),

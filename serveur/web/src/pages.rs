@@ -7,7 +7,9 @@ use barbacane_audit::{Bilan, Enregistrement};
 use barbacane_passerelle::maj::{EtatMaj, EtatMajBorne};
 use barbacane_passerelle::modules::Module;
 use barbacane_passerelle::outils::date_utc;
-use barbacane_passerelle::registre::{Alerte, Borne, Demande, LigneSupervision};
+use barbacane_passerelle::registre::{
+    Alerte, Borne, Demande, LigneSupervision, Registre, StatutBorne,
+};
 use barbacane_protocole::EtatBorne;
 
 use crate::comptes::{Droit, Role};
@@ -624,17 +626,102 @@ pub fn enrolement(
     )
 }
 
-/// Examen d'une demande : l'empreinte n'est PAS affichée, elle est à retaper.
-/// `reinstallables` : bornes actives du site de la demande (uuid, nom), que la demande peut
-/// remplacer (réinstallation, v2.5.0 : même enrôlement).
+/// Validation refusée, à corriger.
+pub struct SaisieDemande<'a> {
+    pub erreur: &'a str,
+    pub nom: &'a str,
+    pub remplace: &'a str,
+    /// Le choix contredit la preuve de la machine : proposer de confirmer.
+    pub machine: bool,
+}
+
+/// Ce que la preuve du TPM dit de la demande (v2.15.0) et la borne à proposer, s'il n'y en a
+/// qu'une possible : active, même machine, même site.
+fn reconnaitre<'a>(c: &mut Html, d: &Demande, memes: &[&'a Borne]) -> Option<&'a Borne> {
+    let actives = || memes.iter().filter(|b| b.statut == StatutBorne::Active);
+    let (classe, texte, proposee) = if d.machine.is_none() {
+        (
+            "b-avis--alerte",
+            "Machine non prouvée : aucune signature de la puce TPM reçue. Si la demande vient d'arriver, rechargez la page dans une minute. Sinon, la borne a un logiciel antérieur à la 2.15.0 ou un TPM en panne : vérifiez sur place s'il s'agit d'une réinstallation.".to_owned(),
+            None,
+        )
+    } else if let Some(b) = memes.iter().find(|b| b.statut != StatutBorne::Active) {
+        (
+            "b-avis--bloque",
+            format!(
+                "Attention : cette machine est celle de la borne {}, RÉVOQUÉE (site {}, {}). Vérifiez pourquoi avant toute validation.",
+                b.nom, b.site, b.uuid
+            ),
+            None,
+        )
+    } else if actives().count() > 1 {
+        let noms: Vec<String> = actives()
+            .map(|b| format!("{} ({})", b.nom, b.site))
+            .collect();
+        (
+            "b-avis--alerte",
+            format!(
+                "Plusieurs bornes sont enrôlées sur cette machine : {}. Choisissez celle à garder, puis révoquez les autres.",
+                noms.join(", ")
+            ),
+            None,
+        )
+    } else if let Some(&b) = memes.first() {
+        if b.site == d.site {
+            (
+                "b-avis--sain",
+                format!(
+                    "Même machine que la borne {} : sa puce TPM l'a prouvé par une signature. Réinstallation proposée ci-dessous ; comparez l'empreinte, puis validez.",
+                    b.nom
+                ),
+                Some(b),
+            )
+        } else {
+            (
+                "b-avis--alerte",
+                format!(
+                    "Cette machine est celle de la borne {}, du site {}, mais le jeton est du site {}. Pour garder son enrôlement, refusez la demande et créez un jeton du site {}.",
+                    b.nom, b.site, d.site, b.site
+                ),
+                None,
+            )
+        }
+    } else {
+        (
+            "b-avis--sain",
+            "Machine prouvée par sa puce TPM ; aucune borne n'est connue du serveur sur cette machine. Une borne jamais connectée depuis la 2.15.0, ou dont la carte mère a changé, ne peut pas être reconnue : choisissez-la vous-même.".to_owned(),
+            None,
+        )
+    };
+    avis(c, classe, &texte);
+    proposee
+}
+
+/// Examen d'une demande : l'empreinte n'est PAS affichée, elle est à retaper. Les bornes actives
+/// du site peuvent être remplacées (réinstallation, v2.5.0 : même enrôlement).
 pub fn demande(
     ctx: &Contexte,
     d: &Demande,
-    erreur: Option<&str>,
-    nom: &str,
-    reinstallables: &[(String, String)],
+    reg: &Registre,
+    saisie: Option<SaisieDemande>,
 ) -> String {
+    // Un refus dû à la machine s'affiche près de sa confirmation : l'empreinte, elle, était juste.
+    let (erreur, erreur_machine) = match &saisie {
+        Some(s) if s.machine => (None, Some(s.erreur)),
+        Some(s) => (Some(s.erreur), None),
+        None => (None, None),
+    };
+    let nom = saisie.as_ref().map_or("", |s| s.nom);
+    let memes = reg.memes_machines(d);
+    let reinstallables: Vec<&Borne> = reg
+        .bornes
+        .iter()
+        .filter(|b| b.site == d.site && b.statut == StatutBorne::Active)
+        .collect();
+    let meme = |b: &Borne| memes.iter().any(|m| m.uuid == b.uuid);
     let mut c = Html::new();
+    let proposee = reconnaitre(&mut c, d, &memes).map_or("", |b| b.uuid.as_str());
+    let choix = saisie.as_ref().map_or(proposee, |s| s.remplace);
     c.b("<div class=\"b-cartes\"><div class=\"b-carte\"><h2>Demande</h2><dl class=\"b-details\"><dt>Identifiant</dt><dd class=\"b-mono\">")
         .t(&d.id)
         .b("</dd><dt>Site</dt><dd>")
@@ -667,16 +754,34 @@ pub fn demande(
         .b("\"><span class=\"b-aide\">Lettres minuscules, chiffres et tirets, 32 au plus.</span></div>");
     if !reinstallables.is_empty() {
         c.b("<div class=\"b-champ\"><label for=\"remplace\">Réinstallation d'une borne de ce site</label><select class=\"b-saisie\" id=\"remplace\" name=\"remplace\"><option value=\"\">Non : nouvelle borne</option>");
-        for (uuid, n) in reinstallables {
-            c.b("<option value=\"")
-                .t(uuid)
-                .b("\">")
-                .t(n)
-                .b(" (")
-                .t(uuid)
-                .b(")</option>");
+        let (memes, autres): (Vec<&Borne>, Vec<&Borne>) =
+            reinstallables.into_iter().partition(|b| meme(b));
+        for (groupe, bornes) in [("Même machine", memes), ("Autres bornes du site", autres)] {
+            if bornes.is_empty() {
+                continue;
+            }
+            c.b("<optgroup label=\"").b(groupe).b("\">");
+            for b in bornes {
+                c.b("<option value=\"")
+                    .t(&b.uuid)
+                    .b(if b.uuid == choix {
+                        "\" selected>"
+                    } else {
+                        "\">"
+                    })
+                    .t(&b.nom)
+                    .b(" (")
+                    .t(b.uuid.get(..8).unwrap_or(&b.uuid))
+                    .b(")</option>");
+            }
+            c.b("</optgroup>");
         }
-        c.b("</select><span class=\"b-aide\">Borne réinstallée (passage au disque chiffré, v2.5.0) : elle garde son nom, son identifiant et son historique ; son ancien certificat est révoqué.</span></div>");
+        c.b("</select><span class=\"b-aide\">Borne réinstallée : elle garde son nom, son identifiant et son historique ; son ancien certificat est révoqué.</span></div>");
+    }
+    if let Some(e) = erreur_machine {
+        c.b("<div class=\"b-champ b-champ--erreur\"><label><input type=\"checkbox\" name=\"machine_verifiee\" value=\"oui\"> Machine vérifiée sur place, je confirme</label><span class=\"b-aide\">")
+            .t(e)
+            .b(". Retapez aussi l'empreinte. Une confirmation est inscrite au journal d'audit à votre nom.</span></div>");
     }
     c.b("<div class=\"b-formulaire__actions\"><a class=\"b-btn b-btn--discret\" href=\"/enrolement\">Annuler</a><button class=\"b-btn b-btn--principal\" type=\"submit\">Valider et émettre le certificat</button></div></form></div><div class=\"b-carte\"><h2>Refuser</h2><p>La borne devra obtenir un nouveau jeton.</p><form class=\"b-formulaire\" method=\"post\" action=\"/enrolement/refuser\">");
     csrf(&mut c, ctx.csrf);

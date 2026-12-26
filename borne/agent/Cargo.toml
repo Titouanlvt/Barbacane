@@ -55,4 +55,8 @@ assets = [
   ["../../systeme/secours/barbacane-secours", "usr/lib/barbacane/", "755"],
   ["../../systeme/systemd/barbacane-secours.path", "usr/lib/systemd/system/", "644"],
   ["../../systeme/systemd/barbacane-secours.service", "usr/lib/systemd/system/", "644"],
+  # v2.15.0 : preuve de la machine par le TPM (service root sans réseau, déclenché par l'agent)
+  ["../../systeme/machine/barbacane-machine", "usr/lib/barbacane/", "755"],
+  ["../../systeme/systemd/barbacane-machine.path", "usr/lib/systemd/system/", "644"],
+  ["../../systeme/systemd/barbacane-machine.service", "usr/lib/systemd/system/", "644"],
 ]

@@ -50,6 +50,13 @@ else
     done
     grep -qx 'PathExists=/var/lib/barbacane-agent/secours-demande.json' "$W/agent/usr/lib/systemd/system/barbacane-secours.path" 2>/dev/null \
         || echec "barbacane-secours.path absent ou différent"
+    # v2.15.0 : preuve de la machine signée par le TPM, service root SANS réseau.
+    [ -x "$W/agent/usr/lib/barbacane/barbacane-machine" ] || echec "barbacane-machine absent du paquet de l'agent"
+    for l in 'PrivateNetwork=yes' 'ProtectSystem=strict' 'CapabilityBoundingSet=CAP_DAC_OVERRIDE' 'DeviceAllow=/dev/tpmrm0 rw'; do
+        grep -qx "$l" "$W/agent/usr/lib/systemd/system/barbacane-machine.service" 2>/dev/null || echec "service barbacane-machine : « $l » absent"
+    done
+    grep -qx 'PathExists=/var/lib/barbacane-agent/machine-demande' "$W/agent/usr/lib/systemd/system/barbacane-machine.path" 2>/dev/null \
+        || echec "barbacane-machine.path absent ou différent"
 fi
 # v2.5.0 : disque chiffré déverrouillé par le TPM (dracut + systemd-cryptsetup + TSS)
 for p in dracut systemd-cryptsetup cryptsetup lvm2 tpm2-tools; do

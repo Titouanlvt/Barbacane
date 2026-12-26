@@ -86,6 +86,7 @@ jour restent des `.bcu` signés hors ligne et revérifiés par la borne.
 | [journal-structure.md](journal-structure.md) · [journal-syslog.md](journal-syslog.md) · [journal-conservation.md](journal-conservation.md) | v2.3.0 : journal structuré, export Syslog RFC 5424 (remise « au moins une fois » depuis la v2.5.1), conservation et purges. |
 | [cles-tpm.md](cles-tpm.md) | v2.4.0 : service des clés `barbacane-cles` (TPM 2.0), CA hors de la passerelle, cérémonie de la racine, PKI de production. |
 | [chiffrement-bornes.md](chiffrement-bornes.md) | v2.5.0 : disque des bornes en ligne LUKS2/TPM, clé de secours chiffrée pour le serveur, page « Disques des bornes », S-08. |
+| [reconnaissance-machine.md](reconnaissance-machine.md) | Prévu v2.15.0 : borne réinstallée reconnue à sa puce TPM, proposée par la Console ; essais dans [essais-reconnaissance-machine.md](essais-reconnaissance-machine.md). |
 | [maj-serveur.md](maj-serveur.md) | v2.7.0 : mises à jour signées du serveur, retour automatique et retour demandé. |
 | [roles-separes.md](roles-separes.md) | v2.11.0 : Liaison bornes et Console sous deux comptes. |
 | [modules.md](modules.md) | v2.11.0 : modules du serveur à ajouter ou retirer. |

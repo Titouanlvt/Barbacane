@@ -1,0 +1,12 @@
+[Unit]
+Description=Barbacane : preuve de la machine demandée par l'agent (borne en ligne)
+ConditionPathExists=/etc/barbacane/agent.toml
+
+[Path]
+PathExists=/var/lib/barbacane-agent/machine-demande
+# L'agent demande une fois par clé, puis une fois par heure au plus.
+TriggerLimitIntervalSec=60
+TriggerLimitBurst=5
+
+[Install]
+WantedBy=multi-user.target

@@ -408,3 +408,15 @@ Routes servies UNIQUEMENT par l'écoute mTLS (borne authentifiée), schéma stri
 
 Cohérence imposée : disque chiffré ⇔ `luks_uuid` et `cle` présents. Aucune clé en clair, aucun
 nom. Un dépôt remplace le précédent de la borne (`registre/secours/<uuid>.json`, audité).
+
+## 13. Ajout : preuve de la machine (prévu v2.15.0, version 1 inchangée)
+
+Référence : `reconnaissance-machine.md` ; schéma strict : `serveur/protocole/src/machine.rs`.
+
+| Route | Écoute | Corps (≤ 1 Kio) | Réponse |
+|---|---|---|---|
+| `POST /enrolement/machine` | enrôlement | `{version, demande_id, cle, signature}` | `{version, heure_serveur}` ; `demande_inconnue` si la demande n'est plus en attente ; preuve fausse, ou différente de la première reçue : `requete_invalide` |
+| `POST /machine` | service (mTLS) | `{version, cle, signature}` | `{version, heure_serveur}` ; la première machine enregistrée reste |
+
+`cle` : clé publique P-256 du TPM (SPKI DER, hex). `signature` : ECDSA-SHA256 (DER, hex) de `barbacane-machine-v1 <SHA-256 hex de la clé publique
+de la borne>`. L'agent l'envoie environ 5 s après sa demande, puis une fois par démarrage. Un serveur plus ancien répond `introuvable`.

@@ -1,0 +1,38 @@
+[Unit]
+Description=Barbacane : signature de la clé de la borne par le TPM (root, sans réseau)
+Documentation=file:///usr/share/doc/barbacane-agent/
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/barbacane/barbacane-machine
+# La réponse est lisible par l'agent (groupe), modifiable par root seul.
+Group=barbacane-agent
+UMask=0027
+RuntimeDirectory=barbacane-machine
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+# Root : TPM et demande de l'agent (0600). Aucun réseau, système en lecture seule sauf le dossier
+# de l'agent (la demande est retirée).
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=CAP_DAC_OVERRIDE
+NoNewPrivileges=yes
+DevicePolicy=closed
+DeviceAllow=/dev/tpmrm0 rw
+ProtectSystem=strict
+ReadWritePaths=/var/lib/barbacane-agent
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+TimeoutStartSec=60

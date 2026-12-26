@@ -61,6 +61,9 @@ administrateurs (demandeur, validateur), traité comme les autres actions d'admi
 éphémère de toutes les bornes **réduisent** le risque d'accès aux noms de fichiers des rapports
 locaux et aux contenus lus (vol ou réforme d'une borne).
 
+**Prévu v2.15.0 (reconnaissance d'une machine)** : le serveur garde l'empreinte d'une clé publique du TPM de chaque borne. C'est un
+identifiant de matériel, pas de personne ; ni numéro de série ni adresse n'est lu ([reconnaissance-machine.md](reconnaissance-machine.md)).
+
 ## 4. Validation
 
 | Rôle | Nom | Avis | Date |

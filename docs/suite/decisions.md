@@ -440,3 +440,10 @@ Choix de Claude, à valider :
 - La suite « entrée seule », comptes, export signé et les règles YARA Forge forment la **2.13.0**. Les versions prévues gardent leur ordre et
   se décalent d'un cran : utilisateurs hybride 2.13 → 2.14, quarantaine par la borne 2.14 → 2.15, dépôt vers le SI 2.15 → 2.16, ergonomie
   et statistiques 2.16 → 2.17 ; 3.0.0 inchangée. Les études E1 à E3 et les entrées antérieures gardent les anciens numéros.
+
+## 26/12/2026 — reconnaître une borne réinstallée (demande de l'utilisateur, prévu pour la 2.15.0)
+
+- Le serveur **propose**, l'administrateur valide ; l'empreinte reste à comparer.
+- Preuve : une signature du TPM, déjà exigé sur les bornes connectées. Écarté : numéro de série ou adresse MAC, falsifiables.
+- Un choix contraire à la preuve est refusé sans confirmation, dans la Console comme en commande (choix de Claude)
+  ([reconnaissance-machine.md](reconnaissance-machine.md)).

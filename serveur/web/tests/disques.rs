@@ -343,6 +343,7 @@ fn borne_chiffree(b: &Banc) {
                 derniere_vue: None,
                 ecart_horloge_s: None,
                 dernier_battement: None,
+                machine: None,
             });
             Ok(())
         })

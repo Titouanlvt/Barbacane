@@ -774,6 +774,7 @@ fn comptes_double_validation_roles_et_certificats() {
                     derniere_vue: Some(t),
                     ecart_horloge_s: Some(0),
                     dernier_battement: None,
+                    machine: None,
                 });
             }
             Ok(())

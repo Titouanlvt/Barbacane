@@ -192,6 +192,7 @@ coupure ou un échec laisserait une borne inutilisable à distance). Procédure 
    borne de ce site » (ou `barbacane-registre … valider ID EMPREINTE --remplace UUID`). La borne
    garde son **identifiant, son nom, son site et son historique** (rapports, supervision) ; son
    ancien certificat est révoqué (« remplacé ») et l'ancienne installation n'est plus admise.
+   Prévu en 2.15.0 : la Console propose elle-même la borne reconnue ([reconnaissance-machine.md](reconnaissance-machine.md)).
 
 Perdus à la réinstallation (locaux, à refaire) : PIN d'administration de la borne, clés
 enrôlées localement, préférences d'affichage. Les rapports locaux sont à exporter avant

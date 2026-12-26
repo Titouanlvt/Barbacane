@@ -18,7 +18,7 @@ use barbacane_passerelle::passages::{Resume, Stocke};
 use barbacane_passerelle::preregles;
 use barbacane_passerelle::quarantaine::{self, Action, Element, Statut};
 use barbacane_passerelle::registre::{
-    Alerte, Borne, Demande, LigneSupervision, StatutBorne, StatutDemande,
+    Alerte, Borne, Demande, LigneSupervision, Registre, StatutBorne, StatutDemande,
 };
 use barbacane_passerelle::sauvegarde::{EtatServeur, Plan, Reglage};
 use barbacane_passerelle::secours::FicheSecours;
@@ -201,6 +201,7 @@ fn main() {
         deposee_le: T - 180,
         expire_le: T + 86400 - 180,
         statut: StatutDemande::EnAttente,
+        machine: Some("5e".repeat(32)),
     };
     let borne = Borne {
         uuid: lignes[3].uuid.clone(),
@@ -215,6 +216,15 @@ fn main() {
         derniere_vue: Some(T - 540),
         ecart_horloge_s: Some(0),
         dernier_battement: None,
+        machine: Some("5e".repeat(32)),
+    };
+    let registre = |bornes| Registre {
+        bornes,
+        ..Registre::default()
+    };
+    let longue = |fin: &str| Borne {
+        nom: format!("accueil-batiment-principal-est-{fin}"),
+        ..borne.clone()
     };
     let mut suivi = BTreeMap::new();
     let mut noms = BTreeMap::new();
@@ -862,16 +872,73 @@ fn main() {
                 None,
             ),
         ),
+        // Examen d'une demande (v2.15.0) : chaque verdict sur la machine, noms les plus longs.
         (
             "demande",
+            pages::demande(&ctx, &demande, &registre(vec![borne.clone()]), None),
+        ),
+        (
+            "demande-refus",
             pages::demande(
                 &ctx,
                 &demande,
-                Some(
-                    "empreinte différente de celle de la demande : NE PAS valider, vérifier la borne",
-                ),
-                "b-s2-03",
-                &[(borne.uuid.clone(), borne.nom.clone())],
+                &registre(vec![longue("a"), longue("b")]),
+                Some(pages::SaisieDemande {
+                    erreur: "cette machine est celle de la borne accueil-batiment-principal-est-a (active, site site-2, 5b0c1f7e-8d2a-4c3b-9e6f-1a2b3c4d5e6f) : corriger le choix, ou confirmer après avoir vérifié la machine sur place",
+                    nom: "accueil-batiment-principal-nord1",
+                    remplace: "",
+                    machine: true,
+                }),
+            ),
+        ),
+        (
+            "demande-plusieurs",
+            pages::demande(
+                &ctx,
+                &demande,
+                &registre(vec![longue("a"), longue("b")]),
+                None,
+            ),
+        ),
+        (
+            "demande-revoquee",
+            pages::demande(
+                &ctx,
+                &demande,
+                &registre(vec![Borne {
+                    statut: StatutBorne::Revoquee {
+                        le: T - 86400,
+                        motif: barbacane_passerelle::registre::Motif::Volee,
+                    },
+                    ..borne.clone()
+                }]),
+                None,
+            ),
+        ),
+        (
+            "demande-autre-site",
+            pages::demande(
+                &ctx,
+                &demande,
+                &registre(vec![Borne {
+                    site: "laboratoire-de-recherche-numero-"
+                        .trim_end_matches('-')
+                        .into(),
+                    ..borne.clone()
+                }]),
+                None,
+            ),
+        ),
+        (
+            "demande-sans-preuve",
+            pages::demande(
+                &ctx,
+                &Demande {
+                    machine: None,
+                    ..demande.clone()
+                },
+                &registre(vec![borne.clone()]),
+                None,
             ),
         ),
         ("revocation", pages::revocation(&ctx, &borne, None)),

@@ -632,6 +632,7 @@ fn nom_de_borne_malveillant_echappe() {
                 derniere_vue: Some(t),
                 ecart_horloge_s: Some(0),
                 dernier_battement: None,
+                machine: None,
             });
             Ok(())
         })
@@ -1494,4 +1495,97 @@ fn site_libre_accepte_site_malveillant_refuse_et_echappe() {
         .unwrap();
     let sites: Vec<_> = reg.jetons.iter().map(|j| j.site.as_str()).collect();
     assert_eq!(sites, ["labo", "paris-15", "site-2"]);
+}
+
+/// v2.15.0 : la Console propose la borne dont la machine est reconnue, refuse un choix contraire
+/// tant qu'il n'est pas confirmé, et annonce une machine révoquée.
+#[test]
+fn machine_reconnue_proposee_et_choix_contraire_confirme() {
+    let b = banc();
+    let (c, csrf) = connecter(&b, &b.alice, "alice", MDP_ALICE);
+    let admin = Admin::ouvrir(b.passerelle.clone()).unwrap();
+    let t = maintenant();
+    let deposer = || {
+        let j = admin.creer_jeton("labo", t).unwrap();
+        demande_borne(&b, &j.formater()).0
+    };
+    let machine = |id: &str, m: Option<&str>| {
+        admin
+            .stockage
+            .transaction(|r| {
+                r.demandes.iter_mut().find(|d| d.id == id).unwrap().machine = m.map(str::to_owned);
+                Ok(())
+            })
+            .unwrap();
+    };
+    let examiner = |id: &str| {
+        let r = get(
+            &b,
+            &b.alice,
+            &format!("/enrolement/demande?id={id}"),
+            Some(&c),
+        );
+        assert_eq!(r.statut, 200);
+        r.corps
+    };
+    let valider = |a: &AccuseDemande, plus: &[(&str, &str)]| {
+        let mut champs = vec![
+            ("csrf", csrf.as_str()),
+            ("id", &a.demande_id),
+            ("empreinte", &a.empreinte),
+        ];
+        champs.extend(plus);
+        post(&b, &b.alice, "/enrolement/valider", &c, &champs)
+    };
+    // Première borne : machine inconnue, puis enrôlée.
+    let a = deposer();
+    assert!(examiner(&a.demande_id).contains("Machine non prouvée"));
+    machine(&a.demande_id, Some("m1"));
+    assert!(examiner(&a.demande_id).contains("aucune borne n&#39;est connue"));
+    assert_eq!(valider(&a, &[("nom", "accueil")]).statut, 200);
+    let uuid = admin.stockage.lire().unwrap().bornes[0].uuid.clone();
+    let choisie = format!("<option value=\"{uuid}\" selected>");
+
+    // Même machine : ancienne borne proposée ; « nouvelle borne » refusée, choix gardé à l'écran.
+    let a = deposer();
+    machine(&a.demande_id, Some("m1"));
+    let p = examiner(&a.demande_id);
+    assert!(
+        p.contains("Même machine que la borne accueil") && p.contains(&choisie),
+        "{p}"
+    );
+    assert!(
+        !p.contains("machine_verifiee"),
+        "aucune confirmation par avance"
+    );
+    let r = valider(&a, &[("remplace", "")]);
+    assert_eq!(r.statut, 400);
+    assert!(
+        r.corps.contains("machine_verifiee") && !r.corps.contains(&choisie),
+        "{}",
+        r.corps
+    );
+    let r = valider(&a, &[("remplace", &uuid)]);
+    assert_eq!(r.statut, 200, "{}", r.corps);
+    assert_eq!(admin.stockage.lire().unwrap().bornes.len(), 1);
+
+    // Autre machine : rien de proposé ; remplacer « accueil » demande une confirmation.
+    let a = deposer();
+    machine(&a.demande_id, Some("m2"));
+    assert!(!examiner(&a.demande_id).contains(" selected>"));
+    let r = valider(&a, &[("remplace", &uuid)]);
+    assert_eq!(r.statut, 400);
+    assert!(r.corps.contains("machine_verifiee") && r.corps.contains(&choisie));
+    let r = valider(&a, &[("remplace", &uuid), ("machine_verifiee", "oui")]);
+    assert_eq!(r.statut, 200, "{}", r.corps);
+
+    // Machine révoquée : annoncée, jamais proposée.
+    admin
+        .revoquer(&uuid, barbacane_passerelle::registre::Motif::Volee, t)
+        .unwrap();
+    let a = deposer();
+    machine(&a.demande_id, Some("m2"));
+    let p = examiner(&a.demande_id);
+    assert!(p.contains("RÉVOQUÉE") && !p.contains(" selected>"), "{p}");
+    assert_eq!(valider(&a, &[]).statut, 400);
 }

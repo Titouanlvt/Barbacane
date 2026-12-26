@@ -881,3 +881,272 @@ fn pins_administrateurs_et_evenements() {
         "\"borne\":\"{uuid}\",\"administrateur\":\"alice\",\"action\":\"set_limits\",\"resultat\":\"reussite\""
     )));
 }
+
+// ───────────────── v2.15.0 : reconnaissance d'une machine réinstallée ─────────────────────────
+
+/// Puce TPM d'une machine : simulée par une clé, ou vrai TPM logiciel (swtpm) et vrai script
+/// `barbacane-machine` si `BARBACANE_ESSAI_TCTI` est réglé (`tests/suite/machine-tpm.sh`).
+enum Puce {
+    Simulee(Box<ring::signature::EcdsaKeyPair>),
+    Tpm(String),
+}
+
+/// Machine `n` (0 ou 1) : même numéro, même puce.
+fn puce(n: usize) -> Puce {
+    use ring::signature::{ECDSA_P256_SHA256_ASN1_SIGNING, EcdsaKeyPair};
+    if let Ok(v) = std::env::var("BARBACANE_ESSAI_TCTI") {
+        return Puce::Tpm(v.split(' ').nth(n).unwrap().to_owned());
+    }
+    let r = ring::rand::SystemRandom::new();
+    let alg = &ECDSA_P256_SHA256_ASN1_SIGNING;
+    let doc = EcdsaKeyPair::generate_pkcs8(alg, &r).unwrap();
+    Puce::Simulee(Box::new(
+        EcdsaKeyPair::from_pkcs8(alg, doc.as_ref(), &r).unwrap(),
+    ))
+}
+
+impl Puce {
+    /// Rôle du service root `barbacane-machine` : signe la demande de l'agent, s'il y en a une.
+    fn repondre(&self, a: &Agent<CoffreFichier>) -> bool {
+        let demande = a.config.etat.join("machine-demande");
+        let Ok(empreinte) = std::fs::read_to_string(&demande) else {
+            return false;
+        };
+        let sortie = a.machine.parent().unwrap();
+        std::fs::create_dir_all(sortie).unwrap();
+        match self {
+            Puce::Simulee(cle) => {
+                use ring::signature::KeyPair;
+                let s = cle
+                    .sign(
+                        &ring::rand::SystemRandom::new(),
+                        barbacane_protocole::machine::enonce(&empreinte).as_bytes(),
+                    )
+                    .unwrap();
+                let spki = barbacane_protocole::secours::spki_p256(cle.public_key().as_ref());
+                let j = serde_json::json!({"empreinte": empreinte, "cle": hex::encode(spki), "signature": hex::encode(s.as_ref())});
+                std::fs::write(&a.machine, j.to_string()).unwrap();
+                std::fs::remove_file(demande).unwrap();
+            }
+            Puce::Tpm(tcti) => {
+                let script = Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../systeme/machine/barbacane-machine");
+                let s = Command::new(script)
+                    .env("BARBACANE_DEMANDE", &demande)
+                    .env("BARBACANE_SORTIE", sortie)
+                    .env("BARBACANE_TCTI", tcti)
+                    .status()
+                    .unwrap();
+                assert!(s.success() && !demande.exists());
+            }
+        }
+        true
+    }
+}
+
+/// Installation neuve (disque vide) nommée `nom`.
+fn installation(b: &Banc, nom: &str) -> Agent<CoffreFichier> {
+    let mut c = config_agent(b, &b.pki.join("ca-serveur/cert.pem"), b.config.port);
+    c.etat = b.dossier.path().join(nom);
+    let coffre = CoffreFichier::nouveau(&c.etat);
+    let mut a = Agent::nouveau(c, coffre).unwrap();
+    a.machine = b
+        .dossier
+        .path()
+        .join(format!("{nom}-run"))
+        .join("machine.json");
+    a
+}
+
+/// Dépose une demande, avec la preuve de `puce` s'il y en a une. Renvoie (demande, empreinte).
+fn demander(b: &Banc, a: &mut Agent<CoffreFichier>, puce: Option<&Puce>) -> (String, String) {
+    deposer_jeton(b, a);
+    let delai = a.cycle();
+    assert!(delai <= Duration::from_secs(5), "première consultation");
+    if let Some(p) = puce {
+        assert!(p.repondre(a), "l'agent a demandé la preuve");
+    }
+    a.cycle();
+    assert_eq!(a.etat.mode, Mode::AttenteValidation, "{}", a.etat.message);
+    let e = a.etat.empreinte.clone().unwrap();
+    let d = b.admin.demandes(maintenant()).unwrap();
+    let d = d.iter().find(|d| d.empreinte == e).unwrap();
+    assert_eq!(d.machine.is_some(), puce.is_some());
+    (d.id.clone(), e)
+}
+
+fn memes(b: &Banc, id: &str) -> Vec<String> {
+    let reg = b.admin.stockage.lire().unwrap();
+    let d = reg.demandes.iter().find(|d| d.id == id).unwrap();
+    reg.memes_machines(d)
+        .iter()
+        .map(|b| b.uuid.clone())
+        .collect()
+}
+
+fn audit(b: &Banc) -> String {
+    std::fs::read_to_string(b.config.registre.join("audit.jsonl")).unwrap()
+}
+
+fn a_confirmer<T: std::fmt::Debug>(r: anyhow::Result<T>, attendu: &str) {
+    let e = r.unwrap_err();
+    assert!(
+        e.downcast_ref::<barbacane_passerelle::registre::MachineAConfirmer>()
+            .is_some()
+            && e.to_string().contains(attendu),
+        "{e:#}"
+    );
+}
+
+#[test]
+fn machine_reinstallee_reconnue_et_mauvais_choix_refuses() {
+    let b = banc();
+    let t = maintenant();
+    let (m1, m2) = (puce(0), puce(1));
+    let mut a = installation(&b, "a");
+    let (id, e) = demander(&b, &mut a, Some(&m1));
+    assert!(memes(&b, &id).is_empty(), "machine encore inconnue");
+    let uuid = b.admin.valider(&id, &e, Some("accueil"), t).unwrap();
+    a.cycle();
+    a.cycle();
+    assert_eq!(a.etat.mode, Mode::Connectee, "{}", a.etat.message);
+
+    // Disque effacé, même puce : reconnue ; l'enrôler comme une nouvelle borne est refusé.
+    let mut a2 = installation(&b, "a2");
+    let (id, e) = demander(&b, &mut a2, Some(&m1));
+    assert_eq!(memes(&b, &id), [uuid.as_str()]);
+    a_confirmer(b.admin.valider(&id, &e, None, t), "accueil (active");
+    // La reconnaissance ne dispense jamais de l'empreinte.
+    assert!(
+        b.admin
+            .valider_remplacement(&id, &"0".repeat(64), &uuid, t)
+            .is_err()
+    );
+    b.admin.valider_remplacement(&id, &e, &uuid, t).unwrap();
+    a2.cycle();
+    a2.cycle();
+    assert_eq!(a2.etat.mode, Mode::Connectee, "{}", a2.etat.message);
+
+    // Autre machine qui se fait passer pour « accueil », avec ou sans preuve : refusé.
+    let mut faux = installation(&b, "faux");
+    let (id, e) = demander(&b, &mut faux, Some(&m2));
+    assert!(memes(&b, &id).is_empty());
+    a_confirmer(
+        b.admin.valider_remplacement(&id, &e, &uuid, t),
+        "n'est PAS celle",
+    );
+    let mut muet = installation(&b, "muet");
+    let (id2, e2) = demander(&b, &mut muet, None);
+    a_confirmer(
+        b.admin.valider_remplacement(&id2, &e2, &uuid, t),
+        "rien ne prouve",
+    );
+    let reg = b.admin.stockage.lire().unwrap();
+    assert_eq!(reg.bornes.len(), 1, "aucun refus n'a rien changé");
+    a2.cycle();
+    assert_eq!(a2.etat.mode, Mode::Connectee, "l'ancienne reste admise");
+    assert!(!audit(&b).contains("machine-verifiee-sur-place"));
+
+    // Carte mère changée : possible après confirmation, tracée ; la nouvelle machine est notée.
+    let mut admin = Admin::ouvrir(b.config.clone()).unwrap();
+    admin.machine_verifiee = true;
+    admin.valider_remplacement(&id, &e, &uuid, t).unwrap();
+    assert!(audit(&b).contains(&format!("machine-verifiee-sur-place:{id}")));
+    let mut suite = installation(&b, "suite");
+    let (id, e) = demander(&b, &mut suite, Some(&m2));
+    assert_eq!(memes(&b, &id), [uuid.as_str()]);
+
+    // Machine d'une borne révoquée : jamais réadmise sans confirmation.
+    b.admin.revoquer(&uuid, Motif::Volee, t).unwrap();
+    a_confirmer(b.admin.valider(&id, &e, None, t), "RÉVOQUÉE");
+    assert!(
+        admin.valider_remplacement(&id, &e, &uuid, t).is_err(),
+        "une borne révoquée ne se remplace pas, même confirmée"
+    );
+    admin
+        .valider(&id, &e, Some("accueil-2"), t)
+        .expect("confirmée : nouvelle borne");
+}
+
+/// Borne enrôlée avant la 2.15.0 : sa machine est notée au premier battement, puis ne change plus
+/// toute seule. Le renouvellement du certificat et un redémarrage ne changent rien.
+#[test]
+fn machine_d_une_borne_deja_enrolee() {
+    let b = banc();
+    let (m1, m2) = (puce(0), puce(1));
+    let mut a = installation(&b, "a");
+    let (id, e) = demander(&b, &mut a, None);
+    let uuid = b.admin.valider(&id, &e, None, maintenant()).unwrap();
+    let machine = |b: &Banc| b.admin.stockage.lire().unwrap().bornes[0].machine.clone();
+    a.cycle();
+    a.cycle();
+    assert_eq!(
+        machine(&b),
+        None,
+        "aucune puce : la borne fonctionne quand même"
+    );
+    assert_eq!(a.etat.mode, Mode::Connectee, "{}", a.etat.message);
+    assert!(m1.repondre(&a));
+    a.cycle();
+    let connue = machine(&b).expect("machine notée");
+    a.cycle();
+    assert!(!m1.repondre(&a), "une seule signature");
+
+    // Identité copiée sur une autre machine : la machine connue reste, l'écart est audité.
+    let mut copie = installation(&b, "a");
+    copie.machine = b.dossier.path().join("copie-run/machine.json");
+    copie.cycle();
+    assert!(m2.repondre(&copie));
+    copie.cycle();
+    assert_eq!(machine(&b), Some(connue));
+    assert!(audit(&b).contains(&format!("machine-differente:{uuid}")));
+
+    // Réponse illisible : signalée au journal de l'agent, la liaison continue.
+    let mut c = installation(&b, "a");
+    c.machine = b.dossier.path().join("cassee.json");
+    std::fs::write(&c.machine, "pas du json").unwrap();
+    c.cycle();
+    assert_eq!(c.etat.mode, Mode::Connectee, "{}", c.etat.message);
+}
+
+/// Preuve d'une autre borne recopiée, remplacée après coup, ou envoyée sans demande : refusée.
+#[test]
+fn preuve_de_machine_recopiee_refusee() {
+    use barbacane_protocole::machine::PreuveMachine;
+    let b = banc();
+    let (m1, m2) = (puce(0), puce(1));
+    let mut a = installation(&b, "a");
+    let (id, _) = demander(&b, &mut a, Some(&m1));
+    let mut c = installation(&b, "c");
+    let (autre, _) = demander(&b, &mut c, None);
+    let preuve = |a: &Agent<CoffreFichier>| {
+        let v: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&a.machine).unwrap()).unwrap();
+        PreuveMachine {
+            version: 1,
+            demande_id: None,
+            cle: v["cle"].as_str().unwrap().into(),
+            signature: v["signature"].as_str().unwrap().into(),
+        }
+    };
+    let joindre = |id: &str, p: &PreuveMachine| {
+        b.admin
+            .stockage
+            .transaction(|r| r.joindre_machine(id, p, maintenant()))
+    };
+    let p1 = preuve(&a);
+    assert!(joindre(&autre, &p1).is_err(), "preuve recopiée");
+    joindre(&id, &p1).expect("rejeu identique sans effet");
+    // Même clé de borne, autre puce : la première preuve reste.
+    let e = std::fs::read(&a.machine).unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&e).unwrap();
+    std::fs::write(
+        a.config.etat.join("machine-demande"),
+        v["empreinte"].as_str().unwrap(),
+    )
+    .unwrap();
+    assert!(m2.repondre(&a));
+    assert!(joindre(&id, &preuve(&a)).is_err(), "preuve remplacée");
+    assert!(joindre(&"0".repeat(32), &p1).is_err());
+    assert!(memes(&b, &autre).is_empty());
+}

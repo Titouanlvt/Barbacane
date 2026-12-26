@@ -60,6 +60,12 @@ Comptes locaux et annuaire ensemble, liaison entre les deux, annuaire réglé da
 plus comptées comme des menaces, durées et tailles plus justes. Essais :
 [essais-2.14.0.md](docs/suite/essais-2.14.0.md).
 
+### Prévu pour la 2.15.0 : borne réinstallée reconnue
+
+Demande de l'utilisateur (26/12/2026). Écrit et essayé sans machine virtuelle : la puce TPM prouve la machine, la Console propose l'ancienne borne,
+l'administrateur valide : [reconnaissance-machine.md](docs/suite/reconnaissance-machine.md). Reste la campagne :
+[essais-reconnaissance-machine.md](docs/suite/essais-reconnaissance-machine.md).
+
 ### Étude E3, objectif d'origine (24/12/2026)
 
 Objectif **futur** de l'utilisateur (24/12/2026). L'étude lira le texte officiel en détail et donnera la liste précise de ce

@@ -1,0 +1,38 @@
+#!/bin/bash
+# Preuve de la machine de la borne EN LIGNE (v2.15.0, docs/suite/reconnaissance-machine.md).
+# Lancé en root par barbacane-machine.path quand l'agent a déposé l'empreinte de sa clé de borne
+# (machine-demande). Aucun accès réseau (unité : PrivateNetwork=yes).
+#   1. l'empreinte est relue strictement : 64 caractères hexadécimaux, rien d'autre ;
+#   2. le TPM recalcule sa clé primaire de signature (hiérarchie d'approbation) : toujours la même
+#      sur cette puce, y compris après une réinstallation ou un effacement du TPM (TPM2_Clear) ;
+#   3. il signe « barbacane-machine-v1 EMPREINTE » ; la clé privée ne quitte pas la puce.
+# La réponse va dans un dossier de root, lisible par l'agent : rien n'est écrit dans son dossier.
+# Un échec ne bloque ni l'enrôlement ni la borne : la Console dit « machine non prouvée ».
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+D=${BARBACANE_DEMANDE:-/var/lib/barbacane-agent/machine-demande}
+S=${BARBACANE_SORTIE:-/run/barbacane-machine}
+export TPM2TOOLS_TCTI=${BARBACANE_TCTI:-device:/dev/tpmrm0}
+journal() { logger -t barbacane-machine "$*" 2>/dev/null || true; echo "barbacane-machine : $*" >&2; }
+
+if [ -L "$D" ] || [ ! -f "$D" ]; then rm -f "$D"; exit 0; fi
+empreinte=$(head -c 65 "$D" | tr -d '\0')
+rm -f "$D"
+[[ $empreinte =~ ^[0-9a-f]{64}$ ]] || { journal "REFUS : demande mal formée"; exit 1; }
+
+W=$(mktemp -d)
+trap 'tpm2_flushcontext -t >/dev/null 2>&1 || true; rm -rf "$W"' EXIT
+printf 'barbacane-machine-v1 %s' "$empreinte" > "$W/enonce"
+# Le modèle de clé ne doit JAMAIS changer : il fait partie de l'identité de la machine.
+if ! { tpm2_createprimary -Q -C e -g sha256 -G ecc256:ecdsa-sha256 \
+        -a 'fixedtpm|fixedparent|sensitivedataorigin|userwithauth|noda|sign' -c "$W/cle.ctx" \
+    && tpm2_readpublic -Q -c "$W/cle.ctx" -f der -o "$W/cle.der" \
+    && tpm2_sign -Q -c "$W/cle.ctx" -g sha256 -s ecdsa -f plain -o "$W/signature" "$W/enonce"; } 2> "$W/erreur"; then
+    journal "ÉCHEC : le TPM n'a pas signé : $(tr '\n' ' ' < "$W/erreur" | head -c 300)"
+    exit 1
+fi
+hexa() { od -An -v -tx1 "$1" | tr -d ' \n'; }
+printf '{"empreinte":"%s","cle":"%s","signature":"%s"}\n' \
+    "$empreinte" "$(hexa "$W/cle.der")" "$(hexa "$W/signature")" > "$S/machine.tmp"
+mv -f "$S/machine.tmp" "$S/machine.json"
+journal "clé de la borne signée par le TPM, remise à l'agent"
