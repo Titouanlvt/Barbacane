@@ -18,7 +18,8 @@ E=/var/lib/barbacane-agent
 D=$E/secours-demande.json
 S=$E/secours.json
 C=$E/secours-confirme
-# Emplacement LUKS de la dernière clé créée, tant que les anciennes ne sont pas effacées (dossier de root).
+# Emplacement LUKS de la dernière clé créée et empreinte de son dépôt, tant que les anciennes ne sont pas
+# effacées (dossier de root).
 N=/var/lib/barbacane-secours/emplacement
 CONF=/etc/barbacane/agent.toml
 journal() { logger -t barbacane-secours "$*" 2>/dev/null || true; echo "barbacane-secours : $*" >&2; }
@@ -41,10 +42,10 @@ luks_racine() {
 # Emplacements LUKS des clés de secours, un par ligne.
 emplacements() { systemd-cryptenroll "$dev" | awk '$2 == "recovery" { print $1 }' | sort; }
 
-# Dépôt reçu par le serveur : seule reste la clé créée en dernier.
+# Le serveur a reçu le dépôt d'empreinte $1 : seule reste la clé créée en dernier, si c'est bien elle.
 effacer_anciennes() {
-    local n e
-    [ -n "$dev" ] && n=$(cat "$N" 2>/dev/null) || return 0
+    local n attendu e
+    [ -n "$dev" ] && read -r n attendu 2>/dev/null < "$N" && [ "$1" = "$attendu" ] || return 0
     if ! emplacements | grep -qx "$n"; then rm -f "$N"; return 0; fi
     for e in $(emplacements); do
         [ "$e" = "$n" ] || systemd-cryptenroll --wipe-slot="$e" "$dev" >/dev/null 2>&1 \
@@ -56,8 +57,10 @@ effacer_anciennes() {
 
 dev=$(luks_racine)
 if [ -e "$C" ] || [ -L "$C" ]; then
+    recu=""
+    [ ! -f "$C" ] || [ -L "$C" ] || recu=$(timeout 5 head -c 64 "$C" | tr -cd 0-9a-f) || true
     rm -f "$C"
-    effacer_anciennes
+    effacer_anciennes "$recu"
 fi
 # Une demande ne sert qu'une fois, réussie ou non : laissée en place, systemd relancerait ce service en boucle
 # puis cesserait de surveiller le dossier jusqu'au redémarrage. L'agent la refait.
@@ -80,8 +83,10 @@ cle=$(systemd-cryptenroll --unlock-tpm2-device=auto --recovery-key "$dev" 2>/dev
     || { journal "ÉCHEC : création de la clé de secours (TPM indisponible ou état de démarrage différent ?)"; exit 1; }
 nouveau=$(comm -13 <(echo "$avant") <(emplacements))
 [[ "$nouveau" =~ ^[0-9]+$ ]] || { unset cle; journal "ÉCHEC : emplacement de la nouvelle clé de secours introuvable"; exit 1; }
-if ! { install -d -m 0700 "${N%/*}" && echo "$nouveau" > "$N" \
-    && depot=$(printf '%s\n' "$cle" | barbacane-agent sceller-secours "$spki" "$uuid") && deposer "$depot"; }; then
+# Emplacement noté et écrit sur le disque AVANT la remise : après une coupure, jamais une note plus ancienne.
+if ! { depot=$(printf '%s\n' "$cle" | barbacane-agent sceller-secours "$spki" "$uuid") \
+    && empreinte=$(printf '%s\n' "$depot" | sha256sum | cut -d' ' -f1) \
+    && install -d -m 0700 "${N%/*}" && echo "$nouveau $empreinte" > "$N" && sync -f "$N" && deposer "$depot"; }; then
     unset cle
     systemd-cryptenroll --wipe-slot="$nouveau" "$dev" >/dev/null 2>&1 || true
     rm -f "$N"

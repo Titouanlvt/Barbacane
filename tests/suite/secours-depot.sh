@@ -52,7 +52,8 @@ sed -e "s#^export PATH=#export PATH=$W/bin:#" -e "s#^E=.*#E=$A#" -e "s#^N=.*#N=$
 echec() { echo "ÉCHEC : $1"; exit 1; }
 passer() { bash "$W/secours" 2>"$W/dit" || true; [ ! -e "$A/secours-demande.json" ] || echec "demande laissée en place"; }
 creer() { touch "$A/secours-demande.json"; passer; }
-recevoir() { cp "$A/secours.json" "$W/serveur"; touch "$A/secours-confirme"; passer; [ ! -e "$A/secours-confirme" ] || echec "confirmation laissée"; }
+confirmer() { sha256sum < "$1" | cut -c1-64 | tr -d '\n' > "$A/secours-confirme"; }
+recevoir() { cp "$A/secours.json" "$W/serveur"; confirmer "$W/serveur"; passer; [ ! -e "$A/secours-confirme" ] || echec "confirmation laissée"; }
 nombre() { systemd-cryptenroll "$V" | grep -c recovery || true; }
 ouvre() { tr -d '\n' < "$1" | cryptsetup open --test-passphrase --key-file - "$V" 2>/dev/null; }
 verifier() { # NOMBRE DE CLÉS, essai
@@ -75,8 +76,48 @@ touch "$W/attestation-fausse"; creer; rm "$W/attestation-fausse"; verifier 1 "at
 systemd-cryptenroll --unlock-key-file="$W/phrase" --recovery-key "$V" >/dev/null 2>&1
 verifier 2 "coupure pendant la création"
 creer; verifier 3 "reprise après la coupure"; recevoir; verifier 1 "reprise reçue, clé orpheline effacée"
-touch "$A/secours-confirme"; passer; verifier 1 "confirmation répétée : sans effet"
-echo 31 > "$N"; touch "$A/secours-confirme"; passer; verifier 1 "emplacement noté absent du disque : rien d'effacé"
+confirmer "$W/serveur"; passer; verifier 1 "confirmation répétée : sans effet"
+echo "31 $(sha256sum < "$W/serveur" | cut -c1-64)" > "$N"; confirmer "$W/serveur"; passer; verifier 1 "emplacement noté absent du disque : rien d'effacé"
 ln -s "$W/a-root" "$A/secours-demande.json"; passer; verifier 1 "demande qui est un lien : retirée"
 [ "$(cat "$W/a-root")" = intact ] || echec "fichier de root touché"
+# Le serveur accuse une clé pendant que la suivante se crée : la suivante n'efface pas la sienne.
+rm "$A/secours.json"; creer; cp "$A/secours.json" "$W/serveur"; creer; confirmer "$W/serveur"; passer
+verifier 3 "accusé d'un dépôt déjà remplacé : rien d'effacé"; recevoir; verifier 1 "puis dernier dépôt reçu"
+# Borne 2.14.0 : ancienne clé effacée, dépôt perdu. Le paquet retire le dépôt, l'agent en demande un neuf.
+systemd-cryptenroll --unlock-key-file="$W/phrase" --recovery-key --wipe-slot=recovery "$V" >/dev/null 2>&1
+! ouvre "$W/serveur" || echec "clé périmée attendue"
+rm "$A/secours.json"; creer; recevoir; verifier 1 "borne 2.14.0 à la clé périmée, après la mise à jour"
+
+# 3. Arrêt brutal (kill -9 de tout le groupe) avant CHAQUE commande du script, création puis effacement : la clé du
+# serveur ouvre toujours, et la reprise finit avec une seule clé.
+sed 's/^set -euo pipefail$/&\nset -T; P=0; trap '"'P=\$((P+1)); [ \$P != \$COUPURE ] || kill -9 0'"' DEBUG/' "$W/secours" > "$W/coupe"
+grep -q 'kill -9 0' "$W/coupe"
+# État de départ : une clé, connue du serveur.
+cp "$V" "$W/v0"; cp "$W/serveur" "$W/s0"
+for phase in creation effacement; do
+    if [ "$phase" = effacement ]; then
+        cp "$W/v0" "$V"; rm -f "$A/secours.json"; creer; cp "$A/secours.json" "$W/serveur"
+        cp "$V" "$W/v0"; cp "$W/serveur" "$W/s0"; cp "$N" "$W/n0"; cp -p "$A/secours.json" "$W/d0"
+    fi
+    k=1
+    while :; do
+        cp "$W/v0" "$V"; cp "$W/s0" "$W/serveur"; rm -f "$A"/secours* "$N"
+        if [ "$phase" = creation ]; then touch "$A/secours-demande.json"
+        else cp "$W/n0" "$N"; cp -p "$W/d0" "$A/secours.json"; confirmer "$W/serveur"; fi
+        r=0; { COUPURE=$k setsid -w bash "$W/coupe" >/dev/null; } 2>/dev/null || r=$?
+        ouvre "$W/serveur" || echec "$phase, coupure $k : la clé du serveur n'ouvre plus"
+        # Remise complète : le serveur la reçoit ; elle ouvre aussi.
+        if [ -s "$A/secours.json" ]; then ouvre "$A/secours.json" || echec "$phase, coupure $k : dépôt remis qui n'ouvre pas"; fi
+        [ "$r" != 0 ] || break
+        # Redémarrage : une demande restée en place est reprise ; sinon l'agent représente son dépôt ou redemande.
+        [ ! -e "$A/secours-demande.json" ] || passer
+        [ -s "$A/secours.json" ] || creer
+        recevoir; ouvre "$W/serveur" || echec "$phase, coupure $k : reprise"
+        # Coupure après la création mais avant la note : la clé orpheline part à la création suivante.
+        [ "$(nombre)" = 1 ] || echec "$phase, coupure $k : $(nombre) clés après la reprise"
+        k=$((k + 1))
+    done
+    [ "$k" -gt 10 ] || echec "$phase : $k coupures seulement"
+    echo "OK : $phase, arrêt brutal avant chacune des $((k - 1)) commandes"
+done
 echo "Dépôt de la clé de secours : OK"

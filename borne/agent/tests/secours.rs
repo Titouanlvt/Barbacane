@@ -183,7 +183,11 @@ fn cle_de_secours_deposee_chiffree_ouverte_par_la_console() {
 
     // Le service root apprend que le serveur a la clé ; l'ancienne ne s'efface qu'à ce moment.
     let confirme = a.config.etat.join(secours::CONFIRME);
-    assert!(confirme.exists());
+    let envoye = std::fs::read(a.config.etat.join(secours::DEPOT)).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&confirme).unwrap(),
+        barbacane_protocole::secours::sha256_hex(&envoye)
+    );
     std::fs::remove_file(&confirme).unwrap();
 
     // Serveur restauré d'une sauvegarde plus ancienne : il n'a plus la dernière clé, la borne la croit
@@ -209,6 +213,19 @@ fn cle_de_secours_deposee_chiffree_ouverte_par_la_console() {
     let suite = std::fs::read_to_string(b.config.registre.join("audit.jsonl")).unwrap();
     let n = |t: &str| t.matches("secours-deposee").count();
     assert_eq!((n(&audit), n(&suite)), (2, 2));
+
+    // Serveur réinstallé puis restauré : autre clé d'échange, dépôt illisible pour lui. Nouvelle clé demandée.
+    let mut autre = d.clone();
+    autre.cle.as_mut().unwrap().cle_serveur = "0".repeat(64);
+    std::fs::write(
+        a.config.etat.join(secours::DEPOT),
+        serde_json::to_vec(&autre).unwrap(),
+    )
+    .unwrap();
+    a.secours_depose = None;
+    a.cycle();
+    assert!(!a.config.etat.join(secours::DEPOT).exists());
+    assert!(a.config.etat.join(secours::DEMANDE).exists());
 }
 
 #[test]

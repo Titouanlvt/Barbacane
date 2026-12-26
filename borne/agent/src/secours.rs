@@ -38,7 +38,7 @@ pub const DEMANDE: &str = "secours-demande.json";
 pub const DEPOT: &str = "secours.json";
 /// Dernier dépôt accepté par le serveur (empreinte du dépôt et du certificat de la borne).
 pub const DEPOSE: &str = "secours-depose";
-/// Signale au service root que le serveur a reçu le dépôt : il efface les anciennes clés.
+/// Empreinte du dépôt reçu par le serveur, pour le service root : il efface les anciennes clés.
 pub const CONFIRME: &str = "secours-confirme";
 /// Dépôt représenté au serveur (sans effet s'il l'a déjà) : un serveur restauré d'une sauvegarde
 /// n'a plus la dernière clé.

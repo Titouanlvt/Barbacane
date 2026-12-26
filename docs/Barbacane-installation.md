@@ -1131,7 +1131,9 @@ l'ancien serveur). Une fois redémarré :
 - administrateurs : le tableau de bord et la page **Comptes** nomment ceux dont le **PIN de borne** est à refaire ; chacun choisit de nouveau
   le sien (**Mon PIN de borne**). D'ici là, aucune borne ne reçoit les anciens PIN. Sauvegarde faite avant la 2.14.0 : même chose, mais rien
   ne le signale ;
-- annuaire : saisir de nouveau le mot de passe du compte de service.
+- annuaire : saisir de nouveau le mot de passe du compte de service ;
+- **clés de secours des bornes** (v2.15.0) : chaque borne connectée dépose de nouveau la sienne dans l'heure qui suit. Laisser les bornes allumées et
+  vérifier la date dans **Disques des bornes** ; avant cela, la clé affichée peut être périmée.
 
 **Refaites les PIN avant de rouvrir les bornes aux utilisateurs.** Au cinquième PIN refusé, tous utilisateurs confondus, une borne se bloque
 **15 minutes**, puis deux fois plus longtemps à chaque nouveau blocage de la journée. Quelques personnes qui essaient leur ancien PIN suffisent
@@ -1664,7 +1666,7 @@ Secure Boot modifié. La borne affiche alors au démarrage **« clé de secours 
    La clé acceptée, la borne démarre.
 4. Sur la borne : Administration (PIN) → **Serveur** → « Disque : démarré par la clé de secours »
    → **Sceller au TPM** → saisir la même clé → **Sceller**. Le disque s'ouvre de nouveau par le
-   TPM ; une **nouvelle** clé de secours est créée et déposée au serveur, l'ancienne ne sert plus.
+   TPM ; une **nouvelle** clé de secours est créée et déposée au serveur. L'ancienne ne sert plus dès que le serveur a la nouvelle.
 5. Détruire le fichier téléchargé.
 
 ## 12.9 Réinstaller une borne sans perdre son historique

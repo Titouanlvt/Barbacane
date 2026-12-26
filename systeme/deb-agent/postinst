@@ -11,6 +11,11 @@ if [ "$1" = "configure" ] || [ "$1" = "reconfigure" ]; then
             --shell /usr/sbin/nologin barbacane-agent
     systemctl daemon-reload >/dev/null 2>&1 || true
     systemctl enable barbacane-agent.service barbacane-secours.path barbacane-machine.path >/dev/null 2>&1 || true
+    # Avant la 2.15.0, la clé de secours gardée par le serveur pouvait ne plus ouvrir le disque : une neuve, une fois.
+    # L'ancienne reste valable jusqu'à ce que le serveur ait la nouvelle.
+    if [ -n "$2" ] && dpkg --compare-versions "$2" lt 2.15.0~; then
+        rm -f /var/lib/barbacane-agent/secours.json /var/lib/barbacane-agent/secours-depose
+    fi
     if [ -d /run/systemd/system ]; then
         systemctl try-restart barbacane-agent.service >/dev/null 2>&1 || true
         systemctl restart barbacane-secours.path barbacane-machine.path >/dev/null 2>&1 || true

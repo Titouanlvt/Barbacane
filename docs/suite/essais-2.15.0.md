@@ -20,11 +20,15 @@ Déjà bon hors PVE : `tests/serveur/dhcp.sh`, `tests/serveur/checkmk.sh` (vrais
 - **A5. Clé de secours du disque** (défaut de sécurité corrigé) : sur une borne en ligne chiffrée, `systemctl start barbacane-secours.path` et une
   demande du serveur créent la clé ; `secours.json` est à `barbacane-agent`, en 0600 ; « clé de secours créée » au journal ; récupération et rescellement
   comme avant (`tests/iso/qemu-chiffrement.sh`). Borne au disque non chiffré : toujours signalée.
-- **A9. La clé du serveur ouvre toujours le disque** (borne en ligne chiffrée) : 1. sceller de nouveau au TPM, serveur arrêté juste après « clé de secours
-  créée » : la clé que garde le serveur ouvre encore le disque (`cryptsetup open --test-passphrase`) ; serveur rallumé, `systemd-cryptenroll DISQUE` ne
-  montre plus qu'une ligne `recovery` et « anciennes clés effacées » est au journal. 2. Remettre au serveur une sauvegarde d'avant le rescellement : dans
-  l'heure, « Disques des bornes » a la dernière clé, et elle ouvre le disque. 3. Réinstaller la borne en remplacement : « Inconnu » jusqu'au nouveau dépôt.
-  4. Mise à jour depuis la 2.14.0 : `systemctl status barbacane-secours.path` actif.
+- **A9. La clé du serveur ouvre toujours le disque** (borne en ligne chiffrée ; « ouvre » : clé remise par la Console, puis `cryptsetup open
+  --test-passphrase DISQUE`) :
+  1. Borne enrôlée en 2.14.0, dont la clé au serveur est périmée exprès (`systemd-cryptenroll --unlock-tpm2-device=auto --recovery-key
+     --wipe-slot=recovery DISQUE`), puis mise à jour en 2.15.0 par le paquet signé : nouvelle date dans « Disques des bornes » sans rien faire, la clé
+     ouvre, une seule ligne `recovery` dans `systemd-cryptenroll DISQUE`, « anciennes clés effacées » au journal, `barbacane-secours.path` actif.
+  2. Sceller de nouveau au TPM, puis couper le courant de la borne dès « clé de secours créée » au journal : au redémarrage, la clé du serveur ouvre
+     (l'ancienne ou la nouvelle) ; quelques minutes plus tard, une seule clé reste et elle ouvre.
+  3. Remettre au serveur une sauvegarde d'avant ce rescellement : dans l'heure, la dernière clé est revenue et ouvre.
+  4. Réinstaller la borne en remplacement (avec R2) : « Inconnu », puis la nouvelle clé, qui ouvre.
 - **A6. Toute borne, noyau usbsas repris** : transfert, blanchiment, gravure et mise à jour signée, sur la 950 et avec les deux vraies clés. Landlock interdit
   maintenant de vider un fichier ouvert en lecture seule : chercher un « Permission denied » dans `journalctl -u usbsas-server`, y compris avec une
   archive, une clé démarrable et une clé retirée en cours d'écriture. En passant, refaire trois captures du manuel qui datent de la 2.10.0

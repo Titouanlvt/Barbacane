@@ -76,6 +76,8 @@ démarrage sécurisé modifié.
   un serveur restauré d'une sauvegarde retrouve la dernière clé. Une création échouée est refaite dix minutes plus tard.
   Borne réinstallée : la Console ne propose plus la clé de l'ancien disque. Jusqu'à la 2.14.0, l'ancienne clé était effacée
   avant l'envoi, un serveur restauré gardait une clé périmée, et un échec arrêtait la création jusqu'au redémarrage.
+  À la mise à jour depuis une version antérieure, chaque borne en crée donc une neuve, une fois.
+  Essai : `tests/suite/secours-depot.sh` arrête le script avant chacune de ses commandes ; la clé du serveur ouvre à chaque fois.
   Limite : deux copies d'un même disque, chacune en service, se remplacent l'une l'autre au serveur.
 - **Jamais en clair hors de la borne**, ni sur son disque : la clé ne vit que dans la mémoire du
   script root et de l'outil qui la chiffre ; seul le dépôt chiffré est écrit.

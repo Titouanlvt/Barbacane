@@ -1038,7 +1038,9 @@ impl<C: Coffre> Agent<C> {
             Reponse::Ok(_) => {
                 // Avant la marque : après une coupure, le dépôt est représenté et confirmé.
                 if d.disque_chiffre && !(connu && self.secours_depose.is_some()) {
-                    ecrire_atomique(&self.chemin(secours::CONFIRME), b"", 0o600)?;
+                    // Empreinte du dépôt reçu : une autre clé a pu être créée pendant l'envoi.
+                    let recu = barbacane_protocole::secours::sha256_hex(&octets);
+                    ecrire_atomique(&self.chemin(secours::CONFIRME), recu.as_bytes(), 0o600)?;
                 }
                 self.secours_depose = Some(Instant::now());
                 if connu {
