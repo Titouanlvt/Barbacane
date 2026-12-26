@@ -112,6 +112,8 @@ pub struct Vue<'a> {
     pub etat: Option<EtatServeur>,
     pub profil: Profil,
     pub reseau: (Reseau, EtatReseau),
+    /// Lecture par Checkmk ouverte.
+    pub checkmk: bool,
     pub alertes: Vec<String>,
     pub demandes: &'a [Demande],
     pub message: Option<(bool, &'a str)>,
@@ -298,6 +300,18 @@ fn carte_reseau(c: &mut Html, (r, e): &(Reseau, EtatReseau)) {
         .b("\">Régler et voir les équipements</a></p></div>");
 }
 
+fn carte_checkmk(c: &mut Html, ouverte: bool) {
+    c.b("<div class=\"b-carte\"><h2>Supervision par Checkmk</h2><p>");
+    if ouverte {
+        etat(c, "sain", "Ouverte en lecture seule");
+    } else {
+        etat(c, "hors", "Fermée");
+    }
+    c.b("</p><p>Votre Checkmk peut lire l'état de ce serveur, sans rien commander. <a href=\"")
+        .b(crate::pages_checkmk::ROUTE)
+        .b("\">Régler et voir ce qu'il lit</a></p></div>");
+}
+
 fn carte_modules(c: &mut Html, ctx: &Contexte) {
     c.b("<div class=\"b-carte\"><h2>Modules</h2><p class=\"b-aide\">Retirez ce que vous n'utilisez pas : ses pages et ses actions disparaissent. Aucune donnée n'est effacée, et un module se remet quand vous voulez.</p><dl class=\"b-details\">");
     for m in modules::TOUS {
@@ -377,13 +391,12 @@ pub fn page_serveur(ctx: &Contexte, v: &Vue) -> String {
         .b(v.profil.libelle())
         .b("</b>. <a href=\"")
         .b(ROUTE_REGLAGES)
-        .b("\">Comparer les réglages avec les textes</a></p><p><a href=\"")
-        .b(crate::pages_checkmk::ROUTE)
-        .b("\">Supervision par Checkmk</a></p></div>");
+        .b("\">Comparer les réglages avec les textes</a></p></div>");
     carte_validation(&mut c, ctx);
     carte_sauvegardes(&mut c, ctx, v);
     carte_maj(&mut c, ctx, v);
     carte_reseau(&mut c, &v.reseau);
+    carte_checkmk(&mut c, v.checkmk);
     carte_modules(&mut c, ctx);
     c.b("</div>");
     pages::coque(ctx, Rubrique::Serveur, "Serveur", "Serveur", Html::new(), c)
@@ -535,6 +548,7 @@ impl Web {
                     reglage: sauvegarde::lire(&s)?,
                     etat: sauvegarde::lire_etat(&s).ok().flatten(),
                     profil: Profil::lire(s.dossier())?,
+                    checkmk: crate::checkmk::lire_actif(&s).ok().flatten().is_some(),
                     reseau: (
                         reseau::lire(&s).unwrap_or_default(),
                         reseau::lire_etat(&s).ok().flatten().unwrap_or_default(),

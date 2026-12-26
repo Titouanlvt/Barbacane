@@ -130,7 +130,7 @@ recoit $M:09 10.20.0.101 "autorisé : adresse reçue tout de suite"
 srv sh -c 'kill $(cat /tmp/pid)'
 ! srv grep -q Deleted /tmp/adresses && ok "adresse du serveur gardée pendant le changement (bornes pas coupées)" || echec "adresse du serveur retirée : $(srv cat /tmp/adresses)"
 contient "$(etat)" '"inconnus": []' "plus d'inconnu"
-for i in 1 2 3 4 5 6 7 8; do srv touch "$R/serveur/reseau.json"; sleep 0.3; done; sleep 1
+for _ in 1 2 3 4 5 6 7 8; do srv touch "$R/serveur/reseau.json"; sleep 0.3; done; sleep 1
 srv systemctl is-active -q barbacane-reseau.path && ok "surveillance de la Console encore active après 8 changements de suite" || echec "surveillance arrêtée"
 
 echo "== 5. vraie borne (systemd-networkd, réglages de l'ISO)"

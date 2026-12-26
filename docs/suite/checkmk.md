@@ -39,7 +39,7 @@ La règle existe dans l'édition gratuite. Si la Console s'arrête, Checkmk le v
 | Barbacane Certificats | certificat à moins de 30 jours, liste de révocation à moins de 2 jours | 7 jours, 1 jour |
 | Barbacane Bornes | muette, hors service, à l'heure fausse, certificat à renouveler | |
 | Barbacane Antivirus | base d'une borne trop ancienne | |
-| Barbacane Enrôlements | **nouvel équipement** : une borne attend une décision | |
+| Barbacane Enrôlements | **nouvel équipement** : une borne attend une décision, ou une machine inconnue demande une adresse ; adresses des bornes à vérifier (autre serveur DHCP, refus, suivi arrêté) | |
 | Barbacane Annuaire, Barbacane Syslog | à vérifier dans la Console | |
 
 Sans annuaire ou sans export Syslog, ces deux services restent OK. Une lecture impossible donne « inconnu », jamais OK. L'état transmis par le
@@ -96,4 +96,5 @@ Une mise à jour du serveur coupe la Console quelques minutes : prévoir une mai
 ## 7. Essais
 
 `tests/serveur/checkmk.sh` joue tout avec de vrais Checkmk en conteneur : règle recopiée de la page, découverte, pannes, attaques, arrêt.
-Résultats et essais restants : [essais-2.15.0-checkmk.md](essais-2.15.0-checkmk.md).
+Bon le 26/12/2026 avec **Checkmk 2.4.0p44 (Raw)** et **2.5.0p24 (Community)** : 27 contrôles sur chacun
+([preuve](../preuves/v2.15.0-checkmk/checkmk-conteneurs.txt)). Reste à essayer sur un serveur installé : [essais-2.15.0.md](essais-2.15.0.md), partie K.

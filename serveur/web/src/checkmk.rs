@@ -21,6 +21,7 @@ use barbacane_passerelle::admin::Admin;
 use barbacane_passerelle::ca::{CertificatEmis, EntreeCrl};
 use barbacane_passerelle::outils::{date_utc, ecrire_atomique, maintenant};
 use barbacane_passerelle::registre::{Alerte, StatutDemande, Stockage};
+use barbacane_passerelle::reseau;
 use barbacane_passerelle::sante::{self, RELEVE_MAX_S, Sante};
 use barbacane_passerelle::sauvegarde::{self, EtatServeur, Reglage};
 use barbacane_passerelle::syslog::{adresse_valide, certificats, lire_borne};
@@ -538,19 +539,41 @@ fn enrolements(s: &Stockage, t: u64) -> Constat {
         .iter()
         .filter(|d| d.statut == StatutDemande::EnAttente && d.expire_le > t)
         .count();
+    let r = reseau::lire(s)?;
+    let e = reseau::lire_etat(s)?.unwrap_or_default();
+    let inconnus = if r.gere {
+        reseau::inconnues(&r, &e).len()
+    } else {
+        0
+    };
+    let mut v = Vec::new();
+    if n > 0 {
+        v.push(format!(
+            "nouvel équipement : {} dans la Console, page Enrôlement",
+            pluriel(
+                n,
+                "borne attend une décision",
+                "bornes attendent une décision"
+            )
+        ));
+    }
+    if inconnus > 0 {
+        v.push(format!(
+            "nouvel équipement : {} sur le réseau des bornes, page Serveur",
+            pluriel(inconnus, "machine inconnue", "machines inconnues")
+        ));
+    }
+    // Refus, autre serveur DHCP, suivi arrêté : le détail (adresses) reste dans la Console.
+    if reseau::alertes(s, t).len() > usize::from(inconnus > 0) {
+        v.push("adresses des bornes : à vérifier dans la Console, page Serveur".into());
+    }
     Ok((
-        if n > 0 { ATTENTION } else { OK },
-        vec![format!("demandes={n}")],
-        match n {
-            0 => "aucune demande".into(),
-            _ => format!(
-                "nouvel équipement : {} dans la Console, page Enrôlement",
-                pluriel(
-                    n,
-                    "borne attend une décision",
-                    "bornes attendent une décision"
-                )
-            ),
+        if v.is_empty() { OK } else { ATTENTION },
+        vec![format!("demandes={n}"), format!("inconnus={inconnus}")],
+        if v.is_empty() {
+            "aucune demande".into()
+        } else {
+            v.join(", ")
         },
     ))
 }
@@ -713,7 +736,7 @@ pub fn commande(registre: &Path, args: &[&str], entree: &str) -> Result<Value> {
     let hors_console = || {
         if comptes.existe() {
             bail!(
-                "la Console est ouverte : régler Checkmk dans la Console, page Serveur, Supervision Checkmk"
+                "la Console est ouverte : régler Checkmk dans la Console, page Serveur, Supervision par Checkmk"
             );
         }
         Ok(())

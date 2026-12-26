@@ -1563,12 +1563,31 @@ fn reseau_des_bornes() {
     // Alerte sur le tableau de bord, puis « Autoriser ».
     let alerte = "Nouvel équipement sur le réseau des bornes : d8:5e:d3:00:00:01";
     assert!(get(&b, a, "/tableau", Some(&c)).texte().contains(alerte));
+    // La même alerte pour Checkmk, sans l'adresse MAC ; plus rien une fois l'équipement autorisé.
+    let checkmk = || {
+        let x = barbacane_web::checkmk::Echeances {
+            certificats: vec![],
+            crls: vec![],
+        };
+        let t = barbacane_passerelle::outils::maintenant();
+        let v = barbacane_web::checkmk::services(&stock, None, &x, t);
+        let s = v.iter().find(|s| s.nom == "Barbacane Enrôlements").unwrap();
+        (s.etat, s.texte.clone())
+    };
+    assert_eq!(
+        checkmk(),
+        (
+            1,
+            "nouvel équipement : 1 machine inconnue sur le réseau des bornes, page Serveur".into()
+        )
+    );
     let r = envoi(
         "/serveur/reseau/autoriser",
         &[("mac", "d8:5e:d3:00:00:01"), ("nom", "Accueil")],
     );
     assert!(r.statut == 200 && r.texte().contains("10.20.0.102"));
     assert!(!r.texte().contains(alerte));
+    assert_eq!(checkmk(), (0, "aucune demande".into()));
     let r = envoi("/serveur/reseau/retirer", &[("mac", "0c:9d:92:00:00:01")]);
     assert!(r.statut == 200 && !r.texte().contains("0c:9d:92:00:00:01"));
     let r = envoi("/serveur/reseau/si", &[]).demande("Rendre les adresses des bornes au SI");

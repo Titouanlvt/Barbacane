@@ -488,7 +488,7 @@ impl Web {
                         Some(c) => {
                             checkmk::activer(&s, self.ca_admin.as_ref(), c, (&a, &par), t)?;
                             format!(
-                                "Checkmk autorisé à lire depuis {} ({mode}). Son certificat est sur la page Supervision Checkmk.",
+                                "Checkmk autorisé à lire depuis {} ({mode}). Son certificat est sur la page Supervision par Checkmk.",
                                 c.adresse
                             )
                         }

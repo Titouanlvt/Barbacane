@@ -1,4 +1,4 @@
-//! Page « Supervision Checkmk » (v2.15.0, `docs/suite/checkmk.md`), ouverte depuis la page Serveur.
+//! Page « Supervision par Checkmk » (v2.15.0, `docs/suite/checkmk.md`), ouverte depuis la page Serveur.
 //!
 //! Lecture : administrateur et auditeur (droit « journal »). Réglage et arrêt : administrateur, avec la
 //! double validation.
@@ -183,7 +183,7 @@ pub fn page(ctx: &Contexte, v: &Vue) -> String {
         ctx,
         Rubrique::Serveur,
         "Serveur · supervision",
-        "Supervision Checkmk",
+        "Supervision par Checkmk",
         actions,
         c,
     )

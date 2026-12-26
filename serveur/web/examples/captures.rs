@@ -700,6 +700,7 @@ fn main() {
         etat: Some(etat.clone()),
         profil: Profil::Dr,
         reseau: Default::default(),
+        checkmk: true,
         alertes: vec![],
         demandes,
         message: None,
