@@ -109,7 +109,9 @@ restreindre) car Podman sans root en a besoin (D11). Compensation : un seul comp
 (`barbacane-svc`, plages subuid dédiées), conteneurs sans capacité ni privilège.
 
 **Réseau** (systemd-networkd) : deux interfaces à adresse fixe, **aucune passerelle**, donc **aucune
-route par défaut** (D1 : aucune interconnexion) ; ni DHCP, ni RA IPv6, ni LLMNR/mDNS.
+route par défaut** (D1 : aucune interconnexion) ; ni client DHCP, ni RA IPv6, ni LLMNR/mDNS.
+Service DHCP pour les bornes : éteint, sauf choix de l'administrateur ([reseau-bornes.md](reseau-bornes.md)) ; le pare-feu laisse alors passer les
+seules adresses MAC déclarées, sur l'interface bornes.
 
 **nftables** (`/etc/nftables.conf`, généré depuis `nftables.conf.modele`), politique `drop` partout :
 
@@ -312,6 +314,7 @@ LOGICIEL, banc seulement**), ISO de test `suite-20261120` (219 paquets embarqué
 | Interface web déployée (Podman sans root, mTLS + Argon2id, 443 sur l’interface d’administration), `barbacane-registre`, `barbacane-audit`, clé d'audit, clé des mises à jour des bornes | FAIT (v2.0.1, banc QEMU) |
 | Minuteries de scellement/export de l'audit, compte d'audit dédié | PRÉVU (v2.1.0) |
 | Synchronisation de l'annuaire toutes les heures, pare-feu ouvert sur la seule cible validée | FAIT (v2.14.0, [annuaire.md](annuaire.md)) ; preuve QEMU à faire |
+| Adresses des bornes par le serveur, au choix (DHCP de systemd-networkd) | FAIT (v2.15.0, [reseau-bornes.md](reseau-bornes.md)), banc en conteneurs ; preuve QEMU à faire |
 | Sauvegarde quotidienne planifiée, vidage PostgreSQL | PRÉVU |
 | Récepteur GNSS/radio comme source d'heure | PRÉVU |
 | `pam_faillock`, AIDE (intégrité des fichiers) | FAIT (v2.11.0, [durcissement.md](durcissement.md)) ; preuve QEMU à faire |

@@ -155,6 +155,11 @@ Un seul workspace Cargo ; `.cargo/config.toml` fait pointer `USBSAS_BIN_PATH` su
   (Console seule). Une synchronisation ne touche jamais un compte local non relié. Banc : `tests/serveur/annuaire-samba.sh` (Samba AD, conteneur
   `--privileged` ; `--servir` pour un serveur installé), jamais sur l'hôte.
 
+- v2.15.0 : adresses des bornes par le SI (défaut) ou par le serveur (`docs/suite/reseau-bornes.md`). DHCP = systemd-networkd, réglage volatil dans
+  `/run/systemd/network/`, tri des MAC dans nftables (chaînes `dhcp`, vides par défaut). networkd refuse l'adresse d'un bail à la même MAC venue avec un
+  autre identifiant client : bail d'une heure, `ClientIdentifier=mac` sur la borne. nft tait `timeout` d'un élément égal à celui de l'ensemble.
+  Une unité lancée par `.path` : `StartLimitIntervalSec=0`, sinon la surveillance s'arrête au 6e changement en 10 s. Banc : `tests/serveur/dhcp.sh` (Docker).
+
 ## Travail autonome (règles de l'utilisateur, 17/11/2026)
 - Toute commande longue : `timeout`, en arrière-plan avec journal dans `/root/BARBACANE/logs/`,
   attente par `lab/attendre.sh JOURNAL MOTIF ÉCHÉANCE [BLOCAGE]` (jamais `pgrep -f` : se trouve lui-même).

@@ -692,6 +692,7 @@ en ligne. Le chapitre 14 résume la sécurité et les limites.
 |---|---|
 | Serveur | PC ou serveur x86_64, UEFI, **TPM 2.0 actif** (obligatoire : sans TPM, l'installation s'arrête). Démarrage sécurisé conseillé. **Le disque interne est entièrement effacé.** |
 | Interfaces réseau | **deux** cartes : une sur le réseau **des bornes**, une sur le réseau **d'administration**. Aucune route par défaut : le serveur n'est relié à rien d'autre. |
+| Adresses des bornes | données par votre DHCP, fixes dans l'ISO, ou par le serveur Barbacane (§10.13). Jamais deux serveurs DHCP sur le réseau des bornes. |
 | Poste de construction | PC Debian 13 connecté à Internet (pendant la construction seulement), root. |
 | Poste d'administration | navigateur, avec le **certificat d'administrateur** installé, sur le réseau d'administration. |
 | Clé d'installation | clé USB (taille de l'ISO + marge) ; copie comme au §3.4. |
@@ -1253,6 +1254,21 @@ efface aussi le décompte.
 2. Un écart que vous ne savez pas expliquer se traite comme un incident (§10.11).
 3. Chaque écart expliqué : `sudo barbacane executer serveur.integrite-accepter`.
 
+## 10.13 Adresses des bornes (v2.15.0)
+
+Par défaut, **votre SI** donne les adresses des bornes. Sur un réseau réservé aux bornes et sans DHCP, **le serveur Barbacane** peut le faire, pour
+les seuls équipements que vous déclarez.
+
+1. Vérifiez avec l'équipe réseau qu'aucun autre serveur DHCP ne répond sur le réseau des bornes.
+2. Page **Serveur**, **Réseau des bornes** : déclarez l'adresse MAC de chaque borne, une par une ou par liste.
+3. Choisissez **Barbacane**, la première adresse et le nombre d'adresses, puis **Demander le changement**. Un second administrateur valide.
+
+Un équipement inconnu ne reçoit aucune adresse. Il déclenche l'alerte **« Nouvel équipement »** : autorisez-le si vous l'attendiez, sinon cherchez
+la machine et débranchez-la. Une adresse MAC se copie : cette liste est un garde-fou, pas une preuve d'identité.
+
+Par commande : `reseau.etat`, `reseau.autoriser`, `reseau.retirer`, `reseau.regler`. Règles, limites, homologation et messages :
+`docs/suite/reseau-bornes.md`.
+
 # 11. Console au quotidien
 
 ::: v201
@@ -1546,6 +1562,7 @@ puis redémarrer le serveur (clé d'échange des clés de secours, née dans le 
 | « Aucun support de sauvegarde » ou sauvegarde en échec | Support débranché ou plein : le rebrancher, puis **Sauvegarder maintenant**, page Serveur (§10.8). |
 | Configuration refusée | Un champ inconnu ou hors limites est cité : corriger, relancer `configuration.verifier`, reprendre la nouvelle empreinte. |
 | Borne « injoignable » | Câble, réseau des bornes, adresse ou ports du serveur ; la borne réessaie seule. |
+| Borne sans adresse | Adresses données par le serveur : borne pas déclarée, voir l'alerte page Serveur, **Réseau des bornes** (§10.13). Par le SI : voir l'équipe réseau. |
 | Borne « horloge dérivée » | Régler l'heure du serveur (§10.4) ; la borne prend l'heure du serveur. |
 | Jeton refusé sur la borne | Jeton expiré (1 h), déjà utilisé, ou d'un autre port d'enrôlement : en créer un nouveau. |
 | Validation d'enrôlement refusée | Empreinte mal retapée : relire la page Serveur de la borne. |

@@ -440,3 +440,17 @@ Choix de Claude, à valider :
 - La suite « entrée seule », comptes, export signé et les règles YARA Forge forment la **2.13.0**. Les versions prévues gardent leur ordre et
   se décalent d'un cran : utilisateurs hybride 2.13 → 2.14, quarantaine par la borne 2.14 → 2.15, dépôt vers le SI 2.15 → 2.16, ergonomie
   et statistiques 2.16 → 2.17 ; 3.0.0 inchangée. Les études E1 à E3 et les entrées antérieures gardent les anciens numéros.
+
+## 26/12/2026 — réseau des bornes (v2.15.0)
+
+Décidé par l'utilisateur : le serveur peut donner les adresses des bornes, ou les laisser au SI ; IPv4 seulement ; liste blanche d'adresses MAC, saisies à
+l'avance ou autorisées depuis une alerte ; tout dans l'interface et par commande. Installation par le réseau dans une version suivante, l'administrateur
+choisissant le type d'amorçage.
+
+Choix de Claude, faciles à changer :
+
+- **mode SI par défaut** ; mode et plage en double validation, équipement autorisé ou retiré par un seul administrateur ;
+- **systemd-networkd** comme service DHCP : aucun paquet ajouté ; tri des adresses MAC dans le pare-feu ;
+- **pas de DNS** : les bornes n'en ont pas besoin ;
+- **pas de PXE classique** : même avec Secure Boot, un faux serveur peut fournir son propre installateur, car seuls le chargeur et le noyau sont vérifiés ;
+- écart affiché en Diffusion Restreinte quand le serveur donne les adresses.
