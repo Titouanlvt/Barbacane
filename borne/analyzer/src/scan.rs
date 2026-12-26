@@ -312,6 +312,10 @@ impl Scanner<'_> {
                 entry.engine = Some(engine.into());
                 entry.signature = Some(name);
             }
+            Ok(Detection::Incomplet(raison)) => {
+                entry.verdict = Verdict::Dirty;
+                entry.reason = raison;
+            }
             Err(err) => {
                 log::error!("analyse de {} : {err:#}", entry.path);
                 entry.verdict = Verdict::Dirty;
@@ -392,7 +396,8 @@ impl Scanner<'_> {
             return over_limit(
                 node,
                 format!(
-                    "archive trop imbriquée (profondeur maximale {})",
+                    "archives imbriquées les unes dans les autres sur plus de {} niveaux : la borne \
+                     n'ouvre pas au-delà, voir l'administrateur",
                     self.limits.max_depth
                 ),
             );

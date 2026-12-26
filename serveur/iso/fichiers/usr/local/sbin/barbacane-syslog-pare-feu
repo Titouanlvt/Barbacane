@@ -1,28 +1,31 @@
 #!/bin/bash
+#   barbacane-syslog-pare-feu [annuaire]
 # Serveur Barbacane : applique dans nftables la cible Syslog validée dans la Console
-# (docs/suite/journal-syslog.md). Le fichier lu est écrit par la Console (barbacane-svc) : il
-# est relu STRICTEMENT (une seule ligne « aucun » ou « tcp|udp ADRESSE PORT »), l'adresse doit
+# (docs/suite/journal-syslog.md), ou l'annuaire (v2.14.0, docs/suite/annuaire.md ; TCP seulement).
+# Le fichier lu est écrit par la Console (barbacane-svc) : il est relu STRICTEMENT (une seule ligne « aucun » ou « tcp|udp ADRESSE PORT »), l'adresse doit
 # appartenir au réseau d'administration du serveur (aucune sortie ailleurs, jamais Internet :
 # le serveur n'a pas de route par défaut). Puis l'exportateur est relancé SANS attendre (--no-block :
 # une relance synchrone depuis ce service bloquait les deux tâches, banc QEMU du 23/11/2026).
 set -euo pipefail
 export LC_ALL=C
-F=/var/lib/barbacane-serveur/svc/etat/registre/syslog/pare-feu
+case "${1:-syslog}" in syslog) E=syslog P='tcp|udp' ;; annuaire) E=annuaire P=tcp ;; *) echo "usage : $0 [annuaire]" >&2; exit 2 ;; esac
+F=/var/lib/barbacane-serveur/svc/etat/registre/$E/pare-feu
 # shellcheck source=/dev/null
 . /etc/barbacane-serveur/serveur.conf
 journal() { logger -t barbacane-syslog-pare-feu -- "$*"; echo "$*"; }
-vider() { nft flush set inet barbacane syslog; }
+vider() { nft flush set inet barbacane "$E"; }
+relancer() { [ "$E" != syslog ] || systemctl restart --no-block barbacane-syslog.service || true; }
 if [ ! -f "$F" ] || [ -L "$F" ]; then
-    vider; journal "aucune cible Syslog"; exit 0
+    vider; journal "$E : aucune cible"; exit 0
 fi
 [ "$(stat -c %s "$F")" -le 64 ] || { vider; journal "REFUS : $F trop long"; exit 1; }
 ligne=$(head -n 1 "$F")
 if [ "$ligne" = aucun ]; then
-    vider; journal "export Syslog désactivé : aucune sortie"
-    systemctl restart --no-block barbacane-syslog.service || true
+    vider; journal "$E : arrêté, aucune sortie"
+    relancer
     exit 0
 fi
-re='^(tcp|udp) ([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3}) ([0-9]{1,5})$'
+re="^($P) ([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3}) ([0-9]{1,5})\$"
 [[ "$ligne" =~ $re ]] || { vider; journal "REFUS : ligne inattendue dans $F"; exit 1; }
 proto=${BASH_REMATCH[1]} port=${BASH_REMATCH[6]}
 o=("${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" "${BASH_REMATCH[4]}" "${BASH_REMATCH[5]}")
@@ -37,8 +40,8 @@ if [ $(( $(en_entier "$ip") & masque )) -ne $(( $(en_entier "$net") & masque )) 
     vider; journal "REFUS : $ip hors du réseau d'administration ($IP_ADMIN) ou adresse du serveur"; exit 1
 fi
 nft -f - <<NFT
-flush set inet barbacane syslog
-add element inet barbacane syslog { $ip . $proto . $((10#$port)) }
+flush set inet barbacane $E
+add element inet barbacane $E { $ip . $proto . $((10#$port)) }
 NFT
-journal "cible Syslog ouverte : $proto $ip:$((10#$port)) (interface d'administration, compte barbacane-svc)"
-systemctl restart --no-block barbacane-syslog.service || true
+journal "$E : cible ouverte, $proto $ip:$((10#$port)) (interface d'administration, compte barbacane-svc)"
+relancer

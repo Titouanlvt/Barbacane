@@ -14,6 +14,7 @@ pub const SVC: &str = "barbacane-svc";
 pub const MAISON: &str = "/var/lib/barbacane-serveur/svc";
 pub const REGISTRE: &str = "/var/lib/barbacane-serveur/svc/etat/registre";
 pub const SERVICES: &str = "/usr/share/barbacane-serveur/maj-services.sh";
+pub const WEB: &str = "/usr/local/lib/barbacane-serveur/barbacane-web";
 pub const INTEGRITE: &str = "/usr/local/sbin/barbacane-integrite";
 const CLI: &str = "/usr/local/lib/barbacane-serveur/barbacane-registre";
 

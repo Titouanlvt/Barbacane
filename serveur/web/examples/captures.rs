@@ -24,17 +24,19 @@ use barbacane_passerelle::sauvegarde::{EtatServeur, Plan, Reglage};
 use barbacane_passerelle::secours::FicheSecours;
 use barbacane_passerelle::syslog::{Actif, ConfigSyslog, Etat as EtatSyslog, Mode};
 use barbacane_passerelle::utilisateurs::{
-    BaseUtilisateurs, CleUsb, EchecsBorne, Import, ReglageSite, Utilisateur,
+    BaseUtilisateurs, BilanImport, CleUsb, EchecsBorne, Import, Origine, ReglageSite, Utilisateur,
 };
 use barbacane_protocole::EtatBorne;
 use barbacane_protocole::passage::{FichierPassage, RapportPassage, Verdict};
 use barbacane_protocole::secours::{CleSecoursChiffree, DepotSecours};
 use barbacane_protocole::utilisateurs::{EntreeNonEnrolees, ModeUtilisateurs};
+use barbacane_web::annuaire::{self, ConfigAnnuaire, Genre};
 use barbacane_web::comptes::{BaseComptes, Role};
 use barbacane_web::disques::{self, LigneDisque};
 use barbacane_web::iso_bornes;
 use barbacane_web::journal;
 use barbacane_web::pages::{self, Contexte, JetonAffiche};
+use barbacane_web::pages_annuaire;
 use barbacane_web::pages_comptes::{self, Remise, VueComptes};
 use barbacane_web::pages_passages;
 use barbacane_web::pages_utilisateurs::{self as pu, LigneSite, VueUtilisateurs};
@@ -68,6 +70,53 @@ fn ligne(
         expire_le: T + 71 * 86400,
         alertes,
     }
+}
+
+fn page_annuaire(ctx: &pages::Contexte) -> String {
+    let ac = "b1".repeat(32);
+    let config = ConfigAnnuaire {
+        genre: Genre::ActiveDirectory,
+        nom: "dc1.exemple.invalid".into(),
+        adresse: "10.0.0.5".parse().unwrap(),
+        port: 636,
+        ac: ac.clone(),
+        compte: "CN=svc-barbacane,OU=Services,DC=exemple,DC=invalid".into(),
+        secret: "0".repeat(32),
+        base: "DC=exemple,DC=invalid".into(),
+        groupe: "CN=Barbacane,OU=Groupes,DC=exemple,DC=invalid".into(),
+        filtre: String::new(),
+        attribut: "sAMAccountName".into(),
+        tls12: false,
+    };
+    pages_annuaire::page(
+        ctx,
+        &pages_annuaire::Vue {
+            actif: Some(&annuaire::Actif {
+                config: Some(config),
+                regle_le: T - 86400,
+                par: "bob".into(),
+            }),
+            etat: Some(&annuaire::Etat {
+                le: T - 1200,
+                reussie_le: Some(T - 1200),
+                erreur: None,
+                bilan: Some(BilanImport {
+                    actifs: 214,
+                    ajoutes: 2,
+                    conflits: 1,
+                    ..BilanImport::default()
+                }),
+                desactives: 11,
+            }),
+            alertes: &["1 personne de l'annuaire n'est pas importée : un compte local porte déjà le même identifiant. Reliez-le (page Utilisateurs) ou renommez-le.".into()],
+            demandes: &[],
+            resumes: &BTreeMap::from([(
+                ac,
+                "CN=AC de l'exemple (jusqu'au 2031-06-01 00:00:00 UTC)".to_owned(),
+            )]),
+            message: None,
+        },
+    )
 }
 
 fn main() {
@@ -328,6 +377,10 @@ fn main() {
             echecs,
             verrouille_le: verrou.then_some(T - 600),
             derniere_verification: pin.then_some(T - 600 * (i as u64 + 1)),
+            origine: Origine {
+                local: i == 3,
+                ..Origine::default()
+            },
         });
     }
     base.dernier_import = Some(Import {
@@ -543,11 +596,13 @@ fn main() {
         },
     ];
     let recuperer = [("jeton".to_owned(), "c.leroy".to_owned())];
+    let aucun_pin = Default::default();
     let vue_comptes = |remise| VueComptes {
         base: &base_comptes,
         demandes: &comptes_demandes,
         demandes_quarantaine: 1,
         ca_presente: true,
+        pins_a_refaire: &aucun_pin,
         message: None,
         remise,
         a_recuperer: &recuperer,
@@ -702,7 +757,7 @@ fn main() {
         ),
         (
             "pin-borne",
-            pages_comptes::pin_borne(&ctx, Some(T - 5 * 86400), true, None),
+            pages_comptes::pin_borne(&ctx, Some(T - 5 * 86400), true, false, None),
         ),
         ("passages", pages_passages::liste(&ctx, &passages, &noms)),
         (
@@ -781,13 +836,19 @@ fn main() {
                 },
             ),
         ),
-        ("tableau-vide", pages::tableau(&ctx, &[], 0, &[], &[])),
+        (
+            "tableau-vide",
+            pages::tableau(&ctx, &[], 0, &[], &[], &[], &[]),
+        ),
         (
             "maj-vide",
             pages::maj(&ctx, &EtatMaj::default(), &BTreeMap::new(), None),
         ),
         ("connexion", pages::connexion("exemple", None)),
-        ("tableau", pages::tableau(&ctx, &lignes, 1, &[], &[])),
+        (
+            "tableau",
+            pages::tableau(&ctx, &lignes, 1, &[], &[], &[], &[]),
+        ),
         (
             "enrolement",
             pages::enrolement(
@@ -856,6 +917,7 @@ fn main() {
                 },
             ),
         ),
+        ("annuaire", page_annuaire(&ctx)),
         ("sites", pu::sites(&ctx, &sites, None)),
         ("cles-usb", pu::cles_usb(&ctx, &base, None)),
         (

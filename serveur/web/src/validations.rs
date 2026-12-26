@@ -100,6 +100,11 @@ pub enum Operation {
     ConfigurerSyslog {
         config: Option<barbacane_passerelle::syslog::ConfigSyslog>,
     },
+    /// Annuaire (v2.14.0) ; `None` : arrêt. `ac` : sujet et échéance de son autorité, à relire.
+    ConfigurerAnnuaire {
+        config: Option<Box<crate::annuaire::ConfigAnnuaire>>,
+        ac: String,
+    },
     /// Clé de secours du disque d'une borne (v2.5.0) : déchiffrée par le service des clés à la
     /// validation, remise au seul DEMANDEUR (téléchargement unique).
     RemettreCleSecours {
@@ -141,6 +146,7 @@ impl Operation {
             Operation::RevoquerSite { .. } => "revocation-site",
             Operation::ChangerConservation { .. } => "conservation",
             Operation::ConfigurerSyslog { .. } => "syslog",
+            Operation::ConfigurerAnnuaire { .. } => "annuaire",
             Operation::RemettreCleSecours { .. } => "cle-secours",
             Operation::ConfigurerSauvegarde { .. } => "sauvegarde",
             Operation::AppliquerPreregle { .. } => "preregle",
@@ -193,6 +199,24 @@ impl Operation {
                 format!("Durée de conservation : {jours} jours")
             }
             Operation::ConfigurerSyslog { config: None } => "Désactiver l'export Syslog".into(),
+            Operation::ConfigurerAnnuaire { config: None, .. } => {
+                "Arrêter la liaison avec l'annuaire (les comptes déjà importés restent)".into()
+            }
+            Operation::ConfigurerAnnuaire {
+                config: Some(c),
+                ac,
+            } => format!(
+                "Relier l'annuaire {} ({}, {}) ; autorité : {ac} (empreinte {}…) ; compte de service {} ; base {} ; filtre {} ; identifiant {}{}",
+                c.nom,
+                c.cible(),
+                c.genre.libelle(),
+                &c.ac[..16.min(c.ac.len())],
+                c.compte,
+                c.base,
+                c.filtre_effectif(),
+                c.attribut,
+                if c.tls12 { " ; TLS 1.2 accepté" } else { "" }
+            ),
             Operation::RemettreCleSecours { nom, .. } => {
                 format!("Remettre la clé de secours du disque de la borne {nom} au demandeur")
             }
@@ -256,6 +280,9 @@ impl Operation {
                 .as_ref()
                 .map(|c| c.cible())
                 .unwrap_or_else(|| "desactive".into()),
+            Operation::ConfigurerAnnuaire { config, .. } => config
+                .as_ref()
+                .map_or_else(|| "arret".into(), |c| c.cible()),
             Operation::ConfigurerSauvegarde { plan } => plan
                 .as_ref()
                 .map(|p| format!("{}:{}:{}", p.frequence, p.heure, p.garder))

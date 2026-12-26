@@ -20,7 +20,8 @@ en() { local c=$1; shift; runuser -u "$c" -- env XDG_RUNTIME_DIR="/run/user/$(id
 compte_de() { case "$1" in barbacane-passerelle) echo "$BORNES" ;; *) echo "$SVC" ;; esac; }
 SERVICES=(barbacane-syslog-pare-feu.path barbacane-syslog.service barbacane-conservation.timer
     barbacane-sauvegarde-plan.path barbacane-sauvegarde-demande.path barbacane-maj-depot.path
-    barbacane-maj-console.path barbacane-etat-console.timer barbacane-integrite.timer)
+    barbacane-maj-console.path barbacane-etat-console.timer barbacane-integrite.timer
+    barbacane-annuaire-pare-feu.path barbacane-annuaire.timer)
 I=/usr/local/sbin/barbacane-integrite
 
 # Rôles séparés (v2.11.0) : compte des bornes et droits du registre. « web » et « tmp-web » restent à
@@ -40,7 +41,7 @@ arreter)
     if [ -x "$I" ] && [ ! -e /var/lib/barbacane-serveur/maj-serveur/en-cours.json ]; then
         timeout 1800 "$I" verifier >/dev/null || timeout 120 /usr/local/sbin/barbacane service etat || true
     fi
-    systemctl stop barbacane-integrite.service "${SERVICES[@]}" barbacane-conservation.service barbacane-conservation-registre.service \
+    systemctl stop barbacane-integrite.service barbacane-annuaire.service "${SERVICES[@]}" barbacane-conservation.service barbacane-conservation-registre.service \
         barbacane-sauvegarde.timer barbacane-sauvegarde.service barbacane-sauvegarde-demande.service barbacane-etat-console.service || true
     for c in "$SVC" "$BORNES"; do
         u=$(id -u "$c" 2>/dev/null) && systemctl is-active -q "user@$u.service" || continue
@@ -58,7 +59,7 @@ arreter)
     # appartient, et une demande qu'elle ne connaît pas lui rendrait la liste illisible (à refaire).
     [ ! -d "$H/etat" ] || chown -R -h "$SVC:$SVC" "$H/etat"
     f=$H/etat/registre/administrateurs/validations.json
-    if grep -qE '"(changer_module|demande_certificat)"' "$f" 2>/dev/null; then rm -f "$f"; fi
+    if grep -qE '"(changer_module|demande_certificat|configurer_annuaire)"' "$f" 2>/dev/null; then rm -f "$f"; fi
     ;;
 paquets)
     mapfile -t debs < <(find "$2" -maxdepth 1 -name '*.deb' | sort)
@@ -120,10 +121,10 @@ configurer)
 demarrer)
     systemctl daemon-reload
     sysctl -q --system >/dev/null || true
-    systemctl enable -q barbacane-cles.service "${SERVICES[@]}" barbacane-syslog-pare-feu.service \
+    systemctl enable -q barbacane-cles.service "${SERVICES[@]}" barbacane-syslog-pare-feu.service barbacane-annuaire-pare-feu.service \
         barbacane-serveur-etat.service barbacane-maj-serveur-reprise.service 2>/dev/null || true
     systemctl restart nftables.service barbacane-cles.service
-    systemctl restart barbacane-syslog-pare-feu.service || true
+    systemctl restart barbacane-syslog-pare-feu.service barbacane-annuaire-pare-feu.service || true
     # Images toujours rechargées depuis les fichiers en place : une image de même étiquette mais d'un
     # autre contenu resterait sinon en service sans bruit. Autres étiquettes : « controler ».
     v=$(cat "$C/version")
@@ -221,8 +222,8 @@ source-heure)
     mv /etc/chrony/chrony.conf.neuf /etc/chrony/chrony.conf
     chmod 644 /etc/chrony/chrony.conf
     systemctl reload-or-restart nftables.service
-    # L'ensemble Syslog, vidé par le rechargement, est rempli de nouveau.
-    systemctl restart barbacane-syslog-pare-feu.service || true
+    # Les ensembles Syslog et annuaire, vidés par le rechargement, sont remplis de nouveau.
+    systemctl restart barbacane-syslog-pare-feu.service barbacane-annuaire-pare-feu.service || true
     systemctl restart chrony.service
     echo "source d'heure : ${s:-aucune}"
     ;;

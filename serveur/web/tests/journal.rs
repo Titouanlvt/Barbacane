@@ -35,7 +35,7 @@ struct Ident {
 }
 
 struct Banc {
-    _dossier: tempfile::TempDir,
+    dossier: tempfile::TempDir,
     pki: PathBuf,
     web: SocketAddr,
     passerelle: barbacane_passerelle::Config,
@@ -155,7 +155,7 @@ fn banc() -> Banc {
     let w = Web::nouveau(config).unwrap();
     std::thread::spawn(move || servir(ecoute, w));
     Banc {
-        _dossier: dossier,
+        dossier,
         pki,
         web,
         passerelle,
@@ -539,4 +539,122 @@ fn conservation_et_syslog_par_double_validation() {
     let r = get(&b, &b.bob, "/journal", Some(&cb));
     assert_eq!(r.statut, 200);
     assert!(!r.texte().contains("action=\"/journal/conservation\""));
+}
+
+/// v2.14.0 : l'annuaire se règle par la double validation ; le mot de passe n'apparaît nulle part.
+#[test]
+fn annuaire_par_double_validation() {
+    const MDP: &str = "secret du compte de service";
+    let b = banc();
+    let (ca, sa) = connecter(&b, &b.alice, "alice", MDP_ALICE);
+    let (cc, sc) = connecter(&b, &b.carole, "carole", MDP_CAROLE);
+    let (cb, _) = connecter(&b, &b.bob, "bob", MDP_BOB);
+    let registre = b.passerelle.registre.join("annuaire");
+    let p = rcgen::CertificateParams::new(vec!["ac.invalid".into()]).unwrap();
+    let ac = p.self_signed(&rcgen::KeyPair::generate().unwrap()).unwrap();
+    let ac = ac.pem();
+    let champs = |change: &[(&'static str, &'static str)]| {
+        let mut v = vec![
+            ("genre", "active-directory"),
+            ("nom", "DC1.exemple.invalid"),
+            ("adresse", "10.0.0.5"),
+            ("port", "636"),
+            ("compte", "CN=svc,DC=exemple,DC=invalid"),
+            ("mot_de_passe", MDP),
+            ("base", "DC=exemple,DC=invalid"),
+            ("groupe", "CN=<b>Bornes</b>,DC=exemple,DC=invalid"),
+        ];
+        for (k, x) in change {
+            v.retain(|(n, _)| n != k);
+            v.push((k, x));
+        }
+        v
+    };
+    let regler = |change: &[(&'static str, &'static str)], ac: &str| {
+        let mut v = champs(change);
+        v.extend([("csrf", sa.as_str()), ("ac", ac)]);
+        post(&b, &b.alice, "/annuaire/regler", &ca, &v)
+    };
+    for change in [
+        ("adresse", "127.0.0.1"),
+        ("adresse", "dc1"),
+        ("port", "0"),
+        ("mot_de_passe", ""),
+        ("base", "x"),
+        ("genre", "ldap"),
+        ("filtre", "(a=b)"),
+    ] {
+        assert_eq!(regler(&[change], &ac).statut, 400, "{change:?}");
+    }
+    assert_eq!(regler(&[], "pas un PEM").statut, 400);
+    assert_eq!(regler(&[], "").statut, 400);
+
+    let r = regler(&[], &ac);
+    assert_eq!(r.statut, 200, "{}", r.texte());
+    assert!(
+        r.texte()
+            .contains("Relier l&#39;annuaire dc1.exemple.invalid (10.0.0.5:636")
+            || r.texte().contains("dc1.exemple.invalid (10.0.0.5:636")
+    );
+    assert!(!r.texte().contains("<b>Bornes"));
+    let d = demande(&r.texte());
+    assert!(
+        !registre.join("actif.json").exists(),
+        "rien avant validation"
+    );
+    let valider = |id: &Ident, c: &str, s: &str, d: &str| {
+        post(
+            &b,
+            id,
+            "/validations/valider",
+            c,
+            &[("csrf", s), ("demande", d), ("retour", "annuaire")],
+        )
+    };
+    assert_eq!(
+        valider(&b.alice, &ca, &sa, &d).statut,
+        400,
+        "auto-validation"
+    );
+    let r = valider(&b.carole, &cc, &sc, &d);
+    assert_eq!(r.statut, 200, "{}", r.texte());
+    assert!(r.texte().contains("<h1>Annuaire</h1>"));
+    assert_eq!(
+        std::fs::read_to_string(registre.join("pare-feu")).unwrap(),
+        "tcp 10.0.0.5 636\n"
+    );
+    // Mot de passe : ni page, ni journal, ni fichier.
+    for (id, c) in [(&b.alice, &ca), (&b.bob, &cb)] {
+        let r = get(&b, id, "/annuaire", Some(c));
+        assert!(r.statut == 200 && !r.texte().contains(MDP));
+        assert!(!r.texte().contains("<b>Bornes"));
+    }
+    assert!(!actions(&b).iter().any(|a| a.contains(MDP)));
+    for f in std::fs::read_dir(&registre).unwrap() {
+        let f = f.unwrap();
+        assert_eq!(f.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+        assert!(!String::from_utf8_lossy(&std::fs::read(f.path()).unwrap()).contains(MDP));
+    }
+    // L'auditeur lit, sans formulaire.
+    let r = get(&b, &b.bob, "/annuaire", Some(&cb));
+    assert!(!r.texte().contains("action=\"/annuaire/"));
+
+    // Console ouverte : la commande locale ne règle plus rien.
+    let conf = b.dossier.path().join("passerelle.conf");
+    for a in ["configurer", "arreter"] {
+        let e = barbacane_web::annuaire::commande(&conf, &[a], "{}").unwrap_err();
+        assert!(format!("{e:#}").contains("dans la Console"), "{e:#}");
+    }
+    let e = barbacane_web::annuaire::commande(&conf, &["etat"], "").unwrap();
+    assert_eq!(e["relie"], true);
+    assert!(!e.to_string().contains(MDP));
+
+    // Arrêt, par la même voie.
+    let r = post(&b, &b.carole, "/annuaire/arreter", &cc, &[("csrf", &sc)]);
+    let r = valider(&b.alice, &ca, &sa, &demande(&r.texte()));
+    assert_eq!(r.statut, 200, "{}", r.texte());
+    assert_eq!(
+        std::fs::read_to_string(registre.join("pare-feu")).unwrap(),
+        "aucun\n"
+    );
 }

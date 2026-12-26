@@ -1,0 +1,10 @@
+# Serveur Barbacane : l'annuaire est relu toutes les heures.
+[Unit]
+Description=Synchronisation horaire avec l'annuaire (Barbacane)
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

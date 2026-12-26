@@ -18,7 +18,7 @@ FAIT en 2.9.0 : `systeme/barbacane executer ACTION` (manuel §3.6), et le menu l
 | `maj-serveur.preparer`, `maj-serveur.copier` | Mettre à jour, Le serveur | **OUI**, phrase de passe sur l'entrée standard |
 | `export.verifier` | Vérifier un export | **OUI**, lecture seule |
 | `maj-borne.plancher` | — | **OUI**, absente du menu |
-| `configuration.exemple` | — | **OUI**, voir §2.2 |
+| `configuration.exemple`, `verifier` | — | **OUI**, voir §2.2 ; `verifier` contrôle ici le fichier seul |
 | `cle.etat`, `cle.creer`, `cle.copier` (`--pour bornes` ou `serveur`) | Clé de signature | **OUI**, création réservée à une personne |
 | `kit.creer`, `kit.copier` | Poste sans Internet | **OUI** |
 | cérémonie de la racine | — | par `ceremonie-racine.sh` seulement : deux personnes, poste hors ligne |
@@ -42,7 +42,9 @@ Sans argument : les étapes de la mise en service, une par une. Avec `chercher` 
 | `pki.demandes`, puis signature hors ligne, `deposer`, `premier-administrateur` | guide de premier démarrage | **OUI**, premier compte réservé à une personne |
 | `borne.lister`, `jeton`, `demandes`, `valider`, `refuser`, `revoquer`, `maj-*` | Parc, Enrôlement, Mises à jour | **OUI** ; le jeton ne s'affiche qu'à l'écran, devant une personne |
 | `site.lister`, `mode`, `entree` ; `cle-usb.lister`, `enroler`, `retirer` | Sites, Clés Barbacane | **OUI** |
-| `utilisateur.lister`, `deverrouiller`, `pin` | Utilisateurs | **OUI**, PIN réservé à une personne |
+| `utilisateur.lister`, `creer`, `renommer`, `supprimer`, `lier`, `delier`, `deverrouiller`, `pin` | Utilisateurs | **OUI**, PIN réservé à une personne |
+| `annuaire.etat`, `essayer`, `synchroniser` | Annuaire | **OUI** ([annuaire](annuaire.md)) |
+| `annuaire.configurer`, `arreter` | Annuaire | **OUI**, avant l'ouverture de la Console seulement |
 | `journal.verifier`, `conservation.etat` | Journal | **OUI** |
 | `compte.seul` | — | **OUI**, une personne : voir [comptes](comptes-administrateurs.md) §3.1 |
 
@@ -51,13 +53,11 @@ Restent volontairement dans la Console, parce qu'une commande sauterait un contr
 | Action | Raison |
 |---|---|
 | comptes, rôles, certificats d'administrateur | double validation |
-| durée de conservation, export Syslog, plan de sauvegarde après l'ouverture de la Console | double validation |
+| durée de conservation, export Syslog, annuaire, plan de sauvegarde après l'ouverture de la Console | double validation |
 | quarantaine, clé de secours d'une borne | double validation |
 | consultation des passages | données personnelles : droit et trace nominative |
 | PIN de borne d'un administrateur | personnel : chacun pose le sien |
 | ISO personnalisée d'une borne | construite dans le conteneur de la Console |
-
-`utilisateur.synchroniser` (annuaire) viendra avec la 2.14.0.
 
 ### 2.2 Fichier de configuration
 
@@ -70,6 +70,10 @@ sudo barbacane executer configuration.verifier  --fichier usb:serveur.toml      
 sudo barbacane executer configuration.appliquer --fichier usb:serveur.toml --confirmer EMPREINTE
 ```
 
+- « Changements et empreinte » : sur le **serveur** seulement, qui connaît ses réglages actuels. Sur le poste de préparation,
+  `configuration.verifier` contrôle les valeurs du fichier, avant l'ISO.
+- Un site en `identification` ou en `authentification` demande des comptes, absents du fichier : les deux contrôles le disent
+  (`a_prevoir`). Les créer (`utilisateur.creer`, puis `utilisateur.pin`) ou relier un [annuaire](annuaire.md).
 - `usb:` désigne la clé USB branchée : elle est montée en lecture, puis démontée.
 - Un champ inconnu ou une valeur hors limites fait refuser tout le fichier. Ce qui est absent n'est pas changé.
 - L'empreinte lie l'accord au texte relu : si le fichier change entre-temps, il est refusé.

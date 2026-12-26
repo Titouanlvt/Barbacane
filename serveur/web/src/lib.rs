@@ -22,6 +22,7 @@ pub mod iso_bornes;
 pub mod journal;
 pub mod multipart;
 pub mod pages;
+pub mod pages_annuaire;
 pub mod pages_comptes;
 pub mod pages_passages;
 pub mod pages_utilisateurs;
@@ -100,8 +101,6 @@ pub struct Config {
     pub passerelle: PathBuf,
     /// Clé publique d'audit (vérification de la chaîne).
     pub cle_audit_publique: PathBuf,
-    /// Configuration de l'annuaire LDAPS (facultative, `annuaire::ConfigAnnuaire`).
-    pub annuaire: Option<PathBuf>,
     /// ISO des bornes embarquées (facultatif ; `iso_bornes::DOSSIER_DEFAUT`).
     pub iso_bornes: PathBuf,
     /// Outil de remaster (facultatif ; `iso_bornes::OUTIL_DEFAUT`).
@@ -138,7 +137,6 @@ impl Config {
             "comptes",
             "passerelle",
             "cle_audit_publique",
-            "annuaire",
             "iso_bornes",
             "outil_iso_borne",
             "cle_ca_administrateurs",
@@ -188,7 +186,6 @@ impl Config {
             comptes: chemin("comptes")?,
             passerelle: chemin("passerelle")?,
             cle_audit_publique: chemin("cle_audit_publique")?,
-            annuaire: v.get("annuaire").map(PathBuf::from),
             iso_bornes: PathBuf::from(
                 v.get("iso_bornes")
                     .copied()
@@ -512,6 +509,7 @@ pub fn droit_route(methode: &str, chemin: &str) -> Droit {
             | "/audit/verification"
             | journal::ROUTE
             | journal::ROUTE_EXPORT
+            | pages_annuaire::ROUTE
             | serveur::ROUTE
             | serveur::ROUTE_REGLAGES
             | serveur::ROUTE_ETAT_DATE,
@@ -640,6 +638,18 @@ impl Web {
             // v2.6.0 : liste des PIN de borne publiée dès le démarrage (serveur migré : liste
             // vide tant qu'aucun PIN n'est défini ; les bornes gardent alors leur PIN partagé).
             comptes.transaction(|_| Ok(()))?;
+            // Service des clés muet : repris au démarrage suivant, ou quand un PIN est défini.
+            match Utilisateurs::ouvrir(&admin.stockage)?.repere_poivre() {
+                Ok(r) => comptes.controler_poivre(&r, |n| {
+                    admin.stockage.auditer(
+                        &barbacane_passerelle::admin::acteur_local(),
+                        Evenement::Administration {
+                            action: format!("pins-bornes-a-refaire:{n}"),
+                        },
+                    )
+                })?,
+                Err(e) => eprintln!("barbacane-web : PIN de borne non contrôlés : {e:#}"),
+            }
         }
         if ecrire {
             // v2.3.0 : durée de conservation posée au premier démarrage (365 jours, préavis de 7
@@ -653,14 +663,6 @@ impl Web {
             barbacane_passerelle::conservation::lire(&admin.stockage)?;
         }
         let ca_admin = charger_ca_admin(&config, admin.stockage.dossier())?;
-        if let Some(a) = &config.annuaire
-            && annuaire::ConfigAnnuaire::lire(a)?.tls12
-        {
-            annuaire::auditer_tls12(
-                &admin.stockage,
-                &barbacane_passerelle::admin::acteur_local(),
-            )?;
-        }
         let web = Web {
             config,
             passerelle,
@@ -1003,14 +1005,28 @@ impl Web {
                 } else {
                     Vec::new()
                 };
-                let serveur = if u.role.peut(comptes::Droit::ConsulterJournal) {
-                    serveur::alertes(&admin.stockage, t)
+                let (serveur, annuaire) = if u.role.peut(comptes::Droit::ConsulterJournal) {
+                    (
+                        serveur::alertes(&admin.stockage, t),
+                        annuaire::alertes(&admin.stockage, t),
+                    )
                 } else {
-                    Vec::new()
+                    Default::default()
                 };
+                let base = self.comptes.lire()?;
+                let refaire = self.comptes.pins_a_refaire(&base)?;
+                let pins: Vec<&str> = base
+                    .comptes
+                    .iter()
+                    .filter(|k| refaire.contains(&k.numero))
+                    .map(|k| k.identifiant.as_str())
+                    .filter(|i| *i == u.compte || u.role.peut(comptes::Droit::ConsulterJournal))
+                    .collect();
                 page(
                     200,
-                    pages::tableau(&ctx, &lignes, demandes, &alertes, &serveur),
+                    pages::tableau(
+                        &ctx, &lignes, demandes, &alertes, &serveur, &annuaire, &pins,
+                    ),
                 )
             }
             "/enrolement" => page(
@@ -1125,6 +1141,10 @@ impl Web {
                 self.page_journal(u, t, None, None)?
             }
             journal::ROUTE_EXPORT => self.export_journal(u, t)?,
+            pages_annuaire::ROUTE => {
+                self.auditer(&u.acteur(), "consultation-annuaire")?;
+                self.page_annuaire(u, t, None)?
+            }
             quarantaine::ROUTE => self.page_quarantaine(u, t, None)?,
             disques::ROUTE => self.page_disques(u, t, None)?,
             serveur::ROUTE => {
@@ -1207,7 +1227,9 @@ impl Web {
                 ctx,
                 &pages_utilisateurs::VueUtilisateurs {
                     base,
-                    annuaire_configure: self.config.annuaire.is_some(),
+                    annuaire_configure: self
+                        .stockage()
+                        .is_ok_and(|s| barbacane_passerelle::utilisateurs::annuaire_relie(&s)),
                     recherche,
                     pin,
                     message,
@@ -1271,24 +1293,19 @@ impl Web {
         };
         Ok(Some(match chemin {
             "/utilisateurs/synchroniser" => {
-                let r = match &self.config.annuaire {
-                    None => Err(anyhow::anyhow!("annuaire non configuré")),
-                    Some(a) => annuaire::synchroniser(a, &ut, &acteur, t),
-                };
-                if r.is_err() {
-                    admin.stockage.auditer(
+                let (ok, m) = issue(
+                    annuaire::synchroniser(
+                        &admin.stockage,
+                        champ("departs") == "oui",
+                        false,
                         &acteur,
-                        Evenement::Administration {
-                            action: "synchronisation-annuaire-refusee".into(),
-                        },
-                    )?;
-                }
-                let (ok, m) = issue(r.map(|b| {
-                    format!(
-                        "Annuaire synchronisé : {} identifiants actifs, {} ajoutés, {} retirés, {} ignorés (forme invalide).",
-                        b.actifs, b.ajoutes, b.retires, b.ignores
+                        t,
                     )
-                }));
+                    .map(|(b, d)| format!("Annuaire synchronisé : {}", annuaire::phrase(&b, d))),
+                );
+                if champ("retour") == "annuaire" && u.role.peut(Droit::ConsulterJournal) {
+                    return self.page_annuaire(u, t, Some((ok, &m))).map(Some);
+                }
                 let base = ut.lire()?;
                 self.page_utilisateurs(&ctx, &base, None, None, Some((ok, &m)))
             }
@@ -1312,6 +1329,52 @@ impl Web {
                         self.page_utilisateurs(&ctx, &base, None, None, Some((false, &m)))
                     }
                 }
+            }
+            "/utilisateurs/creer"
+            | "/utilisateurs/renommer"
+            | "/utilisateurs/supprimer"
+            | "/utilisateurs/lier"
+            | "/utilisateurs/delier" => {
+                let id = normaliser_identifiant(champ("identifiant")).unwrap_or_default();
+                let (r, montre) = match chemin {
+                    "/utilisateurs/creer" => (
+                        ut.creer(champ("identifiant"), &acteur, t)
+                            .map(|_| format!("Compte local {id} créé. Tirez son PIN ci-dessous.")),
+                        id.clone(),
+                    ),
+                    "/utilisateurs/renommer" => {
+                        let neuf = normaliser_identifiant(champ("nouveau")).unwrap_or_default();
+                        let r = ut.renommer(&id, champ("nouveau"), &acteur, t);
+                        let montre = if r.is_ok() { neuf.clone() } else { id.clone() };
+                        (r.map(|_| format!("Compte {id} renommé {neuf}.")), montre)
+                    }
+                    "/utilisateurs/supprimer" => {
+                        let arrete =
+                            !barbacane_passerelle::utilisateurs::annuaire_relie(&admin.stockage);
+                        (
+                            ut.supprimer(&id, arrete, &acteur, t)
+                                .map(|_| format!("Compte {id} supprimé, PIN effacé.")),
+                            id.clone(),
+                        )
+                    }
+                    "/utilisateurs/lier" => (
+                        ut.lier(&id, champ("annuaire"), &acteur, t)
+                            .map(|_| format!("Compte {id} relié à l'annuaire.")),
+                        id.clone(),
+                    ),
+                    _ => (
+                        ut.delier(&id, &acteur, t)
+                            .map(|_| format!("Compte {id} délié : il ne suit plus l'annuaire.")),
+                        id.clone(),
+                    ),
+                };
+                let (ok, m) = issue(r);
+                let base = ut.lire()?;
+                let recherche =
+                    (!montre.is_empty()).then(|| (montre.as_str(), base.utilisateur(&montre)));
+                // Création refusée : pas de fiche « aucun compte » en plus du refus.
+                let recherche = recherche.filter(|(_, x)| ok || x.is_some());
+                self.page_utilisateurs(&ctx, &base, recherche, None, Some((ok, &m)))
             }
             "/utilisateurs/deverrouiller" => {
                 let id = normaliser_identifiant(champ("identifiant")).unwrap_or_default();
@@ -1453,6 +1516,9 @@ impl Web {
             return Ok(rep);
         }
         if let Some(rep) = self.post_serveur(&r.chemin, f, u, t)? {
+            return Ok(rep);
+        }
+        if let Some(rep) = self.post_annuaire(&r.chemin, f, u, t)? {
             return Ok(rep);
         }
         if let Some(rep) = self.post_utilisateurs(&r.chemin, f, u, &admin, t)? {

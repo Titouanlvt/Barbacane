@@ -189,5 +189,19 @@ else
     echec "barbacane-registre (vue hôte) : $sortie"
 fi
 
+# 6. Annuaire (v2.14.0) : son mot de passe s'ouvre par la socket « console » du service des clés, et par
+#    aucune autre ; l'annuaire, absent ici, est ensuite déclaré injoignable.
+sed "s|^registre = .*|registre = $W/etat-annuaire|" "$W/registre.conf" > "$W/annuaire.conf"
+sed "s|sockets/console/|sockets/passerelle/|" "$W/annuaire.conf" > "$W/annuaire-bornes.conf"
+python3 -c 'import json,sys; print(json.dumps({"genre": "active-directory", "nom": "dc.invalid", "adresse": "192.0.2.1", "port": 636,
+    "ac": open(sys.argv[1]).read(), "compte": "CN=x", "mot_de_passe": "secret-d-essai", "base": "DC=x"}))' "$W/pki/racine/cert.pem" \
+    | "$BINS/barbacane-web" annuaire "$W/annuaire.conf" configurer >/dev/null || echec "annuaire configurer"
+if grep -rq 'secret-d-essai' "$W/etat-annuaire"; then echec "annuaire : mot de passe en clair"; fi
+sortie=$("$BINS/barbacane-web" annuaire "$W/annuaire.conf" essayer 2>&1 || true)
+grep -q 'injoignable' <<<"$sortie" || echec "annuaire : attendu « injoignable » : $sortie"
+sortie=$("$BINS/barbacane-web" annuaire "$W/annuaire-bornes.conf" essayer 2>&1 || true)
+if grep -q 'illisible' <<<"$sortie"; then echo "annuaire : mot de passe ouvert par la Console seule"
+else echec "annuaire : la Liaison bornes ouvre le mot de passe : $sortie"; fi
+
 [ "$ko" = 0 ] && echo "OK : passerelle.conf, web.conf et registre.conf de l'ISO serveur acceptés par les vrais binaires"
 exit "$ko"

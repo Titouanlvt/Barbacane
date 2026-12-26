@@ -694,7 +694,7 @@ impl Service {
                     pid,
                     uid,
                     &format!(
-                        "ouverture d'une enveloppe de quarantaine aad_sha256={}",
+                        "ouverture d'une enveloppe (quarantaine ou annuaire) aad_sha256={}",
                         sha256_hex(&aad)
                     ),
                 );

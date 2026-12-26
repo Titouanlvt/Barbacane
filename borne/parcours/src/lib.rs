@@ -78,8 +78,8 @@ pub enum Event {
     Password(PasswordRequest),
     /// Plus de mot de passe attendu
     PasswordDone,
-    /// Estimation de durée, calculée sur l'inventaire de la clé AVANT la copie vers l'analyseur
-    Estimation { images: u64, secondes: u64 },
+    /// Taille et durée estimée, en une phrase, calculées sur l'inventaire de la clé AVANT la copie vers l'analyseur
+    Estimation(String),
     /// Vérification de l'empreinte d'une image candidate à la liste officielle (taille connue)
     Verification { nom: String, taille: u64 },
 }
@@ -454,6 +454,10 @@ pub fn espace(chemin: &str) -> Option<(u64, u64)> {
 
 /// Go lisibles (1 décimale)
 pub fn go(octets: u64) -> String {
+    // Sous 0,1 Go, « 0,0 Go » ne dirait rien.
+    if octets < 100_000_000 {
+        return format!("{} Mo", octets.div_ceil(1_000_000));
+    }
     go_precis(octets, 1)
 }
 
@@ -506,6 +510,18 @@ pub const SECONDES_PAR_GO_IMAGE: u64 = 45 * 60;
 /// Autres fichiers : environ 2 min par Go (copie, envoi à l'analyseur, antivirus).
 pub const SECONDES_PAR_GO_AUTRES: u64 = 120;
 
+/// Archive ou installateur reconnu à son extension : selon son contenu, aussi rapide qu'un gros fichier ou aussi
+/// lent qu'une image disque (57 min pour 1,3 Go d'archives, campagne de la 2.13.0). Sert à l'estimation seulement.
+pub fn est_archive(chemin: &str) -> bool {
+    let c = chemin.to_ascii_lowercase();
+    [
+        ".zip", ".7z", ".rar", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".txz", ".zst", ".cab",
+        ".msi", ".exe", ".jar", ".apk", ".deb", ".rpm",
+    ]
+    .iter()
+    .any(|e| c.ends_with(e))
+}
+
 /// Image disque reconnue à son extension (ce que l'analyseur ouvre et parcourt entièrement).
 pub fn est_image_disque(chemin: &str) -> bool {
     let c = chemin.to_ascii_lowercase();
@@ -523,6 +539,8 @@ pub struct Inventaire {
     pub images: u64,
     /// Taille des autres fichiers
     pub autres: u64,
+    /// Part de `autres` formée d'archives et d'installateurs
+    pub archives: u64,
     /// Entrées de la racine : (chemin, taille, fichier ordinaire)
     pub racine: Vec<(String, u64, bool)>,
     /// Inventaire interrompu (trop d'entrées) : tailles minorées
@@ -601,6 +619,9 @@ pub fn inventaire(comm: &mut impl ProtoReqUsbsas) -> Result<Inventaire> {
                     inv.images = inv.images.saturating_add(f.size);
                 } else {
                     inv.autres = inv.autres.saturating_add(f.size);
+                    if est_archive(&f.path) {
+                        inv.archives = inv.archives.saturating_add(f.size);
+                    }
                 }
             }
         }
@@ -609,10 +630,34 @@ pub fn inventaire(comm: &mut impl ProtoReqUsbsas) -> Result<Inventaire> {
     Ok(inv)
 }
 
-/// Durée estimée de l'analyse complète (secondes).
-pub fn estimation(inv: &Inventaire) -> u64 {
+/// Durée estimée de l'analyse complète (secondes), au plus court et au plus long : les deux ne diffèrent que
+/// s'il y a des archives, dont le contenu n'est pas connu d'avance.
+pub fn estimation(inv: &Inventaire) -> (u64, u64) {
     let par_go = |o: u64, s: u64| (o as u128 * s as u128 / 1_000_000_000) as u64;
-    par_go(inv.images, SECONDES_PAR_GO_IMAGE) + par_go(inv.autres, SECONDES_PAR_GO_AUTRES)
+    let court =
+        par_go(inv.images, SECONDES_PAR_GO_IMAGE) + par_go(inv.autres, SECONDES_PAR_GO_AUTRES);
+    let ecart = SECONDES_PAR_GO_IMAGE - SECONDES_PAR_GO_AUTRES;
+    (court, court + par_go(inv.archives, ecart))
+}
+
+/// Phrase affichée pendant l'analyse : « 1,3 Go à analyser, dont 40 Mo d'images disque. Durée estimée : … ».
+pub fn annonce(inv: &Inventaire) -> String {
+    let mut t = format!("{} à analyser", go(inv.images.saturating_add(inv.autres)));
+    if inv.images > 0 {
+        t += &format!(", dont {} d'images disque", go(inv.images));
+    }
+    let (court, long) = estimation(inv);
+    let (court, long) = (duree_lisible(court), duree_lisible(long));
+    if court == long {
+        t + &format!(". Durée estimée : {court}.")
+    } else {
+        let nu = |d: &str| d.trim_start_matches("environ ").to_string();
+        t + &format!(
+            ". Durée estimée : de {} à {}, selon le contenu des archives.",
+            nu(&court),
+            nu(&long)
+        )
+    }
 }
 
 /// Durée lisible arrondie (« environ 35 min », « environ 2 h 15 »).
@@ -639,7 +684,7 @@ pub fn verifier_analyse(inv: &Inventaire, libre: Option<u64>) -> Result<()> {
             "image disque trop volumineuse pour une analyse complète : {images} d'images (plafond \
              {plafond}, analyse estimée à {}). Seule une image officielle déclarée par \
              l'administrateur (liste signée) peut passer au-delà. Rien n'a été copié.",
-            duree_lisible(estimation(inv))
+            duree_lisible(estimation(inv).0)
         )));
     }
     let besoin = inv
@@ -894,10 +939,7 @@ fn analyse_source(
         let _ = comm.end();
         return Err(e);
     }
-    let _ = ev.send(Event::Estimation {
-        images: inv.images,
-        secondes: estimation(&inv),
-    });
+    let _ = ev.send(Event::Estimation(annonce(&inv)));
     selectionner(comm, vec!["/".into()])?;
 
     // Suivi de l'analyseur en parallèle : usbsas reste bloqué tant qu'un mot de passe est attendu.
@@ -1270,13 +1312,42 @@ mod tests {
     }
 
     #[test]
+    fn annonce_avec_archives() {
+        // Clé de la campagne 2.13.0 : 57 min mesurées, « environ 6 min » et « 0,0 Go » annoncés.
+        let cle = Inventaire {
+            images: 40_000_000,
+            autres: 1_260_000_000,
+            archives: 1_200_000_000,
+            ..Default::default()
+        };
+        assert_eq!(
+            annonce(&cle),
+            "1,3 Go à analyser, dont 40 Mo d'images disque. \
+             Durée estimée : de 5 min à 56 min, selon le contenu des archives."
+        );
+        let simple = Inventaire {
+            autres: 2_000_000_000,
+            ..Default::default()
+        };
+        assert_eq!(
+            annonce(&simple),
+            "2,0 Go à analyser. Durée estimée : environ 4 min."
+        );
+        assert_eq!(
+            (go(0), go(1), go(100_000_000)),
+            ("0 Mo".into(), "1 Mo".into(), "0,1 Go".into())
+        );
+        assert!(est_archive("/a/Setup.EXE") && est_archive("/b.tar.gz") && !est_archive("/c.docx"));
+    }
+
+    #[test]
     fn plafond_espace_et_estimation() {
         // Debian 13 netinst mesurée : 756 Mo → ~34 min, 12 Go de travail, passe sur 15 Go
         let deb = Inventaire {
             images: 756_000_000,
             ..Default::default()
         };
-        assert_eq!(duree_lisible(estimation(&deb)), "environ 35 min");
+        assert_eq!(duree_lisible(estimation(&deb).1), "environ 35 min");
         assert!(verifier_analyse(&deb, Some(15_000_000_000)).is_ok());
         assert!(verifier_analyse(&deb, Some(10_000_000_000)).is_err());
         // Windows 11 (8,9 Go) : au-delà du plafond, message clair

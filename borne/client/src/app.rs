@@ -1254,20 +1254,7 @@ impl App {
                     self.screen = Screen::MotDePasse(req);
                 }
             }
-            Ev::Op(Event::Estimation { images, secondes }) => {
-                self.estimation = Some(if images > 0 {
-                    format!(
-                        "Image disque de {} analysée intégralement : durée estimée {}.",
-                        barbacane_parcours::go(images),
-                        barbacane_parcours::duree_lisible(secondes)
-                    )
-                } else {
-                    format!(
-                        "Durée estimée : {}.",
-                        barbacane_parcours::duree_lisible(secondes)
-                    )
-                });
-            }
+            Ev::Op(Event::Estimation(t)) => self.estimation = Some(t),
             Ev::Op(Event::Verification { nom, taille }) => {
                 self.estimation = Some(format!(
                     "Vérification de l'empreinte de {nom} ({}) dans la liste des images officielles…",
@@ -2228,7 +2215,7 @@ impl App {
             }
             - if extraites { 40.0 } else { 0.0 };
         let mut list = Column::new().spacing(8);
-        let est_menace = |r: &str| r.contains("menace");
+        let est_menace = |r: &str| r.starts_with("menace détectée");
         let menaces = refused.iter().filter(|f| est_menace(&f.reason)).count();
         for f in &refused {
             let (ic, c) = if est_menace(&f.reason) {
@@ -2599,8 +2586,9 @@ impl App {
 
 // ---------------------------------------------------------------- briques
 
-const LECTURE_SEULE: &str = "La borne ne peut que lire ce support (CD ou DVD dans un lecteur USB, \
-     ou port de lecture) : il ne peut pas être blanchi. Copiez les fichiers sains vers une clé de sortie.";
+// Une seule ligne en 1280 px : une deuxième rogne les boutons du résultat.
+const LECTURE_SEULE: &str = "Support en lecture seule (CD, DVD ou port de lecture) : il ne peut pas être blanchi. \
+     Copiez les fichiers sains vers une clé.";
 
 /// Erreurs brutes d'usbsas (en anglais) traduites en consigne compréhensible (charte : dire ce
 /// qui s'est passé et quoi faire). Le texte d'origine reste entre parenthèses pour le support.

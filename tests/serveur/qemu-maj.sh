@@ -117,6 +117,10 @@ parcours_maj() {
     cp "$SORTIE" "$W/maj-appliquer-1.txt"
     [ "$RC" = 0 ] && ok "mise à jour $AVANT → $APRES appliquée ($(grep -h 'paquets Debian :' "$SORTIE"))" || echec "$AVANT → $APRES : $(tail -n 15 "$SORTIE")"
     sain "$AVANT → $APRES" "$APRES"
+    # v2.14.0 : le pare-feu installé par la mise à jour a l'ensemble de l'annuaire, vide, et sa règle.
+    racine "nft list set inet barbacane annuaire; nft list ruleset | grep '@annuaire.* accept'"
+    [ "$RC" = 0 ] && ! grep -q elements "$SORTIE" && ok "mise à jour : règle de l'annuaire présente, aucune cible ouverte" \
+        || echec "mise à jour : règle de l'annuaire : $(cat "$SORTIE")"
     racine "barbacane-maj-serveur appliquer /mnt/n10.bms" 300
     [ "$RC" != 0 ] && grep -q 'version installée 10' "$SORTIE" && ok "même paquet rejoué : refusé ($(tail -n 1 "$SORTIE"))" || echec "paquet rejoué : $(tail -n 2 "$SORTIE")"
 

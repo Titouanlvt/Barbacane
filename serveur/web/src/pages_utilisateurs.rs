@@ -7,7 +7,7 @@ use barbacane_passerelle::outils::date_utc;
 use barbacane_passerelle::utilisateurs::{BaseUtilisateurs, ReglageSite, Utilisateur, nom_mode};
 use barbacane_protocole::utilisateurs::{EntreeNonEnrolees, ModeUtilisateurs};
 
-use crate::comptes::Role;
+use crate::comptes::{Droit, Role};
 use crate::html::Html;
 use crate::pages::{Contexte, Rubrique, avis, coque, csrf, depuis, etat, tuile};
 
@@ -28,9 +28,11 @@ pub struct VueUtilisateurs<'a> {
 
 fn etat_utilisateur(u: &Utilisateur) -> (&'static str, &'static str) {
     if !u.actif {
-        ("hors", "Retiré de l'annuaire")
+        ("hors", "Retiré")
     } else if u.verrouille_le.is_some() {
         ("bloque", "Verrouillé")
+    } else if u.pin_a_refaire() {
+        ("bloque", "PIN à refaire")
     } else if u.pin.is_none() {
         ("cours", "Sans PIN")
     } else if u.pin_a_changer {
@@ -38,6 +40,44 @@ fn etat_utilisateur(u: &Utilisateur) -> (&'static str, &'static str) {
     } else {
         ("sain", "Actif")
     }
+}
+
+/// D'où vient le compte.
+fn origine(u: &Utilisateur) -> &'static str {
+    match (u.origine.local, u.dans_annuaire()) {
+        (false, _) => "Annuaire",
+        (true, None) => "Local",
+        (true, Some(_)) => "Local, relié",
+    }
+}
+
+/// Formulaire à un champ sur le compte trouvé.
+fn saisie_compte(
+    c: &mut Html,
+    ctx: &Contexte,
+    u: &Utilisateur,
+    (action, champ, libelle, bouton): (&'static str, &'static str, &'static str, &'static str),
+    valeur: &str,
+) {
+    c.b("<form class=\"b-formulaire\" method=\"post\" action=\"")
+        .b(action)
+        .b("\">");
+    csrf(c, ctx.csrf);
+    c.b("<input type=\"hidden\" name=\"identifiant\" value=\"")
+        .t(&u.identifiant)
+        .b("\"><div class=\"b-champ\"><label for=\"")
+        .b(champ)
+        .b("\">")
+        .b(libelle)
+        .b("</label><input class=\"b-saisie b-mono\" id=\"")
+        .b(champ)
+        .b("\" name=\"")
+        .b(champ)
+        .b("\" required maxlength=\"64\" autocapitalize=\"none\" spellcheck=\"false\" value=\"")
+        .t(valeur)
+        .b("\"></div><div class=\"b-formulaire__actions\"><button class=\"b-btn\" type=\"submit\">")
+        .b(bouton)
+        .b("</button></div></form>");
 }
 
 fn message(c: &mut Html, m: Option<(bool, &str)>) {
@@ -89,6 +129,16 @@ pub fn utilisateurs(ctx: &Contexte, v: &VueUtilisateurs) -> String {
         );
         c.b("</div>");
     }
+    let refaire = actifs.iter().filter(|u| u.pin_a_refaire()).count();
+    if refaire > 0 {
+        avis(
+            &mut c,
+            "b-avis--alerte",
+            &format!(
+                "{refaire} PIN à refaire : le serveur a été réinstallé puis restauré, les anciens PIN sont refusés. Recherchez chaque compte et réinitialisez son PIN."
+            ),
+        );
+    }
     c.b("<div class=\"b-tuiles\">");
     tuile(&mut c, actifs.len(), "", "Utilisateurs actifs");
     tuile(
@@ -138,16 +188,41 @@ pub fn utilisateurs(ctx: &Contexte, v: &VueUtilisateurs) -> String {
             c.b("<p>Aucune synchronisation.</p>");
         }
     }
-    if ctx.admin() {
-        if v.annuaire_configure {
-            c.b("<form class=\"b-formulaire\" method=\"post\" action=\"/utilisateurs/synchroniser\">");
-            csrf(&mut c, ctx.csrf);
-            c.b("<div class=\"b-formulaire__actions\"><button class=\"b-btn b-btn--principal\" type=\"submit\">Synchroniser avec l'annuaire</button></div></form>");
-        } else {
-            c.b("<p class=\"b-aide\">Annuaire non configuré (clé « annuaire » de la configuration de l'interface).</p>");
+    if !b.conflits.is_empty() {
+        avis(
+            &mut c,
+            "b-avis--alerte",
+            &format!(
+                "{} : un compte local porte déjà le même identifiant. Cherchez-le pour le relier ou le renommer.",
+                crate::pages::nombre(
+                    b.conflits.len(),
+                    "personne de l'annuaire n'est pas importée",
+                    "personnes de l'annuaire ne sont pas importées"
+                )
+            ),
+        );
+        if auditeur {
+            c.b("<ul>");
+            for e in b.conflits.iter().take(LISTE_MAX) {
+                c.b("<li class=\"b-mono\">").t(&e.identifiant).b("</li>");
+            }
+            c.b("</ul>");
         }
     }
-    c.b("<p class=\"b-aide\">LDAPS en lecture seule, CA de l'annuaire épinglée : seuls les identifiants sont importés, jamais de mot de passe.</p></div>");
+    if !v.annuaire_configure {
+        c.b("<p>Aucun annuaire relié : les comptes locaux suffisent.</p>");
+    } else if ctx.admin() {
+        crate::pages_annuaire::synchroniser(&mut c, ctx, "utilisateurs");
+    }
+    if ctx.peut(Droit::ConsulterJournal) {
+        c.b("<p><a class=\"b-btn\" href=\"/annuaire\">Réglage et état de l'annuaire</a></p>");
+    }
+    c.b("</div>");
+    if ctx.admin() {
+        c.b("<div class=\"b-carte\"><h2>Créer un compte local</h2><form class=\"b-formulaire\" method=\"post\" action=\"/utilisateurs/creer\">");
+        csrf(&mut c, ctx.csrf);
+        c.b("<div class=\"b-champ\"><label for=\"nouvel-identifiant\">Identifiant</label><input class=\"b-saisie b-mono\" id=\"nouvel-identifiant\" name=\"identifiant\" required maxlength=\"64\" autocapitalize=\"none\" spellcheck=\"false\" placeholder=\"p.nom\"></div><div class=\"b-formulaire__actions\"><button class=\"b-btn\" type=\"submit\">Créer le compte</button></div></form><p class=\"b-aide\">Pour une personne absente de l'annuaire. Le compte marche même si l'annuaire est arrêté ; aucune synchronisation ne le retire.</p></div>");
+    }
     // Recherche d'un compte.
     c.b("<div class=\"b-carte\"><h2>Rechercher un compte</h2><form class=\"b-formulaire\" method=\"get\" action=\"/utilisateurs\"><div class=\"b-champ\"><label for=\"identifiant\">");
     if auditeur {
@@ -171,7 +246,12 @@ pub fn utilisateurs(ctx: &Contexte, v: &VueUtilisateurs) -> String {
                     .t(&u.identifiant)
                     .b("</dd><dt>Pseudonyme</dt><dd class=\"b-mono\">")
                     .t(&u.pseudonyme)
-                    .b("</dd><dt>État</dt><dd>");
+                    .b("</dd><dt>Origine</dt><dd>")
+                    .b(origine(u));
+                if let Some(a) = u.dans_annuaire().filter(|a| *a != u.identifiant) {
+                    c.b(" (").t(a).b(")");
+                }
+                c.b("</dd><dt>État</dt><dd>");
                 etat(&mut c, classe, mot);
                 c.b("</dd><dt>Échecs consécutifs</dt><dd>")
                     .n(u.echecs)
@@ -203,7 +283,58 @@ pub fn utilisateurs(ctx: &Contexte, v: &VueUtilisateurs) -> String {
                             "",
                         );
                     }
+                    let relie = u.origine.local && u.dans_annuaire().is_some();
+                    if relie {
+                        bouton_action(
+                            &mut c,
+                            ctx,
+                            "/utilisateurs/delier",
+                            "identifiant",
+                            &u.identifiant,
+                            "Délier de l'annuaire",
+                            "",
+                        );
+                    }
+                    if u.origine.local || !v.annuaire_configure {
+                        bouton_action(
+                            &mut c,
+                            ctx,
+                            "/utilisateurs/supprimer",
+                            "identifiant",
+                            &u.identifiant,
+                            "Supprimer",
+                            "b-btn--danger",
+                        );
+                    }
                     c.b("</div>");
+                    if u.origine.local {
+                        saisie_compte(
+                            &mut c,
+                            ctx,
+                            u,
+                            (
+                                "/utilisateurs/renommer",
+                                "nouveau",
+                                "Nouvel identifiant (PIN gardé)",
+                                "Renommer",
+                            ),
+                            "",
+                        );
+                    }
+                    if u.origine.local && !relie && v.annuaire_configure {
+                        saisie_compte(
+                            &mut c,
+                            ctx,
+                            u,
+                            (
+                                "/utilisateurs/lier",
+                                "annuaire",
+                                "Identifiant de la même personne dans l'annuaire",
+                                "Relier (PIN gardé, retiré avec elle)",
+                            ),
+                            &u.identifiant,
+                        );
+                    }
                 }
             }
         }
@@ -214,11 +345,11 @@ pub fn utilisateurs(ctx: &Contexte, v: &VueUtilisateurs) -> String {
     if auditeur {
         c.b("<th>Identifiant</th>");
     }
-    c.b("<th>Pseudonyme</th><th>État</th><th class=\"num\">Échecs</th><th>Dernière vérification</th></tr></thead><tbody>");
+    c.b("<th>Pseudonyme</th><th>Origine</th><th>État</th><th class=\"num\">Échecs</th><th>Dernière vérification</th></tr></thead><tbody>");
     let mut liste: Vec<&Utilisateur> = b.utilisateurs.iter().collect();
     liste.sort_by_key(|u| (u.verrouille_le.is_none(), !u.actif, u.pseudonyme.clone()));
     if liste.is_empty() {
-        c.b("<tr><td class=\"b-vide\" colspan=\"5\">Aucun compte : synchronisez l'annuaire.</td></tr>");
+        c.b("<tr><td class=\"b-vide\" colspan=\"6\">Aucun compte : créez-en un, ou reliez l'annuaire.</td></tr>");
     }
     for u in liste.iter().take(LISTE_MAX) {
         let (classe, mot) = etat_utilisateur(u);
@@ -226,7 +357,11 @@ pub fn utilisateurs(ctx: &Contexte, v: &VueUtilisateurs) -> String {
         if auditeur {
             c.b("<td class=\"b-mono\">").t(&u.identifiant).b("</td>");
         }
-        c.b("<td class=\"b-mono\">").t(&u.pseudonyme).b("</td><td>");
+        c.b("<td class=\"b-mono\">")
+            .t(&u.pseudonyme)
+            .b("</td><td>")
+            .b(origine(u))
+            .b("</td><td>");
         etat(&mut c, classe, mot);
         c.b("</td><td class=\"num\">")
             .n(u.echecs)
@@ -434,7 +569,7 @@ pub fn cles_usb(ctx: &Contexte, b: &BaseUtilisateurs, m: Option<(bool, &str)>) -
 #[cfg(test)]
 mod tests {
     use super::*;
-    use barbacane_passerelle::utilisateurs::CleUsb;
+    use barbacane_passerelle::utilisateurs::{CleUsb, Origine};
 
     fn ctx(role: Role) -> Contexte<'static> {
         Contexte {
@@ -461,6 +596,7 @@ mod tests {
             echecs: 5,
             verrouille_le: Some(50),
             derniere_verification: Some(50),
+            origine: Origine::default(),
         });
         b.cles_usb.push(CleUsb {
             id: "usb-01020304".into(),

@@ -112,6 +112,7 @@ impl Web {
     ) -> Result<Reponse> {
         let ctx = u.contexte(t);
         let base = self.comptes.lire()?;
+        let pins_a_refaire = self.comptes.pins_a_refaire(&base)?;
         let demandes = validations::en_attente(&self.comptes, t)?;
         let q = barbacane_passerelle::quarantaine::Quarantaine::ouvrir(&self.stockage()?)?
             .statut(t)?
@@ -140,6 +141,7 @@ impl Web {
                     demandes: &demandes,
                     demandes_quarantaine: q,
                     ca_presente: self.ca_admin.is_some(),
+                    pins_a_refaire: &pins_a_refaire,
                     message,
                     remise,
                     a_recuperer: &a_recuperer,
@@ -448,6 +450,26 @@ impl Web {
                         Some(c) => format!(
                             "Export Syslog TLS vers {}:{} ({mode}) ; pare-feu ouvert vers cette seule cible.",
                             c.adresse, c.port
+                        ),
+                    },
+                    None,
+                )
+            }
+            Operation::ConfigurerAnnuaire { config, .. } => {
+                crate::annuaire::appliquer(
+                    &self.stockage()?,
+                    config.as_deref().cloned(),
+                    &a,
+                    &par,
+                    t,
+                )?;
+                (
+                    match config {
+                        None => format!("Annuaire arrêté ({mode}) ; les comptes importés restent."),
+                        Some(c) => format!(
+                            "Annuaire {} relié ({mode}) ; pare-feu ouvert vers {} seulement. Essayez-le sur la page Annuaire, puis synchronisez.",
+                            c.nom,
+                            c.cible()
                         ),
                     },
                     None,
@@ -889,6 +911,7 @@ impl Web {
         let retour = champ("retour");
         let page = |m: (bool, &str)| match retour {
             "journal" => self.page_journal(u, t, Some(m), None),
+            "annuaire" => self.page_annuaire(u, t, Some(m)),
             "serveur" => self.page_serveur(u, t, Some(m)),
             "reglages" => self.page_reglages(u, None, t, Some(m)),
             _ => self.page_comptes(u, t, Some(m), None),
@@ -1095,6 +1118,7 @@ impl Web {
                 &ctx,
                 k.pin_borne.as_ref().map(|p| p.defini_le),
                 k.administre_les_bornes(),
+                self.comptes.pins_a_refaire(&base)?.contains(&k.numero),
                 message,
             ),
         ))
@@ -1135,17 +1159,24 @@ impl Web {
             if champ("nouveau") != champ("confirmation") {
                 bail!("la confirmation ne correspond pas");
             }
-            let poivre =
-                barbacane_passerelle::utilisateurs::Utilisateurs::ouvrir(&self.stockage()?)?
-                    .poivre_pins_bornes()?;
-            self.comptes.transaction(|b| {
+            let secrets =
+                barbacane_passerelle::utilisateurs::Utilisateurs::ouvrir(&self.stockage()?)?;
+            let poivre = secrets.poivre_pins_bornes()?;
+            self.comptes
+                .controler_poivre(&secrets.repere_poivre()?, |n| {
+                    self.auditer_web(&a, &action("pins-bornes-a-refaire", &[&n.to_string()]))
+                })?;
+            let numero = self.comptes.transaction(|b| {
                 let k = b.compte(&u.compte).context("compte inconnu")?;
                 if !k.verifier(champ("actuel")) {
                     bail!("mot de passe actuel incorrect");
                 }
+                let numero = k.numero;
                 b.definir_pin_borne(&u.compte, champ("nouveau"), &poivre, t)?;
-                self.auditer_web(&a, "pin-borne-defini")
-            })
+                self.auditer_web(&a, "pin-borne-defini")?;
+                Ok(numero)
+            })?;
+            self.comptes.pin_refait(numero)
         })();
         match r {
             Ok(()) => {

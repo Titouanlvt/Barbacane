@@ -19,6 +19,8 @@ pub struct VueComptes<'a> {
     pub demandes: &'a [Demande],
     pub demandes_quarantaine: usize,
     pub ca_presente: bool,
+    /// Numéros des comptes dont le PIN de borne est à refaire.
+    pub pins_a_refaire: &'a std::collections::BTreeSet<u64>,
     pub message: Option<(bool, &'a str)>,
     pub remise: Option<Remise<'a>>,
     /// Mots de passe provisoires à récupérer par ce compte : (jeton, identifiant).
@@ -112,7 +114,7 @@ fn remise(c: &mut Html, ctx: &Contexte, r: &Remise) {
     c.b("</div>");
 }
 
-fn ligne(c: &mut Html, ctx: &Contexte, k: &Compte, ca: bool) {
+fn ligne(c: &mut Html, ctx: &Contexte, k: &Compte, ca: bool, pin_a_refaire: bool) {
     c.b("<tr><td class=\"b-mono\">")
         .t(&k.identifiant)
         .b("</td><td>")
@@ -133,6 +135,9 @@ fn ligne(c: &mut Html, ctx: &Contexte, k: &Compte, ca: bool) {
             } else {
                 " (inactif : rôle ou compte)</span>"
             });
+    } else if pin_a_refaire {
+        c.b("<br>");
+        etat(c, "bloque", "PIN de borne à refaire par son titulaire");
     }
     c.b("</td><td class=\"b-coupe\">");
     match (&k.empreinte_certificat, &k.serie_certificat) {
@@ -387,7 +392,13 @@ pub fn comptes(ctx: &Contexte, v: &VueComptes) -> String {
     }
     c.b("<h2>Comptes</h2><div class=\"b-tableau-cadre\"><table class=\"b-tableau\"><thead><tr><th>Compte</th><th>Rôle</th><th>État</th><th>Certificat</th><th>Dernier accès</th><th>Actions</th></tr></thead><tbody>");
     for k in &v.base.comptes {
-        ligne(&mut c, ctx, k, v.ca_presente);
+        ligne(
+            &mut c,
+            ctx,
+            k,
+            v.ca_presente,
+            v.pins_a_refaire.contains(&k.numero),
+        );
     }
     c.b("</tbody></table></div>");
     if ctx.peut(Droit::Administrer) {
@@ -480,6 +491,7 @@ pub fn pin_borne(
     ctx: &Contexte,
     defini_le: Option<u64>,
     autorise: bool,
+    a_refaire: bool,
     message: Option<(bool, &str)>,
 ) -> String {
     let mut h = Html::new();
@@ -500,6 +512,11 @@ pub fn pin_borne(
         Some(d) => {
             h.b("<p>PIN en place, défini le ").date(d).b(".</p>");
         }
+        None if a_refaire => avis(
+            &mut h,
+            "b-avis--bloque",
+            "PIN à refaire : le serveur a été réinstallé puis restauré, les bornes n'acceptent plus l'ancien. Choisissez-en un ci-dessous.",
+        ),
         None => {
             h.b("<p>Aucun PIN de borne défini.</p>");
         }

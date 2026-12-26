@@ -141,7 +141,8 @@ pub fn dossier(stockage: &Stockage) -> Result<PathBuf> {
     Ok(d)
 }
 
-fn lire_borne(chemin: &Path, max: usize) -> Result<Option<Vec<u8>>> {
+/// Lit un fichier de `max` octets au plus ; `None` : absent.
+pub fn lire_borne(chemin: &Path, max: usize) -> Result<Option<Vec<u8>>> {
     match std::fs::File::open(chemin) {
         Ok(f) => {
             let mut o = Vec::new();
@@ -157,7 +158,7 @@ fn lire_borne(chemin: &Path, max: usize) -> Result<Option<Vec<u8>>> {
 }
 
 /// Certificats PEM (au moins un, tous analysables).
-fn certificats(pem: &[u8]) -> Result<Vec<CertificateDer<'static>>> {
+pub fn certificats(pem: &[u8]) -> Result<Vec<CertificateDer<'static>>> {
     let v: Vec<_> = CertificateDer::pem_slice_iter(pem)
         .collect::<std::result::Result<_, _>>()
         .context("PEM de certificat illisible")?;
@@ -262,7 +263,12 @@ pub fn resume_pem(stockage: &Stockage, prefixe: &str, h: &str) -> Option<String>
         PEM_MAX,
     )
     .ok()??;
-    let der = certificats(&pem).ok()?;
+    resume_certificat(&pem)
+}
+
+/// Sujet et échéance du premier certificat d'un PEM.
+pub fn resume_certificat(pem: &[u8]) -> Option<String> {
+    let der = certificats(pem).ok()?;
     let (_, x) = x509_parser::parse_x509_certificate(der[0].as_ref()).ok()?;
     Some(format!(
         "{} (jusqu'au {})",

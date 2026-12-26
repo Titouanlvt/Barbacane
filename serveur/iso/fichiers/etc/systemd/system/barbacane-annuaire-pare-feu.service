@@ -1,0 +1,16 @@
+# Serveur Barbacane : ouvre dans nftables le SEUL annuaire validé dans la Console (v2.14.0).
+[Unit]
+Description=Pare-feu : annuaire validé (Barbacane)
+After=nftables.service
+Requires=nftables.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/barbacane-syslog-pare-feu annuaire
+TimeoutStartSec=60
+PrivateTmp=yes
+ProtectHome=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

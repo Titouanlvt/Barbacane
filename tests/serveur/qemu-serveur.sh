@@ -411,7 +411,15 @@ grep -qE "^oifname \"$IF_ADMIN\" meta skuid [^ ]+ ip daddr \. meta l4proto \. th
     || echec "pare-feu : règle de sortie Syslog absente ou inattendue : $regle_syslog"
 awk '/set syslog/ { s = 1 } s && /elements/ { e = 1 } s && /}/ { exit } END { exit e }' <<<"$nft" \
     && ok "pare-feu : ensemble syslog vide à l'installation (aucune sortie)" || echec "pare-feu : ensemble syslog non vide à l'installation"
-autorises=$(grep -E '\baccept\b' <<<"$nft" | grep -v 'type nat hook' | grep -v '@syslog' | sed 's/^[[:space:]]*//' | sort || true)
+# v2.14.0 : même règle pour l'annuaire validé. Départ d'une mise à jour depuis une version antérieure : pas encore
+# d'annuaire ; le contrôle est fait après la mise à jour (qemu-maj.sh).
+if [ -z "${MAJ_ISO:-}" ] || dpkg --compare-versions "$AVANT" ge 2.14.0; then
+    [ "$(grep -E '\baccept\b' <<<"$nft" | grep '@annuaire' | sed 's/^[[:space:]]*//')" = "${regle_syslog/@syslog/@annuaire}" ] \
+        && ok "pare-feu : sortie vers l'annuaire limitée comme celle du Syslog" || echec "pare-feu : règle de l'annuaire absente ou inattendue"
+    awk '/set annuaire/ { s = 1 } s && /elements/ { e = 1 } s && /}/ { exit } END { exit e }' <<<"$nft" \
+        && ok "pare-feu : ensemble annuaire vide à l'installation" || echec "pare-feu : ensemble annuaire non vide à l'installation"
+fi
+autorises=$(grep -E '\baccept\b' <<<"$nft" | grep -v 'type nat hook' | grep -vE '@(syslog|annuaire)' | sed 's/^[[:space:]]*//' | sort || true)
 attendu=$(printf '%s\n' 'ct state established,related accept' 'ct state established,related accept' 'iif "lo" accept' \
     "iifname \"$IF_ADMIN\" ip daddr 10.0.3.15 tcp dport 443 ct state new accept" \
     "iifname \"$IF_BORNES\" ip daddr 10.0.2.15 tcp dport { $PA, $PB } ct state new accept" 'oif "lo" accept' | sort)

@@ -150,6 +150,10 @@ Un seul workspace Cargo ; `.cargo/config.toml` fait pointer `USBSAS_BIN_PATH` su
   jamais le garder ; `barbacane-admind --ports` réécrit `/etc/usbsas/config.toml` avant usbsas, sous son UMask : garder les droits du fichier.
   Le dossier YARA existe toujours : demander le nombre de règles à l'analyseur, ne pas compter les fichiers.
 
+- v2.14.0 : utilisateurs hybrides (`docs/suite/annuaire.md`). Origine des comptes dans `utilisateurs/origines.json`, réglage dans `registre/annuaire/`
+  (Console seule). Une synchronisation ne touche jamais un compte local non relié. Banc : `tests/serveur/annuaire-samba.sh` (Samba AD, conteneur
+  `--privileged` ; `--servir` pour un serveur installé), jamais sur l'hôte.
+
 ## Travail autonome (règles de l'utilisateur, 17/11/2026)
 - Toute commande longue : `timeout`, en arrière-plan avec journal dans `/root/BARBACANE/logs/`,
   attente par `lab/attendre.sh JOURNAL MOTIF ÉCHÉANCE [BLOCAGE]` (jamais `pgrep -f` : se trouve lui-même).

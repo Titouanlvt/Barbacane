@@ -9,7 +9,28 @@ use std::path::{Path, PathBuf};
 /// Résultat d'un moteur sur un fichier.
 pub enum Detection {
     Clean,
-    Found { engine: &'static str, name: String },
+    Found {
+        engine: &'static str,
+        name: String,
+    },
+    /// Une limite de ClamAV l'a arrêté avant la fin : ni sain, ni menace. Porte la raison du refus.
+    Incomplet(String),
+}
+
+/// « Heuristics.Limits.Exceeded.MaxRecursion » est une limite de `clamd.conf`, pas une signature de virus.
+fn limite_clamav(nom: &str) -> Option<String> {
+    let limite = nom.strip_prefix("Heuristics.Limits.Exceeded")?;
+    let limite = limite.trim_start_matches('.');
+    let cause = match limite {
+        "MaxRecursion" => "trop d'éléments imbriqués les uns dans les autres",
+        "MaxScanTime" => "analyse trop longue",
+        "MaxFiles" => "trop de fichiers à l'intérieur",
+        "MaxFileSize" | "MaxScanSize" => "contenu trop volumineux",
+        _ => "limite de l'antivirus atteinte",
+    };
+    Some(format!(
+        "fichier impossible à analyser entièrement : {cause} (ClamAV, {limite})"
+    ))
 }
 
 /// Taille au-delà de laquelle ClamAV refuse d'analyser un fichier (2 Gio - 1).
@@ -60,13 +81,17 @@ impl Engines {
         let rep = self.clamd(b"zINSTREAM\0", Some(path))?;
         // Réponse : "stream: OK" ou "stream: <signature> FOUND" ou "... ERROR"
         let rep = rep.strip_prefix("stream: ").unwrap_or(&rep);
-        if let Some(name) = rep.strip_suffix(" FOUND") {
+        let nom = rep.strip_suffix(" FOUND");
+        let incomplet = nom.and_then(limite_clamav);
+        if let Some(name) = nom
+            && incomplet.is_none()
+        {
             return Ok(Detection::Found {
                 engine: "ClamAV",
                 name: name.to_string(),
             });
         }
-        if rep != "OK" {
+        if rep != "OK" && incomplet.is_none() {
             bail!("clamd : {rep}");
         }
         if let Some(rules) = &self.yara {
@@ -79,7 +104,7 @@ impl Engines {
                 });
             }
         }
-        Ok(Detection::Clean)
+        Ok(incomplet.map_or(Detection::Clean, Detection::Incomplet))
     }
 
     fn clamd(&self, cmd: &[u8], stream: Option<&Path>) -> Result<String> {
@@ -136,6 +161,61 @@ fn compile_yara(dir: &Path) -> Result<yara_x::Rules> {
 
 #[cfg(test)]
 mod tests {
+    use super::Detection;
+
+    /// Résultat de `scan` quand clamd répond `reponse`, avec une règle YARA qui reconnaît « VIRUS ».
+    fn avis(reponse: &'static str, contenu: &str) -> anyhow::Result<Detection> {
+        use std::io::{Read, Write};
+        let d = tempfile::tempdir().unwrap();
+        let regle = "rule r { strings: $x = \"VIRUS\" condition: $x }";
+        std::fs::write(d.path().join("r.yar"), regle).unwrap();
+        std::fs::write(d.path().join("f"), contenu).unwrap();
+        let sock = d.path().join("s");
+        let l = std::os::unix::net::UnixListener::bind(&sock).unwrap();
+        let clamd = std::thread::spawn(move || {
+            let (mut c, _) = l.accept().unwrap();
+            let mut recu = Vec::new();
+            let mut b = [0; 512];
+            while !recu.ends_with(&[0; 4]) {
+                let n = c.read(&mut b).unwrap();
+                recu.extend_from_slice(&b[..n]);
+            }
+            c.write_all(reponse.as_bytes()).unwrap();
+        });
+        let r = super::Engines::new(sock, Some(d.path())).unwrap();
+        let r = r.scan(&d.path().join("f"));
+        clamd.join().unwrap();
+        r
+    }
+
+    #[test]
+    fn limite_de_clamav_n_est_pas_une_menace() {
+        let limite = "stream: Heuristics.Limits.Exceeded.MaxRecursion FOUND\0";
+        let Ok(Detection::Incomplet(r)) = avis(limite, "sain") else {
+            panic!("une limite doit refuser le fichier sans le dire infecté");
+        };
+        assert!(r.contains("impossible à analyser entièrement") && r.contains("MaxRecursion"));
+        // YARA passe quand même : une vraie menace reste annoncée comme telle.
+        assert!(matches!(
+            avis(limite, "VIRUS"),
+            Ok(Detection::Found { engine: "YARA", .. })
+        ));
+        for vraie in [
+            "stream: Eicar-Test FOUND\0",
+            "stream: Heuristics.Phishing.Email FOUND\0",
+        ] {
+            assert!(matches!(
+                avis(vraie, "x"),
+                Ok(Detection::Found {
+                    engine: "ClamAV",
+                    ..
+                })
+            ));
+        }
+        assert!(avis("INSTREAM size limit exceeded. ERROR\0", "x").is_err());
+        assert!(matches!(avis("stream: OK\0", "x"), Ok(Detection::Clean)));
+    }
+
     #[test]
     fn sans_regle_yara_n_est_pas_annonce() {
         let d = tempfile::tempdir().unwrap();

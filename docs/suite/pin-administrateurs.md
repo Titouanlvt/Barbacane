@@ -67,6 +67,11 @@ Journal (acteur `web:<compte>`) : `pin-borne-defini`, `pin-borne-refuse`, `pin-b
 de la base des comptes (et au démarrage de la Console) ; `version_cache` (gardée dans `comptes.json`)
 croît à chaque changement de son contenu.
 
+**Serveur réinstallé puis restauré (v2.14.0)** : le poivre n'est pas dans la sauvegarde, les anciens PIN ne valent plus rien. Au démarrage, la
+Console le voit (repère du poivre dans `administrateurs/pins-repere.json`), les retire de la liste publiée et les marque « à refaire » :
+tableau de bord, page Comptes, « Mon PIN de borne ». Une borne neuve reste donc en `transition` jusqu'au premier PIN refait, au lieu de
+passer en `nominatif` avec des PIN que personne ne peut saisir. Journal : `pins-bornes-a-refaire:<nombre>`.
+
 ## 4. Distribution et cache sur la borne
 
 - L'agent demande le cache après **chaque battement accepté** (`POST /administration/pins`, 60 s) :

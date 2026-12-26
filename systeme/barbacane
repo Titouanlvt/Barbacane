@@ -168,7 +168,10 @@ def attendre(enfant=None):
 
 
 def demarrer(o, travail, titre, total, plan, avant=lambda: None, env=None):
-    libre()
+    if o["simuler"] and en_cours():
+        plan = [*plan, f"à lancer plus tard : une création est en cours ({suivi('titre')}), iso.etat pour la suivre"]
+    else:
+        libre()
     if mot_de_passe_a_noter() and not o["remplacer"]:
         raise refus("le mot de passe initial du dernier serveur n'a pas été lu : ouvrir le menu (« barbacane ») pour le noter, ou ajouter --remplacer")
     simuler(o, plan)
@@ -739,7 +742,12 @@ def configuration_valide(chemin):
 
 
 def configuration_verifier(o):
-    return {"etat": "valide", "fichier": str(configuration_valide(o["fichier"])), "suite": "iso.creer --type serveur --configuration ; le serveur le relira avant de l'appliquer"}
+    f = configuration_valide(o["fichier"])
+    sites = tomllib.loads(f.read_text()).get("sites", {})
+    a_prevoir = [f"site {nom}, {mode} : des comptes{' avec un PIN' if mode == 'authentification' else ''}, sans quoi ses bornes refusent tout le monde ; "
+                 "à créer sur le serveur (utilisateur.creer" + (", utilisateur.pin" if mode == "authentification" else "") + ") ou à relier à un annuaire (annuaire.configurer)"
+                 for nom, site in sites.items() if (mode := site.get("mode")) in ("identification", "authentification")]
+    return {"etat": "valide", "fichier": str(f), "a_prevoir": a_prevoir, "suite": "iso.creer --type serveur --configuration ; le serveur le relira et montrera les changements avant de l'appliquer"}
 
 
 def configuration_exemple(_):
@@ -927,6 +935,7 @@ def executer(nom, args):
     except (Arret, OSError, subprocess.SubprocessError) as e:
         code = getattr(e, "code", 1)
         r = {**r, "ok": False, "code": code, "erreur": str(e)}
+    finir_si_plus_lu()
     if en_json:
         print(json.dumps(r, ensure_ascii=False, indent=2))
     elif not r["ok"]:
@@ -938,11 +947,18 @@ def executer(nom, args):
     return code
 
 
+def finir_si_plus_lu():
+    """Sortie fermée par le lecteur (« | head ») : finir sans bruit. Jamais avant la fin d'une action."""
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+
+
 def principal(args):
     if not args:
         os.execv(MENU, [str(MENU)])
     if args[0] == "chercher":
-        en_json, mots = "--json" in args, " ".join(a for a in args[1:] if a != "--json")
+        finir_si_plus_lu()
+        reste = [a for i, a in enumerate(args) if i and a not in ("--json", "--dossier") and args[i - 1] != "--dossier" and not a.startswith("--dossier=")]
+        en_json, mots = "--json" in args, " ".join(reste)
         fiches = [fiche(n) for n in ([mots] if mots in ACTIONS else chercher(mots))]
         if en_json:
             print(json.dumps(fiches, ensure_ascii=False, indent=2))

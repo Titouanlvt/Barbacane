@@ -3,8 +3,8 @@
 #   entrée : la passerelle (ports service et enrôlement tirés à l'installation, D4) sur l'interface « bornes » seulement,
 #            l'interface web (administration) sur l'interface « administration » seulement ;
 #   sortie : réponses aux connexions établies, l'heure si configurée, et (v2.3.0) la SEULE cible
-#            Syslog validée dans la Console (ensemble « syslog », rempli par
-#            barbacane-syslog-pare-feu, vide par défaut), depuis le compte barbacane-svc, sur
+#            Syslog et le SEUL annuaire (v2.14.0) validés dans la Console (ensembles « syslog » et
+#            « annuaire », remplis par barbacane-syslog-pare-feu, vides par défaut), depuis le compte barbacane-svc, sur
 #            l'interface d'administration ;
 #   transit : jamais (aucun routage entre les deux réseaux).
 # Généré à l'installation par configurer-serveur.sh ; tout refus est journalisé (débit limité).
@@ -12,6 +12,9 @@ flush ruleset
 
 table inet barbacane {
     set syslog {
+        type ipv4_addr . inet_proto . inet_service
+    }
+    set annuaire {
         type ipv4_addr . inet_proto . inet_service
     }
 
@@ -36,6 +39,7 @@ table inet barbacane {
         ct state established,related accept
         @SORTIE_HEURE@
         oifname "@IF_ADMIN@" meta skuid "barbacane-svc" ip daddr . meta l4proto . th dport @syslog ct state new accept
+        oifname "@IF_ADMIN@" meta skuid "barbacane-svc" ip daddr . meta l4proto . th dport @annuaire ct state new accept
         limit rate 6/minute log prefix "barbacane-refus-sortie " level warn
     }
 }

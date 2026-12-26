@@ -367,6 +367,8 @@ pub fn tableau(
     demandes: usize,
     alertes_journal: &[String],
     alertes_serveur: &[String],
+    alertes_annuaire: &[String],
+    pins_a_refaire: &[&str],
 ) -> String {
     let actives = lignes.iter().filter(|l| l.active).count();
     let compte = |classe: &str, mot: &str| {
@@ -394,6 +396,16 @@ pub fn tableau(
         c.b("<div class=\"b-avis b-avis--alerte\" role=\"alert\"><span><b>Serveur :</b> ")
             .t(a)
             .b(" <a href=\"/serveur\">Voir</a></span></div>");
+    }
+    for a in alertes_annuaire {
+        c.b("<div class=\"b-avis b-avis--alerte\" role=\"alert\"><span>")
+            .t(a)
+            .b(" <a href=\"/annuaire\">Annuaire</a></span></div>");
+    }
+    if !pins_a_refaire.is_empty() {
+        c.b("<div class=\"b-avis b-avis--alerte\" role=\"alert\"><span><b>PIN de borne à refaire :</b> ")
+            .t(&pins_a_refaire.join(", "))
+            .b(". Le serveur a été réinstallé puis restauré : les bornes n'acceptent plus l'ancien PIN. Chacun choisit de nouveau le sien : <a href=\"/pin-borne\">Mon PIN de borne</a></span></div>");
     }
     c.b("<div class=\"b-tuiles\">");
     tuile(&mut c, actives, "", "Bornes actives");
@@ -1138,9 +1150,11 @@ mod tests {
             0,
             &["<b>x</b>".to_owned()],
             &["<b>x</b>".to_owned()],
+            &["<b>x</b>".to_owned()],
+            &["<i>x</i>"],
         );
         assert!(!p.contains("<b>x</b>"), "alerte du journal échappée");
-        assert!(!p.contains("<script>"));
+        assert!(!p.contains("<script>") && !p.contains("<i>x"));
         assert!(!p.contains("<i>2.0"));
         assert!(p.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
         assert!(p.contains("value=\"j&quot;x\""));
@@ -1160,7 +1174,7 @@ mod tests {
             seul: false,
             retires: &[],
         };
-        let p = tableau(&ctx, &[ligne("b1")], 0, &[], &[]);
+        let p = tableau(&ctx, &[ligne("b1")], 0, &[], &[], &[], &[]);
         assert!(!p.contains("/bornes/revoquer"));
         assert!(!p.contains("Enrôler une borne"));
     }

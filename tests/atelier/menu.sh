@@ -98,6 +98,9 @@ echo "- commandes : recherche et refus"
 code 0 chercher "créer une ISO" --json; json 'r[0]["action"] == "iso.creer" and any(o["nom"] == "--type" and o["obligatoire"] for o in r[0]["options"])'
 code 0 chercher "copier sur clé usb" --json; json '"usb.copier-iso" in [f["action"] for f in r]'
 code 1 chercher zzzz
+code 0 chercher --dossier /tmp/x iso --json; json 'r[0]["action"].startswith("iso.")'
+b chercher 2> "$W/erreur" | true || true; [ ! -s "$W/erreur" ] # sortie fermée par le lecteur : aucun message
+code 0 chercher --dossier=/tmp/x --json; json 'len(r) > 10'
 code 2 executer iso.effacer; code 2 executer iso.creer; code 2 executer iso.creer --type "autonome; id"; code 2 executer iso.creer --type autonome --inconnue
 code 3 executer iso.creer --type autonome --json; json 'not r["ok"] and r["code"] == 3 and "clé de signature" in r["erreur"]'
 code 0 chercher "par où commencer" --json; json 'r[0]["action"] == "etapes"'
@@ -115,6 +118,7 @@ code 0 executer iso.creer --type autonome --simuler --json; json 'len(r["simulat
 echo 5 > "$W/lenteur"; code 0 executer iso.creer --type autonome
 code 0 executer iso.etat --json; json 'r["resultat"]["etat"] == "en_cours" and r["resultat"]["sur"] == 6'
 code 4 executer iso.creer --type autonome
+code 0 executer iso.creer --type autonome --simuler --json; json '"une création est en cours" in r["simulation"][-1]'
 code 0 executer iso.arreter; code 0 executer iso.etat --json; json 'r["resultat"]["etat"] == "aucun"'
 echo 0.4 > "$W/lenteur"; code 0 executer iso.creer --type autonome --attendre --json; json 'r["resultat"]["etat"] == "termine"'
 grep -q "étape . sur 6" "$W/erreur"; echo 0 > "$W/lenteur" # avancement visible pendant l'attente
@@ -150,7 +154,7 @@ code 0 executer iso.creer --type serveur --hache-admin "$W/hache" --configuratio
 grep -F build-iso-serveur "$W/options" | tail -1 | grep -q -- "--configuration $W/serveur.toml"
 echo 'x = ' > "$W/faux.toml"; code 2 executer iso.creer --type serveur --configuration "$W/faux.toml"
 code 2 executer iso.creer --type autonome --configuration "$W/serveur.toml"
-code 0 executer configuration.verifier --fichier "$W/serveur.toml"
+code 0 executer configuration.verifier --fichier "$W/serveur.toml" --json; json '"utilisateur.creer" in r["resultat"]["a_prevoir"][0]'
 code 0 executer configuration.verifier --fichier "$SRC/serveur/commande/configuration-exemple.toml"
 printf 'format = 1\nresponsable = "Essai"\nprofil = "dr"\nmodules = ["autre"]\ninconnu = 1\n' > "$W/faux.toml"
 code 2 executer configuration.verifier --fichier "$W/faux.toml" --json; json '"inconnu : réglage inconnu" in r["erreur"] and "modules : liste parmi" in r["erreur"]'

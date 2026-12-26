@@ -21,6 +21,11 @@
 //! barbacane-registre CONFIG cle-usb-enroler FABRICANT SERIE LIBELLE (SITE|tous) (entree|sortie|entree+sortie)
 //! barbacane-registre CONFIG cle-usb-retirer ID
 //! barbacane-registre CONFIG utilisateurs           (consultation journalisée)
+//! barbacane-registre CONFIG utilisateur-creer IDENTIFIANT        compte local, sans PIN
+//! barbacane-registre CONFIG utilisateur-renommer IDENTIFIANT NOUVEAU
+//! barbacane-registre CONFIG utilisateur-supprimer IDENTIFIANT
+//! barbacane-registre CONFIG utilisateur-lier IDENTIFIANT IDENTIFIANT_ANNUAIRE
+//! barbacane-registre CONFIG utilisateur-delier IDENTIFIANT
 //! barbacane-registre CONFIG utilisateur-deverrouiller IDENTIFIANT
 //! barbacane-registre CONFIG utilisateur-pin IDENTIFIANT   nouveau PIN provisoire, à remettre en main propre
 //! barbacane-registre CONFIG profil [(apercu|appliquer) (standard|nis2|dr)]
@@ -51,14 +56,14 @@ use barbacane_passerelle::modules::{self, Module};
 use barbacane_passerelle::outils::{date_utc, maintenant};
 use barbacane_passerelle::registre::{Motif, StatutBorne};
 use barbacane_passerelle::sauvegarde::{self, Plan, Reglage};
-use barbacane_passerelle::utilisateurs::{Utilisateurs, nom_mode};
+use barbacane_passerelle::utilisateurs::{self, Utilisateurs, nom_mode};
 use barbacane_passerelle::{Config, conservation, preregles};
 use barbacane_protocole::utilisateurs::{
     EntreeNonEnrolees, ModeUtilisateurs, normaliser_identifiant,
 };
 use serde_json::{Value, json};
 
-const USAGE: &str = "usage : barbacane-registre CONFIG (jeton SITE | demandes | valider ID EMPREINTE [NOM | --remplace UUID] | refuser ID | revoquer UUID MOTIF | crl | supervision | maj-plancher FICHIER | maj-deposer FICHIER.bcu | maj-diffuser VERSION | maj-etat | conservation | conservation-etat | sites | site-mode SITE MODE | site-entree SITE (autorisee|interdite) | cles-usb | cle-usb-enroler FABRICANT SERIE LIBELLE (SITE|tous) (entree|sortie|entree+sortie) | cle-usb-retirer ID | utilisateurs | utilisateur-deverrouiller ID | utilisateur-pin ID | profil [(apercu|appliquer) (standard|nis2|dr)] | ecarts [PROFIL [ADMINISTRATEURS]] | conservation-initiale JOURS | sauvegarde-plan [FREQUENCE HH:MM GARDER] | maj-cle | maj-serveur-demande | etat-serveur | modules [(ajouter|retirer) MODULE] | noter ACTION)";
+const USAGE: &str = "usage : barbacane-registre CONFIG (jeton SITE | demandes | valider ID EMPREINTE [NOM | --remplace UUID] | refuser ID | revoquer UUID MOTIF | crl | supervision | maj-plancher FICHIER | maj-deposer FICHIER.bcu | maj-diffuser VERSION | maj-etat | conservation | conservation-etat | sites | site-mode SITE MODE | site-entree SITE (autorisee|interdite) | cles-usb | cle-usb-enroler FABRICANT SERIE LIBELLE (SITE|tous) (entree|sortie|entree+sortie) | cle-usb-retirer ID | utilisateurs | utilisateur-creer ID | utilisateur-renommer ID NOUVEAU | utilisateur-supprimer ID | utilisateur-lier ID ID_ANNUAIRE | utilisateur-delier ID | utilisateur-deverrouiller ID | utilisateur-pin ID | profil [(apercu|appliquer) (standard|nis2|dr)] | ecarts [PROFIL [ADMINISTRATEURS]] | conservation-initiale JOURS | sauvegarde-plan [FREQUENCE HH:MM GARDER] | maj-cle | maj-serveur-demande | etat-serveur | modules [(ajouter|retirer) MODULE] | noter ACTION)";
 
 /// Empreinte lisible : groupes de 4 caractères.
 fn grouper(h: &str) -> String {
@@ -364,7 +369,11 @@ fn executer(args: &[String]) -> Result<Reponse> {
             if liste.is_empty() {
                 dire!(s, "Aucun site.");
             }
-            json!({"sites": liste})
+            // Pour `configuration.verifier` : ce qui manquerait dans chaque mode.
+            let manque = |m| utilisateurs::comptes_manquants(&base, m);
+            json!({"sites": liste, "a_prevoir": {
+                "identification": manque(ModeUtilisateurs::Identification),
+                "authentification": manque(ModeUtilisateurs::Authentification)}})
         }
         "site-mode" => {
             let mode = match arg(1)? {
@@ -373,14 +382,14 @@ fn executer(args: &[String]) -> Result<Reponse> {
                 "authentification" => ModeUtilisateurs::Authentification,
                 _ => bail!("mode : aucun, identification ou authentification"),
             };
-            Utilisateurs::ouvrir(&admin.stockage)?.definir_mode_d13(
-                arg(0)?,
-                mode,
-                admin.acteur(),
-                t,
-            )?;
+            let u = Utilisateurs::ouvrir(&admin.stockage)?;
+            u.definir_mode_d13(arg(0)?, mode, admin.acteur(), t)?;
             dire!(s, "Site {} : mode {} appliqué.", arg(0)?, nom_mode(mode));
-            json!({"site": arg(0)?, "mode": nom_mode(mode)})
+            let manque = utilisateurs::comptes_manquants(&u.lire()?, mode);
+            if let Some(m) = manque {
+                dire!(s, "À prévoir : {m}.");
+            }
+            json!({"site": arg(0)?, "mode": nom_mode(mode), "a_prevoir": manque})
         }
         "site-entree" => {
             let entree = match arg(1)? {
@@ -450,10 +459,13 @@ fn executer(args: &[String]) -> Result<Reponse> {
             for u in &base.utilisateurs {
                 dire!(
                     s,
-                    "{}  {}  pin={}  verrouillé={}",
+                    "{}  {}  {}  pin={}  verrouillé={}",
                     u.identifiant,
+                    if u.origine.local { "local" } else { "annuaire" },
                     if u.actif { "actif" } else { "retiré" },
-                    if u.pin.is_none() {
+                    if u.pin_a_refaire() {
+                        "à refaire"
+                    } else if u.pin.is_none() {
                         "aucun"
                     } else if u.pin_a_changer {
                         "provisoire"
@@ -463,12 +475,53 @@ fn executer(args: &[String]) -> Result<Reponse> {
                     u.verrouille_le.is_some()
                 );
                 liste.push(json!({"identifiant": u.identifiant, "actif": u.actif, "pin_pose": u.pin.is_some(),
-                    "pin_a_changer": u.pin_a_changer, "verrouille": u.verrouille_le.is_some()}));
+                    "pin_a_changer": u.pin_a_changer, "pin_a_refaire": u.pin_a_refaire(), "verrouille": u.verrouille_le.is_some(),
+                    "local": u.origine.local, "annuaire": u.dans_annuaire()}));
             }
             if liste.is_empty() {
                 dire!(s, "Aucun utilisateur.");
             }
-            json!({"utilisateurs": liste})
+            let a_relier: Vec<&str> = base
+                .conflits
+                .iter()
+                .map(|e| e.identifiant.as_str())
+                .collect();
+            if !a_relier.is_empty() {
+                dire!(s, "À relier ou à renommer : {}", a_relier.join(", "));
+            }
+            let refaire = base
+                .utilisateurs
+                .iter()
+                .filter(|u| u.pin_a_refaire())
+                .count();
+            let a_faire = (refaire > 0).then(|| {
+                format!(
+                    "{refaire} PIN à refaire : le serveur a été réinstallé, les anciens PIN sont refusés. Pour chacun : utilisateur.pin --identifiant NOM"
+                )
+            });
+            if let Some(a) = &a_faire {
+                dire!(s, "{a}");
+            }
+            json!({"utilisateurs": liste, "a_relier": a_relier, "a_faire": a_faire})
+        }
+        "utilisateur-creer"
+        | "utilisateur-renommer"
+        | "utilisateur-supprimer"
+        | "utilisateur-lier"
+        | "utilisateur-delier" => {
+            let id = normaliser_identifiant(arg(0)?).context("identifiant invalide")?;
+            let (u, a) = (Utilisateurs::ouvrir(&admin.stockage)?, admin.acteur());
+            match commande.as_str() {
+                "utilisateur-creer" => u.creer(&id, a, t)?,
+                "utilisateur-renommer" => u.renommer(&id, arg(1)?, a, t)?,
+                "utilisateur-supprimer" => {
+                    u.supprimer(&id, !utilisateurs::annuaire_relie(&admin.stockage), a, t)?
+                }
+                "utilisateur-lier" => u.lier(&id, arg(1)?, a, t)?,
+                _ => u.delier(&id, a, t)?,
+            }
+            dire!(s, "{commande} {id} : fait.");
+            json!({"identifiant": id, "fait": commande})
         }
         "utilisateur-deverrouiller" => {
             let id = normaliser_identifiant(arg(0)?).context("identifiant invalide")?;

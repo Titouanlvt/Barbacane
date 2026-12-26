@@ -1,0 +1,43 @@
+# Serveur Barbacane : synchronisation des utilisateurs avec l'annuaire (v2.14.0,
+# docs/suite/annuaire.md), sous barbacane-svc, seul compte à pouvoir ouvrir le mot de passe du compte de
+# service (TPM). Sans annuaire relié : ne fait rien.
+[Unit]
+Description=Synchronisation avec l'annuaire (Barbacane)
+After=network.target nftables.service barbacane-cles.service
+ConditionPathExists=/var/lib/barbacane-serveur/svc/registre.conf
+ConditionPathExists=/var/lib/barbacane-serveur/svc/etat/registre/annuaire/actif.json
+
+[Service]
+Type=oneshot
+User=barbacane-svc
+Group=barbacane-svc
+ExecStart=/usr/local/lib/barbacane-serveur/barbacane-web annuaire /var/lib/barbacane-serveur/svc/registre.conf synchroniser --automatique
+TimeoutStartSec=300
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/barbacane-serveur/svc/etat/registre
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+InaccessiblePaths=-/run/barbacane-cles/passerelle -/run/barbacane-cles/racine -/run/barbacane-cles/syslog
+InaccessiblePaths=-/var/lib/barbacane-serveur/svc/web -/var/lib/barbacane-serveur/bornes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+MemoryMax=512M
+TasksMax=16

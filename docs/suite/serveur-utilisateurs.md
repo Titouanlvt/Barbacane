@@ -15,7 +15,7 @@ la borne), `serveur/passerelle/src/utilisateurs.rs` (base, PIN, anti force brute
 | Mode | Borne | Serveur | Données personnelles |
 |---|---|---|---|
 | **Aucun** (défaut, D13) | rien n'est demandé (comme la v1) | toute vérification est refusée **sans rien conserver** (audit : borne + `hors_mode`, utilisateur `inconnu`) | aucune |
-| **Identification** | identifiant tapé | identifiant **actif** de l'annuaire → accepté ; inconnu → refusé (conception §3.3) | identifiant (pseudonymisé dans l'audit) |
+| **Identification** | identifiant tapé | identifiant **actif** (local ou de l'annuaire) → accepté ; inconnu → refusé (conception §3.3) | identifiant (pseudonymisé dans l'audit) |
 | **Authentification** | identifiant + **PIN Barbacane** | PIN vérifié (Argon2id) ; réponse identique pour identifiant inconnu, PIN faux, compte verrouillé | identifiant + PIN dérivé |
 
 - Le mode est réglé par site dans l'interface web ; la borne le lit dans la politique de son site
@@ -34,28 +34,14 @@ la borne), `serveur/passerelle/src/utilisateurs.rs` (base, PIN, anti force brute
   ne fournit que la **liste des identifiants**.
 - Identifiant normalisé `[a-z0-9._-]`, 1 à 64 (minuscules ; AD compare sans casse), même fonction
   côté borne et côté import (`normaliser_identifiant`). Non conformes : ignorés et comptés.
-- **Synchronisation LDAPS** (`barbacane-web annuaire CONFIG` ou bouton de la page Utilisateurs) :
-  - `ldaps://` seulement (ni `ldap://`, ni StartTLS) ; **TLS 1.3 par défaut** (D6, mêmes suites
-    et groupes que la passerelle) — **seule ancre de confiance : la CA de l'annuaire épinglée**
-    (fichier PEM de la configuration), nom du serveur vérifié ; aucun magasin du système ;
-  - option **`tls12 = oui`** (décision du 21/11/2026, **désactivée par défaut**) pour un contrôleur
-    de domaine sans TLS 1.3 (Windows Server antérieur à 2022) : TLS 1.2 accepté en plus, suites
-    **ECDHE-(ECDSA|RSA)-AES-(128|256)-GCM seulement** (groupes P-384/P-256) ; activation
-    **auditée** (`administration` / `annuaire-tls12-actif`) au démarrage de `barbacane-web` et à
-    chaque synchronisation (pas de synchronisation si l'audit échoue) ;
-  - compte de service en **lecture seule** (droits minimaux : lire l'attribut d'identifiant des
-    comptes du groupe Barbacane), mot de passe dans un fichier 0600 lisible du seul service
-    (TPM : PRÉVU avec les autres secrets du serveur, conception §3.4) ;
-  - recherche paginée (500 par page), un seul attribut demandé (`sAMAccountName` ou `uid`) ;
-    10 000 identifiants au plus ; délai de 30 s ;
-  - **une liste vide est refusée** (filtre erroné : sinon tout le monde serait retiré).
+- **Depuis la v2.14.0** : comptes locaux, annuaire réglé dans la Console, liaison, synchronisation toutes les heures :
+  règles, protections et réglage dans [annuaire.md](annuaire.md).
 - Évaluation de `ldap3` (20/11/2026) : version 0.12.1, `default-features = false`, fonctions
   `sync` + `tls-rustls-ring` → 95 crates, dont **4 nouvelles** dans `Cargo.lock` (`ldap3`, `lber`,
   `tokio-stream`, `utf_types`), toutes en Rust, aucune bibliothèque C (rustls + ring déjà
   utilisés ; ni OpenSSL, ni aws-lc). `cargo audit` : voir §9. Retenue.
-- Import : les présents sont ajoutés ; les **absents sont retirés** : PIN effacé aussitôt,
-  sessions fermées, compte inutilisable ; un retour dans l'annuaire réactive l'identifiant sans
-  PIN (réinitialisation nécessaire).
+- Départ : PIN effacé aussitôt, sessions fermées, compte inutilisable ; un retour réactive l'identifiant sans PIN
+  (réinitialisation nécessaire).
 
 ## 3. Cycle de vie du PIN (mode Authentification)
 
@@ -183,22 +169,11 @@ Exemple de refus (octets exacts) : `{"version":1,"decision":"refusee","heure_ser
 
 ## 8. Configuration
 
-Interface web : clé facultative `annuaire = /etc/barbacane/annuaire.conf` (fichier `cle = valeur`) :
-
-```
-url = ldaps://dc1.exemple.fr:636
-ca = /etc/barbacane/annuaire-ca.pem
-compte = CN=svc-barbacane,OU=Services,DC=exemple,DC=fr
-mot_de_passe_fichier = /etc/barbacane/annuaire.mdp
-base = OU=Agents,DC=exemple,DC=fr
-filtre = (&(objectClass=user)(memberOf=CN=Barbacane,OU=Groupes,DC=exemple,DC=fr))
-attribut = sAMAccountName
-# tls12 = oui   (seulement si l'annuaire ne parle pas TLS 1.3 ; audité)
-```
+Annuaire : [annuaire.md](annuaire.md) (la clé `annuaire` de `web.conf` n'existe plus).
 
 Base : `<registre>/utilisateurs/` (0700) : `base.json` + `base.verrou` (même approche que le
 registre : verrou exclusif, écriture atomique, aucune dépendance ; pas de SQLite, cf.
-`protocole-agent.md` §6), `cle-pseudonyme` et `poivre-pin` (32 octets, 0600, créés au premier
+`protocole-agent.md` §6), `origines.json` (compte local ou de l'annuaire, v2.14.0), `cle-pseudonyme` et `poivre-pin` (32 octets, 0600, créés au premier
 démarrage, refusés s'ils sont lisibles par d'autres comptes). Ces deux secrets sont à sauvegarder
 avec la base : sans le poivre, aucun PIN ne se vérifie plus (réinitialisation de tous).
 
@@ -214,8 +189,7 @@ avec la base : sans le poivre, aucun PIN ne se vérifie plus (réinitialisation 
 | Poivre exigé, paramètres Argon2id | `poivre_exige` |
 | Import, retrait, purge à 1 an ; liste vide refusée | `import_retrait_et_purge` |
 | Routes absentes de l'écoute d'enrôlement | `politique_telechargee_par_la_borne` |
-| LDAPS : CA épinglée, mauvaise CA refusée, import paginé | `annuaire_ldaps_de_test` (faux annuaire local en TLS) |
-| TLS 1.2 refusé sans `tls12 = oui`, accepté avec (AES-GCM), suite ChaCha20 refusée, activation auditée | `annuaire_tls12_optionnel` |
+| Annuaire et comptes locaux | [annuaire.md](annuaire.md) §8 |
 | Auditeur ne peut rien modifier ; CSRF ; échappement | `utilisateurs_auditeur_lecture_seule`, `utilisateurs_csrf_et_echappement` |
 | PIN affiché une seule fois | `reinitialisation_pin_affiche_une_fois` |
 
@@ -226,12 +200,11 @@ avec la base : sans le poivre, aucun PIN ne se vérifie plus (réinitialisation 
 | Modes par site, politique téléchargée par la borne, vérification identifiant / PIN, changement de PIN, sessions | FAIT (serveur) |
 | PIN Argon2id poivré, anti force brute par identifiant et par borne, alertes d'audit | FAIT |
 | Pseudonymisation dans l'audit, rôles (auditeur en clair), purge à 1 an | FAIT |
-| Synchronisation LDAPS (ldap3, CA épinglée, compte de service, lecture seule) | FAIT, prouvée contre un faux annuaire local ; **jamais contre un vrai AD** (aucun au lab) |
+| Comptes locaux, annuaire LDAPS, liaison, synchronisation toutes les heures | FAIT (v2.14.0), essayé avec un Active Directory Samba ; pas avec Windows Server |
 | Pages web : utilisateurs, sites et modes, clés USB | FAIT |
 | Côté borne : écrans d'identifiant et de PIN, application de la politique USB | FAIT (blanchiment autorisé sur toute clé, décision du 21/11 ; branche `borne-utilisateurs`, `docs/suite/borne-en-ligne.md` « Utilisateurs et clés USB ») ; QEMU en ligne et captures : PRÉVU |
 | Rattachement des rapports à la session utilisateur | PRÉVU (étape 3, rapports) |
-| Synchronisation périodique (minuteur systemd) | PRÉVU (ISO serveur) |
-| Poivre, clé de pseudonymisation et mot de passe du compte de service dans le TPM | PRÉVU (conception §3.4) |
+| Poivre, clé de pseudonymisation (v2.4.0) et mot de passe du compte de service (v2.14.0) protégés par le TPM | FAIT |
 | Mode par borne ; rôles administrateur de site et opérateur | PRÉVU |
 | Badges CCID/PC-SC | HORS PROJET de cette étape (conception §8, étape 7) |
 | Quarantaine (le refus du mode Aucun est en place) | HORS PROJET de cette étape (étape 6) |

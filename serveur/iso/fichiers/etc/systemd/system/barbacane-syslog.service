@@ -31,6 +31,7 @@ PrivateDevices=yes
 InaccessiblePaths=-/run/barbacane-cles/console -/run/barbacane-cles/passerelle -/run/barbacane-cles/racine
 InaccessiblePaths=-/var/lib/barbacane-serveur/svc/web -/var/lib/barbacane-serveur/bornes
 InaccessiblePaths=-/var/lib/barbacane-serveur/svc/etat/registre/administrateurs -/var/lib/barbacane-serveur/svc/etat/registre/serveur
+InaccessiblePaths=-/var/lib/barbacane-serveur/svc/etat/registre/annuaire
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes

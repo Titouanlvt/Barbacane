@@ -16,7 +16,7 @@ fournissez, contenu des archives) puis :
 - **copie** les seuls fichiers sains vers une clé de sortie ;
 - ou **blanchit** le support : effacement complet, puis réécriture des seuls fichiers sains.
 
-Aucune connaissance du projet n'est nécessaire. Ce manuel correspond à **Barbacane v2.13.0**.
+Aucune connaissance du projet n'est nécessaire. Ce manuel correspond à **Barbacane v2.14.0**.
 
 ## Les noms utilisés
 
@@ -267,7 +267,7 @@ Règles à connaître :
 - `--dossier DOSSIER` range les clés dans `DOSSIER/cles-barbacane` et les ISO dans `DOSSIER/iso-barbacane`, au
   lieu du dossier personnel. À redonner à chaque commande.
 - Une seule création à la fois sur le poste ; `iso.etat` montre la dernière, quel que soit son dossier.
-- Une simulation dit en une fois tout ce qui manque.
+- Une simulation dit en une fois tout ce qui manque. Elle marche aussi pendant une création, et le signale.
 - La création de l'ISO du serveur (une demi-heure ou plus) refait aussi les deux ISO de borne, qu'elle embarque : une
   ISO autonome déjà présente dans le même dossier est **remplacée**, son empreinte change.
 - Seules les actions de la liste existent ; aucune ne lance une commande libre.
@@ -716,11 +716,23 @@ de borne, sur le poste de construction, puis celle du serveur.
 Menu de l'Atelier (§3.1) : **Créer une ISO**, puis **Un serveur et ses bornes connectées**. Il demande les
 réglages sur un seul écran, contrôle le certificat de l'autorité (`ca-serveur.pem`, §10.5, étape A) et construit
 les trois ISO à la suite. **Notez le mot de passe initial** affiché à la fin : il n'est montré qu'une fois.
-La commande `iso.creer --type serveur` (§3.6) fait la même chose. Les scripts ci-dessous sont le détail, à la main.
+La commande `iso.creer --type serveur` (§3.6) fait la même chose : **préférez-la**.
+
+Les scripts ci-dessous sont le détail, à la main. Leurs options **ne sont pas celles de la commande** :
+
+| Réglage | `iso.creer --type serveur` | `build-iso-serveur.sh` |
+|---|---|---|
+| Cartes réseau | `--carte-bornes`, `--carte-admin` | `--if-bornes`, `--if-admin` |
+| Compte d'administration système | `--compte` | `--compte-admin` |
+| Serveur d'heure | `--heure` | `--source-heure` |
+| Autorité « serveur » | `--ca` | `--ca-serveur` de `build-iso.sh` |
+| ISO des bornes, clés publiques des mises à jour | prises seules | `--iso-borne-…`, `--sha256-bornes`, `--cle-maj-…` |
+
+`--ip-bornes`, `--ip-admin`, `--port`, `--port-enrolement`, `--hache-admin` et `--configuration` sont les mêmes.
 
 **Fichier de configuration (facultatif, v2.10.0)** : sites, clés USB, durée des journaux, sauvegardes et préréglage peuvent
 être préparés d'avance dans un fichier texte, **sans aucun secret**. `systeme/barbacane executer configuration.exemple` en donne un
-modèle commenté, `configuration.verifier --fichier FICHIER` le contrôle, et `--configuration FICHIER` le place dans l'ISO du serveur. Le serveur ne l'applique
+modèle commenté, `configuration.verifier --fichier FICHIER` contrôle ses valeurs (les changements et l'empreinte se voient sur le serveur), et `--configuration FICHIER` le place dans l'ISO du serveur. Le serveur ne l'applique
 pas tout seul : il le propose au premier démarrage (§10.4), depuis `/etc/barbacane-serveur/configuration.toml`. Détail : `docs/suite/commandes.md` §2.2.
 
 **1. ISO des bornes.** L'ISO en ligne connaît l'adresse du serveur et ses deux ports ; ils sont
@@ -1156,6 +1168,21 @@ au redémarrage suivant, la tâche de conservation purge ce qui a dépassé la d
 Sur le serveur, préférez `sudo barbacane executer sauvegarde.restaurer` : depuis la 2.11.0, elle contrôle l'archive, arrête les services,
 restaure et remet comptes et droits en place. Il reste à redémarrer.
 
+**Restauration sur un serveur neuf ou réinstallé** : les comptes reviennent, mais **les anciens PIN sont refusés** (leur secret était dans
+l'ancien serveur). Une fois redémarré :
+
+- utilisateurs : `sudo barbacane executer utilisateur.lister`, ou la page **Utilisateurs**, montre les PIN « à refaire » ; en donner un neuf
+  à chacun (`utilisateur.pin`, ou **Réinitialiser le PIN**). Sauvegarde faite avant la 2.14.0 : refaire tous les PIN, la liste ne le signale pas ;
+- administrateurs : le tableau de bord et la page **Comptes** nomment ceux dont le **PIN de borne** est à refaire ; chacun choisit de nouveau
+  le sien (**Mon PIN de borne**). D'ici là, aucune borne ne reçoit les anciens PIN. Sauvegarde faite avant la 2.14.0 : même chose, mais rien
+  ne le signale ;
+- annuaire : saisir de nouveau le mot de passe du compte de service.
+
+**Refaites les PIN avant de rouvrir les bornes aux utilisateurs.** Au cinquième PIN refusé, tous utilisateurs confondus, une borne se bloque
+**15 minutes**, puis deux fois plus longtemps à chaque nouveau blocage de la journée. Quelques personnes qui essaient leur ancien PIN suffisent
+donc à la fermer pour tout le monde, même pour celles qui ont déjà un PIN neuf. Les échecs d'avant la sauvegarde reviennent avec elle : ils
+comptent encore si le dernier a moins d'une heure.
+
 ### Sauvegardes planifiées (v2.10.0)
 
 À la console du serveur, une fois (le guide `sudo barbacane` le propose) :
@@ -1291,7 +1318,7 @@ Chaque **site** a un mode (page **Sites et modes**) :
 | Mode | Sur la borne |
 |---|---|
 | **Aucun** (défaut) | rien n'est demandé, comme la v1 |
-| **Identification** | l'utilisateur tape son identifiant ; il doit être actif dans l'annuaire |
+| **Identification** | l'utilisateur tape son identifiant ; il doit être actif (compte local ou de l'annuaire) |
 | **Authentification** | identifiant + **PIN Barbacane** (jamais le mot de passe de l'annuaire) |
 
 **Règle D13** : le mode **Aucun** est refusé tant que la quarantaine est active, et la quarantaine
@@ -1300,9 +1327,12 @@ quarantaine active, un jeton d'enrôlement n'est pas délivré pour un site enco
 
 ![Sites et modes](preuves/serveur-web/captures/sites-jour.png)
 
-- **Annuaire** : page **Utilisateurs** → **Synchroniser** : la liste des identifiants est lue en
-  LDAPS (compte de service en lecture seule). Les absents sont retirés et leur PIN effacé.
-  La synchronisation périodique est prévue (feuille de route) : relancez-la après chaque arrivée ou départ.
+- **Comptes locaux** : page **Utilisateurs** → **Créer un compte local**, pour une personne absente de l'annuaire. Rechercher un compte
+  permet de le renommer, de le supprimer ou de le relier à l'annuaire.
+- **Annuaire** (facultatif) : page **Utilisateurs** → **Réglage et état de l'annuaire**. Active Directory ou LDAP, en LDAPS, avec un
+  compte de service en lecture seule ; un second administrateur valide. La liste est ensuite lue toutes les heures : les personnes
+  parties sont retirées et leur PIN effacé. Annuaire coupé, les comptes connus marchent encore. Préparation et
+  messages : [annuaire.md](suite/annuaire.md).
 - **PIN** : **Réinitialiser le PIN** affiche un PIN initial de 8 chiffres **une seule fois** ; le
   remettre à l'utilisateur. À sa première identification, la borne lui fait choisir son propre PIN
   (6 à 12 chiffres, ni suite ni répétition).
@@ -1581,8 +1611,7 @@ refuse tout certificat de la PKI de TEST.
 - **Console** : pare-feu d'administration, facteur matériel des
   administrateurs, comparaison aux exports d'audit, lecture de la fin
   du journal.
-- **Utilisateurs et clés USB** : rattachement aux rapports, synchronisation périodique de
-  l'annuaire, mode par borne, rôles de site ; LDAPS sur un vrai annuaire.
+- **Utilisateurs et clés USB** : rattachement aux rapports, mode par borne, rôles de site.
 - **Borne connectée** : clé de la borne dans le TPM, session jointe aux rapports, captures des
   nouveaux écrans.
 - **Rapports de passage** : rapport d'analyse en échec, signature par la borne, analyse réelle de

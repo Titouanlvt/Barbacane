@@ -7,7 +7,7 @@
 //! - base `<registre>/administrateurs/comptes.json` (0600, verrou, écriture atomique), gérée
 //!   dans la Console ; migration sans perte du fichier texte de la v2.1.0 ([`Comptes::migrer`]).
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fs::{File, OpenOptions};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -600,6 +600,16 @@ impl BaseComptes {
     }
 }
 
+/// Poivre des PIN de borne en place et comptes dont le PIN est perdu avec l'ancien. À part de
+/// `comptes.json`, que la version précédente refuserait avec un champ de plus (retour arrière).
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RepereDesPins {
+    poivre: Option<String>,
+    /// Numéros de compte.
+    a_refaire: BTreeSet<u64>,
+}
+
 /// Base `<registre>/administrateurs/` : comptes, demandes de double validation, CRL gérée.
 #[derive(Debug, Clone)]
 pub struct Comptes {
@@ -730,6 +740,75 @@ impl Comptes {
         let r = f(&mut b)?;
         self.ecrire(&mut b)?;
         Ok(r)
+    }
+
+    fn lire_repere(&self) -> Result<RepereDesPins> {
+        match std::fs::read(self.dossier.join("pins-repere.json")) {
+            Ok(o) => serde_json::from_slice(&o).context("pins-repere.json illisible"),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(RepereDesPins::default()),
+            Err(e) => Err(e).context("lecture de pins-repere.json"),
+        }
+    }
+
+    fn ecrire_repere(&self, r: &RepereDesPins) -> Result<()> {
+        ecrire_atomique(
+            &self.dossier.join("pins-repere.json"),
+            &serde_json::to_vec_pretty(r)?,
+        )
+    }
+
+    /// Sauvegarde restaurée sur un serveur réinstallé : le poivre est neuf (`repere`), les PIN de borne
+    /// restaurés ne valent plus rien. Ils sont retirés, donc plus envoyés aux bornes, et notés à refaire.
+    /// À appeler au démarrage et avant de définir un PIN ; `auditer` reçoit le nombre de PIN perdus.
+    pub fn controler_poivre(
+        &self,
+        repere: &str,
+        auditer: impl FnOnce(usize) -> Result<()>,
+    ) -> Result<()> {
+        let _v = self.verrou()?;
+        let mut r = self.lire_repere()?;
+        if r.poivre.as_deref() == Some(repere) {
+            return Ok(());
+        }
+        if r.poivre.is_some() {
+            let mut b = self.lire_sans_verrou()?;
+            let mut n = 0;
+            for c in &mut b.comptes {
+                if c.pin_borne.take().is_some() {
+                    r.a_refaire.insert(c.numero);
+                    n += 1;
+                }
+            }
+            if n > 0 {
+                auditer(n)?;
+                // Coupure : la liste d'abord, le nouveau repère à la fin ; le contrôle reprend.
+                self.ecrire_repere(&r)?;
+                self.ecrire(&mut b)?;
+            }
+        }
+        r.poivre = Some(repere.into());
+        self.ecrire_repere(&r)
+    }
+
+    /// Numéros des comptes de `b` dont le PIN de borne est à refaire.
+    pub fn pins_a_refaire(&self, b: &BaseComptes) -> Result<BTreeSet<u64>> {
+        let notes = self.lire_repere()?.a_refaire;
+        Ok(b.comptes
+            .iter()
+            .filter(|c| c.pin_borne.is_none() && c.administre_les_bornes())
+            .map(|c| c.numero)
+            .filter(|n| notes.contains(n))
+            .collect())
+    }
+
+    /// PIN de borne refait par son titulaire.
+    pub(crate) fn pin_refait(&self, numero: u64) -> Result<()> {
+        let _v = self.verrou()?;
+        let mut r = self.lire_repere()?;
+        if r.a_refaire.remove(&numero) {
+            self.ecrire_repere(&r)?;
+        }
+        Ok(())
     }
 
     /// Migration depuis la v2.1.0 : si la base n'existe pas, importe SANS PERTE le fichier
@@ -1100,6 +1179,46 @@ mod tests {
             assert!(e2.entrees.iter().all(|x| x.identifiant != "op"));
             c.ecrire(&mut b).unwrap();
         }
+        // Serveur réinstallé puis restauré : poivre neuf, PIN retirés de la liste et notés à refaire.
+        let perdus = std::cell::Cell::new(0);
+        let controler = |r: &str| {
+            c.controler_poivre(r, |n| {
+                perdus.set(n);
+                Ok(())
+            })
+            .unwrap()
+        };
+        controler("ancien"); // première fois : les PIN en place sont gardés
+        controler("ancien");
+        assert_eq!(perdus.get(), 0);
+        assert_eq!(lire_export(d.path()).unwrap().unwrap().entrees.len(), 2);
+        controler("neuf");
+        assert_eq!(perdus.get(), 2);
+        assert!(lire_export(d.path()).unwrap().unwrap().entrees.is_empty());
+        let mut r = c.lire().unwrap();
+        let (adm, op) = (
+            r.compte("adm").unwrap().numero,
+            r.compte("op").unwrap().numero,
+        );
+        assert_eq!(c.pins_a_refaire(&r).unwrap(), BTreeSet::from([adm, op]));
+        r.definir_pin_borne("adm", "502817", &[8u8; 32], 20)
+            .unwrap();
+        c.ecrire(&mut r).unwrap();
+        c.pin_refait(adm).unwrap();
+        controler("neuf");
+        let mut r = c.lire().unwrap();
+        assert!(
+            r.compte("adm").unwrap().pin_borne.is_some(),
+            "PIN neuf gardé"
+        );
+        assert_eq!(c.pins_a_refaire(&r).unwrap(), BTreeSet::from([op]));
+        r.retirer_pin_borne("adm").unwrap();
+        assert_eq!(
+            c.pins_a_refaire(&r).unwrap(),
+            BTreeSet::from([op]),
+            "retrait voulu"
+        );
+        c.ecrire(&mut b).unwrap();
         // Base relue (champ PIN conservé) ; retrait.
         let mut lu = c.lire().unwrap();
         assert!(lu.compte("adm").unwrap().pin_borne.is_some());

@@ -44,7 +44,7 @@ droits_registre() { # DOSSIER_ETAT
     local e=$1 r=$1/registre f
     install -d -m 750 "$e" "$r" "$r/audit-segments" "$r/maj" "$r/maj/paquets" "$r/quarantaine" \
         "$r/modules-retires"
-    install -d -m 700 "$r/serveur" "$r/syslog"
+    install -d -m 700 "$r/serveur" "$r/syslog" "$r/annuaire"
     install -d -m 710 "$r/administrateurs"
     install -d -m 770 "$r/parc" "$r/maj/suivi" "$r/passages" "$r/utilisateurs" "$r/quarantaine/elements" \
         "$r/secours" "$r/administration-bornes"

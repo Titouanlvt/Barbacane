@@ -293,25 +293,27 @@ fn executer(c: &mut Command) {
 fn diffuser(b: &Banc, n: u64) -> PathBuf {
     let racine = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let d = b.dossier.path().join("maj-prep");
-    std::fs::create_dir_all(&d).unwrap();
-    executer(
-        Command::new("minisign")
-            .args(["-G", "-W", "-p"])
-            .arg(d.join("bornes.pub"))
-            .arg("-s")
-            .arg(d.join("bornes.key")),
-    );
-    std::fs::copy(d.join("bornes.pub"), b.admin.maj.chemin_cle()).unwrap();
-    executer(
-        Command::new(racine.join("serveur/maj/barbacane-plancher-prepare"))
-            .arg("--cle")
-            .arg(d.join("bornes.key"))
-            .args(["--version-min", "100", "--sortie"])
-            .arg(d.join("plancher")),
-    );
-    b.admin
-        .maj_plancher(&d.join("plancher/plancher.json"))
-        .unwrap();
+    if !d.exists() {
+        std::fs::create_dir_all(&d).unwrap();
+        executer(
+            Command::new("minisign")
+                .args(["-G", "-W", "-p"])
+                .arg(d.join("bornes.pub"))
+                .arg("-s")
+                .arg(d.join("bornes.key")),
+        );
+        std::fs::copy(d.join("bornes.pub"), b.admin.maj.chemin_cle()).unwrap();
+        executer(
+            Command::new(racine.join("serveur/maj/barbacane-plancher-prepare"))
+                .arg("--cle")
+                .arg(d.join("bornes.key"))
+                .args(["--version-min", "100", "--sortie"])
+                .arg(d.join("plancher")),
+        );
+        b.admin
+            .maj_plancher(&d.join("plancher/plancher.json"))
+            .unwrap();
+    }
     let liste = d.join("images.sha256");
     std::fs::write(&liste, format!("{}  essai.iso\n", "ab".repeat(32))).unwrap();
     executer(
@@ -387,10 +389,24 @@ fn mise_a_jour_telechargee_deposee_rapportee_jamais_appliquee() {
     assert_eq!(a.etat.mode, Mode::Connectee, "{}", a.etat.message);
     assert_eq!(suivi(&b, &uuid), Some(EtatMajBorne::Appliquee));
     assert_eq!(std::fs::read_dir(&maj).unwrap().count(), 0, "dossier soldé");
+    // Le paquet tout juste appliqué n'est pas redemandé (refus du serveur, sinon).
+    assert_eq!(a.etat.message, "liaison avec le serveur établie");
     assert_eq!(etat_publie(&a).mise_a_jour, None);
     // Plus proposée : plus rien n'est téléchargé.
     a.cycle();
     assert_eq!(std::fs::read_dir(&maj).unwrap().count(), 0);
+
+    // Résultat d'une version, autre version proposée au même battement : elle est bien téléchargée.
+    diffuser(&b, 201);
+    std::fs::write(
+        maj.join("resultat.json"),
+        r#"{"version_maj":200,"resultat":"appliquee"}"#,
+    )
+    .unwrap();
+    a.cycle();
+    assert!(maj.join("barbacane-maj-201.bcu").is_file());
+    assert!(!maj.join("resultat.json").exists());
+    assert_eq!(suivi(&b, &uuid), Some(EtatMajBorne::Telechargee));
 }
 
 #[test]

@@ -151,7 +151,8 @@ pub fn etapes() -> Result<Vec<Etape>> {
         (
             "sauvegarde.planifier",
             "Sauvegardes planifiées",
-            registre(&["sauvegarde-plan"])?["etat"] != "absent",
+            // Le préréglage pose un plan dès le départ : sans support, rien n'est encore sauvegardé.
+            !m.supports.is_empty() && registre(&["sauvegarde-plan"])?["etat"] != "absent",
         ),
         (
             "sauvegarde.lancer",

@@ -730,7 +730,7 @@ dependencies = [
 
 [[package]]
 name = "barbacane-admind"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -758,7 +758,7 @@ dependencies = [
 
 [[package]]
 name = "barbacane-agent"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "anyhow",
  "barbacane-cles",
@@ -780,7 +780,7 @@ dependencies = [
 
 [[package]]
 name = "barbacane-analyzer"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -812,7 +812,7 @@ dependencies = [
 
 [[package]]
 name = "barbacane-audit"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "anyhow",
  "barbacane-cles",
@@ -826,7 +826,7 @@ dependencies = [
 
 [[package]]
 name = "barbacane-cles"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -847,7 +847,7 @@ dependencies = [
 
 [[package]]
 name = "barbacane-client"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "barbacane-parcours",
  "barbacane-protocole",
@@ -865,7 +865,7 @@ dependencies = [
 
 [[package]]
 name = "barbacane-maj-serveur"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "anyhow",
  "hex",
@@ -881,7 +881,7 @@ dependencies = [
 
 [[package]]
 name = "barbacane-optique"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "anyhow",
  "env_logger",
@@ -897,7 +897,7 @@ dependencies = [
 
 [[package]]
 name = "barbacane-parcours"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "libc",
  "log",
@@ -917,7 +917,7 @@ dependencies = [
 
 [[package]]
 name = "barbacane-passerelle"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -941,7 +941,7 @@ dependencies = [
 
 [[package]]
 name = "barbacane-protocole"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "argon2",
  "data-encoding",
@@ -953,7 +953,7 @@ dependencies = [
 
 [[package]]
 name = "barbacane-serveur"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "anyhow",
  "barbacane-audit",
@@ -969,7 +969,7 @@ dependencies = [
 
 [[package]]
 name = "barbacane-web"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "aes",
  "anyhow",
@@ -2544,7 +2544,7 @@ dependencies = [
 
 [[package]]
 name = "ff"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "bindgen 0.73.2",
  "cc",
@@ -4776,7 +4776,7 @@ dependencies = [
 
 [[package]]
 name = "ntfs3g"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "bindgen 0.73.2",
  "cc",
@@ -7655,7 +7655,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -7704,7 +7704,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-cmdexec"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "byteorder",
  "log",
@@ -7718,7 +7718,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-comm"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "byteorder",
  "futures-lite",
@@ -7731,7 +7731,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-config"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "log",
  "serde",
@@ -7740,7 +7740,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-dev2scsi"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "bootsector",
  "byteorder",
@@ -7758,7 +7758,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-files2fs"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "bitvec",
  "fscommon",
@@ -7774,7 +7774,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-files2tar"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "log",
  "tar",
@@ -7788,7 +7788,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-fs2dev"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "bitvec",
  "byteorder",
@@ -7805,13 +7805,13 @@ dependencies = [
 
 [[package]]
 name = "usbsas-fsrw"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "anyhow",
  "bytemuck",
  "ext4-view",
  "fatfs",
- "ff 2.13.0",
+ "ff 2.14.0",
  "flate2",
  "fscommon",
  "hadris-io",
@@ -7843,7 +7843,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-identifier"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "log",
  "thiserror 2.0.21",
@@ -7855,7 +7855,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-local2files"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "libc",
  "log",
@@ -7871,7 +7871,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-mass-storage"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "log",
  "lru 0.19.0",
@@ -7885,14 +7885,14 @@ dependencies = [
 
 [[package]]
 name = "usbsas-mbr"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "byteorder",
 ]
 
 [[package]]
 name = "usbsas-mock"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "log",
  "positioned-io2",
@@ -7903,7 +7903,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-net"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "base64 0.23.1",
  "byteorder",
@@ -7926,7 +7926,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-process"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "libc",
  "log",
@@ -7938,7 +7938,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-proto"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "prost",
  "prost-build",
@@ -7948,7 +7948,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-sandbox"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "cc",
  "landlock",
@@ -7962,7 +7962,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-scsi"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "log",
  "rusb",
@@ -7971,7 +7971,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-scsi2files"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "byteorder",
  "flate2",
@@ -7989,7 +7989,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-tar2files"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "byteorder",
  "log",
@@ -8003,7 +8003,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-tools"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "clap",
  "env_logger",
@@ -8028,7 +8028,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-usbdev"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "libc",
  "log",
@@ -8045,7 +8045,7 @@ dependencies = [
 
 [[package]]
 name = "usbsas-utils"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "clap",
  "env_logger",

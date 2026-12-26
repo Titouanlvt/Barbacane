@@ -77,6 +77,8 @@ parcours_commande() {
     [ "$RC" = 0 ] && j "r['resultat']['version'] == '$LOGICIEL'" && ok "barbacane : état du serveur lu en JSON ($LOGICIEL)" || echec "serveur.etat ($RC) : $(sortie)"
     racine "barbacane chercher sauvegarder; barbacane executer inconnue; echo code=\$?"
     grep -q sauvegarde.lancer "$SORTIE" && grep -q 'code=2' "$SORTIE" && ok "barbacane : recherche, action inconnue refusée" || echec "recherche : $(sortie)"
+    racine "barbacane chercher | true; barbacane executer site.lister --json"
+    ! grep -q 'panicked\|Broken pipe' "$SORTIE" && grep -q '"a_prevoir"' "$SORTIE" && ok "sortie fermée par le lecteur : aucun message ; comptes à prévoir donnés par site.lister" || echec "sortie fermée : $(sortie)"
     racine "barbacane executer sauvegarde.lister-disques --json"
     dsauv=$(python3 -Ic "import json; t=open('$SORTIE').read(); print([d['disque'] for d in json.loads(t[t.index('{'):])['resultat']['disques'] if not d['volumes']][0])" 2>/dev/null)
     dapport=$(python3 -Ic "import json; t=open('$SORTIE').read(); print([d['volumes'][0] for d in json.loads(t[t.index('{'):])['resultat']['disques'] if d['volumes']][0])" 2>/dev/null)

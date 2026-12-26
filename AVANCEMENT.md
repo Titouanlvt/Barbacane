@@ -48,8 +48,15 @@ IGI 1300 » activant chaque ajout dès sa livraison :
 3. **Export signé et chaîné** (G8). Écrit, essayé en machine virtuelle : [export-signe.md](docs/suite/export-signe.md).
 4. **Règles YARA Forge**, gratuites, au choix dans les mises à jour (demande du 25/12, hors IGI) : [moteurs-et-liste-blanche.md](docs/suite/moteurs-et-liste-blanche.md) §4.
 
-L'utilisateur identifié hors ligne (G2, suite) attend la 2.14.0. Restent hors du logiciel : agrément ou dérogation, homologation, produit
+L'utilisateur identifié hors ligne (G2, suite) attend une version après la 2.14.0. Restent hors du logiciel : agrément ou dérogation, homologation, produit
 de chiffrement agréé, locaux, personnes. Aucun écran ni document ne dit la borne conforme.
+
+### 2.14.0 (écrite, en essai) : utilisateurs hybrides, corrections de la borne
+
+Comptes locaux et annuaire ensemble, liaison entre les deux, annuaire réglé dans la Console, lu toutes les heures :
+[annuaire.md](docs/suite/annuaire.md). Essayé avec un Active Directory Samba de 1 300 comptes. Sur la borne : limites de ClamAV
+plus comptées comme des menaces, durées et tailles plus justes. Essais restants :
+[essais-2.14.0.md](docs/suite/essais-2.14.0.md).
 
 ### Étude E3, objectif d'origine (24/12/2026)
 
@@ -167,7 +174,7 @@ Choix à valider : `docs/suite/decisions.md` (22/12) et délais du [plan de MCS]
   clé distincte pour le `.bcu` serveur, plancher étendu, diffusion par lot avec double validation.
 - **Interface web** : service systemd durci, pare-feu d'administration, facteur matériel
   des administrateurs, comparaison aux exports d'audit, fin du journal.
-- **Utilisateurs et clés USB** : rattachement aux rapports, synchronisation de l'annuaire, mode par borne, rôles de site ; LDAPS sur un vrai annuaire (D13 raccordée en 2.2.0).
+- **Utilisateurs et clés USB** : rattachement aux rapports, mode par borne, rôles de site (D13 raccordée en 2.2.0).
 - **Borne en ligne** : clé de la borne dans le TPM, session jointe aux rapports, captures des nouveaux écrans ; chiffrement du disque des bornes hors ligne (2.12.0, `chiffrement-bornes.md` §6), re-chiffrement en place.
 - **Rapports de passage** : analyse en échec, signature par la borne, analyse
   réelle de bout en bout.

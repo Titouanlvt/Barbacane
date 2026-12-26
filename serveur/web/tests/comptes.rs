@@ -1091,6 +1091,23 @@ fn pin_de_borne_defini_publie_et_retire() {
     }
     let p = get(&b, &b.admin01, "/pin-borne", Some(&c));
     assert!(p.texte().contains("PIN en place"));
+    // Sauvegarde restaurée sur un serveur réinstallé : poivre neuf, vu au démarrage de la Console.
+    std::fs::remove_file(reg.join("utilisateurs/poivre-pin")).unwrap();
+    drop(Web::nouveau(Config::lire(&d.join("web.conf")).unwrap()).unwrap());
+    let vide = pins_admin::lire_export(&reg).unwrap().unwrap();
+    assert!(vide.entrees.is_empty() && vide.version_cache > e1.version_cache);
+    for (page, attendu) in [
+        ("/pin-borne", "PIN à refaire"),
+        ("/comptes", "PIN de borne à refaire par son titulaire"),
+        ("/tableau", "PIN de borne à refaire :</b> admin-01"),
+    ] {
+        let p = get(&b, &b.admin01, page, Some(&c));
+        assert!(p.texte().contains(attendu), "{page} : {}", p.texte());
+    }
+    let r = essai(MDP_ADMIN, PIN, PIN);
+    assert_eq!(r.statut, 200, "{}", r.texte());
+    let p = get(&b, &b.admin01, "/tableau", Some(&c));
+    assert!(!p.texte().contains("à refaire"), "{}", p.texte());
     // Retrait par un administrateur (page Comptes) : la liste change de version.
     let r = post(
         &b,

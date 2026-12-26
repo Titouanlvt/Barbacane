@@ -176,6 +176,8 @@ struct Ecarts {
     changements: Vec<Changement>,
     /// Refusés par le serveur tel qu'il est.
     refuses: Vec<String>,
+    /// Ce que le fichier ne règle pas, et sans quoi un site ne marchera pas.
+    a_prevoir: Vec<String>,
 }
 
 impl Ecarts {
@@ -326,6 +328,11 @@ fn comparer(c: &Configuration, e: &Existant) -> Result<Ecarts> {
             .unwrap_or(&vide)
             .iter()
             .find(|x| x["site"] == nom.as_str());
+        if let Some(m) = s.mode.as_deref()
+            && let Some(manque) = e.sites["a_prevoir"][m].as_str()
+        {
+            r.a_prevoir.push(format!("Site {nom}, {m} : {manque}"));
+        }
         for (cle, voulu, defaut, commande) in [
             ("mode", &s.mode, "aucun", "site-mode"),
             ("entree", &s.entree, "autorisee", "site-entree"),
@@ -380,6 +387,7 @@ pub fn verifier(texte: &str) -> Result<Value> {
     let l: Vec<&str> = e.changements.iter().map(|x| x.texte.as_str()).collect();
     Ok(
         json!({"responsable": c.responsable, "sha256": h, "changements": l, "refuses": e.refuses,
+        "a_prevoir": e.a_prevoir,
         "confirmer": h[..8]}),
     )
 }
@@ -434,7 +442,8 @@ pub fn appliquer(texte: &str, confirmer: Option<&str>) -> Result<Value> {
     Ok(json!({
         "resultat": format!("fichier de réglages appliqué, {} changement(s)", faits.len()),
         "sha256": h,
-        "changements": faits
+        "changements": faits,
+        "a_prevoir": e.a_prevoir
     }))
 }
 
@@ -506,6 +515,19 @@ mod tests {
         e.console = true;
         let r = comparer(&c, &e).unwrap();
         assert!(r.changements.is_empty() && r.refuses.is_empty());
+    }
+
+    #[test]
+    fn comptes_a_prevoir_selon_le_mode() {
+        let c = analyser("format=1\nresponsable='Service X'\nsites.a.mode='authentification'\nsites.b.mode='aucun'\n").unwrap();
+        let mut e = existant(false);
+        e.sites = json!({"sites": [], "a_prevoir": {"identification": null, "authentification": "aucun compte avec un PIN"}});
+        assert_eq!(
+            comparer(&c, &e).unwrap().a_prevoir,
+            ["Site a, authentification : aucun compte avec un PIN"]
+        );
+        e.sites["a_prevoir"]["authentification"] = Value::Null;
+        assert!(comparer(&c, &e).unwrap().a_prevoir.is_empty());
     }
 
     #[test]

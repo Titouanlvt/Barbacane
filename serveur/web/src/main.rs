@@ -4,7 +4,9 @@
 //! barbacane-web CONFIG                              sert l'interface (écoute d'administration)
 //! barbacane-web compte IDENTIFIANT RÔLE CERT.pem    ligne du fichier des comptes ; mot de passe
 //!                                                   lu sur l'entrée standard (première ligne)
-//! barbacane-web annuaire CONFIG                     synchronise les identifiants (LDAPS)
+//! barbacane-web annuaire REGISTRE.conf ACTION       console locale (vue hôte registre.conf), résultat en
+//!                                                   JSON : etat, essayer, synchroniser, configurer
+//!                                                   (réglage en JSON sur l'entrée standard), arreter
 //! barbacane-web reamorcer PASSERELLE.conf          console locale du serveur seulement (vue hôte
 //!                                                   registre.conf) : rouvre l'amorçage (un
 //!                                                   administrateur restant crée seul un second
@@ -19,7 +21,7 @@
 //! la Console (`docs/suite/comptes-administrateurs.md`). Voir `docs/suite/serveur-web.md`.
 #![forbid(unsafe_code)]
 
-use std::io::BufRead;
+use std::io::{BufRead, Read};
 use std::net::TcpListener;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -30,7 +32,7 @@ use barbacane_web::{Config, Web, servir};
 use rustls::pki_types::CertificateDer;
 use rustls::pki_types::pem::PemObject;
 
-const USAGE: &str = "usage : barbacane-web CONFIG | barbacane-web compte IDENTIFIANT (administrateur|operateur|auditeur|lecture) CERT.pem < mot-de-passe | barbacane-web annuaire CONFIG | barbacane-web reamorcer PASSERELLE.conf | barbacane-web --verifier-config CONFIG";
+const USAGE: &str = "usage : barbacane-web CONFIG | barbacane-web compte IDENTIFIANT (administrateur|operateur|auditeur|lecture) CERT.pem < mot-de-passe | barbacane-web annuaire REGISTRE.conf (etat|essayer|synchroniser [--confirmer-departs|--automatique]|configurer|arreter) | barbacane-web reamorcer PASSERELLE.conf | barbacane-web --verifier-config CONFIG";
 
 fn executer(args: &[String]) -> Result<()> {
     match args {
@@ -52,26 +54,18 @@ fn executer(args: &[String]) -> Result<()> {
             );
             Ok(())
         }
-        [c, config] if c == "annuaire" => {
-            let config = Config::lire(&PathBuf::from(config))?;
-            let annuaire = config
-                .annuaire
-                .context("clé « annuaire » absente de la configuration")?;
-            let mut passerelle = barbacane_passerelle::Config::lire(&config.passerelle)?;
-            if config.cles.is_some() {
-                passerelle.cles = config.cles.clone();
+        [c, registre, action @ ..] if c == "annuaire" => {
+            let action: Vec<&str> = action.iter().map(String::as_str).collect();
+            // Le réglage, mot de passe compris, n'arrive que par l'entrée standard.
+            let mut entree = zeroize::Zeroizing::new(String::new());
+            if action == ["configurer"] {
+                std::io::stdin()
+                    .take(64 * 1024)
+                    .read_to_string(&mut entree)?;
             }
-            let admin = barbacane_passerelle::admin::Admin::ouvrir(passerelle)?;
-            let u = barbacane_passerelle::utilisateurs::Utilisateurs::ouvrir(&admin.stockage)?;
-            let b = barbacane_web::annuaire::synchroniser(
-                &annuaire,
-                &u,
-                &barbacane_passerelle::admin::acteur_local(),
-                barbacane_passerelle::outils::maintenant(),
-            )?;
             println!(
-                "annuaire : {} actifs, {} ajoutés, {} retirés, {} ignorés",
-                b.actifs, b.ajoutes, b.retires, b.ignores
+                "{}",
+                barbacane_web::annuaire::commande(&PathBuf::from(registre), &action, &entree)?
             );
             Ok(())
         }

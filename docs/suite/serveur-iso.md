@@ -310,7 +310,8 @@ LOGICIEL, banc seulement**), ISO de test `suite-20261120` (219 paquets embarqué
 | Politique PCR renforcée (pcrlock / UKI signé), TPM + PIN | PRÉVU |
 | Clés serveur et CA dans le TPM (politique §6) | PRÉVU (jalon PKI) |
 | Interface web déployée (Podman sans root, mTLS + Argon2id, 443 sur l’interface d’administration), `barbacane-registre`, `barbacane-audit`, clé d'audit, clé des mises à jour des bornes | FAIT (v2.0.1, banc QEMU) |
-| Minuteries de scellement/export de l'audit, compte d'audit dédié, synchronisation LDAPS périodique | PRÉVU (v2.1.0) |
+| Minuteries de scellement/export de l'audit, compte d'audit dédié | PRÉVU (v2.1.0) |
+| Synchronisation de l'annuaire toutes les heures, pare-feu ouvert sur la seule cible validée | FAIT (v2.14.0, [annuaire.md](annuaire.md)) ; preuve QEMU à faire |
 | Sauvegarde quotidienne planifiée, vidage PostgreSQL | PRÉVU |
 | Récepteur GNSS/radio comme source d'heure | PRÉVU |
 | `pam_faillock`, AIDE (intégrité des fichiers) | FAIT (v2.11.0, [durcissement.md](durcissement.md)) ; preuve QEMU à faire |

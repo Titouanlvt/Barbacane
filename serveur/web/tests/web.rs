@@ -1113,6 +1113,14 @@ const ROUTES_UTILISATEURS: &[&str] = &[
     "/utilisateurs/synchroniser",
     "/utilisateurs/pin",
     "/utilisateurs/deverrouiller",
+    "/utilisateurs/creer",
+    "/utilisateurs/renommer",
+    "/utilisateurs/supprimer",
+    "/utilisateurs/lier",
+    "/utilisateurs/delier",
+    "/annuaire/regler",
+    "/annuaire/arreter",
+    "/annuaire/essayer",
     "/sites/mode",
     "/sites/entree",
     "/cles-usb/enroler",
@@ -1124,7 +1132,7 @@ fn utilisateurs_auditeur_lecture_seule() {
     let b = banc();
     importer(&b);
     let (c, csrf) = connecter(&b, &b.bob, "bob", MDP_BOB);
-    for page in ["/utilisateurs", "/sites", "/cles-usb"] {
+    for page in ["/utilisateurs", "/annuaire", "/sites", "/cles-usb"] {
         let r = get(&b, &b.bob, page, Some(&c));
         assert_eq!(r.statut, 200, "{page}");
         for action in ROUTES_UTILISATEURS {
@@ -1278,6 +1286,80 @@ fn reinitialisation_pin_affiche_une_fois() {
         &[("csrf", &csrf)],
     );
     assert_eq!(r.statut, 400, "annuaire non configuré dans ce banc");
+}
+
+#[test]
+fn comptes_locaux_par_la_console() {
+    let b = banc();
+    importer(&b);
+    let (c, csrf) = connecter(&b, &b.alice, "alice", MDP_ALICE);
+    let envoi = |route: &str, champs: &[(&str, &str)]| {
+        let mut v = vec![("csrf", csrf.as_str())];
+        v.extend_from_slice(champs);
+        post(&b, &b.alice, route, &c, &v)
+    };
+    let r = envoi("/utilisateurs/creer", &[("identifiant", "Visiteur.1")]);
+    assert_eq!(r.statut, 200, "{}", r.corps);
+    assert!(r.corps.contains("Compte local visiteur.1 créé"));
+    for route in ["pin", "renommer", "supprimer"] {
+        assert!(
+            r.corps
+                .contains(&format!("action=\"/utilisateurs/{route}\""))
+        );
+    }
+    // Aucun annuaire réglé : rien à relier.
+    assert!(!r.corps.contains("action=\"/utilisateurs/lier\""));
+    for (route, champs) in [
+        ("creer", vec![("identifiant", "visiteur.1")]),
+        ("creer", vec![("identifiant", "j.dupont")]),
+        ("creer", vec![("identifiant", "<b>x</b>")]),
+        (
+            "renommer",
+            vec![("identifiant", "j.dupont"), ("nouveau", "x")],
+        ),
+        (
+            "renommer",
+            vec![("identifiant", "visiteur.1"), ("nouveau", "a.martin")],
+        ),
+        ("supprimer", vec![("identifiant", "inconnu")]),
+        ("delier", vec![("identifiant", "visiteur.1")]),
+    ] {
+        let r = envoi(&format!("/utilisateurs/{route}"), &champs);
+        assert_eq!(r.statut, 400, "{route} {champs:?}");
+        assert!(!r.corps.contains("<b>x</b>"));
+    }
+    let r = envoi(
+        "/utilisateurs/renommer",
+        &[("identifiant", "visiteur.1"), ("nouveau", "Visiteur.2")],
+    );
+    assert!(r.statut == 200 && r.corps.contains("<dd class=\"b-mono\">visiteur.2</dd>"));
+    // Doublon levé en reliant : le compte de l'annuaire laisse la place au compte local.
+    let r = envoi(
+        "/utilisateurs/lier",
+        &[("identifiant", "visiteur.2"), ("annuaire", "a.martin")],
+    );
+    assert!(
+        r.statut == 200 && r.corps.contains("Local, relié (a.martin)"),
+        "{}",
+        r.corps
+    );
+    assert_eq!(
+        envoi("/utilisateurs/delier", &[("identifiant", "visiteur.2")]).statut,
+        200
+    );
+    // Annuaire arrêté : un compte importé se supprime à la main.
+    for id in ["visiteur.2", "j.dupont"] {
+        let r = envoi("/utilisateurs/supprimer", &[("identifiant", id)]);
+        assert_eq!(r.statut, 200, "{}", r.corps);
+    }
+    let base = base_utilisateurs(&b).lire().unwrap();
+    assert!(base.utilisateurs.iter().all(|u| !u.actif));
+    let j = journal(&b);
+    for action in ["cree", "renomme", "relie", "delie", "supprime"] {
+        let debut = format!("utilisateur-{action}:u-");
+        assert!(j.iter().any(|e| e.acteur == "web:alice"
+            && matches!(&e.evenement, Evenement::Administration { action } if action.starts_with(&debut))), "{action}");
+    }
 }
 
 #[test]

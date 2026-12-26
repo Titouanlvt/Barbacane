@@ -78,7 +78,10 @@ mise à jour du micrologiciel ou du démarrage sécurisé (aucune voie de repris
 **Perte du TPM** (carte mère remplacée, TPM effacé) : les clés sont perdues par construction.
 Reprise : réinstallation, nouvelle cérémonie (CA bornes, CA administrateurs, serveur), ré-enrôlement
 des bornes, PIN réinitialisés (nouveau poivre), quarantaine perdue (30 jours au plus). Le disque, lui,
-s'ouvre avec la clé de secours LUKS. Les sauvegardes contiennent le magasin (utile sur le même TPM).
+s'ouvre avec la clé de secours LUKS. Les sauvegardes ne contiennent pas le magasin : après une réinstallation, même
+avec le même TPM, le poivre est neuf et **aucun ancien PIN n'est accepté**. Depuis la 2.14.0, la base garde un repère du
+poivre (condensé, sans valeur pour un attaquant) : les PIN restaurés passent « à refaire » dans la Console et dans
+`utilisateur.lister`. Sauvegarde faite avant la 2.14.0 : pas de repère, la liste montre encore « choisi ».
 
 ## 4. Service `barbacane-cles`
 

@@ -25,7 +25,10 @@ frequence = "quotidien"     # ou un jour : lundi à dimanche
 heure = "02:30"
 garder = 14                 # par support
 
-# Un bloc par site. mode : aucun, identification ou authentification.
+# Un bloc par site. mode : aucun, identification (identifiant) ou authentification (identifiant et PIN).
+# Ces deux modes demandent des comptes, qui ne sont PAS dans ce fichier : sans eux, les bornes du site refusent tout le monde.
+#   sudo barbacane executer utilisateur.creer --identifiant NOM      ou un annuaire : annuaire.configurer
+#   sudo barbacane executer utilisateur.pin --identifiant NOM        PIN de chacun, avec « authentification »
 # entree : clés USB non enrôlées, autorisee ou interdite.
 [sites.accueil]
 mode = "identification"

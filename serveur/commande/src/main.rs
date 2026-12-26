@@ -308,6 +308,7 @@ fn executer(nom: &str, args: &[String]) -> u8 {
             )
         }
     };
+    finir_si_plus_lu();
     if en_json {
         println!("{sortie:#}");
     } else if code != 0 {
@@ -327,6 +328,13 @@ fn executer(nom: &str, args: &[String]) -> u8 {
         texte(&sortie["resultat"], "");
     }
     code
+}
+
+/// Sortie fermée par le lecteur (`| head`) : finir sans bruit. Jamais avant la fin d'une action, qu'un signal
+/// couperait au milieu.
+fn finir_si_plus_lu() {
+    // SAFETY : rend à SIGPIPE son effet par défaut, sans gestionnaire.
+    unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
 }
 
 fn code(e: &anyhow::Error) -> u8 {
@@ -371,6 +379,7 @@ fn principal(args: &[String]) -> Result<u8> {
             Ok(0)
         }
         ["chercher", reste @ ..] => {
+            finir_si_plus_lu();
             let mots: Vec<&str> = reste.iter().filter(|m| **m != "--json").copied().collect();
             let trouvees = chercher(&mots.join(" "));
             if reste.contains(&"--json") {
@@ -392,6 +401,7 @@ fn principal(args: &[String]) -> Result<u8> {
             Ok(0)
         }
         ["aide" | "-h" | "--help"] => {
+            finir_si_plus_lu();
             println!("{AIDE}");
             Ok(0)
         }

@@ -160,6 +160,12 @@ printf 'service %s %s ; surveillance du réglage %s\n' "$(systemctl is-enabled b
 echo "réglage : $(head -n 1 "$R/syslog/pare-feu" 2>/dev/null || echo aucun)"
 nft list set inet barbacane syslog 2>&1 | grep -E 'elements|type' || true
 if [ -f "$R/syslog/etat.json" ]; then tr -d '\n ' < "$R/syslog/etat.json" | head -c 400; echo; fi
+section annuaire
+printf 'minuterie %s %s ; surveillance du réglage %s\n' "$(systemctl is-enabled barbacane-annuaire.timer 2>&1)" \
+    "$(systemctl is-active barbacane-annuaire.timer 2>&1)" "$(systemctl is-active barbacane-annuaire-pare-feu.path 2>&1)"
+echo "réglage : $(head -n 1 "$R/annuaire/pare-feu" 2>/dev/null || echo aucun)"
+nft list set inet barbacane annuaire 2>&1 | grep -E 'elements|type' || true
+if [ -f "$R/annuaire/etat.json" ]; then tr -d '\n ' < "$R/annuaire/etat.json" | head -c 400; echo; fi
 section journal
 journalctl --header 2>/dev/null | grep -m1 'File path' || true
 ls -d /var/log/journal/*/ 2>/dev/null

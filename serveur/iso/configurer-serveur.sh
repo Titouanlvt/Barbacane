@@ -342,7 +342,8 @@ systemctl enable barbacane-cles.service barbacane-serveur-etat.service
 # v2.3.0 : conservation quotidienne (purge des passages, rotation et purge du journal d'audit
 # en segments scellés) et export Syslog (inactif tant qu'aucun réglage n'est validé).
 systemctl enable barbacane-conservation.timer barbacane-integrite.timer barbacane-syslog.service \
-    barbacane-syslog-pare-feu.service barbacane-syslog-pare-feu.path
+    barbacane-syslog-pare-feu.service barbacane-syslog-pare-feu.path \
+    barbacane-annuaire-pare-feu.service barbacane-annuaire-pare-feu.path barbacane-annuaire.timer
 # v2.10.0 : page Serveur de la Console (plan de sauvegarde, sauvegarde demandée, mise à jour du
 # serveur). La minuterie des sauvegardes n'est activée que par un plan.
 systemctl enable barbacane-sauvegarde-plan.path barbacane-sauvegarde-demande.path barbacane-maj-depot.path \

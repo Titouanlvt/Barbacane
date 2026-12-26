@@ -1,21 +1,21 @@
-//! Preuve de la synchronisation LDAPS (`docs/suite/serveur-utilisateurs.md` §2) contre un
-//! **faux annuaire local** : TLS 1.3 avec une CA de TEST générée ici (rcgen), réponses LDAP
-//! encodées à la main (liaison, recherche paginée). Aucun vrai annuaire au lab.
+//! Annuaire (`docs/suite/annuaire.md`) contre un **faux annuaire local** : TLS avec une AC de TEST
+//! générée ici (rcgen), réponses LDAP encodées à la main (liaison, recherche paginée). L'essai contre
+//! un vrai contrôleur de domaine est `tests/serveur/annuaire-samba.sh`.
 //!
-//! Prouve : la CA épinglée est la seule ancre (une autre CA → refus, rien importé) ; le compte
-//! de service et son mot de passe sont présentés ; seul l'attribut demandé est importé ;
-//! mauvais mot de passe → refus ; fichier de mot de passe lisible par d'autres → refus.
+//! Prouve : l'AC épinglée est la seule ancre (une autre → refus, rien d'envoyé) ; le mot de passe du
+//! compte de service n'est jamais en clair sur le disque, et ne part que vers le serveur pour lequel il a
+//! été saisi ; comptes désactivés écartés, renommés suivis ; annuaire coupé : comptes gardés, une seule
+//! ligne au journal ; départs en nombre à confirmer.
 
 use std::io::{Read, Write};
-use std::net::TcpListener;
-use std::os::unix::fs::PermissionsExt;
+use std::net::{Ipv4Addr, TcpListener};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use barbacane_passerelle::fournisseur;
 use barbacane_passerelle::registre::Stockage;
 use barbacane_passerelle::utilisateurs::Utilisateurs;
-use barbacane_web::annuaire::{ConfigAnnuaire, lire_identifiants, synchroniser};
+use barbacane_web::annuaire::{self, ConfigAnnuaire, Genre, Saisie};
 use rcgen::{
     BasicConstraints, CertificateParams, DnType, IsCa, Issuer, KeyPair, PKCS_ECDSA_P256_SHA256,
     PKCS_ECDSA_P384_SHA384,
@@ -25,7 +25,22 @@ use rustls::{ServerConfig, ServerConnection, StreamOwned};
 
 const COMPTE: &str = "CN=svc-barbacane,OU=Services,DC=exemple,DC=invalid";
 const MDP: &str = "mot de passe de TEST du compte de service";
-const IDENTIFIANTS: &[&str] = &["J.Dupont", "a.martin", "x y", "b.durand"];
+const T: u64 = 1_800_000_000;
+
+/// (identifiant, dernier octet du GUID, userAccountControl)
+type Personne = (String, u8, u32);
+
+fn gens() -> Vec<Personne> {
+    [
+        ("J.Dupont", 1, 512),
+        ("a.martin", 2, 66048),
+        ("x y", 3, 512),
+        ("b.durand", 4, 512),
+        ("ancien", 5, 514),
+    ]
+    .map(|(n, g, c)| (n.to_owned(), g, c))
+    .to_vec()
+}
 
 /// Encodage BER : étiquette, longueur (forme courte ou longue), contenu.
 fn tlv(etiquette: u8, contenu: &[u8]) -> Vec<u8> {
@@ -98,6 +113,7 @@ struct Recu {
     liaisons: Vec<(String, String)>,
     attributs: Vec<String>,
     paginee: bool,
+    gens: Vec<Personne>,
 }
 
 /// Faux annuaire : une connexion TLS, liaison simple, une recherche, déconnexion.
@@ -125,7 +141,10 @@ fn faux_annuaire_avec(
     );
     let ecoute = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = ecoute.local_addr().unwrap().port();
-    let recu = Arc::new(Mutex::new(Recu::default()));
+    let recu = Arc::new(Mutex::new(Recu {
+        gens: gens(),
+        ..Recu::default()
+    }));
     let r2 = recu.clone();
     std::thread::spawn(move || {
         for flux in ecoute.incoming() {
@@ -158,17 +177,21 @@ fn faux_annuaire_avec(
                             r.attributs = attrs;
                             r.paginee = paginee;
                         }
-                        for (i, ident) in IDENTIFIANTS.iter().enumerate() {
+                        let gens = r2.lock().unwrap().gens.clone();
+                        for (i, (ident, guid, controle)) in gens.iter().enumerate() {
                             // L'annuaire renvoie aussi un attribut non demandé : ignoré.
-                            let mut a = tlv(
-                                0x30,
-                                &[chaine("sAMAccountName"), tlv(0x31, &chaine(ident))].concat(),
-                            );
-                            a.extend(tlv(
-                                0x30,
-                                &[chaine("mail"), tlv(0x31, &chaine("fuite@exemple.invalid"))]
-                                    .concat(),
-                            ));
+                            // GUID 1 : octets ASCII, donc rangé par la bibliothèque avec les textes.
+                            let mut g = [if *guid == 1 { b'a' } else { 0xf0 }; 16];
+                            g[15] = *guid;
+                            let mut a = Vec::new();
+                            for (nom, valeur) in [
+                                ("sAMAccountName", chaine(ident)),
+                                ("objectGUID", tlv(0x04, &g)),
+                                ("userAccountControl", chaine(&controle.to_string())),
+                                ("mail", chaine("fuite@exemple.invalid")),
+                            ] {
+                                a.extend(tlv(0x30, &[chaine(nom), tlv(0x31, &valeur)].concat()));
+                            }
                             let entree = tlv(
                                 0x64,
                                 &[
@@ -199,6 +222,11 @@ fn faux_annuaire_avec(
 
 /// CA de TEST et certificat « localhost » signé par elle.
 fn pki() -> (String, CertificateDer<'static>, Vec<u8>) {
+    pki_des(1975)
+}
+
+/// Même chose, certificat du serveur valable à partir de cette année.
+fn pki_des(annee: i32) -> (String, CertificateDer<'static>, Vec<u8>) {
     let ca_cle = KeyPair::generate_for(&PKCS_ECDSA_P384_SHA384).unwrap();
     let mut p = CertificateParams::new(Vec::<String>::new()).unwrap();
     p.distinguished_name.push(
@@ -210,129 +238,281 @@ fn pki() -> (String, CertificateDer<'static>, Vec<u8>) {
     let pem = ca.pem();
     let issuer = Issuer::from_ca_cert_der(ca.der(), ca_cle).unwrap();
     let cle = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).unwrap();
-    let cert = CertificateParams::new(vec!["localhost".into()])
-        .unwrap()
-        .signed_by(&cle, &issuer)
-        .unwrap();
+    let mut p = CertificateParams::new(vec!["localhost".into()]).unwrap();
+    p.not_before = rcgen::date_time_ymd(annee, 1, 1);
+    let cert = p.signed_by(&cle, &issuer).unwrap();
     (pem, cert.der().clone(), cle.serialize_der())
 }
 
-fn config(d: &Path, port: u16, ca_pem: &str, mdp: &str) -> ConfigAnnuaire {
-    config_avec(d, port, ca_pem, mdp, "")
+fn saisie(ac: &str, mdp: &str) -> Saisie {
+    Saisie {
+        genre: Genre::ActiveDirectory,
+        nom: "localhost".into(),
+        adresse: Ipv4Addr::new(10, 0, 0, 5),
+        port: 636,
+        ac: ac.into(),
+        compte: COMPTE.into(),
+        mot_de_passe: mdp.into(),
+        base: "DC=exemple,DC=invalid".into(),
+        groupe: String::new(),
+        filtre: String::new(),
+        attribut: String::new(),
+        tls12: false,
+    }
 }
 
-fn config_avec(d: &Path, port: u16, ca_pem: &str, mdp: &str, plus: &str) -> ConfigAnnuaire {
-    std::fs::write(d.join("ca.pem"), ca_pem).unwrap();
-    let f = d.join("mdp");
-    std::fs::write(&f, format!("{mdp}\n")).unwrap();
-    std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o600)).unwrap();
-    let texte = format!(
-        "url = ldaps://localhost:{port}\nca = {d}/ca.pem\ncompte = {COMPTE}\nmot_de_passe_fichier = {d}/mdp\nbase = DC=exemple,DC=invalid\nfiltre = (&(objectClass=user)(memberOf=CN=Barbacane,DC=exemple,DC=invalid))\nattribut = sAMAccountName\n{plus}",
-        d = d.display()
-    );
-    std::fs::write(d.join("annuaire.conf"), &texte).unwrap();
-    ConfigAnnuaire::analyser(&texte).unwrap()
+/// Règle l'annuaire sur le port local (une adresse de bouclage est refusée à la saisie).
+fn regler(s: &Stockage, port: u16, ac: &str, mdp: &str, tls12: bool) -> ConfigAnnuaire {
+    let mut c = annuaire::preparer(
+        s,
+        Saisie {
+            tls12,
+            ..saisie(ac, mdp)
+        },
+    )
+    .unwrap();
+    (c.adresse, c.port) = (Ipv4Addr::LOCALHOST, port);
+    annuaire::appliquer(s, Some(c.clone()), "web:alice", "alice", T).unwrap();
+    c
+}
+
+fn banc() -> (tempfile::TempDir, Stockage) {
+    let d = tempfile::tempdir().unwrap();
+    let s = Stockage::ouvrir(&d.path().join("etat")).unwrap();
+    (d, s)
+}
+
+fn journal(s: &Stockage) -> String {
+    String::from_utf8(s.journal_audit().lire().unwrap()).unwrap()
+}
+
+/// Tous les fichiers sous `d`, bout à bout.
+fn octets(d: &Path) -> Vec<u8> {
+    let mut o = Vec::new();
+    for e in std::fs::read_dir(d).unwrap() {
+        let p = e.unwrap().path();
+        o.extend(if p.is_dir() {
+            octets(&p)
+        } else {
+            std::fs::read(&p).unwrap()
+        });
+    }
+    o
 }
 
 #[test]
-fn annuaire_ldaps_de_test() {
-    let d = tempfile::tempdir().unwrap();
-    let (ca_pem, cert, cle) = pki();
+fn lecture_import_et_secret() {
+    let (d, s) = banc();
+    let (ac, cert, cle) = pki();
     let (port, recu) = faux_annuaire(cert, cle);
-    let c = config(d.path(), port, &ca_pem, MDP);
+    let c = regler(&s, port, &ac, MDP, false);
+    assert_eq!(
+        std::fs::read_to_string(d.path().join("etat/annuaire/pare-feu")).unwrap(),
+        format!("tcp 127.0.0.1 {port}\n")
+    );
 
-    // Lecture : identifiants seulement, attribut unique demandé, recherche paginée.
-    let ids = lire_identifiants(&c, 100).unwrap();
-    assert_eq!(ids, IDENTIFIANTS);
+    // Essai : rien n'est écrit dans la base.
+    let (b, desactives) = annuaire::essayer(&s, T).unwrap();
+    assert_eq!((b.ajoutes, b.ignores, desactives), (3, 1, 1));
+    let u = Utilisateurs::ouvrir(&s).unwrap();
+    assert!(u.lire().unwrap().utilisateurs.is_empty());
     {
         let r = recu.lock().unwrap();
         assert_eq!(r.liaisons, vec![(COMPTE.to_owned(), MDP.to_owned())]);
-        assert_eq!(r.attributs, vec!["sAMAccountName".to_owned()]);
+        assert_eq!(
+            r.attributs,
+            [
+                "sAMAccountName",
+                "objectGUID",
+                "userAccountControl",
+                "accountExpires"
+            ]
+        );
         assert!(r.paginee, "contrôle de pagination envoyé");
     }
-    assert!(lire_identifiants(&c, 2).is_err(), "plafond d'identifiants");
 
-    // Import dans la base : normalisés, non conformes ignorés, aucune autre donnée.
-    let stockage = Stockage::ouvrir(&d.path().join("etat")).unwrap();
-    let u = Utilisateurs::ouvrir(&stockage).unwrap();
-    let b = synchroniser(
-        &d.path().join("annuaire.conf"),
-        &u,
-        "web:alice",
-        1_800_000_000,
-    )
-    .unwrap();
-    assert_eq!((b.actifs, b.ajoutes, b.ignores), (3, 3, 1));
-    let base = std::fs::read_to_string(u.dossier().join("base.json")).unwrap();
-    assert!(base.contains("\"j.dupont\"") && !base.contains("fuite@"));
-    assert!(!base.contains(MDP));
-    let audit = String::from_utf8(stockage.journal_audit().lire().unwrap()).unwrap();
-    assert!(audit.contains("\"utilisateurs_importes\"") && !audit.contains("dupont"));
-
-    // Mauvais mot de passe du compte de service : refus.
-    let c2 = config(d.path(), port, &ca_pem, "faux");
-    assert!(lire_identifiants(&c2, 100).is_err());
-    // Fichier de mot de passe lisible par d'autres comptes : refus avant toute connexion.
-    std::fs::set_permissions(d.path().join("mdp"), std::fs::Permissions::from_mode(0o644)).unwrap();
-    assert!(lire_identifiants(&c2, 100).is_err());
-
-    // Autre CA (le faux annuaire n'est pas celui épinglé) : refus TLS, rien de lu.
-    let (autre_ca, _, _) = pki();
-    let n = recu.lock().unwrap().liaisons.len();
-    let c3 = config(d.path(), port, &autre_ca, MDP);
-    let e = lire_identifiants(&c3, 100).unwrap_err();
+    let (b, _) = annuaire::synchroniser(&s, false, false, "web:alice", T).unwrap();
+    assert_eq!((b.actifs, b.ajoutes), (3, 3));
+    let tout = octets(d.path());
+    let contient = |x: &str| tout.windows(x.len()).any(|f| f == x.as_bytes());
+    assert!(contient("j.dupont") && !contient("ancien") && !contient("fuite@"));
+    assert!(!contient(MDP), "mot de passe en clair sur le disque");
+    assert!(!journal(&s).contains("dupont"));
+    let base = u.lire().unwrap();
+    let dupont = base.utilisateur("j.dupont").unwrap();
     assert_eq!(
-        recu.lock().unwrap().liaisons.len(),
-        n,
-        "aucune liaison sans TLS vérifié : {e:#}"
+        dupont.origine.id_annuaire.as_deref(),
+        Some("61616161616161616161616161616101")
     );
+    let pseudonyme = dupont.pseudonyme.clone();
+
+    // Renommé, désactivé.
+    {
+        let mut r = recu.lock().unwrap();
+        r.gens[0].0 = "j.martin".into();
+        r.gens[1].2 |= 2;
+    }
+    let (b, d2) = annuaire::synchroniser(&s, false, true, "annuaire-automatique", T + 1).unwrap();
+    assert_eq!((b.renommes, b.retires, b.actifs, d2), (1, 1, 2, 2));
+    let base = u.lire().unwrap();
+    assert_eq!(base.utilisateur("j.martin").unwrap().pseudonyme, pseudonyme);
+    assert!(!base.utilisateur("a.martin").unwrap().actif);
+
+    // Mot de passe gardé seulement si la connexion ne change pas.
+    let garder = |f: fn(&mut Saisie)| {
+        let mut x = saisie("", "");
+        x.adresse = Ipv4Addr::new(10, 0, 0, 5);
+        f(&mut x);
+        annuaire::preparer(&s, x)
+    };
+    let memes = ConfigAnnuaire {
+        adresse: Ipv4Addr::new(10, 0, 0, 5),
+        port: 636,
+        ..c.clone()
+    };
+    annuaire::appliquer(&s, Some(memes), "web:alice", "alice", T).unwrap();
+    assert_eq!(
+        garder(|x| x.groupe = "CN=g,DC=x".into()).unwrap().secret,
+        c.secret
+    );
+    let autres: [fn(&mut Saisie); 4] = [
+        |x| x.adresse = Ipv4Addr::new(10, 0, 0, 6),
+        |x| x.nom = "autre.invalid".into(),
+        |x| x.port = 3269,
+        |x| x.compte = "CN=autre,DC=x".into(),
+    ];
+    for f in autres {
+        assert!(format!("{:#}", garder(f).unwrap_err()).contains("à saisir"));
+    }
+    assert!(garder(|x| x.ac = pki().0).is_err(), "autre AC");
+    assert!(
+        annuaire::preparer(
+            &s,
+            Saisie {
+                adresse: Ipv4Addr::LOCALHOST,
+                ..saisie(&ac, MDP)
+            }
+        )
+        .is_err()
+    );
+
+    // Arrêt : pare-feu fermé, mot de passe effacé, comptes gardés.
+    annuaire::appliquer(&s, None, "web:alice", "alice", T).unwrap();
+    let dossier = d.path().join("etat/annuaire");
+    assert_eq!(
+        std::fs::read_to_string(dossier.join("pare-feu")).unwrap(),
+        "aucun\n"
+    );
+    assert!(std::fs::read_dir(&dossier).unwrap().all(|f| {
+        !f.unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with("secret-")
+    }));
+    assert!(u.lire().unwrap().utilisateur("j.martin").unwrap().actif);
 }
 
-/// Faux annuaire TLS 1.2 seulement, avec une suite donnée.
-fn annuaire_tls12(suite: rustls::SupportedCipherSuite) -> (u16, String) {
-    let (ca_pem, cert, cle) = pki();
-    let mut f = fournisseur();
-    f.cipher_suites = vec![suite];
-    let (port, _) = faux_annuaire_avec(cert, cle, f, &rustls::version::TLS12);
-    (port, ca_pem)
-}
-
-/// Décision du 21/11/2026 : TLS 1.2 refusé par défaut, accepté avec `tls12 = oui` (ECDHE-AES-GCM
-/// seulement), et l'activation est auditée à chaque synchronisation.
 #[test]
-fn annuaire_tls12_optionnel() {
-    use rustls::crypto::ring::cipher_suite as s;
-    let d = tempfile::tempdir().unwrap();
-    let (port, ca) = annuaire_tls12(s::TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384);
+fn pannes_et_refus() {
+    let (_d, s) = banc();
+    let (ac, cert, cle) = pki();
+    let (port, recu) = faux_annuaire(cert, cle);
+    let u = Utilisateurs::ouvrir(&s).unwrap();
+    regler(&s, port, &ac, MDP, false);
+    annuaire::synchroniser(&s, false, false, "web:alice", T).unwrap();
+    assert!(annuaire::alertes(&s, T + 60).is_empty());
 
-    // Sans l'option : TLS 1.3 seul, l'annuaire TLS 1.2 est refusé.
-    let c = config(d.path(), port, &ca, MDP);
-    assert!(!c.tls12);
+    let erreur = |port, ac: &str, mdp: &str| {
+        regler(&s, port, ac, mdp, false);
+        format!("{:#}", annuaire::essayer(&s, T).unwrap_err())
+    };
+    assert!(erreur(port, &ac, "faux").contains("mot de passe refusé"));
+    // Autre AC : rien n'est envoyé.
+    let n = recu.lock().unwrap().liaisons.len();
+    let e = erreur(port, &pki().0, MDP);
+    assert!(e.contains("n'est pas signé par l'AC"), "{e}");
+    assert_eq!(recu.lock().unwrap().liaisons.len(), n);
+    // Horloge du serveur en retard sur le certificat : toujours refusé, rien n'est envoyé.
+    let (ac3, cert3, cle3) = pki_des(3000);
+    let (port3, recu3) = faux_annuaire(cert3, cle3);
+    let e = erreur(port3, &ac3, MDP);
+    assert!(e.contains("vérifier la date et l'heure du serveur"), "{e}");
+    assert!(recu3.lock().unwrap().liaisons.is_empty());
+    // Bon certificat, autre nom.
+    let mut c = regler(&s, port, &ac, MDP, false);
+    c.nom = "dc2.exemple.invalid".into();
+    let e = format!("{:#}", annuaire::lire_annuaire(&s, &c, T).unwrap_err());
+    assert!(e.contains("ne porte pas ce nom"), "{e}");
+
+    // Annuaire coupé : comptes gardés, une seule ligne au journal par panne, alerte, puis retour.
+    let ferme = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    regler(&s, ferme, &ac, MDP, false);
+    let avant = journal(&s)
+        .matches("synchronisation-annuaire-refusee")
+        .count();
+    for i in 0..3 {
+        let e = annuaire::synchroniser(&s, false, true, "annuaire-automatique", T + i).unwrap_err();
+        assert!(format!("{e:#}").contains("injoignable"));
+    }
+    assert_eq!(
+        journal(&s)
+            .matches("synchronisation-annuaire-refusee")
+            .count(),
+        avant + 1
+    );
+    assert_eq!(
+        u.lire()
+            .unwrap()
+            .utilisateurs
+            .iter()
+            .filter(|x| x.actif)
+            .count(),
+        3
+    );
+    assert!(annuaire::alertes(&s, T + 60)[0].contains("injoignable"));
     assert!(
-        lire_identifiants(&c, 100).is_err(),
-        "TLS 1.2 refusé par défaut"
+        annuaire::alertes(&s, T + 2 * annuaire::RETARD_S)[0].contains("non synchronisé depuis")
     );
 
-    // Avec l'option : accepté, et la synchronisation est tracée dans l'audit.
-    let c = config_avec(d.path(), port, &ca, MDP, "tls12 = oui\n");
-    assert_eq!(lire_identifiants(&c, 100).unwrap(), IDENTIFIANTS);
-    let stockage = Stockage::ouvrir(&d.path().join("etat")).unwrap();
-    let u = Utilisateurs::ouvrir(&stockage).unwrap();
-    synchroniser(
-        &d.path().join("annuaire.conf"),
-        &u,
-        "web:alice",
-        1_800_000_000,
-    )
-    .unwrap();
-    let audit = String::from_utf8(stockage.journal_audit().lire().unwrap()).unwrap();
-    assert!(
-        audit.contains(barbacane_web::annuaire::AUDIT_TLS12),
-        "{audit}"
-    );
+    // Départs en nombre : à confirmer.
+    recu.lock().unwrap().gens = (0..40).map(|i| (format!("p{i}"), i + 10, 512)).collect();
+    regler(&s, port, &ac, MDP, false);
+    annuaire::synchroniser(&s, false, true, "annuaire-automatique", T).unwrap();
+    recu.lock().unwrap().gens.truncate(5);
+    let e = annuaire::synchroniser(&s, false, true, "annuaire-automatique", T).unwrap_err();
+    assert!(format!("{e:#}").contains("confirmer les départs"), "{e:#}");
+    let (b, _) = annuaire::synchroniser(&s, true, false, "web:alice", T).unwrap();
+    assert_eq!((b.retires, b.actifs), (35, 5));
+    assert!(journal(&s).contains("annuaire-retabli"));
+}
 
-    // Option active mais suite non GCM (ChaCha20-Poly1305) côté annuaire : refus.
-    let (port, ca) = annuaire_tls12(s::TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256);
-    let c = config_avec(d.path(), port, &ca, MDP, "tls12 = oui\n");
-    assert!(lire_identifiants(&c, 100).is_err(), "suite non GCM refusée");
+/// TLS 1.2 refusé par défaut, accepté avec l'option (ECDHE-AES-GCM seulement) ; son activation est
+/// inscrite au journal.
+#[test]
+fn tls12_optionnel() {
+    use rustls::crypto::ring::cipher_suite as c;
+    let (_d, s) = banc();
+    let ancien = |suite| {
+        let (ac, cert, cle) = pki();
+        let mut f = fournisseur();
+        f.cipher_suites = vec![suite];
+        let (port, _) = faux_annuaire_avec(cert, cle, f, &rustls::version::TLS12);
+        (port, ac)
+    };
+    let (port, ac) = ancien(c::TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384);
+    regler(&s, port, &ac, MDP, false);
+    let e = format!("{:#}", annuaire::essayer(&s, T).unwrap_err());
+    assert!(e.contains("TLS 1.3"), "{e}");
+    assert!(!journal(&s).contains(annuaire::AUDIT_TLS12));
+    regler(&s, port, &ac, MDP, true);
+    annuaire::essayer(&s, T).unwrap();
+    assert!(journal(&s).contains(annuaire::AUDIT_TLS12));
+    // Suite hors AES-GCM : refus.
+    let (port, ac) = ancien(c::TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256);
+    regler(&s, port, &ac, MDP, true);
+    assert!(annuaire::essayer(&s, T).is_err());
 }

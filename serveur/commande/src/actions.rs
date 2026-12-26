@@ -8,8 +8,8 @@ use barbacane_passerelle::outils::ecrire_atomique;
 use serde_json::{Value, json};
 
 use crate::outils::{
-    CONF, INTEGRITE, MAISON, REGISTRE, SERVICES, SVC, demander, exiger_terminal, incorrect, lancer,
-    lire, montrer, refus, registre, registre_entree, secret, suivre,
+    CONF, INTEGRITE, MAISON, REGISTRE, SERVICES, SVC, WEB, demander, exiger_terminal, incorrect,
+    lancer, lire, montrer, refus, registre, registre_entree, secret, suivre,
 };
 use crate::{configuration, etat, sauvegarde, usb};
 
@@ -444,7 +444,7 @@ pub static ACTIONS: &[Action] = &[
                     "-u",
                     SVC,
                     "--",
-                    "/usr/local/lib/barbacane-serveur/barbacane-web",
+                    WEB,
                     "reamorcer",
                     &format!("{MAISON}/registre.conf"),
                 ],
@@ -971,6 +971,161 @@ pub static ACTIONS: &[Action] = &[
         |_| registre(&["utilisateurs"])
     ),
     action!(
+        "utilisateur.creer",
+        Change,
+        "Créer un compte local, pour une personne absente de l'annuaire",
+        [ob("identifiant", "NOM", "a-z, 0-9, « . _ - @ »")],
+        "utilisateur.creer --identifiant visiteur.1",
+        "ajouter compte local pin",
+        |x| simple(x, "utilisateur-creer", &["identifiant"])
+    ),
+    action!(
+        "utilisateur.renommer",
+        Change,
+        "Changer l'identifiant d'un compte local, PIN gardé",
+        [
+            ob("identifiant", "NOM", "compte local"),
+            ob("nouveau", "NOM", "nouvel identifiant")
+        ],
+        "utilisateur.renommer --identifiant a.martin --nouveau a.durand",
+        "compte local modifier",
+        |x| simple(x, "utilisateur-renommer", &["identifiant", "nouveau"])
+    ),
+    action!(
+        "utilisateur.supprimer",
+        Efface,
+        "Supprimer un compte local et son PIN (un compte de l'annuaire se retire dans l'annuaire)",
+        [
+            ob("identifiant", "NOM", "compte à supprimer"),
+            o("confirmer", "NOM", "le même identifiant")
+        ],
+        "utilisateur.supprimer --identifiant visiteur.1 --confirmer visiteur.1",
+        "compte local retirer départ",
+        |x| {
+            if !x.simuler {
+                x.confirmer(x.exiger("identifiant")?, "compte supprimé, PIN effacé")?;
+            }
+            simple(x, "utilisateur-supprimer", &["identifiant"])
+        }
+    ),
+    action!(
+        "utilisateur.lier",
+        Change,
+        "Relier un compte local à la même personne dans l'annuaire, PIN gardé",
+        [
+            ob("identifiant", "NOM", "compte local"),
+            ob("annuaire", "NOM", "identifiant dans l'annuaire")
+        ],
+        "utilisateur.lier --identifiant a.martin --annuaire a.martin",
+        "active directory ldap ad",
+        |x| simple(x, "utilisateur-lier", &["identifiant", "annuaire"])
+    ),
+    action!(
+        "utilisateur.delier",
+        Change,
+        "Séparer un compte local de l'annuaire, PIN gardé",
+        [ob("identifiant", "NOM", "compte local relié")],
+        "utilisateur.delier --identifiant a.martin",
+        "active directory ldap ad",
+        |x| simple(x, "utilisateur-delier", &["identifiant"])
+    ),
+    // ── annuaire
+    action!(
+        "annuaire.etat",
+        Lecture,
+        "Réglage de l'annuaire, dernière synchronisation et alertes",
+        [],
+        "annuaire.etat",
+        "active directory ldap ldaps ad utilisateurs",
+        |_| annuaire(&["etat"], None)
+    ),
+    action!(
+        "annuaire.configurer",
+        Change,
+        "Relier un annuaire, avant l'ouverture de la Console (ensuite : page Annuaire)",
+        [
+            choix(
+                "type",
+                &["active-directory", "autre"],
+                "autre : annuaire LDAP"
+            ),
+            ob(
+                "nom",
+                "NOM",
+                "nom du serveur, tel qu'il est dans son certificat"
+            ),
+            ob("adresse", "IPV4", "dans le réseau d'administration"),
+            o("port", "PORT", "636 par défaut (LDAPS)"),
+            ob(
+                "autorite",
+                "FICHIER",
+                "certificat PEM de l'autorité qui a signé celui de l'annuaire"
+            ),
+            ob("compte", "DN", "compte de service, en lecture seule"),
+            ob(
+                "fichier-secret",
+                "FICHIER",
+                "contient le mot de passe de ce compte, seul"
+            ),
+            ob("base", "DN", "où chercher les utilisateurs"),
+            o(
+                "groupe",
+                "DN",
+                "groupe des utilisateurs des bornes ; conseillé"
+            ),
+            o("filtre", "FILTRE", "filtre LDAP, à la place du groupe"),
+            o(
+                "attribut",
+                "NOM",
+                "sAMAccountName (Active Directory) ou uid"
+            ),
+            o("tls12", "", "accepter TLS 1.2 (annuaire ancien)"),
+            CLE
+        ],
+        "annuaire.configurer --type active-directory --nom dc1.exemple.fr --adresse 10.0.0.5 --autorite usb:ac.pem --compte CN=svc-barbacane,OU=Services,DC=exemple,DC=fr --fichier-secret usb:secret.txt --base DC=exemple,DC=fr --groupe CN=Barbacane,OU=Groupes,DC=exemple,DC=fr",
+        "active directory ldap ldaps ad utilisateurs relier",
+        configurer_annuaire
+    ),
+    action!(
+        "annuaire.arreter",
+        Change,
+        "Ne plus suivre l'annuaire, comptes gardés, avant l'ouverture de la Console",
+        [],
+        "annuaire.arreter",
+        "active directory ldap ad désactiver",
+        |x| if x.simuler {
+            Ok(json!("arrêter l'annuaire ; les comptes importés restent"))
+        } else {
+            annuaire(&["arreter"], None).map_err(|e| refus(e.to_string()))
+        }
+    ),
+    action!(
+        "annuaire.essayer",
+        Lecture,
+        "Lire l'annuaire et dire ce qu'une synchronisation changerait",
+        [],
+        "annuaire.essayer",
+        "active directory ldap ad test connexion",
+        |_| annuaire(&["essayer"], None)
+    ),
+    action!(
+        "annuaire.synchroniser",
+        Change,
+        "Mettre les comptes en accord avec l'annuaire (sinon : toutes les heures)",
+        [o(
+            "confirmer-departs",
+            "",
+            "accepter le départ de plus de la moitié des comptes"
+        )],
+        "annuaire.synchroniser",
+        "active directory ldap ad importer utilisateurs",
+        |x| match (x.simuler, x.a("confirmer-departs")) {
+            (true, _) => annuaire(&["essayer"], None),
+            (_, true) => annuaire(&["synchroniser", "--confirmer-departs"], None),
+            _ => annuaire(&["synchroniser"], None),
+        }
+    ),
+    action!(
         "utilisateur.deverrouiller",
         Change,
         "Débloquer un utilisateur après trop de PIN faux",
@@ -1184,6 +1339,43 @@ fn changer_module(x: &Options, action: &str) -> Result<Value> {
     registre(&["modules", action, m]).map_err(|e| refus(e.to_string()))
 }
 
+/// `barbacane-web annuaire …` sous le compte de la Console, seul à pouvoir ouvrir le mot de passe.
+fn annuaire(args: &[&str], entree: Option<&[u8]>) -> Result<Value> {
+    let conf = format!("{MAISON}/registre.conf");
+    let mut v = vec!["runuser", "-u", SVC, "--", WEB, "annuaire", &conf];
+    v.extend(args);
+    let s = lire(&v, entree)?;
+    if s.code != 0 {
+        let m = s.erreur.lines().last().unwrap_or("échec sans message");
+        bail!("{}", m.strip_prefix("barbacane-web : ").unwrap_or(m));
+    }
+    serde_json::from_str(s.texte.trim()).context("réponse de l'annuaire illisible")
+}
+
+fn configurer_annuaire(x: &Options) -> Result<Value> {
+    let texte = |nom: &str, max| usb::texte(x.exiger(nom)?, x.cle(), max);
+    let port: u16 = x
+        .lire("port")
+        .unwrap_or("636")
+        .parse()
+        .map_err(|_| incorrect("--port : de 1 à 65535"))?;
+    let v = |nom: &str| x.lire(nom).unwrap_or_default();
+    let reglage = json!({"genre": v("type"), "nom": v("nom"), "adresse": v("adresse"), "port": port,
+        "ac": texte("autorite", 8192)?, "compte": v("compte"),
+        "mot_de_passe": texte("fichier-secret", 300)?.trim_end_matches(['\r', '\n']),
+        "base": v("base"), "groupe": v("groupe"), "filtre": v("filtre"), "attribut": v("attribut"),
+        "tls12": x.a("tls12")});
+    if x.simuler {
+        return Ok(json!(format!(
+            "relier l'annuaire {} ({}:{port}) et ouvrir le pare-feu vers cette seule adresse",
+            v("nom"),
+            v("adresse")
+        )));
+    }
+    annuaire(&["configurer"], Some(reglage.to_string().as_bytes()))
+        .map_err(|e| refus(e.to_string()))
+}
+
 fn comparer(x: &Options) -> Result<Value> {
     etat::publier()?;
     let n = etat::administrateurs().to_string();
@@ -1280,7 +1472,10 @@ fn archive(x: &Options, restaurer: bool) -> Result<Value> {
     }
     let r = r?;
     droits?;
-    Ok(json!({"resultat": r["resultat"], "suite": "redémarrer le serveur : sudo reboot"}))
+    Ok(
+        json!({"resultat": r["resultat"], "suite": "redémarrer le serveur : sudo reboot",
+        "si_serveur_reinstalle": "anciens PIN refusés : utilisateur.lister montre ceux à refaire (utilisateur.pin) ; chaque administrateur choisit de nouveau son PIN de borne dans la Console (« Mon PIN de borne »), et le mot de passe de l'annuaire est à saisir de nouveau"}),
+    )
 }
 
 fn revoquer(x: &Options) -> Result<Value> {

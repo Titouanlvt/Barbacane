@@ -698,6 +698,10 @@ impl<C: Coffre> Agent<C> {
                         r.version_maj, r.resultat
                     );
                     dossier.solder()?;
+                    // Proposition reçue AVANT ce rapport : la même version serait redemandée pour rien.
+                    if proposee.is_some_and(|m| m.version_maj == r.version_maj) {
+                        return Ok(());
+                    }
                 }
                 Reponse::Erreur(code) => bail!("rapport refusé : {code}"),
             }

@@ -1,0 +1,10 @@
+# Serveur Barbacane : réapplique l'annuaire au pare-feu à chaque réglage validé.
+[Unit]
+Description=Surveillance du réglage validé de l'annuaire (Barbacane)
+
+[Path]
+PathChanged=/var/lib/barbacane-serveur/svc/etat/registre/annuaire/pare-feu
+Unit=barbacane-annuaire-pare-feu.service
+
+[Install]
+WantedBy=paths.target
