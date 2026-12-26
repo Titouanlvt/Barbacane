@@ -1496,26 +1496,19 @@ Secure Boot modifié. La borne affiche alors au démarrage **« clé de secours 
    TPM ; une **nouvelle** clé de secours est créée et déposée au serveur, l'ancienne ne sert plus.
 5. Détruire le fichier téléchargé.
 
-## 12.9 Réinstaller une borne sans perdre son enrôlement
+## 12.9 Réinstaller une borne sans perdre son historique
 
 1. Exporter si besoin les journaux et rapports locaux de la borne (Administration → **Journaux**).
-2. Préparer une **ISO personnalisée** pour le **même site** (§12.2) et réinstaller la borne (TPM et Secure Boot activés).
-3. Console, Enrôlement → la demande → retaper l'empreinte, puis dans **« Réinstallation d'une
-   borne de ce site »**, choisir la borne → **Valider**. Elle garde son nom, son identifiant et son
-   historique ; l'ancien certificat est révoqué. En console :
-   `sudo barbacane-registre … valider ID EMPREINTE --remplace UUID`.
-4. Refaire le PIN de la borne et ses clés enrôlées localement.
-
-## 12.9 Réinstaller une borne sans perdre son historique (v2.15.0)
-
-1. Réinstaller la borne avec une ISO du **même site**, puis saisir un nouveau jeton (§12.3).
-2. Console, **Enrôlement**, **Examiner** : le serveur reconnaît la machine à sa puce TPM et propose l'ancienne borne, déjà choisie.
-3. Comparer l'empreinte affichée par la borne, puis **Valider**. La borne garde son nom, son identifiant et ses rapports.
-
-Un choix qui contredit la preuve est refusé. Après un changement de carte mère, choisir la borne soi-même et cocher **Machine vérifiée sur place**.
-Une borne installée avant la 2.15.0 doit s'être connectée une fois avec la 2.15.0 pour être reconnue.
+2. Préparer une **ISO personnalisée** pour le **même site** (§12.2), réinstaller la borne (TPM et Secure Boot activés), puis l'enrôler (§12.3).
+3. Console, **Enrôlement**, **Examiner** : le serveur reconnaît la machine à sa puce TPM et propose l'ancienne borne, déjà choisie (v2.15.0).
+4. Retaper l'empreinte affichée par la borne, puis **Valider**. Elle garde son nom, son identifiant et son historique ; l'ancien certificat est
+   révoqué.
+5. Refaire le PIN de la borne et ses clés enrôlées localement.
 
 ![Borne réinstallée reconnue, ancienne borne proposée](preuves/serveur-web/captures/demande-jour.png)
+
+Machine non reconnue : choisir la borne dans **« Réinstallation d'une borne de ce site »** et cocher **Machine vérifiée sur place**. C'est le cas après
+un changement de carte mère, ou si la borne ne s'est jamais connectée avec la 2.15.0. Un choix qui contredit la preuve est refusé sans cette case.
 
 Par commande : `borne.demandes`, puis `borne.valider … --remplace UUID`. Messages et limites : `docs/suite/reconnaissance-machine.md`.
 
@@ -1554,7 +1547,7 @@ la racine et la CA serveur restent hors ligne (deux clés USB chiffrées au coff
 certificats sont déposés sur le serveur après la cérémonie (§10.5, v2.4.0). Un serveur de production
 refuse tout certificat de la PKI de TEST.
 
-## 14.2 Mesures en place (v2.14.0)
+## 14.2 Mesures en place (v2.15.0)
 
 - Serveur : disque chiffré LUKS2 scellé au TPM, pare-feu en liste blanche, aucune route par
   défaut, aucun accès distant, services en conteneurs sans root, journal persistant 1 an.
@@ -1570,7 +1563,8 @@ refuse tout certificat de la PKI de TEST.
   déposée chiffrée pour une clé du TPM du serveur, remise par double validation au seul demandeur ;
   espace de travail effacé au démarrage et après abandon, swap à clé éphémère sur toutes les bornes.
 - Noyau de lecture USB : usbsas 0.3.5 du CEA (v2.5.1 : bac à sable renforcé, lecture limitée à la
-  partition, options inconnues refusées).
+  partition, options inconnues refusées ; v2.15.0 : un fichier en lecture seule ne peut pas être vidé).
+- Réseau des bornes et Checkmk (v2.15.0) : fermés par défaut, double validation, seuls les équipements déclarés et une seule adresse servis.
 
 ## 14.3 Limites connues
 
