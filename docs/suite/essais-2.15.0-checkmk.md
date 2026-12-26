@@ -5,7 +5,7 @@ Règles et réglage : [checkmk.md](checkmk.md).
 ## Faits hors du PVE (26/12/2026)
 
 - `tests/serveur/checkmk.sh` contre **Checkmk 2.4.0p44 (Raw)** et **2.5.0p24 (Community)** en conteneur, avec la vraie Console et un service des clés
-  d'essai : 21 contrôles bons sur chacun (découverte des onze services, états, mesures, accents ; service arrêté, disque plein, relevé et état
+  d'essai : 27 contrôles bons sur chacun (découverte des onze services, états, mesures, accents ; service arrêté, disque plein, relevé et état
   périmés, Console arrêtée puis revenue ; certificat volé, absent, d'administrateur, autres pages, 60 lectures refusées d'un coup ; arrêt).
 - Essais automatiques : double validation, saisies refusées, certificat volé, changement et arrêt, contenu de la page sans nom
   (`serveur/web/tests/comptes.rs`, `checkmk_lecture_seule_a_une_adresse`).

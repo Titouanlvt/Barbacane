@@ -1,0 +1,95 @@
+== Console d'essai
+== checkmk/check-mk-raw:2.4.0-latest
+      OMD - Open Monitoring Distribution Version 2.4.0p44.cre
+OK    empreinte affichée sur Checkmk = celle de la Console
+OK    clé et demande créées par la commande de la page
+OK    clé lisible par le seul compte du site
+OK    --simuler ne change rien
+OK    Console ouverte : réglage par commande refusé
+      Check_MK Discovery;0;;
+      Check_MK Agent;0;Version: Barbacane-2.14.0, OS: linux;
+      Check_MK;0;[agent] Success, [piggyback] Success (but no data found for this host), execution time 0.0 sec;execution_time=0.030 user_time=0.000 system_time=0.000 children_user_time=0.000 children_system_time=0.000 cmk_time_ds=0.020 cmk_time_agent=0.000
+      Barbacane Version;0;version 2.14.0;
+      Barbacane Syslog;0;non réglé;
+      Barbacane Services;0;tous les services tournent;echecs=0;;;;
+      Barbacane Sauvegardes;2;en échec ou en retard, aucune réussie, détail dans la Console, page Serveur;
+      Barbacane Intégrité;0;fichiers du système intacts, contrôle du 2026-12-26 08:17:30 UTC;ecarts=0;;;;
+      Barbacane Enrôlements;0;aucune demande;demandes=0;;;;
+      Barbacane Disques;0;volume le plus rempli : /var à 40 %, 61440 Mio libres;occupe=40;;;;
+      Barbacane Certificats;0;premier certificat à renouveler dans 364 jours;jours=364;;;;
+      Barbacane Bornes;0;0 borne active;actives=0;;;; muettes=0;;;; hors_service=0;;;; horloge=0;;;; certificats=0;;;;
+      Barbacane Antivirus;0;aucune borne n'a encore donné l'âge de sa base;
+      Barbacane Annuaire;0;non relié;
+OK    11 services découverts
+OK    accents gardés
+OK    mesures lues
+OK    service Check_MK en marche
+OK    hôte en ligne sans ping
+-- Pannes
+OK    service arrêté : critique
+OK    disque à 85 % : attention
+OK    disque à 95 % : critique
+OK    relevé arrêté : critique
+OK    relevé arrêté : disques inconnus
+OK    état du serveur périmé : critique
+OK    retour à la normale
+OK    Console arrêtée : critique
+OK    hôte signalé en panne
+OK    Console revenue
+-- Attaques
+OK    certificat volé, autre adresse : refusé
+OK    sans certificat : rien
+OK    aucune autre page ni action pour ce certificat
+OK    certificat d'administrateur : renvoyé à la connexion
+OK    rafale de 60 lectures refusées : Checkmk lit toujours
+OK    refus au journal, sans le remplir
+-- Arrêt
+OK    après l'arrêt : certificat révoqué, poignée de main refusée
+== checkmk/check-mk-community:2.5.0-latest
+      OMD - Open Monitoring Distribution Version 2.5.0p24.community
+OK    empreinte affichée sur Checkmk = celle de la Console
+OK    clé et demande créées par la commande de la page
+OK    clé lisible par le seul compte du site
+OK    --simuler ne change rien
+OK    Console ouverte : réglage par commande refusé
+      Check_MK Discovery;0;;
+      Check_MK Agent;0;Version: Barbacane-2.14.0, OS: linux;
+      Check_MK;0;[agent] Success, [piggyback] Success (but no data found for this host), execution time 0.0 sec;execution_time=0.020 user_time=0.010 system_time=0.000 children_user_time=0.010 children_system_time=0.000 cmk_time_ds=0.010 cmk_time_agent=0.000
+      Barbacane Version;0;version 2.14.0;
+      Barbacane Syslog;0;non réglé;
+      Barbacane Services;0;tous les services tournent;echecs=0;;;;
+      Barbacane Sauvegardes;2;en échec ou en retard, aucune réussie, détail dans la Console, page Serveur;
+      Barbacane Intégrité;0;fichiers du système intacts, contrôle du 2026-12-26 08:19:31 UTC;ecarts=0;;;;
+      Barbacane Enrôlements;0;aucune demande;demandes=0;;;;
+      Barbacane Disques;0;volume le plus rempli : /var à 40 %, 61440 Mio libres;occupe=40;;;;
+      Barbacane Certificats;0;premier certificat à renouveler dans 364 jours;jours=364;;;;
+      Barbacane Bornes;0;0 borne active;actives=0;;;; muettes=0;;;; hors_service=0;;;; horloge=0;;;; certificats=0;;;;
+      Barbacane Antivirus;0;aucune borne n'a encore donné l'âge de sa base;
+      Barbacane Annuaire;0;non relié;
+OK    11 services découverts
+OK    accents gardés
+OK    mesures lues
+OK    service Check_MK en marche
+OK    hôte en ligne sans ping
+-- Pannes
+OK    service arrêté : critique
+OK    disque à 85 % : attention
+OK    disque à 95 % : critique
+OK    relevé arrêté : critique
+OK    relevé arrêté : disques inconnus
+OK    état du serveur périmé : critique
+OK    retour à la normale
+OK    Console arrêtée : critique
+OK    hôte signalé en panne
+OK    Console revenue
+-- Attaques
+OK    certificat volé, autre adresse : refusé
+OK    sans certificat : rien
+OK    aucune autre page ni action pour ce certificat
+OK    certificat d'administrateur : renvoyé à la connexion
+OK    rafale de 60 lectures refusées : Checkmk lit toujours
+OK    refus au journal, sans le remplir
+-- Arrêt
+OK    après l'arrêt : certificat révoqué, poignée de main refusée
+Tout est bon.
+FIN 0
