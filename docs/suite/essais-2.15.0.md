@@ -84,7 +84,7 @@ Attendu : [reconnaissance-machine.md](reconnaissance-machine.md).
 
 ## K. Supervision par Checkmk
 
-Attendu : [checkmk.md](checkmk.md).
+Suivre le manuel, §10.14, mot à mot : c'est aussi l'essai du guide. Protections attendues : [checkmk.md](checkmk.md).
 
 - **K1. Serveur neuf, par commande** : avant l'ouverture de la Console, `checkmk.configurer --simuler`, puis sans `--simuler`, `checkmk.etat`, `checkmk.essayer`.
   Attendu : `actif.json` présent, `systemctl list-timers barbacane-sante.timer` actif, `sante.json` renouvelé chaque minute.
