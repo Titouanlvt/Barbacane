@@ -744,9 +744,14 @@ fn reinstallation_garde_l_enrolement() {
             )
             .is_err()
     );
+    // Clé de secours de l'ancien disque : elle n'ouvrira pas le nouveau, la Console ne la propose plus.
+    let secours = barbacane_passerelle::secours::Secours::ouvrir(&b.admin.stockage).unwrap();
+    let depot = barbacane_agent::secours::depot_non_chiffre(5);
+    secours.recevoir(&uuid, &depot, "passerelle", 5).unwrap();
     b.admin
         .valider_remplacement(&id, &e, &uuid, maintenant())
         .unwrap();
+    assert!(secours.fiche(&uuid).unwrap().is_none());
     assert_eq!(
         nouvelle.cycle(),
         Duration::ZERO,

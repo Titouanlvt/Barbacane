@@ -88,6 +88,16 @@ impl Secours {
         Ok(())
     }
 
+    /// Borne réinstallée : la clé gardée n'ouvre pas le nouveau disque, ne plus la proposer.
+    pub fn oublier(&self, borne: &str) -> Result<()> {
+        match std::fs::remove_file(self.chemin(borne)?) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                Err(e).context("fiche de secours de l'ancien disque")
+            }
+            _ => Ok(()),
+        }
+    }
+
     pub fn fiche(&self, borne: &str) -> Result<Option<FicheSecours>> {
         match std::fs::read(self.chemin(borne)?) {
             Ok(o) => {

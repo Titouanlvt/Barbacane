@@ -6,26 +6,29 @@
 #      chiffré » (la Console demande la réinstallation) ;
 #   2. sinon : attestation de la clé d'échange vérifiée (chaîne du serveur sous la CA épinglée
 #      de l'ISO, nom du serveur, signature par la clé TLS du serveur) PUIS nouvelle clé de
-#      secours LUKS (systemd-cryptenroll, déverrouillage par le TPM ; les anciennes clés de
-#      secours sont effacées), chiffrée aussitôt pour le serveur. La clé en clair ne vit que
-#      dans la mémoire de ce script et de barbacane-agent ; elle n'est jamais écrite.
-# Le dépôt (secours.json) est remis à l'agent, qui le transmet au serveur.
+#      secours LUKS (systemd-cryptenroll, déverrouillage par le TPM), chiffrée aussitôt pour le
+#      serveur. La clé en clair ne vit que dans la mémoire de ce script et de barbacane-agent ;
+#      elle n'est jamais écrite. Le dépôt (secours.json) est remis à l'agent, qui le transmet ;
+#   3. quand l'agent signale que le serveur l'a reçu (secours-confirme), les anciennes clés de
+#      secours sont effacées. Pas avant (v2.15.0) : dépôt perdu ou coupure, la clé que le serveur
+#      garde ouvre toujours le disque.
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 E=/var/lib/barbacane-agent
 D=$E/secours-demande.json
 S=$E/secours.json
+C=$E/secours-confirme
+# Emplacement LUKS de la dernière clé créée, tant que les anciennes ne sont pas effacées (dossier de root).
+N=/var/lib/barbacane-secours/emplacement
 CONF=/etc/barbacane/agent.toml
 journal() { logger -t barbacane-secours "$*" 2>/dev/null || true; echo "barbacane-secours : $*" >&2; }
-[ -f "$D" ] && [ ! -L "$D" ] || exit 0
 
-# Dépôt pour l'agent : fichier 0600 de son compte, écrit atomiquement ; la demande est retirée.
+# Dépôt pour l'agent : fichier 0600 de son compte, écrit atomiquement.
 # Écrit SOUS son compte : le dossier est à lui, un lien qu'il y poserait ne doit rien ouvrir de plus.
 deposer() {
     # shellcheck disable=SC2016
     printf '%s\n' "$1" | setpriv --reuid=barbacane-agent --regid=barbacane-agent --clear-groups -- \
         sh -c 'umask 077; rm -f "$1.tmp" && cat > "$1.tmp" && mv -fT "$1.tmp" "$1"' sh "$S"
-    rm -f "$D"
 }
 
 # Volume LUKS sous la racine (racine → LVM → dm-crypt → partition crypto_LUKS).
@@ -35,7 +38,31 @@ luks_racine() {
     lsblk -slnpo NAME,FSTYPE "$src" 2>/dev/null | awk '$2 == "crypto_LUKS" { print $1; exit }'
 }
 
+# Emplacements LUKS des clés de secours, un par ligne.
+emplacements() { systemd-cryptenroll "$dev" | awk '$2 == "recovery" { print $1 }' | sort; }
+
+# Dépôt reçu par le serveur : seule reste la clé créée en dernier.
+effacer_anciennes() {
+    local n e
+    [ -n "$dev" ] && n=$(cat "$N" 2>/dev/null) || return 0
+    if ! emplacements | grep -qx "$n"; then rm -f "$N"; return 0; fi
+    for e in $(emplacements); do
+        [ "$e" = "$n" ] || systemd-cryptenroll --wipe-slot="$e" "$dev" >/dev/null 2>&1 \
+            || { journal "ÉCHEC : ancienne clé de secours non effacée (emplacement $e)"; return 0; }
+    done
+    rm -f "$N"
+    journal "nouvelle clé de secours reçue par le serveur : anciennes clés effacées"
+}
+
 dev=$(luks_racine)
+if [ -e "$C" ] || [ -L "$C" ]; then
+    rm -f "$C"
+    effacer_anciennes
+fi
+# Une demande ne sert qu'une fois, réussie ou non : laissée en place, systemd relancerait ce service en boucle
+# puis cesserait de surveiller le dossier jusqu'au redémarrage. L'agent la refait.
+trap 'rm -f "$D"' EXIT
+[ -f "$D" ] && [ ! -L "$D" ] || exit 0
 if [ -z "$dev" ]; then
     deposer "$(barbacane-agent depot-non-chiffre)"
     journal "disque système NON chiffré (borne installée avant la 2.5.0) : signalé au serveur ; réinstaller depuis l'ISO 2.5.0"
@@ -43,17 +70,23 @@ if [ -z "$dev" ]; then
 fi
 cryptsetup isLuks --type luks2 "$dev" || { journal "REFUS : $dev n'est pas un volume LUKS2"; exit 1; }
 if ! spki=$(barbacane-agent verifier-cle-secours "$CONF" "$D"); then
-    rm -f "$D"
     journal "REFUS : clé d'échange du serveur NON attestée (chaîne ou signature) : aucune clé de secours créée"
     exit 1
 fi
 uuid=$(cryptsetup luksUUID "$dev")
-# Nouvelle clé de secours : autorisée par le TPM (état de démarrage attendu), les anciennes
-# clés de secours sont effacées APRÈS l'ajout (la nouvelle n'est jamais effacée).
-cle=$(systemd-cryptenroll --unlock-tpm2-device=auto --recovery-key --wipe-slot=recovery "$dev" 2>/dev/null) \
+# Nouvelle clé de secours : autorisée par le TPM (état de démarrage attendu), ajoutée aux anciennes.
+avant=$(emplacements)
+cle=$(systemd-cryptenroll --unlock-tpm2-device=auto --recovery-key "$dev" 2>/dev/null) \
     || { journal "ÉCHEC : création de la clé de secours (TPM indisponible ou état de démarrage différent ?)"; exit 1; }
-depot=$(printf '%s\n' "$cle" | barbacane-agent sceller-secours "$spki" "$uuid") \
-    || { unset cle; journal "ÉCHEC : chiffrement de la clé de secours"; exit 1; }
+nouveau=$(comm -13 <(echo "$avant") <(emplacements))
+[[ "$nouveau" =~ ^[0-9]+$ ]] || { unset cle; journal "ÉCHEC : emplacement de la nouvelle clé de secours introuvable"; exit 1; }
+if ! { install -d -m 0700 "${N%/*}" && echo "$nouveau" > "$N" \
+    && depot=$(printf '%s\n' "$cle" | barbacane-agent sceller-secours "$spki" "$uuid") && deposer "$depot"; }; then
+    unset cle
+    systemd-cryptenroll --wipe-slot="$nouveau" "$dev" >/dev/null 2>&1 || true
+    rm -f "$N"
+    journal "ÉCHEC : clé de secours non chiffrée ou non remise à l'agent ; l'ancienne reste valable"
+    exit 1
+fi
 unset cle
-deposer "$depot"
 journal "clé de secours créée pour le disque $uuid, chiffrée pour le serveur, remise à l'agent"

@@ -38,7 +38,7 @@ pub mod utilisateurs;
 use std::io::Read as _;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, bail};
 use barbacane_protocole::maj::{
@@ -205,6 +205,9 @@ pub struct Agent<C: Coffre> {
     /// Preuve de la machine signée par le TPM, écrite par le service root `barbacane-machine`.
     pub machine: PathBuf,
     suivi_machine: machine::Suivi,
+    /// Dernier dépôt de la clé de secours accusé par le serveur, dernière demande de clé.
+    pub secours_depose: Option<Instant>,
+    secours_demande: Option<Instant>,
 }
 
 impl<C: Coffre> Agent<C> {
@@ -229,6 +232,8 @@ impl<C: Coffre> Agent<C> {
             travail: "/var/lib/barbacane/travail".into(),
             machine: machine::REPONSE.into(),
             suivi_machine: machine::Suivi::default(),
+            secours_depose: None,
+            secours_demande: None,
         };
         a.reparer_renouvellement()?;
         Ok(a)
@@ -964,12 +969,17 @@ impl<C: Coffre> Agent<C> {
     }
 
     /// Clé de secours (v2.5.0) : sans dépôt préparé, demande la clé d'échange du serveur pour
-    /// le service root ; avec un dépôt, le transmet (une fois par identité de la borne). Si le
+    /// le service root ; avec un dépôt, le transmet (nouveau, au démarrage, puis chaque heure :
+    /// le serveur peut avoir été restauré d'une sauvegarde plus ancienne). Si le
     /// dépôt a été chiffré pour une autre clé d'échange (serveur réinstallé), une nouvelle clé
     /// de secours est demandée.
     pub fn suivre_secours(&mut self) -> Result<()> {
         let Some(octets) = self.lire_borne(secours::DEPOT)? else {
-            if self.chemin(secours::DEMANDE).exists() {
+            if self.chemin(secours::DEMANDE).exists()
+                || self
+                    .secours_demande
+                    .is_some_and(|i| i.elapsed() < secours::PERIODE_DEMANDE)
+            {
                 return Ok(());
             }
             if let Some(k) = self.cle_secours()? {
@@ -990,10 +1000,14 @@ impl<C: Coffre> Agent<C> {
             barbacane_protocole::secours::sha256_hex(&octets),
             barbacane_protocole::secours::sha256_hex(&tete)
         );
-        if std::fs::read_to_string(self.chemin(secours::DEPOSE))
+        let connu = std::fs::read_to_string(self.chemin(secours::DEPOSE))
             .ok()
             .as_deref()
-            == Some(&marque)
+            == Some(&marque);
+        if connu
+            && self
+                .secours_depose
+                .is_some_and(|i| i.elapsed() < secours::PERIODE_DEPOT)
         {
             return Ok(());
         }
@@ -1022,6 +1036,14 @@ impl<C: Coffre> Agent<C> {
             .map_err(|e| anyhow::anyhow!("{e}"))?;
         match interpreter::<AccuseSecours>(statut, 200, &reponse)? {
             Reponse::Ok(_) => {
+                // Avant la marque : après une coupure, le dépôt est représenté et confirmé.
+                if d.disque_chiffre && !(connu && self.secours_depose.is_some()) {
+                    ecrire_atomique(&self.chemin(secours::CONFIRME), b"", 0o600)?;
+                }
+                self.secours_depose = Some(Instant::now());
+                if connu {
+                    return Ok(());
+                }
                 ecrire_atomique(&self.chemin(secours::DEPOSE), marque.as_bytes(), 0o600)?;
                 eprintln!(
                     "agent : {} transmis au serveur",
@@ -1038,9 +1060,10 @@ impl<C: Coffre> Agent<C> {
         }
     }
 
-    fn demander_secours(&self, k: &CleSecoursServeur) -> Result<()> {
+    fn demander_secours(&mut self, k: &CleSecoursServeur) -> Result<()> {
         let o = encoder(k).map_err(|c| anyhow::anyhow!("demande : {c}"))?;
         ecrire_atomique(&self.chemin(secours::DEMANDE), &o, 0o600)?;
+        self.secours_demande = Some(Instant::now());
         eprintln!(
             "agent : clé d'échange du serveur reçue : création de la clé de secours demandée"
         );

@@ -4,9 +4,12 @@ ConditionPathExists=/etc/barbacane/agent.toml
 
 [Path]
 PathExists=/var/lib/barbacane-agent/secours-demande.json
-# Un essai par minute au plus (attestation refusée : la demande est retirée puis redéposée).
+# Dépôt reçu par le serveur : anciennes clés à effacer.
+PathExists=/var/lib/barbacane-agent/secours-confirme
+# Garde-fou contre un agent compromis. Limite atteinte, systemd ne surveille plus rien jusqu'au
+# redémarrage : bien au-dessus de l'usage normal (jusqu'à la 2.14.0, 1 par minute : un seul échec suffisait).
 TriggerLimitIntervalSec=60
-TriggerLimitBurst=1
+TriggerLimitBurst=10
 
 [Install]
 WantedBy=multi-user.target

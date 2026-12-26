@@ -8,7 +8,7 @@
 //!   réseau) vérifie l'attestation ([`verifier_cle`] : chaîne du serveur contre la CA
 //!   épinglée de l'ISO, nom du serveur, signature de la clé d'échange par la clé TLS du serveur),
 //!   crée une nouvelle clé de secours LUKS (`systemd-cryptenroll`, déverrouillage par le TPM,
-//!   anciennes clés de secours effacées), la chiffre pour le serveur ([`sceller_depot`]) et
+//!   anciennes effacées une fois le dépôt reçu par le serveur), la chiffre pour le serveur ([`sceller_depot`]) et
 //!   écrit le dépôt pour l'agent. La clé en clair ne quitte pas la mémoire de ces processus.
 //!
 //! Un agent compromis ne peut donc pas faire chiffrer la clé de secours pour une clé de son
@@ -16,6 +16,7 @@
 //! seule pour l'agent.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use barbacane_protocole::secours::{
@@ -37,6 +38,13 @@ pub const DEMANDE: &str = "secours-demande.json";
 pub const DEPOT: &str = "secours.json";
 /// Dernier dépôt accepté par le serveur (empreinte du dépôt et du certificat de la borne).
 pub const DEPOSE: &str = "secours-depose";
+/// Signale au service root que le serveur a reçu le dépôt : il efface les anciennes clés.
+pub const CONFIRME: &str = "secours-confirme";
+/// Dépôt représenté au serveur (sans effet s'il l'a déjà) : un serveur restauré d'une sauvegarde
+/// n'a plus la dernière clé.
+pub const PERIODE_DEPOT: Duration = Duration::from_secs(3600);
+/// Entre deux demandes de clé restées sans dépôt (TPM qui n'ouvre plus le disque).
+pub const PERIODE_DEMANDE: Duration = Duration::from_secs(600);
 /// Taille maximale lue pour ces fichiers.
 pub const TAILLE_MAX: u64 = 16 * 1024;
 

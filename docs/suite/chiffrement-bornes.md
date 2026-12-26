@@ -62,15 +62,21 @@ démarrage sécurisé modifié.
  secours-demande.json ──────────────▶ vérifie la chaîne (CA épinglée de l'ISO, nom) et
                                       l'attestation (signature par la clé TLS du serveur)
                                       systemd-cryptenroll --recovery-key
-                                        --unlock-tpm2-device=auto --wipe-slot=recovery
+                                        --unlock-tpm2-device=auto
                                       chiffre la clé (ECIES) ; écrit secours.json
  POST /secours/depot (mTLS) ──────────────────────────────────────────────────────▶ registre/secours/<borne>.json
+ secours-confirme ─────────────────▶ efface les anciennes clés de secours
 ```
 
 - **Création** : au premier enrôlement (et après un rescellement, voir §4), par le service root
-  `barbacane-secours` déclenché par l'agent ; elle remplace les anciennes clés de secours (effacées
-  après l'ajout de la nouvelle). Rien avant l'enrôlement : une borne jamais enrôlée n'a que le TPM
+  `barbacane-secours` déclenché par l'agent ; elle remplace les anciennes clés de secours. Rien avant l'enrôlement : une borne jamais enrôlée n'a que le TPM
   (elle ne contient encore aucune donnée ; en cas de panne, on la réinstalle).
+- **La clé du serveur ouvre toujours le disque (v2.15.0)** : les anciennes clés ne sont effacées qu'une fois la nouvelle
+  reçue par le serveur. La borne représente son dépôt à chaque démarrage puis chaque heure, sans effet si le serveur l'a déjà :
+  un serveur restauré d'une sauvegarde retrouve la dernière clé. Une création échouée est refaite dix minutes plus tard.
+  Borne réinstallée : la Console ne propose plus la clé de l'ancien disque. Jusqu'à la 2.14.0, l'ancienne clé était effacée
+  avant l'envoi, un serveur restauré gardait une clé périmée, et un échec arrêtait la création jusqu'au redémarrage.
+  Limite : deux copies d'un même disque, chacune en service, se remplacent l'une l'autre au serveur.
 - **Jamais en clair hors de la borne**, ni sur son disque : la clé ne vit que dans la mémoire du
   script root et de l'outil qui la chiffre ; seul le dépôt chiffré est écrit.
 - **Chiffrement** (D6) : ECDH P-256 éphémère avec la clé d'échange `secours` du serveur, HKDF-SHA-256

@@ -180,6 +180,53 @@ fn cle_de_secours_deposee_chiffree_ouverte_par_la_console() {
         .modified()
         .unwrap();
     assert_eq!(avant, apres);
+
+    // Le service root apprend que le serveur a la clé ; l'ancienne ne s'efface qu'à ce moment.
+    let confirme = a.config.etat.join(secours::CONFIRME);
+    assert!(confirme.exists());
+    std::fs::remove_file(&confirme).unwrap();
+
+    // Serveur restauré d'une sauvegarde plus ancienne : il n'a plus la dernière clé, la borne la croit
+    // déposée. Elle la représente dans l'heure (ici : période échue), sans nouvelle clé.
+    let fiche_borne = reg.join(format!("{uuid}.json"));
+    std::fs::remove_file(&fiche_borne).unwrap();
+    a.cycle();
+    assert!(!fiche_borne.exists(), "pas à chaque battement");
+    a.secours_depose = None;
+    a.cycle();
+    assert!(fiche_borne.exists(), "{}", a.etat.message);
+    assert!(
+        std::fs::read_to_string(&fiche_borne)
+            .unwrap()
+            .contains(LUKS)
+    );
+    assert!(confirme.exists());
+
+    // Déjà connu du serveur : représenté sans rien réécrire ni réauditer.
+    let audit = std::fs::read_to_string(b.config.registre.join("audit.jsonl")).unwrap();
+    a.secours_depose = None;
+    a.cycle();
+    let suite = std::fs::read_to_string(b.config.registre.join("audit.jsonl")).unwrap();
+    let n = |t: &str| t.matches("secours-deposee").count();
+    assert_eq!((n(&audit), n(&suite)), (2, 2));
+}
+
+#[test]
+fn demande_sans_suite_pas_refaite_a_chaque_battement() {
+    let b = banc();
+    let (mut a, _) = enroler(&b);
+    a.cycle();
+    let d = a.config.etat.join(secours::DEMANDE);
+    // Échec du service root (TPM qui n'ouvre plus le disque) : demande retirée, aucun dépôt.
+    std::fs::remove_file(&d).unwrap();
+    a.cycle();
+    assert!(!d.exists());
+    // Agent relancé : nouvelle demande.
+    let c = a.config.clone();
+    let coffre = CoffreFichier::nouveau(&c.etat);
+    let mut a = Agent::nouveau(c, coffre).unwrap();
+    a.cycle();
+    assert!(d.exists(), "{}", a.etat.message);
 }
 
 #[test]

@@ -197,6 +197,8 @@ impl Admin {
                 action: format!("reinstallation:{uuid}"),
             })
         })?;
+        // Clé de l'ancien disque : la nouvelle installation dépose la sienne à sa première liaison.
+        crate::secours::Secours::ouvrir(&self.stockage)?.oublier(uuid)?;
         self.stockage.journaliser(
             t,
             "borne_reinstallee",

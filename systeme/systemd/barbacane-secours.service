@@ -1,6 +1,8 @@
 [Unit]
 Description=Barbacane : création et chiffrement de la clé de secours du disque (root, sans réseau)
 Documentation=file:///usr/share/doc/barbacane-agent/
+# La limite est dans barbacane-secours.path (sinon : surveillance arrêtée au 6e lancement en 10 s).
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
@@ -12,6 +14,8 @@ RestrictAddressFamilies=AF_UNIX
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/var/lib/barbacane-agent /run
+StateDirectory=barbacane-secours
+StateDirectoryMode=0700
 ProtectHome=yes
 PrivateTmp=yes
 ProtectKernelTunables=yes
