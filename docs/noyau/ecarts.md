@@ -1,6 +1,15 @@
 # Écarts du noyau par rapport à usbsas (CEA)
 
-Base : `cea-sec/usbsas`, commit `f5046b0` (branche `main` du 22/12/2026, version toujours 0.3.5).
+Base : `cea-sec/usbsas`, commit `1645f75` (branche `main` du 23/12/2026, version toujours 0.3.5).
+
+## Reprise du 23/12/2026 (`f5046b0` → `1645f75`), pour la 2.15.0
+3 commits amont hors fusions, 2 rejoués ; `63af71d` ne touche que `doc/kiosk.md`, non repris.
+
+- **Troncature interdite** (`ff593ee`) : Landlock ABI 3. Un processus d'usbsas ne peut plus vider un fichier qu'il n'a le droit que de lire.
+  Aucune exigence nouvelle sur le noyau Linux : les règles réseau demandaient déjà l'ABI 4 (Linux 6.7 ; Debian 13 : 6.12).
+- `337c521` : commentaires seulement (l'analyseur est interrogé toutes les 3 secondes).
+- Note amont de `63af71d`, valable pour la borne connectée : ce bac à sable ne limite que les ports TCP, ni l'UDP ni les adresses.
+  C'est nftables qui le fait.
 
 ## Reprise du 22/12/2026 (`ca019d5` → `f5046b0`)
 136 commits amont hors fusions, 119 rejoués (« noyau : reprise amont <commit> », même méthode que la
