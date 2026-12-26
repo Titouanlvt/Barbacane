@@ -62,7 +62,7 @@ admin_socket = "$W/run/admin.sock"
 stage_dir = "$W/sortie"
 export_dir = "$W/export"
 EOF
-sed -e "s|/var/lib/usbsas/tmp|$W/usbsas|" -e "s|/var/lib/usbsas/reports|$W/rapports-usbsas|" \
+sed -e "s|/var/lib/barbacane/travail/usbsas|$W/usbsas|" -e "s|/var/lib/usbsas/reports|$W/rapports-usbsas|" \
     -e "s|/var/lib/barbacane/travail/sortie|$W/sortie|" -e "s|/var/lib/barbacane/export|$W/export|" \
     -e "s|127.0.0.1:8042|127.0.0.1:18242|" "$B/systeme/etc/config.toml" > "$W/usbsas.toml"
 
