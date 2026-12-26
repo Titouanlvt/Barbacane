@@ -39,7 +39,8 @@ Le serveur ne donne ni routeur, ni DNS, ni heure. 500 équipements au plus. IPv4
 **Dans la Console** : **Serveur** → **Réseau des bornes**.
 
 1. Déclarer les équipements à l'avance, un par un ou par liste (une ligne par équipement : adresse MAC, espace, nom).
-2. Choisir **Barbacane**, la première adresse et le nombre d'adresses, puis **Demander le changement**. Un second administrateur valide.
+2. Choisir **Barbacane**, la première adresse et le nombre d'adresses, puis **Demander le changement**. Un second administrateur valide,
+   ou le même confirme avec son mot de passe en mode administrateur seul.
 3. Ensuite, un équipement inconnu qui demande une adresse apparaît dans la page. L'**autoriser** après avoir vérifié son adresse MAC sur place.
 
 Autoriser ou retirer un équipement demande un seul administrateur. Changer de mode ou de plage en demande deux.

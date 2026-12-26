@@ -1590,8 +1590,78 @@ fn reseau_des_bornes() {
     assert_eq!(checkmk(), (0, "aucune demande".into()));
     let r = envoi("/serveur/reseau/retirer", &[("mac", "0c:9d:92:00:00:01")]);
     assert!(r.statut == 200 && !r.texte().contains("0c:9d:92:00:00:01"));
-    let r = envoi("/serveur/reseau/si", &[]).demande("Rendre les adresses des bornes au SI");
-    assert!(!r.is_empty());
+    let d = envoi("/serveur/reseau/si", &[]).demande("Rendre les adresses des bornes au SI");
+    let confirmer = |mdp: &str| {
+        envoi(
+            "/validations/valider",
+            &[("demande", &d), ("mot_de_passe", mdp), ("retour", "reseau")],
+        )
+    };
+    for faux in ["", "faux"] {
+        assert_eq!(confirmer(faux).statut, 400);
+    }
+    assert!(barbacane_passerelle::reseau::lire(&stock).unwrap().gere);
+    let r = confirmer(MDP_ADMIN);
+    assert_eq!(r.statut, 200, "{}", r.texte());
+    assert!(!barbacane_passerelle::reseau::lire(&stock).unwrap().gere);
+    sans_second_administrateur(&r.texte());
+}
+
+/// Administrateur seul : aucun texte ne renvoie à une seconde personne.
+fn sans_second_administrateur(page: &str) {
+    let p = page.to_lowercase();
+    for x in ["second administrateur", "autre administrateur"] {
+        assert!(!p.contains(x), "{x} : {page}");
+    }
+}
+
+/// v2.15.0 : Checkmk ouvert puis fermé par un administrateur seul, mot de passe redemandé.
+#[test]
+fn checkmk_administrateur_seul() {
+    let b = banc();
+    let a = &b.admin01;
+    let (c, s) = connecter(&b, a, "admin-01", MDP_ADMIN, "/tableau");
+    let envoi = |route: &str, champs: &[(&str, &str)]| {
+        let mut v = vec![("csrf", s.as_str())];
+        v.extend_from_slice(champs);
+        post(&b, a, route, &c, &v)
+    };
+    envoi(
+        "/serveur/administrateur-seul",
+        &[("mot_de_passe", MDP_ADMIN)],
+    );
+    let actif = b.passerelle.registre.join("checkmk/actif.json");
+    let p256 = ["ec", "-pkeyopt", "ec_paramgen_curve:P-256"];
+    let csr = demande_de(b.dossier.path(), "cmk", &p256).1;
+    let confirmer = |d: &str, mdp: &str| {
+        envoi(
+            "/validations/valider",
+            &[("demande", d), ("mot_de_passe", mdp), ("retour", "checkmk")],
+        )
+    };
+    let r = envoi(
+        "/checkmk/regler",
+        &[("adresse", "10.0.0.5"), ("demande", &csr)],
+    );
+    sans_second_administrateur(&r.texte());
+    let d = r.demande("Autoriser Checkmk");
+    for faux in ["", "faux"] {
+        assert_eq!(confirmer(&d, faux).statut, 400);
+    }
+    assert!(!actif.exists());
+    let r = confirmer(&d, MDP_ADMIN);
+    assert!(
+        r.statut == 200 && r.texte().contains("Checkmk autorisé"),
+        "{}",
+        r.texte()
+    );
+    sans_second_administrateur(&r.texte());
+    assert!(actif.exists());
+    let d = envoi("/checkmk/arreter", &[]).demande("Fermer la lecture");
+    assert_eq!(confirmer(&d, "faux").statut, 400);
+    assert!(actif.exists());
+    assert_eq!(confirmer(&d, MDP_ADMIN).statut, 200);
+    assert!(!actif.exists());
 }
 
 /// Clé et demande de certificat fabriquées hors de la Console (comme sur une carte à puce).

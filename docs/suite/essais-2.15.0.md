@@ -24,6 +24,9 @@ Déjà bon hors PVE : `tests/serveur/dhcp.sh`, `tests/serveur/checkmk.sh` (vrais
   maintenant de vider un fichier ouvert en lecture seule : chercher un « Permission denied » dans `journalctl -u usbsas-server`, y compris avec une
   archive, une clé démarrable et une clé retirée en cours d'écriture. En passant, refaire trois captures du manuel qui datent de la 2.10.0
   (`docs/captures/borne/manuel/`) : mise à jour refusée, clé démarrable, effacement en cours.
+- **A8. Administrateur seul** : double validation désactivée page Serveur. Régler le réseau des bornes, rendre les adresses au SI, ouvrir puis fermer Checkmk :
+  mot de passe redemandé à chaque fois, faux mot de passe refusé, aucun texte ne parle d'un second administrateur. Déclarer un équipement et valider une
+  borne réinstallée avec « Machine vérifiée sur place » : comme à deux, sans mot de passe de plus.
 - **A7. Affichage** : pages Serveur, Réseau des bornes, Supervision par Checkmk, Enrôlement et tableau de bord, en 1280 × 768 et 1920 × 1080, clair et sombre.
 
 ## D. Adresses des bornes

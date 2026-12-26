@@ -1501,7 +1501,22 @@ fn site_libre_accepte_site_malveillant_refuse_et_echappe() {
 /// tant qu'il n'est pas confirmé, et annonce une machine révoquée.
 #[test]
 fn machine_reconnue_proposee_et_choix_contraire_confirme() {
+    machine_reconnue(false);
+}
+
+/// Même parcours en mode administrateur seul : rien de plus à valider par une autre personne.
+#[test]
+fn machine_reconnue_administrateur_seul() {
+    machine_reconnue(true);
+}
+
+fn machine_reconnue(seul: bool) {
     let b = banc();
+    if seul {
+        let d = b.passerelle.registre.join("administrateurs");
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("administrateur-seul"), "").unwrap();
+    }
     let (c, csrf) = connecter(&b, &b.alice, "alice", MDP_ALICE);
     let admin = Admin::ouvrir(b.passerelle.clone()).unwrap();
     let t = maintenant();
@@ -1539,7 +1554,10 @@ fn machine_reconnue_proposee_et_choix_contraire_confirme() {
     };
     // Première borne : machine inconnue, puis enrôlée.
     let a = deposer();
-    assert!(examiner(&a.demande_id).contains("Machine non prouvée"));
+    let p = examiner(&a.demande_id);
+    assert!(p.contains("Machine non prouvée"));
+    assert_eq!(p.contains("Administrateur seul</b>"), seul);
+    assert!(!p.to_lowercase().contains("second administrateur"));
     machine(&a.demande_id, Some("m1"));
     assert!(examiner(&a.demande_id).contains("aucune borne n&#39;est connue"));
     assert_eq!(valider(&a, &[("nom", "accueil")]).statut, 200);

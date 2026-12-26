@@ -140,7 +140,13 @@ pub fn page(ctx: &Contexte, v: &Vue) -> String {
     }
     c.b("</div><div class=\"b-carte\"><h2>Mise en place sur Checkmk</h2><h3>1. Créer la clé</h3><p class=\"b-aide\">Dans un terminal du serveur Checkmk, sous le compte du site (<span class=\"b-mono\">omd su</span> suivi du nom du site). La clé ne quitte pas Checkmk. La commande affiche la demande de certificat, puis son empreinte.</p>");
     a_copier(&mut c, "cle", "Commande", COMMANDE_CLE);
-    c.b("<h3>2. Autoriser</h3><p class=\"b-aide\">Collez la demande affichée dans « Demande de certificat », puis faites valider : le second administrateur compare l'empreinte avec celle affichée sur Checkmk.</p><h3>3. Déposer deux fichiers dans <span class=\"b-mono\">~/etc/barbacane</span></h3>");
+    c.b("<h3>2. Autoriser</h3><p class=\"b-aide\">Collez la demande affichée dans « Demande de certificat », ");
+    c.b(if ctx.seul {
+        "comparez l'empreinte avec celle affichée sur Checkmk, puis confirmez avec votre mot de passe."
+    } else {
+        "puis faites valider : le second administrateur compare l'empreinte avec celle affichée sur Checkmk."
+    });
+    c.b("</p><h3>3. Déposer deux fichiers dans <span class=\"b-mono\">~/etc/barbacane</span></h3>");
     match v.actif {
         Some(a) => a_copier(&mut c, "certificat", "checkmk.pem", &a.certificat),
         None => {

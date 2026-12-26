@@ -1214,7 +1214,8 @@ les seuls équipements que vous déclarez.
 
 1. Vérifiez avec l'équipe réseau qu'aucun autre serveur DHCP ne répond sur le réseau des bornes.
 2. Page **Serveur**, **Réseau des bornes** : déclarez l'adresse MAC de chaque borne, une par une ou par liste.
-3. Choisissez **Barbacane**, la première adresse et le nombre d'adresses, puis **Demander le changement**. Un second administrateur valide.
+3. Choisissez **Barbacane**, la première adresse et le nombre d'adresses, puis **Demander le changement**. Un second administrateur valide ;
+   si vous êtes seul (§10.6 bis), vous confirmez avec votre mot de passe.
 
 Un équipement inconnu ne reçoit aucune adresse. Il déclenche l'alerte **« Nouvel équipement »** : autorisez-le si vous l'attendiez, sinon cherchez
 la machine et débranchez-la. Une adresse MAC se copie : cette liste est un garde-fou, pas une preuve d'identité.
@@ -1231,6 +1232,7 @@ ouvert par défaut. Le serveur Checkmk doit avoir une adresse dans le **réseau 
 
 1. Page **Serveur** → **Supervision par Checkmk**. Lancer sur Checkmk la commande affichée à l'étape 1.
 2. Coller la demande de certificat et l'adresse de Checkmk ; un second administrateur compare l'empreinte et valide.
+   **Vous êtes seul** (§10.6 bis) : comparez l'empreinte vous-même, puis **Confirmer** avec votre mot de passe.
 3. Copier sur Checkmk les deux fichiers affichés, puis créer l'hôte et ses deux règles comme indiqué.
 
 ![Supervision par Checkmk : demande, état et réglage](preuves/serveur-web/captures/checkmk-jour.png)

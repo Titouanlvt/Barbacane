@@ -56,6 +56,7 @@ Dans la Console : **Serveur** → **Supervision par Checkmk**. La page donne les
 1. Sur Checkmk, sous le compte du site, lancer la commande de l'étape 1. Elle crée la clé et affiche la demande de certificat, puis son
    empreinte.
 2. Dans la Console, saisir l'adresse de Checkmk, coller la demande, **Demander l'autorisation**. Un second administrateur compare l'empreinte et valide.
+   En mode administrateur seul : comparer l'empreinte soi-même, puis confirmer avec son mot de passe.
 3. Sur Checkmk, écrire dans `~/etc/barbacane` les deux fichiers affichés : `checkmk.pem` et `racine.pem`.
 4. Dans Checkmk, créer un hôte avec l'adresse du serveur, puis deux règles **pour ce seul hôte** :
    - **Individual program call instead of agent access** : la ligne affichée par la Console ;
