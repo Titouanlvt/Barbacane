@@ -154,7 +154,7 @@ pub fn page(ctx: &Contexte, v: &Vue) -> String {
         }
     }
     a_copier(&mut c, "racine", "racine.pem", v.racine);
-    c.b("<h3>4. Ajouter le serveur dans Checkmk</h3><p class=\"b-aide\">Créez un hôte avec l'adresse du serveur Barbacane, puis la règle « Individual program call instead of agent access » (Setup, Agents, Other integrations) pour ce seul hôte, avec cette ligne. Le serveur ne répond pas au ping : réglez aussi la règle « Host check command » de cet hôte sur « Use the status of the Checkmk Agent ».</p>");
+    c.b("<h3>4. Ajouter le serveur dans Checkmk</h3><p class=\"b-aide\">Créez un hôte avec l'adresse du serveur Barbacane, puis la règle « Individual program call instead of agent access » (Setup, Agents, Other integrations) pour ce seul hôte, avec cette ligne. Le serveur ne répond pas au ping : réglez aussi la règle « Host check command » de cet hôte sur « Use the state of the Check_MK service ».</p>");
     a_copier(&mut c, "ligne", "Command line to execute", v.commande);
     c.b("</div><h2>Ce que Checkmk lit</h2><div class=\"b-tableau-cadre\"><table class=\"b-tableau\"><thead><tr><th>Service</th><th>État</th><th>Détail</th></tr></thead><tbody>");
     // Fermée : le relevé du système n'est pas fait, ses deux lignes seraient de fausses alertes.
