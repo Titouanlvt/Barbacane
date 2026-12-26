@@ -1,4 +1,4 @@
-# Serveur Barbacane (suite en ligne, v2.5.1)
+# Serveur Barbacane (suite en ligne)
 
 Serveur de gestion des Bornes connectées : Liaison bornes (passerelle), Console (interface web), Journal
 d'audit, Quarantaine. Vue d'ensemble FAIT/PRÉVU : `docs/suite/README.md` ;
@@ -19,4 +19,6 @@ défaut) n'utilise pas ce dossier, et `tests/iso/hors-ligne.sh` le vérifie sur 
 | `web/` | interface web d'administration (mTLS, charte v2, sans JavaScript) | `docs/suite/serveur-web.md` | `cargo test -p barbacane-web` |
 | `iso/build-iso-serveur.sh` | ISO du serveur (LUKS2 scellé TPM, nftables, Podman sans root) ; `--help` | `docs/suite/serveur-iso.md` | `tests/serveur/qemu-serveur.sh`, `tests/iso/serveur-config.sh` |
 | `iso-bornes/barbacane-iso-borne` | personnalisation des ISO de bornes embarquées (enrôlement sans saisie) | `docs/suite/serveur-iso-bornes.md` | `tests/iso-bornes/` |
+| `commande/` | commande `barbacane` du serveur : guide de premier démarrage et actions sans question | `docs/suite/commandes.md` | `cargo test -p barbacane-serveur`, `tests/serveur/qemu-commande.sh` |
+| `maj-serveur/` | mises à jour signées du serveur (`.bms`), retour arrière | `docs/suite/maj-serveur.md` | `tests/serveur/qemu-serveur.sh` avec `MAJ_ISO` |
 | `sauvegarde/barbacane-sauvegarde` | sauvegarde chiffrée et signée, restauration | `docs/suite/serveur-iso.md` | `tests/serveur/sauvegarde.sh` |

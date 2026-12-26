@@ -26,7 +26,7 @@ Les noms techniques (paquets, services, commandes, chemins) ne changent pas : il
 
 | Nom | Ce que c'est | Nom technique |
 |---|---|---|
-| **Borne autonome** | borne hors ligne, sans aucun réseau (v1) | profil hors ligne |
+| **Borne autonome** | borne hors ligne, sans aucun réseau | profil hors ligne |
 | **Borne connectée** | borne rattachée au Serveur Barbacane | profil en ligne, `barbacane-agent` |
 | **Clé Barbacane** | clé USB enrôlée (entrée, sortie) | clé enrôlée |
 | **Serveur Barbacane** | le serveur et l'ensemble de ses services | `barbacane-serveur` |
@@ -39,17 +39,17 @@ Les noms techniques (paquets, services, commandes, chemins) ne changent pas : il
 
 ## Deux façons d'utiliser Barbacane
 
-| | Borne autonome seule (v1) | Suite : serveur + Bornes connectées (v2) |
+| | Borne autonome seule | Suite : serveur + Bornes connectées |
 |---|---|---|
 | Réseau | **aucun**, jamais | réseau dédié borne → serveur seulement (TLS 1.3 mutuel) |
-| ISO de la borne | `build-iso.sh` sans option (identique à la v1.0.0) | `build-iso.sh --profil en-ligne`, ou ISO personnalisée téléchargée depuis le serveur |
+| ISO de la borne | `build-iso.sh` sans option | `build-iso.sh --profil en-ligne`, ou ISO personnalisée téléchargée depuis le serveur |
 | Mises à jour | clé USB, paquet signé | clé USB **ou** diffusées par le serveur (toujours signées hors ligne, revérifiées par la borne) |
-| Administration | PIN sur chaque borne | **PIN personnel** de chaque administrateur, défini dans la Console (v2.6.0, §12.6) + Console du Serveur Barbacane (Parc, enrôlement, utilisateurs, Clés Barbacane…) |
+| Administration | un compte par administrateur, sur chaque borne | **PIN personnel** de chaque administrateur, défini dans la Console (v2.6.0, §12.6) + Console du Serveur Barbacane (Parc, enrôlement, utilisateurs, Clés Barbacane…) |
 | Chapitres | 2 à 9 | 10 à 14 (et 2 à 9 pour l'usage de la borne, qui ne change pas) |
 
-**La Borne autonome est inchangée** en v2 : son ISO, son parcours et ses écrans sont ceux de la
-v1. La Borne connectée garde la même interface ; elle ajoute une page **Serveur** dans
-l'administration et, selon le site, un écran d'identification.
+Les deux bornes ont le même parcours. La Borne autonome a en plus ses propres réglages : comptes des
+administrateurs, profil de sécurité, durée des journaux, ports désignés. Sur la Borne connectée, ces réglages viennent
+du serveur : elle a une page **Serveur** dans l'administration et, selon le site, un écran d'identification.
 
 ```
  site A                                     réseau d'administration
@@ -59,7 +59,7 @@ l'administration et, selon le site, un écran d'identification.
  └──────────────┘  mises à jour, rapports   │ Liaison bornes · Parc        │
  ┌──────────────┐                           │ Journal · Console            │
  │ Borne        │  aucun réseau             └──────────────────────────────┘
- │ autonome (v1)│                                    ▲ navigateur + certificat
+ │ autonome     │                                    ▲ navigateur + certificat
  └──────────────┘                                    │ administrateur
 ```
 
@@ -71,8 +71,8 @@ SHA-256, l'extension, la taille et le verdict.
 > **PKI de TEST** : elle sert à l'essai, pas à un site réel ; un site réel passe par la cérémonie
 > de la racine (§10.5, chapitre 14).
 
-Les captures d'écran de ce manuel viennent d'une vraie borne testée avec de vraies clés USB, et du
-vrai code de rendu de la Console (dossier `docs/preuves` du dépôt).
+Les captures d'écran viennent du vrai code de la borne et de la Console, avec des clés et des données
+d'exemple. Les essais avec de vraies clés USB sont dans le dossier `docs/preuves` du dépôt.
 
 # Partie A — Borne autonome {.partie}
 
@@ -304,7 +304,7 @@ Règles à connaître :
 2. L'écran indique « Premier démarrage : choisissez le PIN administrateur ». Saisir au moins
    6 chiffres sur le pavé, puis **Valider**.
 
-![Choix du premier PIN](preuves/2026-11-18-finale/passe1/pin/01-premier-pin.png)
+![Choix du premier PIN](captures/borne/jour/00-premier-pin.png)
 
 3. Le menu d'administration s'ouvre. **Quitter le mode administrateur** pour revenir à l'accueil.
 
@@ -324,6 +324,8 @@ Sécurités du PIN :
 Administration → **Administrateurs** → **Créer mon compte** : identifiant, puis PIN personnel. Ce premier compte remplace le PIN partagé,
 définitivement. **Ajouter un administrateur** crée ensuite un compte avec un PIN provisoire, que son titulaire change à sa première
 connexion. Chaque action est inscrite au nom de son auteur ([détail](suite/comptes-borne-autonome.md)).
+
+![Administrateurs](captures/borne/jour/22-admin-comptes.png)
 
 Créez **deux comptes au moins** : en cas de PIN oublié, l'autre administrateur retire le compte et le crée de nouveau.
 
@@ -363,6 +365,8 @@ Pour une borne autonome qui ne sert qu'à faire entrer des fichiers. Administrat
 1. Enrôler chaque clé avec son rôle : **Enrôler en entrée** ou **Enrôler en sortie**.
 2. **Entrée seule et ports** : brancher une clé sur le port d'entrée, cliquer **Port d'entrée** ; faire de même pour la sortie.
 3. Borne réservée à l'entrée : **Oui**.
+
+![Entrée seule et ports](captures/borne/jour/24-admin-ports.png)
 
 La borne ne propose plus que la copie d'une clé d'entrée vers une clé de sortie : ni « Blanchir », ni gravure, ni disque, ni clé
 démarrable. Tant qu'un port ou une clé manque, aucun transfert n'est possible et l'écran dit ce qui manque. Le profil
@@ -516,11 +520,6 @@ Quand le paquet contient des paquets Debian (nouvelle version de Barbacane, `--d
 **Redémarrer**, **Confirmer**. La borne redémarre sur la nouvelle version (vérifié le 18/11/2026,
 `preuves/2026-11-18-maj-paquets/`).
 
-> **Bornes installées avant le 18/11/2026** : leur service d'administration ne sait pas installer
-> de paquets Debian (erreur `Pathname to install is not absolute`, ou borne qui ne redémarre plus).
-> Les mettre à jour en les **réinstallant depuis une ISO récente** ; les mises à jour de signatures
-> et de règles YARA, elles, fonctionnent.
-
 La borne refuse un paquet non signé, signé par une autre clé, corrompu, ou plus ancien que
 la version installée :
 
@@ -621,6 +620,8 @@ Administration → **Journaux** → brancher une clé sur le port SORTIE (elle e
 **Exporter le nouveau**. La clé reçoit tout ce qui n'a pas encore été exporté : journal, rapports,
 état de la borne et comparaison avec les textes. **Tout exporter** reprend l'ensemble.
 
+![Journaux et rapports](captures/borne/jour/17-admin-export.png)
+
 Le même écran règle la durée de conservation : 1, 3 ou 5 ans. La borne ne supprime rien d'ancien
 avant de l'avoir exporté. Si l'accueil affiche « Journaux à exporter », faites un export sans attendre.
 Ne branchez pas cette clé sur un poste relié à Internet.
@@ -634,11 +635,11 @@ export : sur le poste de préparation, menu de l'Atelier, **Vérifier un export*
 - Administration → **Profil de sécurité** : aligne les réglages sur un niveau et montre ce qui reste à
   faire. Un profil ne vaut ni agrément ni homologation ([détail](suite/profils-borne.md)).
 
-![Export terminé](captures/borne/manuel/export-termine.png)
+![Profil de sécurité](captures/borne/jour/21-admin-profil.png)
 
 ## Disque de la borne (2.12.0)
 
-*Borne autonome. Pour une Borne connectée, voir §12.7.*
+*Borne autonome. Pour une Borne connectée, voir §12.8.*
 
 **Administration → Disque** indique l'état du disque :
 
@@ -777,8 +778,8 @@ sha256sum barbacane-serveur.iso
 | `--compte-admin NOM` | compte d'administration système (`barbadmin`) |
 | `--hache-admin FICHIER` | empreinte crypt(3) de son mot de passe initial ; sinon mot de passe aléatoire **affiché une seule fois** à la construction |
 | `--iso-borne-en-ligne ISO`, `--iso-borne-hors-ligne ISO`, `--sha256-bornes FICHIER` | ISO des bornes embarquées (les trois ensemble) ; refus si une empreinte manque au fichier, si l'ISO en ligne est déjà personnalisée… |
-| `--cle-maj-bornes PUB` | clé **publique** des mises à jour des bornes (`barbacane-maj.pub`), nécessaire pour déposer des `.bcu` sur le serveur ; peut être déposée plus tard (**v2.0.1**) |
-| `--pki-test DOSSIER`, `--mdp-web FICHIER` | **ISO de TEST seulement** : embarque la PKI de test et le compte web `admin-01` (`--mdp-web` : **v2.0.1**) |
+| `--cle-maj-bornes PUB` | clé **publique** des mises à jour des bornes (`barbacane-maj.pub`), nécessaire pour déposer des `.bcu` sur le serveur ; peut être déposée plus tard |
+| `--pki-test DOSSIER`, `--mdp-web FICHIER` | **ISO de TEST seulement** : embarque la PKI de test et le compte web `admin-01` |
 | `--cle-maj-serveur PUB` | clé **publique** des mises à jour du serveur (`maj-serveur.pub`) ; peut être posée plus tard |
 | `--configuration FICHIER` | réglages proposés au premier démarrage (TOML, sans secret, **v2.10.0**) |
 | `--netinst ISO`, `--paquets DOSSIER`, `--passerelle BIN` | fournir une netinst Debian 13, des paquets ou des binaires déjà prêts |
@@ -786,13 +787,6 @@ sha256sum barbacane-serveur.iso
 
 Les noms d'interfaces sont ceux du **système installé** (`ip link` depuis une Debian « live » sur
 le serveur). Une interface mal nommée est signalée à chaque démarrage par l'état du serveur.
-
-::: v201
-**Nécessite v2.0.1.** L'ISO serveur v2.0.0 n'installe que la Liaison bornes : ni la Console, ni
-les outils `barbacane-registre` et `barbacane-audit`. Les §10.3 à 13 décrivent le comportement
-corrigé de la v2.0.1 (Console déployée par l'ISO, options `--cle-maj-bornes` et
-`--mdp-web`). Construisez le serveur depuis une version 2.0.1 ou ultérieure.
-:::
 
 ## 10.3 Installer le serveur
 
@@ -927,20 +921,7 @@ effacées. Un serveur de production refuse tout certificat de la PKI de TEST.
 carte mère changée, les clés sont perdues par construction : réinstaller, refaire la cérémonie,
 ré-enrôler les bornes (le disque s'ouvre avec la clé de secours). Détail : `docs/suite/cles-tpm.md`.
 
-### Mise à jour d'un serveur 2.1.0 en 2.2.0
-
-Les comptes sont conservés : au premier démarrage de la Console 2.2.0, le fichier `comptes` de la
-2.1.0 est importé tel quel (mêmes identifiants, rôles, certificats et mots de passe) ; il n'est
-pas modifié (un retour en 2.1.0 le relit, sans les comptes créés entre-temps). Ajoutez ensuite la
-clé de la CA des administrateurs (`cle-ca-administrateurs.pem`, 0400) et la ligne
-`cle_ca_administrateurs = /web/cle-ca-administrateurs.pem` dans `~barbacane-svc/web/web.conf`,
-puis redémarrez `barbacane-web`. (Les mises à jour signées du serveur sont prévues en 2.7.)
-
 ## 10.6 Se connecter à la Console
-
-::: v201
-**Nécessite v2.0.1.** Avec l'ISO serveur v2.0.0, la Console n'est pas installée sur le serveur.
-:::
 
 1. Installer le **certificat d'administrateur** (et sa clé) dans le navigateur du poste
    d'administration, de préférence sur carte à puce.
@@ -1102,33 +1083,6 @@ seul l'UDP en clair passe. Placer plutôt un rsyslog ou un syslog-ng devant lui.
 | `connexion coupée sans fermeture TLS (close_notify)` | rsyslog avec le pilote `gtls`, collecteur qui refuse le certificat client, ou coupure sur le réseau |
 | `invalid peer certificate` | AC collée dans la Console ou nom attendu différents de ceux du collecteur |
 
-### Mise à jour d'un serveur 2.2.0 en 2.3.0
-
-Données conservées (passages, comptes, journal). Au premier démarrage, la durée de 365 jours est
-posée **avec un préavis de 7 jours** : aucune purge pendant 7 jours, puis, en une fois, purge
-tracée de ce qui dépasse 365 jours (allonger la durée avant si nécessaire). Installer
-`barbacane-syslog`, les unités `barbacane-conservation*` et `barbacane-syslog*` et le nouveau
-modèle de pare-feu (ensemble `syslog`) : l'ISO 2.3.0 le fait. Retour en 2.2.0 non pris en charge
-après la mise à jour (journal de schéma 2, signalé par la 2.2.0).
-
-### Mise à jour d'un serveur 2.3.0 en 2.4.0 (clés dans le TPM)
-
-Faire d'abord une **sauvegarde** (§10.8). Installer les fichiers de la 2.4.0 (binaires, unités,
-modèles : `fichiers.tar` de l'ISO 2.4.0, `tar -xf … -C /`), puis :
-
-```sh
-sudo barbacane-migrer-2.4
-```
-
-Toutes les clés et tous les secrets en fichier passent dans le TPM puis les fichiers sont effacés :
-clé TLS et CA reprises (bornes et administrateurs toujours acceptés, mêmes certificats), poivre des
-PIN, pseudonymes et quarantaine conservés, **clé d'audit remplacée** par une clé née dans le TPM (le
-journal reste vérifiable avec l'ancienne clé publique, gardée dans `cle-audit-2.3.pub`, comme avec la
-nouvelle), clé de signature des sauvegardes remplacée (ancien certificat gardé :
-`signature-2.3.pem`, pour vérifier les anciennes sauvegardes). Consigner hors du serveur les nouvelles
-clés publiques (`/etc/barbacane-serveur/audit/cle-audit.pub`, `…/sauvegarde/signature.pub`). Retour
-en 2.3.0 : restaurer la sauvegarde (la 2.3.0 refuse la configuration 2.4.0).
-
 ## 10.8 Sauvegarde et restauration
 
 La sauvegarde (`barbacane-sauvegarde`) est **chiffrée** pour une clé qui reste au coffre (le
@@ -1220,8 +1174,7 @@ homologation : la décision revient à l'organisme et à son autorité.
    renvoient ensuite.
 
 Si un contrôle échoue ou si le courant est coupé, le serveur revient seul à la version précédente. Sans la Console, à la console du serveur :
-`sudo barbacane executer serveur.maj-verifier --fichier usb:FICHIER.bms`, puis `serveur.maj-appliquer … --confirmer VERSION`. Un serveur 2.9.0 passe en
-2.10.0 par `sudo barbacane-maj-serveur appliquer FICHIER.bms`. Détail : `docs/suite/maj-serveur.md`.
+`sudo barbacane executer serveur.maj-verifier --fichier usb:FICHIER.bms`, puis `serveur.maj-appliquer … --confirmer VERSION`. Détail : `docs/suite/maj-serveur.md`.
 
 ## 10.11 En cas d'incident
 
@@ -1254,10 +1207,6 @@ efface aussi le décompte.
 3. Chaque écart expliqué : `sudo barbacane executer serveur.integrite-accepter`.
 
 # 11. Console au quotidien
-
-::: v201
-**Nécessite v2.0.1.** Toutes les pages de ce chapitre sont servies par la Console, déployée par l'ISO serveur à partir de la v2.0.1.
-:::
 
 ## 11.1 Parc : supervision des bornes
 
@@ -1300,7 +1249,7 @@ hors ligne (§8), et chaque borne les **revérifie** comme pour une clé USB.
 
 ![Mises à jour : plancher, paquets, état par borne](preuves/serveur-web/captures/maj-jour.png)
 
-Il faut que le serveur connaisse la clé publique des bornes (`--cle-maj-bornes`, **v2.0.1**) ;
+Il faut que le serveur connaisse la clé publique des bornes (`--cle-maj-bornes`) ;
 sinon tout dépôt est refusé.
 
 ## 11.4 Rapports de passage
@@ -1317,7 +1266,7 @@ Chaque **site** a un mode (page **Sites et modes**) :
 
 | Mode | Sur la borne |
 |---|---|
-| **Aucun** (défaut) | rien n'est demandé, comme la v1 |
+| **Aucun** (défaut) | rien n'est demandé |
 | **Identification** | l'utilisateur tape son identifiant ; il doit être actif (compte local ou de l'annuaire) |
 | **Authentification** | identifiant + **PIN Barbacane** (jamais le mot de passe de l'annuaire) |
 
@@ -1333,6 +1282,9 @@ quarantaine active, un jeton d'enrôlement n'est pas délivré pour un site enco
   compte de service en lecture seule ; un second administrateur valide. La liste est ensuite lue toutes les heures : les personnes
   parties sont retirées et leur PIN effacé. Annuaire coupé, les comptes connus marchent encore. Préparation et
   messages : [annuaire.md](suite/annuaire.md).
+
+  ![Annuaire : état et réglage](preuves/serveur-web/captures/annuaire-jour.png)
+
 - **PIN** : **Réinitialiser le PIN** affiche un PIN initial de 8 chiffres **une seule fois** ; le
   remettre à l'utilisateur. À sa première identification, la borne lui fait choisir son propre PIN
   (6 à 12 chiffres, ni suite ni répétition).
@@ -1372,7 +1324,7 @@ Elle est **désactivée par défaut** ; rien n'est reçu tant qu'elle n'est pas 
   qu'un site est en mode Aucun (règle D13, §11.5).
 - Conservation 30 jours, puis purge automatique ; chaque consultation est auditée ; l'export
   demande aussi une double validation et donne un fichier neutralisé (`quarantaine-<id>.bin`).
-- L'envoi des fichiers par les bornes n'est pas encore livré (prévu en 2.15).
+- L'envoi des fichiers par les bornes n'est pas encore livré.
 
 # 12. Bornes connectées
 
@@ -1387,7 +1339,7 @@ démarrage par le **TPM 2.0** du poste, sans saisie. **Avant l'installation** : 
 (« Security Chip », « PTT », « fTPM ») et **Secure Boot** dans le BIOS, et poser le mot de passe
 BIOS. **Sans TPM, l'installation s'arrête** avec le message « REFUS : aucun TPM 2.0 » : activez-le,
 ou installez une Borne autonome. La **clé de secours** du disque est créée au premier enrôlement
-et confiée, chiffrée, au serveur (§12.7). Détails : `docs/suite/chiffrement-bornes.md`.
+et confiée, chiffrée, au serveur (§12.8). Détails : `docs/suite/chiffrement-bornes.md`.
 ::: L'installation se fait **toujours sans réseau** ; ensuite
 la borne ne peut joindre **que** le serveur (pare-feu, et seul l'agent `barbacane-agent` a le droit
 de sortir). Elle n'accepte aucune connexion entrante.
@@ -1400,10 +1352,6 @@ Deux ISO possibles :
 | **ISO personnalisée** (page « ISO des bornes ») | une installation immédiate | **sans saisie** : le jeton est dans l'ISO |
 
 ## 12.2 Télécharger une ISO depuis le serveur
-
-::: v201
-**Nécessite v2.0.1.** La page « ISO des bornes » fait partie de la Console (v2.0.1). Avec la v2.0.0, utilisez l'ISO en ligne générique construite au §10.2.
-:::
 
 Page **ISO des bornes** (administrateur seulement) :
 
@@ -1436,7 +1384,7 @@ Chaque préparation et chaque téléchargement sont audités.
    apparaît en service dans le Parc.
 
 En console, la même chose : `sudo barbacane-registre jeton site-1`, `… demandes`,
-`… valider ID EMPREINTE NOM` (**v2.0.1**).
+`… valider ID EMPREINTE NOM`.
 
 ## 12.4 Page Serveur de la borne et mises à jour
 
@@ -1493,13 +1441,13 @@ est révoqué perd son PIN sur les bornes au battement suivant ; un administrate
   locale du §6 dès qu'une politique est reçue ;
 - sans politique reçue, la Borne connectée se comporte comme la Borne autonome.
 
-## 12.7 Clé de secours du disque (v2.5.0)
+## 12.8 Clé de secours du disque (v2.5.0)
 
 Le TPM n'ouvre plus le disque quand la carte mère ou le TPM est remplacé, le TPM effacé, ou
 Secure Boot modifié. La borne affiche alors au démarrage **« clé de secours du disque »** (avant la 2.12.0 : « Please enter recovery key »).
 
 1. **Console**, page **Disques des bornes** (administrateurs) : chaque borne y figure avec l'état
-   de son disque (« Chiffré », « NON chiffré » : borne installée avant la 2.5.0, à réinstaller,
+   de son disque (« Chiffré », « NON chiffré » : borne à réinstaller, §12.9,
    « Inconnu ») et la date de sa clé de secours.
 
    ![Disques des bornes : borne chiffrée avec demande en attente, borne non chiffrée, borne sans dépôt](preuves/serveur-web/captures/disques-jour.png)
@@ -1516,21 +1464,15 @@ Secure Boot modifié. La borne affiche alors au démarrage **« clé de secours 
    TPM ; une **nouvelle** clé de secours est créée et déposée au serveur, l'ancienne ne sert plus.
 5. Détruire le fichier téléchargé.
 
-## 12.8 Passer une borne 2.4.0 au disque chiffré (sans perdre son enrôlement)
+## 12.9 Réinstaller une borne sans perdre son enrôlement
 
-1. Appliquer la mise à jour 2.5.0 (§12.4) : la page « Disques des bornes » la montre « NON
-   chiffré ».
-2. Exporter si besoin les journaux et rapports locaux de la borne (Administration → Exporter).
-3. Préparer une **ISO personnalisée 2.5.0** pour le **même site** (§12.2) et réinstaller la borne
-   (TPM et Secure Boot activés).
-4. Console, Enrôlement → la demande → retaper l'empreinte, puis dans **« Réinstallation d'une
+1. Exporter si besoin les journaux et rapports locaux de la borne (Administration → **Journaux**).
+2. Préparer une **ISO personnalisée** pour le **même site** (§12.2) et réinstaller la borne (TPM et Secure Boot activés).
+3. Console, Enrôlement → la demande → retaper l'empreinte, puis dans **« Réinstallation d'une
    borne de ce site »**, choisir la borne → **Valider**. Elle garde son nom, son identifiant et son
    historique ; l'ancien certificat est révoqué. En console :
    `sudo barbacane-registre … valider ID EMPREINTE --remplace UUID`.
-5. Refaire le PIN de la borne et ses clés enrôlées localement.
-
-Serveur 2.4.0 → 2.5.0 : `sudo barbacane-cles initialiser /etc/barbacane-cles/cles.conf secours`,
-puis redémarrer le serveur (clé d'échange des clés de secours, née dans le TPM).
+4. Refaire le PIN de la borne et ses clés enrôlées localement.
 
 # 13. Dépannage du serveur et des Bornes connectées
 
@@ -1559,10 +1501,6 @@ puis redémarrer le serveur (clé d'échange des clés de secours, née dans le 
 
 ## 14.1 Autorité : PKI de TEST et production
 
-Les ISO v2.0.0 publiées (`barbacane-2.0.0-en-ligne.iso`, `barbacane-serveur-2.0.0.iso`)
-embarquent la **PKI de TEST** du dépôt (serveur 10.0.2.2, ports 43117/43118 du banc). Elles
-servent à l'essai ; **ce ne sont pas des ISO de site**.
-
 En production, la PKI est créée lors d'une **cérémonie** : racine hors ligne, puis CA des bornes,
 du serveur et des administrateurs (politique de certification, `docs/suite/politique-certification.md`).
 Les clés ne sont **jamais** dans une ISO de production : celles du serveur naissent dans son TPM,
@@ -1570,7 +1508,7 @@ la racine et la CA serveur restent hors ligne (deux clés USB chiffrées au coff
 certificats sont déposés sur le serveur après la cérémonie (§10.5, v2.4.0). Un serveur de production
 refuse tout certificat de la PKI de TEST.
 
-## 14.2 Mesures en place (v2.5.1)
+## 14.2 Mesures en place (v2.14.0)
 
 - Serveur : disque chiffré LUKS2 scellé au TPM, pare-feu en liste blanche, aucune route par
   défaut, aucun accès distant, services en conteneurs sans root, journal persistant 1 an.
@@ -1597,26 +1535,16 @@ refuse tout certificat de la PKI de TEST.
   du TPM = nouvelle cérémonie et ré-enrôlement des bornes.
 - Certificat d'administrateur sur carte à puce ou clé de sécurité : possible depuis la 2.11.0, page Comptes, mais aucune vraie carte ni clé
   essayée. FIDO2 : pas encore.
-- Limites de la borne v1 toujours valables.
+- Disques de 2 à 4 To, DVD, Blu-ray et poste physique : pas encore essayés (`docs/performances.md`, `docs/preuves/README.md`).
 
-## 14.4 Prévu (feuille de route 2.6 à 3.0)
+## 14.4 Prévu
 
-- **Autorité** : renouvellement de la seule CA serveur à la cérémonie, changement de clé d'une CA du
-  serveur sans réinstallation.
-- **Enrôlement** : PostgreSQL.
-- **ISO serveur** : machine physique avec TPM matériel et démarrage sécurisé, re-scellement (shim,
-  `systemd-pcrlock`), GNSS/radio.
-- **Audit et mises à jour** : export automatique des empreintes, `chattr +a`,
-  clé distincte pour le `.bcu` serveur, plancher étendu, diffusion par lot avec double validation.
-- **Console** : pare-feu d'administration, facteur matériel des
-  administrateurs, comparaison aux exports d'audit, lecture de la fin
-  du journal.
-- **Utilisateurs et clés USB** : rattachement aux rapports, mode par borne, rôles de site.
-- **Borne connectée** : clé de la borne dans le TPM, session jointe aux rapports, captures des
-  nouveaux écrans.
-- **Rapports de passage** : rapport d'analyse en échec, signature par la borne, analyse réelle de
-  bout en bout.
-- **Quarantaine** : chiffrement sur la borne pour une clé d'analyste hors
-  serveur, envoi par l'agent, fichiers > 4 Mio.
-- **Homologation** (hors logiciel) : décision de l'AH, produits agréés (chiffreur IP, disque,
-  FIDO2/carte à puce, poste d'administration), cérémonie réelle de la racine.
+La feuille de route complète est dans `AVANCEMENT.md`, à la racine du dépôt.
+
+- **2.15.0** : DHCP du serveur pour le réseau des bornes (facultatif, le DHCP du SI reste le défaut), adresses MAC
+  autorisées, alerte « nouvel équipement », borne réinstallée reconnue, supervision du serveur par Checkmk.
+- **2.16.0** : installation des bornes par le réseau (UEFI HTTPS Boot), choix du mode d'amorçage.
+- **2.17.0** : utilisateur identifié sur la borne autonome.
+- **3.0.0** : vrai matériel (TPM, démarrage sécurisé), relecture de sécurité, documentation finale, nouvelle clé de signature.
+- **Hors logiciel** : homologation par l'autorité de l'organisme, produits agréés (chiffreur IP, disque, poste
+  d'administration), cérémonie réelle de la racine.

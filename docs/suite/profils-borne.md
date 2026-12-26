@@ -46,7 +46,7 @@ Elle s'affiche à l'écran et part avec chaque export (`comparaison.md`, daté).
 
 | Point | Prévu |
 |---|---|
-| Utilisateur identifié à chaque transfert | après la 2.14.0 |
+| Utilisateur identifié à chaque transfert | 2.17.0 |
 
 **À la charge de l'organisme** : point de connexion agréé ou dérogation (un échange par clé entre classifié et non classifié est interdit par
 principe), analyse de risques et homologation, produit de chiffrement agréé ou disque extractible rangé au coffre, locaux et scellés,
