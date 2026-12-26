@@ -25,6 +25,7 @@ Déjà bon hors PVE : `tests/serveur/dhcp.sh`, `tests/serveur/checkmk.sh` (vrais
   1. Borne enrôlée en 2.14.0, dont la clé au serveur est périmée exprès (`systemd-cryptenroll --unlock-tpm2-device=auto --recovery-key
      --wipe-slot=recovery DISQUE`), puis mise à jour en 2.15.0 par le paquet signé : nouvelle date dans « Disques des bornes » sans rien faire, la clé
      ouvre, une seule ligne `recovery` dans `systemd-cryptenroll DISQUE`, « anciennes clés effacées » au journal, `barbacane-secours.path` actif.
+     Préparer ce paquet comme le dit le manuel, §8 (`AVEC_AGENT=1`, cases Barbacane et Debian) : la page Bornes de la Console dit 2.15.0.
   2. Sceller de nouveau au TPM, puis couper le courant de la borne dès « clé de secours créée » au journal : au redémarrage, la clé du serveur ouvre
      (l'ancienne ou la nouvelle) ; quelques minutes plus tard, une seule clé reste et elle ouvre.
   3. Remettre au serveur une sauvegarde d'avant ce rescellement : dans l'heure, la dernière clé est revenue et ouvre.

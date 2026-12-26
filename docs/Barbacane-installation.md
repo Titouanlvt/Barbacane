@@ -515,6 +515,21 @@ Pour ajouter les mises à jour de Debian, cochez « Mises à jour de Debian » d
 `--iso-borne` suivi de l'ISO qui a installé la borne (v2.12.0). Rien ne ressort de la borne : gardez
 cette ISO. Une borne plus ancienne doit d'abord recevoir la 2.12.0.
 
+**Changer la version de Barbacane.** Les cases « Antivirus » et « Mises à jour de Debian » ne la changent pas, et rien ne le signale : la
+borne garde alors ses anciens programmes et leurs défauts. Pour passer à une nouvelle version :
+
+1. sur le poste, prendre d'abord cette version de Barbacane (comme pour la première installation), puis ouvrir le menu ;
+2. **Mettre à jour**, cocher **Nouvelle version de Barbacane** (par commande : `maj-borne.preparer --version-barbacane`) ;
+3. appliquer sur la borne, puis **redémarrer** ;
+4. **vérifier** : Administration → **État de la borne**, ligne « Versions ». Borne connectée : aussi la colonne « Version » de la page
+   **Bornes** de la Console, une minute après le redémarrage.
+
+**Borne connectée** : elle a un programme de plus, l'agent, que cette case n'ajoute pas. Sans lui, « État de la borne » donne la nouvelle version,
+mais la Console garde l'ancienne. Sur un poste relié à Internet, en root dans le dossier de Barbacane, ouvrir le menu par `AVEC_AGENT=1 systeme/barbacane`, et cocher aussi
+**Mises à jour de Debian** avec l'ISO de la borne connectée. Cette mise à jour n'installe que ce que chaque borne a déjà : elle convient donc
+aussi aux bornes autonomes. Sans la case Debian, ne jamais la donner à une borne autonome, elle y installerait l'agent réseau.
+Un poste sans Internet ne peut pas préparer cette mise à jour.
+
 Quand le paquet contient des paquets Debian (nouvelle version de Barbacane, `--debs` ou
 `--iso-borne`), le rapport se termine par **« Redémarrage nécessaire »** : revenir au menu,
 **Redémarrer**, **Confirmer**. La borne redémarre sur la nouvelle version (vérifié le 18/11/2026,
@@ -1602,6 +1617,8 @@ Quand le serveur diffuse une mise à jour, la page affiche « Mise à jour N re�
 (signature avec sa propre clé publique, anti-retour, manifeste) ; le serveur n'a aucune autorité
 sur la signature. Le résultat est renvoyé au serveur. Si un redémarrage est demandé, procéder
 comme au §8. Les mises à jour par clé USB restent possibles.
+
+Nouvelle version de Barbacane : la préparer pour une borne connectée (§8), puis vérifier la colonne « Version » de la page **Bornes**.
 
 ## 12.5 Identification sur la borne
 
