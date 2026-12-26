@@ -43,7 +43,7 @@ labo Proxmox, mise à jour depuis la précédente, retour arrière, documentatio
 | Version | Contenu |
 |---|---|
 | **2.15.0** | DHCP du serveur, module facultatif : le DHCP du SI reste le défaut, IPv4 seulement, réseau des bornes seulement ; adresses MAC autorisées, saisies à l'avance ou d'un bouton ; alerte « nouvel équipement » ; borne réinstallée reconnue, l'administrateur valide ; supervision du serveur par Checkmk, en lecture seule ; correctif usbsas du 23/12 (troncature interdite par Landlock) |
-| **2.16.0** | installation des bornes par le réseau en UEFI HTTPS Boot, avec démarrage sécurisé et image signée vérifiée avant installation ; choix de l'amorçage dans la Console, clé USB par défaut. PXE classique non livré : un faux serveur pourrait fournir son propre installateur |
+| **2.16.0** | installation des bornes par le réseau en UEFI HTTPS Boot, décochée par défaut (clé USB), choix de l'amorçage dans la Console. Protège d'un faux serveur, pas d'un serveur piraté : risque affiché. PXE classique non livré : un faux serveur pourrait fournir son propre installateur |
 | **2.17.0** | utilisateur identifié sur la borne autonome (G2 de l'[étude E3](docs/suite/etude-conformite-e3.md)) |
 | **3.0.0** | vrai matériel, relecture de sécurité, documentation finale, nouvelle clé de signature de production |
 
