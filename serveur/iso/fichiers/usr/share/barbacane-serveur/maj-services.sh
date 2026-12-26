@@ -21,7 +21,7 @@ compte_de() { case "$1" in barbacane-passerelle) echo "$BORNES" ;; *) echo "$SVC
 SERVICES=(barbacane-syslog-pare-feu.path barbacane-syslog.service barbacane-conservation.timer
     barbacane-sauvegarde-plan.path barbacane-sauvegarde-demande.path barbacane-maj-depot.path
     barbacane-maj-console.path barbacane-etat-console.timer barbacane-integrite.timer
-    barbacane-annuaire-pare-feu.path barbacane-annuaire.timer)
+    barbacane-annuaire-pare-feu.path barbacane-annuaire.timer barbacane-sante.timer)
 I=/usr/local/sbin/barbacane-integrite
 
 # Rôles séparés (v2.11.0) : compte des bornes et droits du registre. « web » et « tmp-web » restent à
@@ -41,7 +41,7 @@ arreter)
     if [ -x "$I" ] && [ ! -e /var/lib/barbacane-serveur/maj-serveur/en-cours.json ]; then
         timeout 1800 "$I" verifier >/dev/null || timeout 120 /usr/local/sbin/barbacane service etat || true
     fi
-    systemctl stop barbacane-integrite.service barbacane-annuaire.service "${SERVICES[@]}" barbacane-conservation.service barbacane-conservation-registre.service \
+    systemctl stop barbacane-integrite.service barbacane-annuaire.service barbacane-sante.service "${SERVICES[@]}" barbacane-conservation.service barbacane-conservation-registre.service \
         barbacane-sauvegarde.timer barbacane-sauvegarde.service barbacane-sauvegarde-demande.service barbacane-etat-console.service || true
     for c in "$SVC" "$BORNES"; do
         u=$(id -u "$c" 2>/dev/null) && systemctl is-active -q "user@$u.service" || continue
@@ -59,7 +59,7 @@ arreter)
     # appartient, et une demande qu'elle ne connaît pas lui rendrait la liste illisible (à refaire).
     [ ! -d "$H/etat" ] || chown -R -h "$SVC:$SVC" "$H/etat"
     f=$H/etat/registre/administrateurs/validations.json
-    if grep -qE '"(changer_module|demande_certificat|configurer_annuaire)"' "$f" 2>/dev/null; then rm -f "$f"; fi
+    if grep -qE '"(changer_module|demande_certificat|configurer_annuaire|configurer_checkmk)"' "$f" 2>/dev/null; then rm -f "$f"; fi
     ;;
 paquets)
     mapfile -t debs < <(find "$2" -maxdepth 1 -name '*.deb' | sort)

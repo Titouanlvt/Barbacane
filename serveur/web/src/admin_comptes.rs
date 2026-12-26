@@ -16,6 +16,7 @@ use barbacane_passerelle::registre::Motif;
 use rustls::pki_types::CertificateDer;
 use rustls::pki_types::pem::PemObject;
 
+use crate::checkmk;
 use crate::comptes::{
     BaseComptes, Compte, Role, empreinte_certificat, identifiant_valide, mot_de_passe_provisoire,
     tirer,
@@ -86,7 +87,7 @@ pub(crate) fn action(nom: &str, parties: &[&str]) -> String {
 
 /// Demande de certificat du titulaire (PKCS#10, P-256) : signature vérifiée, donc clé détenue ; le
 /// nom et les extensions qu'elle porte sont ignorés.
-fn lire_demande(pem: &str) -> Result<CsrVerifiee> {
+pub(crate) fn lire_demande(pem: &str) -> Result<CsrVerifiee> {
     if pem.len() > 4096 {
         bail!("demande de certificat trop longue (4 Kio au plus)");
     }
@@ -471,6 +472,26 @@ impl Web {
                             c.nom,
                             c.cible()
                         ),
+                    },
+                    None,
+                )
+            }
+            Operation::ConfigurerCheckmk { config } => {
+                let s = self.stockage()?;
+                let _v = self.crl_verrou.lock().unwrap_or_else(|e| e.into_inner());
+                (
+                    match config {
+                        None => {
+                            checkmk::arreter(&s, self.ca_admin.as_ref(), &a, t)?;
+                            format!("Lecture par Checkmk fermée ({mode}), certificat révoqué.")
+                        }
+                        Some(c) => {
+                            checkmk::activer(&s, self.ca_admin.as_ref(), c, (&a, &par), t)?;
+                            format!(
+                                "Checkmk autorisé à lire depuis {} ({mode}). Son certificat est sur la page Supervision Checkmk.",
+                                c.adresse
+                            )
+                        }
                     },
                     None,
                 )
@@ -912,6 +933,7 @@ impl Web {
         let page = |m: (bool, &str)| match retour {
             "journal" => self.page_journal(u, t, Some(m), None),
             "annuaire" => self.page_annuaire(u, t, Some(m)),
+            "checkmk" => self.page_checkmk(u, t, Some(m)),
             "serveur" => self.page_serveur(u, t, Some(m)),
             "reglages" => self.page_reglages(u, None, t, Some(m)),
             _ => self.page_comptes(u, t, Some(m), None),

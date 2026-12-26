@@ -31,12 +31,14 @@ use barbacane_protocole::passage::{FichierPassage, RapportPassage, Verdict};
 use barbacane_protocole::secours::{CleSecoursChiffree, DepotSecours};
 use barbacane_protocole::utilisateurs::{EntreeNonEnrolees, ModeUtilisateurs};
 use barbacane_web::annuaire::{self, ConfigAnnuaire, Genre};
+use barbacane_web::checkmk::{self, ConfigCheckmk, Service};
 use barbacane_web::comptes::{BaseComptes, Role};
 use barbacane_web::disques::{self, LigneDisque};
 use barbacane_web::iso_bornes;
 use barbacane_web::journal;
 use barbacane_web::pages::{self, Contexte, JetonAffiche};
 use barbacane_web::pages_annuaire;
+use barbacane_web::pages_checkmk;
 use barbacane_web::pages_comptes::{self, Remise, VueComptes};
 use barbacane_web::pages_passages;
 use barbacane_web::pages_utilisateurs::{self as pu, LigneSite, VueUtilisateurs};
@@ -115,6 +117,103 @@ fn page_annuaire(ctx: &pages::Contexte) -> String {
                 "CN=AC de l'exemple (jusqu'au 2031-06-01 00:00:00 UTC)".to_owned(),
             )]),
             message: None,
+        },
+    )
+}
+
+/// Supervision Checkmk : ouverte, avec des défauts et une demande ; ou fermée, après une saisie refusée.
+fn page_checkmk(ctx: &pages::Contexte, ouverte: bool) -> String {
+    let pem = |genre: &str| {
+        format!(
+            "-----BEGIN {genre}-----\n{}-----END {genre}-----\n",
+            format!("{}\n", "MIIBexemple0123".repeat(4)).repeat(9)
+        )
+    };
+    let service = |nom, etat, texte: &str| Service {
+        etat,
+        nom,
+        mesures: Vec::new(),
+        texte: texte.into(),
+    };
+    let services = [
+        service("Barbacane Services", 0, "tous les services tournent"),
+        service(
+            "Barbacane Disques",
+            1,
+            "volume le plus rempli : /var/lib/barbacane-serveur à 84 %, 151322 Mio libres",
+        ),
+        service(
+            "Barbacane Sauvegardes",
+            2,
+            "en échec ou en retard, dernière réussie le 2026-11-20 02:31:07 UTC, détail dans la Console, page Serveur",
+        ),
+        service(
+            "Barbacane Intégrité",
+            0,
+            "fichiers du système intacts, contrôle du 2026-11-25 04:10:00 UTC",
+        ),
+        service("Barbacane Version", 0, "version 2.15.0"),
+        service(
+            "Barbacane Certificats",
+            1,
+            "certificat de l'autorité des administrateurs : jusqu'au 2026-12-19 08:00:00 UTC, certificat de Checkmk : jusqu'au 2026-12-20 08:00:00 UTC",
+        ),
+        service(
+            "Barbacane Bornes",
+            1,
+            "12 bornes actives, 2 muettes, 1 hors service",
+        ),
+        service(
+            "Barbacane Antivirus",
+            0,
+            "base la plus ancienne : 2 jours, 0 borne en retard",
+        ),
+        service("Barbacane Enrôlements", 0, "aucune demande"),
+        service("Barbacane Annuaire", 3, "lecture impossible sur le serveur"),
+        service("Barbacane Syslog", 0, "non réglé"),
+    ];
+    let demande = validations::Demande {
+        id: "c4".repeat(8),
+        operation: Operation::ConfigurerCheckmk {
+            config: Some(ConfigCheckmk {
+                adresse: "192.168.100.200".parse().unwrap(),
+                demande: DemandeCertificat {
+                    pem: pem("CERTIFICATE REQUEST"),
+                    empreinte: "7a".repeat(32),
+                },
+            }),
+        },
+        par: "bob".into(),
+        par_numero: 2,
+        le: T - 300,
+    };
+    pages_checkmk::page(
+        ctx,
+        &pages_checkmk::Vue {
+            actif: ouverte
+                .then(|| checkmk::Actif {
+                    adresse: "192.168.100.200".parse().unwrap(),
+                    empreinte: "5c".repeat(32),
+                    serie: "0a1b".into(),
+                    expire_le: T + 300 * 86400,
+                    certificat: pem("CERTIFICATE"),
+                    regle_le: T - 86400,
+                    par: "web:prenom-compose.nom-tres-long+web:bob".into(),
+                })
+                .as_ref(),
+            derniere_lecture: Some(T - 42),
+            services: &services,
+            racine: &pem("CERTIFICATE"),
+            commande: &pages_checkmk::commande("barbacane.administration.exemple-tres-long.fr", 443),
+            demandes: if ouverte {
+                std::slice::from_ref(&demande)
+            } else {
+                &[]
+            },
+            message: (!ouverte).then_some((
+                false,
+                "Refusé : demande de certificat refusée : fichier PEM « CERTIFICATE REQUEST » attendu, clé ECDSA P-256 (ECCP256), signature SHA-256",
+            )),
         },
     )
 }
@@ -918,6 +1017,8 @@ fn main() {
             ),
         ),
         ("annuaire", page_annuaire(&ctx)),
+        ("checkmk", page_checkmk(&ctx, true)),
+        ("checkmk-fermee", page_checkmk(&ctx, false)),
         ("sites", pu::sites(&ctx, &sites, None)),
         ("cles-usb", pu::cles_usb(&ctx, &base, None)),
         (

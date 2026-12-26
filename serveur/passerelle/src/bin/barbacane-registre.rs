@@ -35,6 +35,7 @@
 //! barbacane-registre CONFIG maj-cle                première clé publique des bornes (entrée standard)
 //! barbacane-registre CONFIG maj-serveur-demande    (root) demande validée dans la Console, prise une seule fois
 //! barbacane-registre CONFIG etat-serveur           état écrit par root pour la Console (entrée standard)
+//! barbacane-registre CONFIG sante                  relevé du système pour la supervision (minuterie)
 //! barbacane-registre CONFIG modules [(ajouter|retirer) MODULE]
 //! barbacane-registre CONFIG noter ACTION           action de la console locale, au journal d'audit
 //! ```
@@ -63,7 +64,7 @@ use barbacane_protocole::utilisateurs::{
 };
 use serde_json::{Value, json};
 
-const USAGE: &str = "usage : barbacane-registre CONFIG (jeton SITE | demandes | valider ID EMPREINTE [NOM | --remplace UUID] | refuser ID | revoquer UUID MOTIF | crl | supervision | maj-plancher FICHIER | maj-deposer FICHIER.bcu | maj-diffuser VERSION | maj-etat | conservation | conservation-etat | sites | site-mode SITE MODE | site-entree SITE (autorisee|interdite) | cles-usb | cle-usb-enroler FABRICANT SERIE LIBELLE (SITE|tous) (entree|sortie|entree+sortie) | cle-usb-retirer ID | utilisateurs | utilisateur-creer ID | utilisateur-renommer ID NOUVEAU | utilisateur-supprimer ID | utilisateur-lier ID ID_ANNUAIRE | utilisateur-delier ID | utilisateur-deverrouiller ID | utilisateur-pin ID | profil [(apercu|appliquer) (standard|nis2|dr)] | ecarts [PROFIL [ADMINISTRATEURS]] | conservation-initiale JOURS | sauvegarde-plan [FREQUENCE HH:MM GARDER] | maj-cle | maj-serveur-demande | etat-serveur | modules [(ajouter|retirer) MODULE] | noter ACTION)";
+const USAGE: &str = "usage : barbacane-registre CONFIG (jeton SITE | demandes | valider ID EMPREINTE [NOM | --remplace UUID] | refuser ID | revoquer UUID MOTIF | crl | supervision | maj-plancher FICHIER | maj-deposer FICHIER.bcu | maj-diffuser VERSION | maj-etat | conservation | conservation-etat | sites | site-mode SITE MODE | site-entree SITE (autorisee|interdite) | cles-usb | cle-usb-enroler FABRICANT SERIE LIBELLE (SITE|tous) (entree|sortie|entree+sortie) | cle-usb-retirer ID | utilisateurs | utilisateur-creer ID | utilisateur-renommer ID NOUVEAU | utilisateur-supprimer ID | utilisateur-lier ID ID_ANNUAIRE | utilisateur-delier ID | utilisateur-deverrouiller ID | utilisateur-pin ID | profil [(apercu|appliquer) (standard|nis2|dr)] | ecarts [PROFIL [ADMINISTRATEURS]] | conservation-initiale JOURS | sauvegarde-plan [FREQUENCE HH:MM GARDER] | maj-cle | maj-serveur-demande | etat-serveur | sante | modules [(ajouter|retirer) MODULE] | noter ACTION)";
 
 /// Empreinte lisible : groupes de 4 caractères.
 fn grouper(h: &str) -> String {
@@ -708,6 +709,11 @@ fn executer(args: &[String]) -> Result<Reponse> {
             std::io::stdin().take(65536).read_to_end(&mut o)?;
             sauvegarde::ecrire_etat(&admin.stockage, &o)?;
             json!({})
+        }
+        "sante" => {
+            let x = barbacane_passerelle::sante::relever(&admin.stockage)?;
+            barbacane_passerelle::sante::ecrire(&admin.stockage, &x)?;
+            json!(x)
         }
         "noter" => {
             noter(&admin, arg(0)?)?;

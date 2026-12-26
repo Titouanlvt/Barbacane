@@ -193,6 +193,10 @@ pub fn lire_etat() -> Result<EtatServeur> {
             .unwrap_or_default()
             .into(),
         source_heure: r.get("SOURCE_HEURE").filter(|s| !s.is_empty()).cloned(),
+        console: r
+            .get("IP_ADMIN")
+            .zip(r.get("PORT_ADMIN"))
+            .map(|(a, p)| format!("{}:{p}", a.split('/').next().unwrap_or_default())),
         a_faire: etapes()?
             .into_iter()
             .filter(|e| !e.fait)

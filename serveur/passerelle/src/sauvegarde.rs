@@ -195,6 +195,8 @@ pub struct EtatServeur {
     pub mode: String,
     pub profil: String,
     pub source_heure: Option<String>,
+    /// Adresse et port de la Console sur le réseau d'administration (v2.15.0).
+    pub console: Option<String>,
     /// Étapes de mise en service restantes, en clair.
     pub a_faire: Vec<String>,
     /// Certificat de la clé de sauvegarde déposé.

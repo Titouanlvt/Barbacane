@@ -44,7 +44,7 @@ pub const ROUTE_MAJ_DEPOT: &str = "/serveur/maj/depot";
 const ROUTE_MAJ: &str = "/serveur/maj";
 
 /// L'état est transmis chaque heure ; au-delà, il ne dit plus rien du présent.
-const ETAT_MAX_S: u64 = 3 * 3600;
+pub(crate) const ETAT_MAX_S: u64 = 3 * 3600;
 /// Place laissée libre après un dépôt : root en fait une copie, et le journal doit continuer.
 const PLACE_LIBRE: u64 = 1 << 30;
 
@@ -366,7 +366,9 @@ pub fn page_serveur(ctx: &Contexte, v: &Vue) -> String {
         .b(v.profil.libelle())
         .b("</b>. <a href=\"")
         .b(ROUTE_REGLAGES)
-        .b("\">Comparer les réglages avec les textes</a></p></div>");
+        .b("\">Comparer les réglages avec les textes</a></p><p><a href=\"")
+        .b(crate::pages_checkmk::ROUTE)
+        .b("\">Supervision par Checkmk</a></p></div>");
     carte_validation(&mut c, ctx);
     carte_sauvegardes(&mut c, ctx, v);
     carte_maj(&mut c, ctx, v);

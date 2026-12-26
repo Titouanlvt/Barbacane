@@ -24,6 +24,7 @@ révocation ou de mise à jour n'est dupliqué : la page appelle les mêmes fonc
 | Journal d'audit | `GET /audit`, `GET /audit/verification` | tous | derniers enregistrements (pagination) ; vérification de toute la chaîne (forme, numéros, chaînage, points de contrôle signés) avec la clé publique d'audit |
 | Utilisateurs | `GET /utilisateurs[?identifiant=…]`, `POST /utilisateurs/synchroniser`, `/creer`, `/renommer`, `/supprimer`, `/lier`, `/delier`, `/pin`, `/deverrouiller` | tous (actions : administrateur) | comptes locaux, synchronisation, liaison à l'annuaire, recherche, réinitialisation du PIN (affiché une fois), déverrouillage ; auditeur : identifiants en clair, autres rôles : pseudonymes (`serveur-utilisateurs.md` §6) |
 | Annuaire | `GET /annuaire`, `POST /annuaire/regler`, `/arreter`, `/essayer` | tous (actions : administrateur, réglage en double validation) | [annuaire.md](annuaire.md) |
+| Supervision Checkmk | `GET /checkmk`, `POST /checkmk/regler`, `/arreter` ; `GET /checkmk/lecture` pour le seul certificat de Checkmk | administrateur, auditeur (actions : administrateur, double validation) | [checkmk.md](checkmk.md) |
 | Sites et modes | `GET /sites`, `POST /sites/mode`, `POST /sites/entree` | tous (actions : administrateur) | mode utilisateur par site, clés non enrôlées en entrée |
 | Clés USB | `GET /cles-usb`, `POST /cles-usb/enroler`, `POST /cles-usb/retirer` | tous (actions : administrateur) | enrôlement par fabricant + numéro de série, site, usages |
 | Déconnexion | `POST /deconnexion` | tous | session détruite |
@@ -104,7 +105,7 @@ bornes, CRL bornes), `cle_audit_publique` (vérification de la chaîne).
 
 `barbacane-web CONFIG` sert l'interface ; `barbacane-web --verifier-config CONFIG` fait les
 contrôles de démarrage sans écouter (code 0 si l'interface démarrerait) ; `barbacane-web compte …` produit une ligne de compte ;
-`barbacane-web annuaire REGISTRE.conf ACTION` : état, essai, synchronisation et premier réglage ([annuaire.md](annuaire.md)).
+`barbacane-web annuaire REGISTRE.conf ACTION` : état, essai, synchronisation et premier réglage ([annuaire.md](annuaire.md)) ; `barbacane-web checkmk REGISTRE.conf ACTION` : de même ([checkmk.md](checkmk.md)).
 
 ## 7. Charte v2 (adaptation simple)
 

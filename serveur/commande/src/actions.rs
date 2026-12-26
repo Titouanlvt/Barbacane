@@ -1125,6 +1125,70 @@ pub static ACTIONS: &[Action] = &[
             _ => annuaire(&["synchroniser"], None),
         }
     ),
+    // ── supervision
+    action!(
+        "checkmk.etat",
+        Lecture,
+        "Lecture par Checkmk : ouverte ou non, adresse, certificat",
+        [],
+        "checkmk.etat",
+        "supervision surveillance monitoring",
+        |_| web("checkmk", &["etat"], None)
+    ),
+    action!(
+        "checkmk.essayer",
+        Lecture,
+        "Montrer ce que Checkmk lit, service par service",
+        [],
+        "checkmk.essayer",
+        "supervision surveillance monitoring test",
+        |_| web("checkmk", &["essayer"], None)
+    ),
+    action!(
+        "checkmk.configurer",
+        Change,
+        "Autoriser Checkmk à lire l'état du serveur, avant l'ouverture de la Console (ensuite : page Serveur, Supervision par Checkmk)",
+        [
+            ob(
+                "adresse",
+                "IPV4",
+                "serveur Checkmk, dans le réseau d'administration"
+            ),
+            ob(
+                "demande",
+                "FICHIER",
+                "demande de certificat (PEM) créée sur Checkmk"
+            ),
+            CLE
+        ],
+        "checkmk.configurer --adresse 10.0.0.5 --demande usb:checkmk.csr",
+        "supervision surveillance monitoring",
+        |x| {
+            let demande = usb::texte(x.exiger("demande")?, x.cle(), 4096)?;
+            let action = if x.simuler { "controler" } else { "configurer" };
+            web(
+                "checkmk",
+                &[action, x.exiger("adresse")?],
+                Some(demande.as_bytes()),
+            )
+            .map_err(|e| refus(e.to_string()))
+        }
+    ),
+    action!(
+        "checkmk.arreter",
+        Change,
+        "Fermer la lecture par Checkmk et révoquer son certificat, avant l'ouverture de la Console",
+        [],
+        "checkmk.arreter",
+        "supervision surveillance monitoring désactiver",
+        |x| if x.simuler {
+            Ok(json!(
+                "fermer la lecture par Checkmk et révoquer son certificat"
+            ))
+        } else {
+            web("checkmk", &["arreter"], None).map_err(|e| refus(e.to_string()))
+        }
+    ),
     action!(
         "utilisateur.deverrouiller",
         Change,
@@ -1339,17 +1403,21 @@ fn changer_module(x: &Options, action: &str) -> Result<Value> {
     registre(&["modules", action, m]).map_err(|e| refus(e.to_string()))
 }
 
-/// `barbacane-web annuaire …` sous le compte de la Console, seul à pouvoir ouvrir le mot de passe.
 fn annuaire(args: &[&str], entree: Option<&[u8]>) -> Result<Value> {
+    web("annuaire", args, entree)
+}
+
+/// `barbacane-web SUJET …` sous le compte de la Console, seul admis à ses clés.
+fn web(sujet: &str, args: &[&str], entree: Option<&[u8]>) -> Result<Value> {
     let conf = format!("{MAISON}/registre.conf");
-    let mut v = vec!["runuser", "-u", SVC, "--", WEB, "annuaire", &conf];
+    let mut v = vec!["runuser", "-u", SVC, "--", WEB, sujet, &conf];
     v.extend(args);
     let s = lire(&v, entree)?;
     if s.code != 0 {
         let m = s.erreur.lines().last().unwrap_or("échec sans message");
         bail!("{}", m.strip_prefix("barbacane-web : ").unwrap_or(m));
     }
-    serde_json::from_str(s.texte.trim()).context("réponse de l'annuaire illisible")
+    serde_json::from_str(s.texte.trim()).context("réponse de barbacane-web illisible")
 }
 
 fn configurer_annuaire(x: &Options) -> Result<Value> {

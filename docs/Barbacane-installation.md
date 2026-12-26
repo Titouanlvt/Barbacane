@@ -1253,6 +1253,18 @@ efface aussi le décompte.
 2. Un écart que vous ne savez pas expliquer se traite comme un incident (§10.11).
 3. Chaque écart expliqué : `sudo barbacane executer serveur.integrite-accepter`.
 
+## 10.13 Supervision par Checkmk (v2.15.0, facultatif)
+
+Votre Checkmk peut lire l'état du serveur, sans rien commander : services, disques, sauvegardes, certificats, bornes, antivirus, annuaire. Rien n'est
+ouvert par défaut. Le serveur Checkmk doit avoir une adresse dans le **réseau d'administration**.
+
+1. Page **Serveur** → **Supervision par Checkmk**. Lancer sur Checkmk la commande affichée à l'étape 1.
+2. Coller la demande de certificat et l'adresse de Checkmk ; un second administrateur compare l'empreinte et valide.
+3. Copier sur Checkmk les deux fichiers affichés, puis créer l'hôte et ses deux règles comme indiqué.
+
+Le certificat remis à Checkmk n'ouvre que cette lecture, depuis cette seule adresse. Services surveillés, dépannage et précautions en DR :
+`docs/suite/checkmk.md`.
+
 # 11. Console au quotidien
 
 ::: v201

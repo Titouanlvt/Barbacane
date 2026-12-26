@@ -14,6 +14,7 @@
 
 pub mod admin_comptes;
 pub mod annuaire;
+pub mod checkmk;
 pub mod comptes;
 pub mod disques;
 pub mod html;
@@ -23,6 +24,7 @@ pub mod journal;
 pub mod multipart;
 pub mod pages;
 pub mod pages_annuaire;
+pub mod pages_checkmk;
 pub mod pages_comptes;
 pub mod pages_passages;
 pub mod pages_utilisateurs;
@@ -284,41 +286,50 @@ pub fn config_tls(
     Ok(Arc::new(tls))
 }
 
+/// CA « administrateurs » dont la clé est tenue par le service des clés (Console et console du serveur).
+pub(crate) fn ca_admin_du_service(
+    client: barbacane_cles::Client,
+    ca_administrateurs: &Path,
+    registre: &Path,
+) -> Result<Option<CaAdmin>> {
+    // v2.4.0 : clé dans le TPM ; absente du service (CA hors serveur) → pas d'émission.
+    let Ok(spki) = client.publique("ca-administrateurs") else {
+        return Ok(None);
+    };
+    for c in CertificateDer::pem_file_iter(ca_administrateurs)? {
+        let der = c?;
+        let (_, x) = x509_parser::prelude::X509Certificate::from_der(&der)
+            .map_err(|e| anyhow::anyhow!("CA administrateurs : {e}"))?;
+        if x.public_key().raw != spki.as_slice() {
+            continue;
+        }
+        let pem = format!(
+            "-----BEGIN CERTIFICATE-----\n{}\n-----END CERTIFICATE-----\n",
+            data_encoding::BASE64.encode(&der)
+        );
+        let f = Comptes::ouvrir(registre)?.dossier().join("ca-tpm.pem");
+        barbacane_passerelle::outils::ecrire_atomique(&f, pem.as_bytes())?;
+        return Ok(Some(CaAdmin {
+            ca: barbacane_passerelle::ca::CaBornes::service(
+                client,
+                barbacane_cles::QuelleCa::Administrateurs,
+                &f,
+            )?,
+            sujet: x.subject().as_raw().to_vec(),
+            cert_der: der.to_vec(),
+            crl: Comptes::ouvrir(registre)?
+                .dossier()
+                .join("crl-administrateurs.pem"),
+        }));
+    }
+    Ok(None)
+}
+
 /// Charge la CA « administrateurs » si sa clé est sur le serveur : le certificat est cherché
 /// parmi les ancres de `ca_administrateurs` (celui qui correspond à la clé).
 fn charger_ca_admin(config: &Config, registre: &Path) -> Result<Option<CaAdmin>> {
     if let Some(client) = config.client_cles() {
-        // v2.4.0 : clé dans le TPM ; absente du service (CA hors serveur) → pas d'émission.
-        let Ok(spki) = client.publique("ca-administrateurs") else {
-            return Ok(None);
-        };
-        for c in CertificateDer::pem_file_iter(&config.ca_administrateurs)? {
-            let der = c?;
-            let (_, x) = x509_parser::prelude::X509Certificate::from_der(&der)
-                .map_err(|e| anyhow::anyhow!("CA administrateurs : {e}"))?;
-            if x.public_key().raw != spki.as_slice() {
-                continue;
-            }
-            let pem = format!(
-                "-----BEGIN CERTIFICATE-----\n{}\n-----END CERTIFICATE-----\n",
-                data_encoding::BASE64.encode(&der)
-            );
-            let f = Comptes::ouvrir(registre)?.dossier().join("ca-tpm.pem");
-            barbacane_passerelle::outils::ecrire_atomique(&f, pem.as_bytes())?;
-            return Ok(Some(CaAdmin {
-                ca: barbacane_passerelle::ca::CaBornes::service(
-                    client,
-                    barbacane_cles::QuelleCa::Administrateurs,
-                    &f,
-                )?,
-                sujet: x.subject().as_raw().to_vec(),
-                cert_der: der.to_vec(),
-                crl: Comptes::ouvrir(registre)?
-                    .dossier()
-                    .join("crl-administrateurs.pem"),
-            }));
-        }
-        return Ok(None);
+        return ca_admin_du_service(client, &config.ca_administrateurs, registre);
     }
     let Some(cle) = config
         .cle_ca_administrateurs
@@ -465,6 +476,7 @@ pub struct Web {
     /// `.p12` en attente de leur téléchargement unique (jamais sur disque).
     pub(crate) remises: Mutex<std::collections::HashMap<String, RemiseP12>>,
     pub(crate) crl_verrou: Mutex<()>,
+    pub(crate) lectures: checkmk::Lectures,
 }
 
 /// Utilisateur authentifié de la requête.
@@ -510,6 +522,7 @@ pub fn droit_route(methode: &str, chemin: &str) -> Droit {
             | journal::ROUTE
             | journal::ROUTE_EXPORT
             | pages_annuaire::ROUTE
+            | pages_checkmk::ROUTE
             | serveur::ROUTE
             | serveur::ROUTE_REGLAGES
             | serveur::ROUTE_ETAT_DATE,
@@ -672,6 +685,7 @@ impl Web {
             ca_admin,
             remises: Mutex::new(Default::default()),
             crl_verrou: Mutex::new(()),
+            lectures: Default::default(),
         };
         if ecrire {
             web.tls()?;
@@ -1141,6 +1155,10 @@ impl Web {
                 self.page_journal(u, t, None, None)?
             }
             journal::ROUTE_EXPORT => self.export_journal(u, t)?,
+            pages_checkmk::ROUTE => {
+                self.auditer(&u.acteur(), "consultation-checkmk")?;
+                self.page_checkmk(u, t, None)?
+            }
             pages_annuaire::ROUTE => {
                 self.auditer(&u.acteur(), "consultation-annuaire")?;
                 self.page_annuaire(u, t, None)?
@@ -1518,6 +1536,9 @@ impl Web {
         if let Some(rep) = self.post_serveur(&r.chemin, f, u, t)? {
             return Ok(rep);
         }
+        if let Some(rep) = self.post_checkmk(&r.chemin, f, u, t)? {
+            return Ok(rep);
+        }
         if let Some(rep) = self.post_annuaire(&r.chemin, f, u, t)? {
             return Ok(rep);
         }
@@ -1794,6 +1815,7 @@ impl Web {
 
 /// Traite une connexion : TLS mTLS, une requête, une réponse.
 fn traiter(flux: TcpStream, web: &Web) -> Result<String> {
+    let pair = flux.peer_addr().ok().map(|p| p.ip());
     let flux = Flux {
         flux,
         fin: Instant::now() + DELAI_TOTAL,
@@ -1810,7 +1832,14 @@ fn traiter(flux: TcpStream, web: &Web) -> Result<String> {
         .context("aucun certificat client")?;
     let empreinte = empreinte_certificat(der);
     let der = der.to_vec();
-    let reponse = match lire_entete(&mut tls) {
+    let entete = lire_entete(&mut tls);
+    // Avant toute autre route : le certificat de Checkmk n'ouvre que sa lecture.
+    let checkmk = match &entete {
+        Ok(r) => web.lecture_checkmk(r, &empreinte, pair, maintenant()),
+        Err(_) => None,
+    };
+    let reponse = match entete {
+        _ if checkmk.is_some() => checkmk.context("réponse")?,
         Err(Refus(s)) => refus(s, "Requête invalide."),
         Ok(r) if r.methode == "POST" && r.chemin == iso_bornes::ROUTE_TELECHARGER => {
             // Téléchargement d'une ISO : envoyée en flux (jamais en mémoire), durée allongée.

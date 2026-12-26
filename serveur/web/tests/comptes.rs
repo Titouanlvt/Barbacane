@@ -1617,3 +1617,178 @@ fn certificat_sur_support_materiel() {
         "{a:?}"
     );
 }
+
+/// Checkmk (v2.15.0) : double validation, puis un certificat qui n'ouvre que la lecture, depuis une
+/// seule adresse ; changement et arrêt révoquent le certificat précédent.
+#[test]
+fn checkmk_lecture_seule_a_une_adresse() {
+    let b = banc();
+    let d = b.dossier.path();
+    let (c1, s1) = connecter(&b, &b.admin01, "admin-01", MDP_ADMIN, "/tableau");
+    let envoi = |route: &str, champs: &[(&str, &str)]| {
+        let mut v = vec![("csrf", s1.as_str())];
+        v.extend_from_slice(champs);
+        post(&b, &b.admin01, route, &c1, &v)
+    };
+    let r = envoi(
+        "/comptes/creer",
+        &[
+            ("identifiant", "admin-02"),
+            ("role", "administrateur"),
+            ("demande_certificat", ""),
+        ],
+    );
+    let (prov2, id2) = remise(&b, &b.admin01, &c1, &s1, &r, "admin-02", None);
+    let (c2, s2) = premier_mdp(&b, &id2, "admin-02", &prov2);
+    let valider = |libelle: &str| {
+        let p = get(&b, &id2, "/checkmk", Some(&c2));
+        let dem = p.demande(libelle);
+        post(
+            &b,
+            &id2,
+            "/validations/valider",
+            &c2,
+            &[("csrf", &s2), ("demande", &dem), ("retour", "checkmk")],
+        )
+    };
+    let actif = b.passerelle.registre.join("checkmk/actif.json");
+
+    // Rien d'ouvert par défaut ; la route n'est, pour un administrateur, qu'une page inconnue.
+    assert!(
+        get(&b, &b.admin01, "/checkmk", Some(&c1))
+            .texte()
+            .contains("Checkmk ne peut rien lire")
+    );
+    assert_eq!(
+        get(&b, &b.admin01, "/checkmk/lecture", Some(&c1)).statut,
+        404
+    );
+    let p256 = ["ec", "-pkeyopt", "ec_paramgen_curve:P-256"];
+    let (cle, csr) = demande_de(d, "cmk", &p256);
+    let rsa = demande_de(d, "cmk-rsa", &["rsa:2048"]).1;
+    for (adresse, demande) in [
+        ("127.0.0.1", csr.as_str()),
+        ("10.0.0.0/8", &csr),
+        ("<b>x", &csr),
+        ("10.0.0.5", "bonjour"),
+        ("10.0.0.5", &rsa),
+    ] {
+        let r = envoi(
+            "/checkmk/regler",
+            &[("adresse", adresse), ("demande", demande)],
+        );
+        assert_eq!(r.statut, 400, "{adresse}");
+        assert!(r.texte().contains("Refusé") && !r.texte().contains("<b>x"));
+    }
+    let regler = |csr: &str| {
+        envoi(
+            "/checkmk/regler",
+            &[("adresse", "10.0.0.5"), ("demande", csr)],
+        )
+    };
+    let r = regler(&csr);
+    assert_eq!(r.statut, 200, "{}", r.texte());
+    assert!(!actif.exists(), "rien avant la validation");
+    let r = valider("Autoriser Checkmk");
+    assert!(
+        r.statut == 200 && r.texte().contains("Checkmk autorisé"),
+        "{}",
+        r.texte()
+    );
+    let certificat = |x: &str| {
+        let i = x.find("id=\"certificat\"").unwrap();
+        let i = i + x[i..].find("-----BEGIN").unwrap();
+        let f = d.join("cmk.cert.pem");
+        std::fs::write(&f, x[i..].split("</textarea>").next().unwrap()).unwrap();
+        ident_pem(&f, &cle)
+    };
+    let cmk = certificat(&r.texte());
+
+    // Certificat volé, présenté d'ailleurs que de l'adresse autorisée.
+    let r = get(&b, &cmk, "/checkmk/lecture", None);
+    assert_eq!((r.statut, r.texte().as_str()), (403, "Refusé.\n"));
+    // L'essai vient de 127.0.0.1, que la Console n'accepte pas comme réglage.
+    let autoriser = || {
+        let t = std::fs::read_to_string(&actif).unwrap();
+        std::fs::write(&actif, t.replace("10.0.0.5", "127.0.0.1")).unwrap();
+    };
+    autoriser();
+    let r = get(&b, &cmk, "/checkmk/lecture", None);
+    assert_eq!(r.statut, 200);
+    let t = r.texte();
+    assert!(r.entetes.contains("text/plain") && !r.entetes.contains("Set-Cookie"));
+    assert!(t.starts_with("<<<check_mk>>>\nVersion: Barbacane-"), "{t}");
+    assert_eq!(
+        t.lines().filter(|l| l.contains(" \"Barbacane ")).count(),
+        11,
+        "{t}"
+    );
+    for nom in ["admin-0", "site", "10.0.0.5", d.to_str().unwrap()] {
+        assert!(!t.contains(nom), "{nom} : {t}");
+    }
+    // Rien d'autre ne lui répond, pas même la page de connexion ; avec ou sans session volée.
+    for (methode, chemin) in [
+        ("GET", "/connexion"),
+        ("GET", "/tableau"),
+        ("GET", "/checkmk"),
+        ("GET", "/statique/barbacane.css"),
+        ("POST", "/checkmk/lecture"),
+        ("POST", "/checkmk/arreter"),
+        ("POST", "/iso-bornes/telecharger"),
+        ("HEAD", "/checkmk/lecture"),
+    ] {
+        let q = format!(
+            "{methode} {chemin} HTTP/1.1\r\nHost: admin\r\nCookie: __Host-barbacane={c1}\r\nContent-Length: 0\r\n\r\n"
+        );
+        let r = envoyer(&b, &cmk, q.as_bytes()).unwrap();
+        assert!(
+            [400, 403, 405].contains(&r.statut),
+            "{methode} {chemin} : {}",
+            r.statut
+        );
+        assert!(!r.texte().contains("mot_de_passe"));
+    }
+
+    // Changement : l'ancien certificat est révoqué, le nouveau lit.
+    assert_eq!(regler(&csr).statut, 200);
+    let r = valider("Autoriser Checkmk");
+    let neuf = certificat(&r.texte());
+    autoriser();
+    assert!(
+        envoyer(
+            &b,
+            &cmk,
+            b"GET /checkmk/lecture HTTP/1.1\r\nHost: a\r\n\r\n"
+        )
+        .is_err(),
+        "ancien certificat"
+    );
+    assert_eq!(get(&b, &neuf, "/checkmk/lecture", None).statut, 200);
+
+    // Arrêt : à valider aussi, puis plus rien.
+    assert_eq!(envoi("/checkmk/arreter", &[]).statut, 200);
+    assert_eq!(get(&b, &neuf, "/checkmk/lecture", None).statut, 200);
+    assert_eq!(valider("Fermer la lecture").statut, 200);
+    assert!(!actif.exists());
+    assert!(
+        envoyer(
+            &b,
+            &neuf,
+            b"GET /checkmk/lecture HTTP/1.1\r\nHost: a\r\n\r\n"
+        )
+        .is_err()
+    );
+    let (_, a) = journal(&b);
+    for (debut, n) in [
+        ("checkmk-regle:10.0.0.5:", 2),
+        ("checkmk-refuse:127.0.0.1", 1),
+        ("checkmk-arrete", 1),
+        ("demande:checkmk:", 3),
+    ] {
+        assert_eq!(
+            a.iter().filter(|x| x.starts_with(debut)).count(),
+            n,
+            "{debut} : {a:?}"
+        );
+    }
+}

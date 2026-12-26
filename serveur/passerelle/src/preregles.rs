@@ -348,6 +348,13 @@ pub fn controles(s: &Stockage, profil: Profil, f: &Faits, t: u64) -> Result<Vec<
     }
 
     // ── Organisme
+    if s.dossier().join("checkmk/actif.json").exists() {
+        l.organisme(
+            "Serveur Checkmk autorisé à lire l'état",
+            "ANSSI, administration sécurisée",
+            "il entre dans le périmètre à protéger, et à homologuer en DR ; à fermer sans besoin (page Serveur, Supervision par Checkmk)",
+        );
+    }
     match profil {
         Profil::Standard => {}
         Profil::Nis2 => {
@@ -476,6 +483,11 @@ mod tests {
         assert_eq!(constat(&v, "Sauvegardes"), Constat::Ecart);
         assert_eq!(constat(&v, "Plusieurs moteurs"), Constat::Ecart);
         assert_eq!(constat(&v, "Homologation"), Constat::Organisme);
+        assert!(!v.iter().any(|c| c.point.contains("Checkmk")));
+        std::fs::create_dir(s.dossier().join("checkmk")).unwrap();
+        std::fs::write(s.dossier().join("checkmk/actif.json"), "{}").unwrap();
+        let v = controles(&s, Profil::Dr, &f, t).unwrap();
+        assert_eq!(constat(&v, "Serveur Checkmk"), Constat::Organisme);
         let d = document(Profil::Dr, &v, "2.10.0", "admin:x", t);
         assert!(d.contains("| ÉCART |") && d.contains("2001-09-09") && d.contains("2.10.0"));
         // Limites propres au DR absentes des autres profils.
