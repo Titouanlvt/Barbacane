@@ -335,7 +335,8 @@ impl RunState for InitState {
                 },
                 // Barbacane (écart n° 11)
                 Msg::RewriteImage(req) => match devices.remove(&req.id) {
-                    Some(Device::Usb(dev)) => {
+                    // Barbacane (écart n° 17)
+                    Some(Device::Usb(dev)) if dev.is_dst => {
                         let mut hashes = Vec::new();
                         for h in &req.sha256 {
                             hashes.push(<[u8; 32]>::try_from(h.as_slice()).map_err(|_| {
@@ -354,7 +355,8 @@ impl RunState for InitState {
                     }
                 },
                 Msg::Wipe(req) => match devices.remove(&req.id) {
-                    Some(Device::Usb(dev)) => {
+                    // Barbacane (écart n° 17)
+                    Some(Device::Usb(dev)) if dev.is_dst => {
                         let outfstype = if let Ok(fstype) = FsType::try_from(req.fstype) {
                             fstype
                         } else {

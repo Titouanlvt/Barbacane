@@ -431,7 +431,11 @@ pub fn appliquer(texte: &str, confirmer: Option<&str>) -> Result<Value> {
         )?;
     }
     registre(&["noter", &format!("configuration:{}", &h[..8])])?;
-    Ok(json!({"sha256": h, "changements": faits}))
+    Ok(json!({
+        "resultat": format!("fichier de réglages appliqué, {} changement(s)", faits.len()),
+        "sha256": h,
+        "changements": faits
+    }))
 }
 
 fn deja_appliquee_texte(h: &str) -> bool {

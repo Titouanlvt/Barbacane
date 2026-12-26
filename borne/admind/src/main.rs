@@ -10,13 +10,16 @@
 //! le cache haché reçu du serveur ; chaque action est rapportée au serveur au nom de
 //! l'administrateur ([`nominatif`]). Borne hors ligne : PIN partagé, comportement v1 inchangé.
 
+mod comptes;
 mod heure;
 mod journaux;
 mod nominatif;
 mod profil;
 mod serveur;
+mod signature;
 mod traces;
 mod update;
+mod usage;
 
 use anyhow::{Context, Result, anyhow, bail};
 use argon2::password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash};
@@ -48,6 +51,9 @@ pub struct Config {
     /// Journal système (taille, alertes) et réglage de sa durée, écrit par admind
     pub journal_dir: PathBuf,
     pub journald_conf: PathBuf,
+    /// Configuration d'usbsas (ports par rôle) et périphériques USB vus par le système
+    pub usbsas_config: PathBuf,
+    pub sysfs_usb: PathBuf,
     /// Tests : n'exécute aucune commande système (systemctl, apt-get, reboot…)
     pub dry_run: bool,
     /// Borne en ligne seulement : configuration de l'agent. Absente (borne hors ligne) → aucune
@@ -75,6 +81,8 @@ impl Default for Config {
             journal_dir: "/var/log/journal".into(),
             // Lu après « barbacane.conf » (ordre alphabétique).
             journald_conf: "/etc/systemd/journald.conf.d/conservation-barbacane.conf".into(),
+            usbsas_config: "/etc/usbsas/config.toml".into(),
+            sysfs_usb: "/sys/bus/usb/devices".into(),
             dry_run: false,
             agent_config: "/etc/barbacane/agent.toml".into(),
             agent_compte: "barbacane-agent".into(),
@@ -207,6 +215,9 @@ impl Ctx {
     }
 
     fn set_pin(&self, pin: &str) -> Result<()> {
+        if self.path(comptes::FICHIER).exists() {
+            bail!("comptes administrateurs en place : il n'y a plus de PIN partagé");
+        }
         if pin.len() < 6 || !pin.chars().all(|c| c.is_ascii_digit()) {
             bail!("le PIN doit comporter au moins 6 chiffres");
         }
@@ -230,6 +241,11 @@ impl Ctx {
                 let (token, id) = self.login_nominatif(&l, cache, identifiant, pin)?;
                 Ok(json!({"token": token, "administrateur": id}))
             }
+            (nominatif::ModePin::Local, _) => {
+                let (token, id, provisoire) = self.login_local(identifiant, pin)?;
+                let a_faire = provisoire.then_some("changer_pin");
+                Ok(json!({"token": token, "administrateur": id, "a_faire": a_faire}))
+            }
             (_, l) => {
                 if l.as_ref().is_some_and(|l| {
                     l.compter("admin-").unwrap_or(usize::MAX) >= nominatif::EVENEMENTS_MAX
@@ -240,7 +256,11 @@ impl Ctx {
                 }
                 let r = self.login(pin);
                 self.evenement(l.as_ref(), nominatif::PIN_PARTAGE, "connexion", r.is_ok());
-                Ok(json!({"token": r?, "administrateur": nominatif::PIN_PARTAGE}))
+                Ok(json!({
+                    "token": r?,
+                    "administrateur": nominatif::PIN_PARTAGE,
+                    "a_faire": self.a_faire(nominatif::PIN_PARTAGE)?,
+                }))
             }
         }
     }
@@ -374,13 +394,13 @@ impl Ctx {
                 "{:.1} Go",
                 (st.f_bavail as f64 * st.f_frsize as f64) / 1073741824.0
             )
+            .replace('.', ",")
         } else {
             "?".into()
         };
         let count = |d: &Path| std::fs::read_dir(d).map(|r| r.count()).unwrap_or(0);
-        let clamav = self
-            .version_clamav()
-            .unwrap_or_else(|| "indisponible".into());
+        let analyseur = self.etat_analyseur().unwrap_or_default();
+        let clamav = version_clamav(&analyseur).unwrap_or_else(|| "indisponible".into());
         let usbsas = if self.conf.dry_run {
             "?".into()
         } else {
@@ -393,11 +413,14 @@ impl Ctx {
             .map(|(m, _, _)| m.nom())
             .unwrap_or("nominatif");
         let mut v = json!({
-            "enrolled_mode": en.mode,
+            // Entrée seule : les clés de sortie sont toujours celles de la liste.
+            "enrolled_mode": en.mode || self.entree_seule(),
+            "usage": self.etat_usage(&en),
             "enrolled": en.keys,
             "signatures_age_days": self.signatures_age_days(),
             "versions": {"barbacane": env!("CARGO_PKG_VERSION"), "usbsas": usbsas, "clamav": clamav},
-            "yara_rules": count(&self.conf.yara_dir),
+            // Règles réellement chargées, pas les fichiers du dossier ; `null` : analyseur muet.
+            "yara_rules": analyseur["yara_rules"],
             "second_moteur": second_moteur(),
             "antivirus_neuf": self.antivirus_neuf(),
             "fichiers_autorises": update::compter_lignes(&self.conf.listes_dir.join("fichiers-autorises.sha256")),
@@ -408,8 +431,10 @@ impl Ctx {
             "limits": self.limits(),
             "pin_set": self.path("pin").exists(),
             "pin_mode": pin_mode,
+            "comptes": self.nombre_comptes(),
             "preferences": self.read_json::<Preferences>("preferences.json"),
             "journaux": self.etat_journaux(),
+            "signature_export": self.cle_export().map(|c| c.empreinte()),
             "heure": self.etat_heure(),
         });
         // Disque chiffré (TPM, clé de secours), publié par barbacane-disque.
@@ -469,7 +494,8 @@ impl Ctx {
         bail!("l'antivirus ne répond pas après son redémarrage")
     }
 
-    fn version_clamav(&self) -> Option<String> {
+    /// État de l'analyseur ; `None` s'il ne répond pas.
+    fn etat_analyseur(&self) -> Option<Value> {
         // clamd accepte la connexion mais se tait tant qu'il charge sa base : attente bornée.
         ureq::get(format!("{}/barbacane/v1/status", self.conf.analyzer_url))
             .config()
@@ -478,7 +504,10 @@ impl Ctx {
             .call()
             .ok()
             .and_then(|mut r| r.body_mut().read_json::<Value>().ok())
-            .and_then(|v| v["clamav"]["version"].as_str().map(str::to_string))
+    }
+
+    fn version_clamav(&self) -> Option<String> {
+        version_clamav(&self.etat_analyseur()?)
     }
 
     fn set_limits(&self, l: &Value) -> Result<()> {
@@ -592,6 +621,10 @@ impl Ctx {
             )?;
             return Ok(json!({"ok": true, "parties": n}));
         }
+        // Demandé toutes les 2 s par l'écran quand des ports sont désignés : sans verrou ni PIN.
+        if op == "hors_port" {
+            return Ok(json!({"hors_port": self.hors_port()}));
+        }
         // Trace d'une opération (clé source, clé de sortie, résultat), sans PIN : ne fait qu'ajouter
         // au rapport local et au journal.
         if op == "trace_debut" || op == "trace_fin" {
@@ -611,7 +644,9 @@ impl Ctx {
             return self.connexion(req["identifiant"].as_str().unwrap_or_default(), &pin);
         }
         let admin = self.check(&req)?;
-        let r = self.operation(&op, &req);
+        let r = self
+            .autoriser(&admin, &op)
+            .and_then(|()| self.operation(&op, &req, &admin));
         // Chaque action est inscrite au journal (et rapportée au serveur, borne en ligne) au
         // nom de l'administrateur connecté.
         let l = serveur::Liaison::ouvrir(self).ok().flatten();
@@ -623,10 +658,16 @@ impl Ctx {
     }
 
     /// Opération d'administration (jeton déjà vérifié).
-    fn operation(&self, op: &str, req: &Value) -> Result<Value> {
+    fn operation(&self, op: &str, req: &Value, admin: &str) -> Result<Value> {
         let req = req.clone();
         let msg = match op {
             "logout" => "Session fermée.".to_string(),
+            "comptes" => return self.liste_comptes(admin),
+            "compte_ajouter" => return self.compte_ajouter(&req),
+            "compte_retirer" => self.compte_retirer(admin, &req)?,
+            "set_pin" if self.mode_pin()?.0 == nominatif::ModePin::Local => {
+                self.changer_mon_pin(admin, req["pin"].as_str().unwrap_or_default())?
+            }
             "set_pin" => {
                 if self.mode_pin()?.0 == nominatif::ModePin::Nominatif {
                     bail!(
@@ -639,22 +680,31 @@ impl Ctx {
             }
             "enroll_add" => {
                 let mut e: Enrolled = self.read_json("enroles.json");
+                let sens = req["sens"].as_str().unwrap_or("sortie");
+                if sens != "entree" && sens != "sortie" {
+                    bail!("rôle inconnu");
+                }
                 let key = json!({
-                    "vendorid": req["vendorid"], "productid": req["productid"], "serial": req["serial"],
+                    "sens": sens, "vendorid": req["vendorid"], "productid": req["productid"], "serial": req["serial"],
                     "description": req["description"], "added": jiff::ZonedDateTime::now().strftime("%d/%m/%Y %H:%M").to_string(),
                 });
                 if req["serial"].as_str().unwrap_or_default().is_empty() {
                     bail!("cette clé n'a pas de numéro de série : elle ne peut pas être enrôlée");
                 }
-                e.keys.retain(|k| {
-                    !(k["serial"] == key["serial"]
+                let meme = |k: &Value| {
+                    k["serial"] == key["serial"]
                         && k["vendorid"] == key["vendorid"]
-                        && k["productid"] == key["productid"])
-                });
+                        && k["productid"] == key["productid"]
+                };
+                // Une clé de sortie est entrée dans le système : elle ne revient pas par l'entrée.
+                if e.keys.iter().any(|k| meme(k) && usage::sens(k) != sens) {
+                    bail!("cette clé a déjà l'autre rôle : prenez-en une autre");
+                }
+                e.keys.retain(|k| !meme(k));
                 e.keys.push(key);
-                e.mode |= self.profil().sorties_enrolees();
+                e.mode |= sens == "sortie" && self.profil().sorties_enrolees();
                 self.write_json("enroles.json", &e)?;
-                log::info!("clé enrôlée : {}", req["description"]);
+                log::info!("clé enrôlée ({sens}) : {}", req["description"]);
                 "Clé enrôlée.".into()
             }
             "enroll_remove" => {
@@ -675,8 +725,8 @@ impl Ctx {
                 if !e.mode {
                     self.exiger_sorties_enrolees()?;
                 }
-                if e.mode && e.keys.is_empty() {
-                    bail!("enrôlez au moins une clé avant d'activer ce mode");
+                if e.mode && !e.keys.iter().any(|k| usage::sens(k) == "sortie") {
+                    bail!("enrôlez au moins une clé de sortie avant d'activer ce mode");
                 }
                 self.write_json("enroles.json", &e)?;
                 log::info!("mode clés enrôlées : {}", e.mode);
@@ -700,6 +750,21 @@ impl Ctx {
                     "Antivirus gardé chargé entre les passages."
                 }
                 .into()
+            }
+            "set_entree_seule" => {
+                let actif = req["enabled"].as_bool().context("enabled manquant")?;
+                self.set_entree_seule(actif)?;
+                if actif {
+                    "Borne réservée à l'entrée."
+                } else {
+                    "Toutes les fonctions sont de nouveau proposées."
+                }
+                .into()
+            }
+            "set_port" => self.set_port(&req)?,
+            "liberer_ports" => {
+                self.liberer_ports()?;
+                "Ports libérés : tout port sert à l'entrée et à la sortie.".into()
             }
             "set_preferences" => {
                 let theme = req["theme"].as_str().unwrap_or_default();
@@ -873,7 +938,7 @@ fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|a| a == "-h" || a == "--help") {
         println!(
-            "barbacane-admind [-c FICHIER.toml] [--set-pin]\n  --set-pin : lit un nouveau PIN (6 chiffres minimum) sur l'entrée standard\n  sans option : service d'administration (socket Unix)"
+            "barbacane-admind [-c FICHIER.toml] [--set-pin | --ports]\n  --set-pin : lit le PIN partagé (6 chiffres minimum) sur l'entrée standard ; refusé dès qu'un compte existe\n  --ports : écrit les ports USB désignés dans la configuration d'usbsas, avant son démarrage\n  sans option : service d'administration (socket Unix)"
         );
         return Ok(());
     }
@@ -892,6 +957,9 @@ fn main() -> Result<()> {
         session: Mutex::new(None),
         op: Mutex::new(()),
     };
+    if args.iter().any(|a| a == "--ports") {
+        return ctx.appliquer_ports();
+    }
     if args.iter().any(|a| a == "--set-pin") {
         let mut pin = String::new();
         std::io::stdin().read_line(&mut pin)?;
@@ -917,6 +985,9 @@ fn main() -> Result<()> {
             "groupe {} introuvable : socket réservée à root",
             ctx.conf.socket_group
         );
+    }
+    if let Err(e) = ctx.creer_cle_export() {
+        log::error!("{e:#}");
     }
     if let Err(e) = ctx.appliquer_journald() {
         log::error!("durée du journal système non appliquée : {e:#}");
@@ -953,6 +1024,10 @@ fn espace_travail() -> Value {
         "total": st.f_blocks as u64 * st.f_frsize as u64,
         "libre": st.f_bavail as u64 * st.f_frsize as u64,
     })
+}
+
+fn version_clamav(analyseur: &Value) -> Option<String> {
+    analyseur["clamav"]["version"].as_str().map(str::to_string)
 }
 
 /// Nom du deuxième antivirus, posé par le paquet qui l'apporte ; `null` : aucun.

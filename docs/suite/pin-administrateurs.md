@@ -1,5 +1,7 @@
 # PIN d'administration nominatifs des bornes en ligne (v2.6.0, 01/12/2026)
 
+Borne autonome : [comptes-borne-autonome.md](comptes-borne-autonome.md).
+
 Remplace, sur les bornes **en ligne**, le PIN d'administration unique et partagé de la borne par un
 **PIN personnel de 6 chiffres par compte de la Console** (`comptes-administrateurs.md`). Chaque action
 faite sur une borne est inscrite au journal d'audit du serveur **au nom de l'administrateur**. Écart

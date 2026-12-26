@@ -10,6 +10,7 @@
 #                                        ca-bornes.pem, ca-administrateurs.pem, serveur-chaine.pem) :
 #                                        contrôles (racine, correspondance avec les clés du TPM, aucune
 #                                        marque TEST en production), CRL initiales, redémarrage
+#   barbacane-pki controler DOSSIER      les mêmes contrôles que « deposer », sans rien installer
 #   barbacane-pki premier-administrateur IDENT DOSSIER < mot-de-passe
 #                                        premier compte de la Console (serveur neuf) : clé tirée en
 #                                        mémoire, certificat par la CA du TPM, .p12 dans DOSSIER
@@ -46,10 +47,10 @@ demandes)
     info "demandes copiées dans $D ; empreintes des clés (SHA-256 de la clé publique) :"
     cat "$D/empreintes-cles.txt"
     ;;
-deposer)
+deposer | controler)
     D=${2:?DOSSIER}
     for f in racine.pem ca-bornes.pem ca-administrateurs.pem serveur-chaine.pem; do
-        [ -f "$D/$f" ] || erreur "$D/$f absent"
+        [ -f "$D/$f" ] || erreur "$D/$f absent. Lancer d'abord pki.demandes, puis signer hors ligne (cérémonie) : elle écrit les certificats dans le dossier « signes »"
     done
     T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
     if [ "$MODE" = production ]; then
@@ -71,6 +72,7 @@ deposer)
     for p in "serveur:$T/c1.pem" "ca-bornes:$D/ca-bornes.pem" "ca-administrateurs:$D/ca-administrateurs.pem"; do
         [ "$(pub_cert "${p#*:}")" = "$(pub_tpm "${p%%:*}")" ] || erreur "${p%%:*} : le certificat ne correspond pas à la clé du TPM"
     done
+    if [ "$1" = controler ]; then info "certificats bons, rien n'est installé"; exit 0; fi
     install -m 644 "$D/racine.pem" "$D/ca-bornes.pem" "$D/ca-administrateurs.pem" "$K/"
     install -o "$SVC" -g "$SVC" -m 444 "$D/racine.pem" "$D/ca-bornes.pem" "$H/pki/"
     install -o "$SVC" -g "$SVC" -m 444 "$D/serveur-chaine.pem" "$H/pki/chaine.pem"
@@ -115,6 +117,6 @@ mode)
     echo "$MODE"
     ;;
 *)
-    sed -n '2,22p' "$0"; exit 2
+    sed -n '2,23p' "$0"; exit 2
     ;;
 esac

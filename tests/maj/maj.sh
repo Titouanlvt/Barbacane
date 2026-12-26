@@ -51,8 +51,33 @@ attendu() { # motif réponse
     echo "$2" | grep -q "$1" || { echo "ÉCHEC : attendu « $1 », obtenu : $2" >&2; exit 1; }
 }
 
-prepare 100 maj; deposer; R=$(appliquer); attendu '"version":100' "$R"; ok "paquet valide appliqué"
-if [ ! -f "$T/clamav/daily.cld" ] || [ ! -f "$T/yara/test.yar" ]; then echo "ÉCHEC : fichiers non installés" >&2; exit 1; fi
+# Règles YARA Forge : filtre (licences, règles trop larges) et refus d'un paquet douteux.
+python3 -I - "$T" <<'EOF'
+import sys, zipfile
+def source(licence, *regles):
+    return f"/*\n * YARA Rule Set\n * LICENSE\n * {licence}\n */\n" + "".join(
+        f'rule {nom}\n{{\n\tmeta:\n\t\t{meta}\n\tcondition:\n\t\tfalse\n}}\n' for nom, meta in regles)
+m = 'score = 75'
+corps = (source("MIT License", *((f"A_{i}", m) for i in range(3000)), ("A_Tool_X", m))
+         + source("NO LICENSE SET", ("B_1", m), ("MALPEDIA_1", 'malpedia_license = "CC BY-SA 4.0"\n\t\tscore = 80'))
+         + source("Redistribution and use in source and binary forms", ("DITEKSHEN_INDICATOR_1", m), ("DITEKSHEN_MALWARE_1", m))
+         + source("Licence inconnue", ("C_1", m))
+         + source("Apache License", ("D_70", "score = 70"), ("D_SANS_NOTE", 'author = "x"'),
+                  ("CAPE_Themida_1", m), ("CAPE_X", f'{m}\n\t\tcape_options = "bp0=$a"')))
+for nom, n, texte in ("bon", 3010, corps), ("tronque", 3010, corps[:-6000]), ("vide", 0, ""):
+    with zipfile.ZipFile(f"{sys.argv[1]}/{nom}.zip", "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("packages/core/yara-rules-core.yar", f"/*\n * Creation Date: 2026-12-20\n * Number of Rules: {n}\n */\n" + texte)
+EOF
+forge() { "$B/borne/update/barbacane-yara-forge" "$T/$1" --zip "$T/$1.zip"; }
+attendu "3002 règles gardées sur 3010 (2 sans licence reconnue, 6 trop larges ou peu sûres)" "$(forge bon)"
+for f in tronque vide; do
+    if forge "$f" 2>/dev/null || [ -e "$T/$f" ]; then echo "ÉCHEC : paquet YARA Forge $f accepté" >&2; exit 1; fi
+done
+if grep -E '^rule (B_1|C_1|A_Tool_X|DITEKSHEN_INDICATOR_1|D_70|D_SANS_NOTE|CAPE_Themida_1|CAPE_X)$' "$T/bon/yara-forge-core.yar"; then echo "ÉCHEC : règle gardée à tort" >&2; exit 1; fi
+ok "règles YARA Forge filtrées, paquet abîmé refusé"
+
+prepare 100 maj --yara "$T/bon"; deposer; R=$(appliquer); attendu '"version":100' "$R"; ok "paquet valide appliqué"
+if [ ! -f "$T/clamav/daily.cld" ] || [ ! -f "$T/yara/test.yar" ] || [ ! -f "$T/yara/yara-forge-core.yar" ]; then echo "ÉCHEC : fichiers non installés" >&2; exit 1; fi
 prepare 99 maj; deposer; attendu "retour arrière" "$(appliquer)"; ok "version plus ancienne refusée"
 prepare 101 autre; deposer; attendu "signature invalide" "$(appliquer)"; ok "signature d'une autre clé refusée"
 prepare 102 maj; deposer
@@ -61,9 +86,14 @@ attendu "signature invalide" "$(appliquer)"; ok "paquet corrompu refusé"
 prepare 103 maj; deposer; rm "$T"/import/*.minisig; attendu "signature" "$(appliquer)"; ok "signature absente refusée"
 attendu '"update_version":100' "$(req '{"op":"status"}')"; ok "version installée inchangée après les refus"
 A="$T/listes/fichiers-autorises.sha256"; H=$(printf 'ab%.0s' $(seq 32))
+H2=$(printf 'cd%.0s' $(seq 32)); printf '%s\n' "$H  outil interne.exe" "$H2  retiré ensuite.exe" > "$T/permis"
+prepare 103 maj --fichiers-autorises "$T/permis"; deposer; attendu "fichiers autorisés sans analyse : 2 " "$(appliquer)"
 echo "$H  outil interne.exe" > "$T/permis"
 prepare 104 maj --fichiers-autorises "$T/permis"; deposer; attendu "fichiers autorisés sans analyse : 1 " "$(appliquer)"
 grep -qx "$H  outil interne.exe" "$A"; ok "fichier autorisé sans analyse"
+if grep -q "$H2" "$A"; then echo "ÉCHEC : fichier retiré de la liste toujours autorisé" >&2; exit 1; fi
+[ "$(ls -A "$T/yara")" = test.yar ] || { echo "ÉCHEC : anciennes règles YARA toujours là : $(ls "$T/yara")" >&2; exit 1; }
+ok "règles YARA remplacées, anciennes retirées"
 echo "abcd  court" > "$T/faux"
 if (prepare 105 maj --fichiers-autorises "$T/faux") 2>/dev/null; then echo "ÉCHEC : empreinte invalide acceptée" >&2; exit 1; fi
 ok "empreinte invalide refusée"

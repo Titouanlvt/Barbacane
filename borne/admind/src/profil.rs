@@ -50,6 +50,16 @@ impl Profil {
         }
     }
 
+    /// Borne réservée à l'entrée : ports et clés imposés, fonctions réduites.
+    pub fn entree_seule(self) -> bool {
+        self == Profil::Igi1300
+    }
+
+    /// Un compte par administrateur obligatoire : rien d'autre à faire avec le PIN partagé.
+    pub fn comptes_nominatifs(self) -> bool {
+        self == Profil::Igi1300
+    }
+
     /// Clés de sortie enrôlées obligatoires.
     pub fn sorties_enrolees(self) -> bool {
         self == Profil::Igi1300
@@ -74,12 +84,19 @@ impl Ctx {
         }
         let mut e: Enrolled = self.read_json("enroles.json");
         let mut m = format!("Profil « {} » appliqué.", p.nom());
-        if p.sorties_enrolees() && !e.mode {
-            if e.keys.is_empty() {
-                m += " Reste à enrôler les clés de sortie.";
-            } else {
-                e.mode = true;
-                self.write_json("enroles.json", &e)?;
+        if p.sorties_enrolees()
+            && !e.mode
+            && e.keys.iter().any(|k| crate::usage::sens(k) == "sortie")
+        {
+            e.mode = true;
+            self.write_json("enroles.json", &e)?;
+        }
+        if p.entree_seule() {
+            if !self.entree_seule() {
+                self.set_entree_seule(true)?;
+            }
+            if self.etat_usage(&e)["manque"] != json!([]) {
+                m += " Aucun transfert avant d'avoir réglé « Clés et ports ».";
             }
         }
         if p.antivirus_neuf() && !self.antivirus_neuf() {
@@ -92,6 +109,9 @@ impl Ctx {
             p.nom(),
             ancien.nom()
         );
+        if p.comptes_nominatifs() && self.nombre_comptes() == 0 {
+            m += " Créez d'abord votre compte : « Administrateurs ».";
+        }
         Ok(m)
     }
 
@@ -203,7 +223,11 @@ fn points(p: Profil, etat: &Value, export: Option<i64>, cle_maj: bool) -> Vec<Va
     );
     let (mode, n) = (
         etat["enrolled_mode"] == true,
-        etat["enrolled"].as_array().map_or(0, Vec::len),
+        etat["enrolled"].as_array().map_or(0, |v| {
+            v.iter()
+                .filter(|k| crate::usage::sens(k) == "sortie")
+                .count()
+        }),
     );
     point(
         "Clés de sortie enrôlées seulement",
@@ -249,24 +273,37 @@ fn points(p: Profil, etat: &Value, export: Option<i64>, cle_maj: bool) -> Vec<Va
     );
     point(
         "Compte administrateur individuel",
-        "logiciel",
-        "un seul PIN partagé hors ligne".into(),
+        ou(etat["pin_mode"] == "local"),
+        match etat["comptes"].as_u64().unwrap_or(0) {
+            0 => "PIN partagé : créer un compte par personne (Administrateurs)".into(),
+            1 => "un seul compte : en créer un par personne, deux au moins".to_string(),
+            n => format!("{n} comptes ; actions inscrites au nom de chacun"),
+        },
         "IGI 1300 §6.6.1 et §6.6.3.1",
     );
     point(
         "Journaux exportés signés",
-        "logiciel",
-        "l'export n'est ni chaîné ni signé".into(),
+        ou(etat["signature_export"].is_string()),
+        etat["signature_export"].as_str().map_or(
+            "clé de signature absente : redémarrer la borne".into(),
+            |e| format!("exports numérotés, chaînés et signés ; empreinte de la borne : {e}"),
+        ),
         "IGI 1300 §6.6.4.3",
     );
     let second = etat["second_moteur"].as_str();
     point(
         "Plusieurs moteurs antivirus",
         ou(second.is_some()),
-        second.map_or(
-            "ClamAV et règles YARA, seuls moteurs fournis ; deuxième antivirus facultatif".into(),
-            |n| format!("ClamAV et {n}, complétés par les règles YARA"),
-        ),
+        {
+            let yara = match etat["yara_rules"].as_u64() {
+                None | Some(0) => String::new(),
+                Some(n) => format!(", avec {n} règle(s) YARA"),
+            };
+            second.map_or(
+                format!("ClamAV{yara}, seul antivirus fourni ; deuxième antivirus facultatif"),
+                |n| format!("ClamAV et {n}{yara}"),
+            )
+        },
         "ANSSI PG-076",
     );
     let neuf = etat["antivirus_neuf"] == true;
@@ -281,16 +318,32 @@ fn points(p: Profil, etat: &Value, export: Option<i64>, cle_maj: bool) -> Vec<Va
         "ANSSI PG-076",
     );
     if igi {
+        let u = &etat["usage"];
+        let seule = u["entree_seule"] == true;
+        let manque: Vec<_> = u["manque"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
         point(
             "Borne dédiée à l'entrée",
-            "logiciel",
-            "ports par rôle et clés d'entrée enrôlées non imposés".into(),
+            ou(seule && manque.is_empty()),
+            match (seule, manque.is_empty()) {
+                (false, _) => "à activer dans « Clés et ports »".into(),
+                (true, false) => format!("reste à enrôler ou désigner : {}", manque.join(", ")),
+                (true, true) => "ports par rôle et clés d'entrée enrôlées imposés".into(),
+            },
             "IGI 1300 §6.8.2",
         );
         point(
             "Fonctions indispensables seulement",
-            "logiciel",
-            "« Blanchir », gravure et clés démarrables toujours présentes".into(),
+            ou(seule),
+            if seule {
+                "« Blanchir », gravure et clés démarrables désactivés".into()
+            } else {
+                "« Blanchir », gravure et clés démarrables présents".to_string()
+            },
             "IGI 1300 §6.6.2",
         );
     }

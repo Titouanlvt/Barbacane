@@ -16,6 +16,7 @@ FAIT en 2.9.0 : `systeme/barbacane executer ACTION` (manuel §3.6), et le menu l
 | `usb.lister`, `usb.copier-iso` | Copier une ISO | **OUI** |
 | `maj-borne.preparer`, `maj-borne.copier` | Mettre à jour | **OUI**, phrase de passe sur l'entrée standard |
 | `maj-serveur.preparer`, `maj-serveur.copier` | Mettre à jour, Le serveur | **OUI**, phrase de passe sur l'entrée standard |
+| `export.verifier` | Vérifier un export | **OUI**, lecture seule |
 | `maj-borne.plancher` | — | **OUI**, absente du menu |
 | `configuration.exemple` | — | **OUI**, voir §2.2 |
 | `cle.etat`, `cle.creer`, `cle.copier` (`--pour bornes` ou `serveur`) | Clé de signature | **OUI**, création réservée à une personne |
@@ -38,7 +39,7 @@ Sans argument : les étapes de la mise en service, une par une. Avec `chercher` 
 | `module.lister`, `ajouter`, `retirer` (v2.11.0) | page Serveur, carte Modules | **OUI** ; `ajouter` et `retirer` avant l'ouverture de la Console seulement |
 | `prereglage.apercu`, `appliquer`, `comparer` | Réglages et textes | **OUI** ; `appliquer` avant l'ouverture de la Console seulement |
 | `sauvegarde.*` : supports, plan, lancer, vérifier, restaurer | page Serveur (plan, lancer) | **OUI** ; vérifier et restaurer : une personne, avec la clé du coffre |
-| `pki.demandes`, `deposer`, `premier-administrateur` | guide de premier démarrage | **OUI**, premier compte réservé à une personne |
+| `pki.demandes`, puis signature hors ligne, `deposer`, `premier-administrateur` | guide de premier démarrage | **OUI**, premier compte réservé à une personne |
 | `borne.lister`, `jeton`, `demandes`, `valider`, `refuser`, `revoquer`, `maj-*` | Parc, Enrôlement, Mises à jour | **OUI** ; le jeton ne s'affiche qu'à l'écran, devant une personne |
 | `site.lister`, `mode`, `entree` ; `cle-usb.lister`, `enroler`, `retirer` | Sites, Clés Barbacane | **OUI** |
 | `utilisateur.lister`, `deverrouiller`, `pin` | Utilisateurs | **OUI**, PIN réservé à une personne |
@@ -56,7 +57,7 @@ Restent volontairement dans la Console, parce qu'une commande sauterait un contr
 | PIN de borne d'un administrateur | personnel : chacun pose le sien |
 | ISO personnalisée d'une borne | construite dans le conteneur de la Console |
 
-`utilisateur.synchroniser` (annuaire) viendra avec la 2.13.0.
+`utilisateur.synchroniser` (annuaire) viendra avec la 2.14.0.
 
 ### 2.2 Fichier de configuration
 
@@ -73,7 +74,8 @@ sudo barbacane executer configuration.appliquer --fichier usb:serveur.toml --con
 - Un champ inconnu ou une valeur hors limites fait refuser tout le fichier. Ce qui est absent n'est pas changé.
 - L'empreinte lie l'accord au texte relu : si le fichier change entre-temps, il est refusé.
 - Le fichier peut aussi être mis dans l'ISO du serveur : `iso.creer … --configuration serveur.toml`, contrôlé avant la construction.
-  Il n'est **pas** appliqué tout seul : le guide de premier démarrage le propose.
+  Il n'est **pas** appliqué tout seul : le guide de premier démarrage le propose. Sur le serveur, il est dans
+  `/etc/barbacane-serveur/configuration.toml` : donner ce chemin à `--fichier`, sans clé USB.
 - Une fois la Console ouverte, ce qui demande une double validation (préréglage, conservation, sauvegarde) y est renvoyé.
 
 ## 3. Borne

@@ -6,6 +6,10 @@ license.workspace = true
 
 [dependencies]
 anyhow = "1.0.104"
+# Signature des exports : déjà dans Cargo.lock (argon2, ureq, serveur)
+base64 = "0.23.1"
+blake2 = "0.11.0"
+ring = "0.17.14"
 argon2 = { version = "0.6.0", features = ["getrandom"] }
 # Borne en ligne : format du jeton d'enrôlement et messages des mises à jour relayées (même
 # crate que l'agent et la passerelle ; aucune dépendance nouvelle dans Cargo.lock).

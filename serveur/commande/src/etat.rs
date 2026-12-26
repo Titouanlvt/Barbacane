@@ -98,7 +98,7 @@ pub fn etapes() -> Result<Vec<Etape>> {
     if Path::new(&conf).exists() {
         v.push((
             "configuration.appliquer",
-            "Fichier de réglages relu et appliqué (celui de l'ISO, ou un autre)",
+            "Fichier de réglages relu et appliqué (celui de l'ISO : /etc/barbacane-serveur/configuration.toml, ou un autre)",
             crate::configuration::une_appliquee(),
         ));
     }
@@ -120,7 +120,7 @@ pub fn etapes() -> Result<Vec<Etape>> {
         ),
         (
             "pki.deposer",
-            "Certificats de l'organisme (cérémonie)",
+            "Certificats de l'organisme : lancer d'abord pki.demandes, puis signer hors ligne (cérémonie)",
             non_vide(&format!("{MAISON}/pki/chaine.pem")),
         ),
         (

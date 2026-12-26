@@ -10,10 +10,14 @@ Sur l'écran d'accueil (ou l'écran « Clé détectée »), bouton discret
 - **5 échecs** → verrouillage 15 min, puis 30, 60 min… à chaque nouvel échec.
 - La session administrateur expire après **15 min** d'inactivité.
 
-Menu : État de la borne · Mettre à jour · Journaux · Profil de sécurité · Clés de sortie
-enrôlées · Limites d'analyse · Changer le PIN · Date et heure · Disque · Affichage · Redémarrer · Éteindre.
+Menu : État de la borne · Mettre à jour · Journaux · Profil de sécurité · Clés et ports ·
+Limites d'analyse · Administrateurs · Date et heure · Disque · Affichage · Redémarrer · Éteindre.
 
-PIN perdu : **réinstaller la borne** avec l'ISO (les clés enrôlées et les réglages sont
+**Un compte par administrateur** (borne autonome) : menu « Administrateurs ». Le premier compte remplace le PIN partagé, définitivement ;
+chaque action est ensuite inscrite au nom de son auteur ([détail](suite/comptes-borne-autonome.md)). Créer deux comptes au moins : un PIN
+oublié se règle alors depuis l'autre compte.
+
+PIN perdu, sans autre compte : **réinstaller la borne** avec l'ISO (les clés enrôlées et les réglages sont
 perdus, à refaire). Il n'existe volontairement aucune porte dérobée : root est verrouillé,
 la borne n'a aucun pilote clavier et le menu de démarrage GRUB est protégé par un mot de
 passe aléatoire que personne ne connaît (sinon un clavier branché au démarrage suffirait
@@ -57,6 +61,9 @@ borne/update/barbacane-update-prepare \
     --iso-borne ~/iso-barbacane/barbacane-borne-autonome.iso \
     --debs systeme/mkosi/paquets          # usbsas / Barbacane reconstruits
 ```
+
+Règles YARA Forge, filtrées et prêtes à l'emploi, à la place de `--yara-sources` : case « Règles YARA Forge » du menu, option
+`--yara-forge` de `maj-borne.preparer`, ou `borne/update/barbacane-yara-forge ./regles` puis `--yara ./regles` (répétable).
 
 Le script télécharge les signatures ClamAV (freshclam), les règles YARA, les
 mises à jour Debian de tout ce que contient l'ISO (avec leurs nouvelles
@@ -115,7 +122,8 @@ exporter : prévenez l'administrateur ». Passé 100 %, les plus anciennes entr�
 Un transfert n'est pas arrêté si son inscription échoue : « Opération non inscrite au rapport » s'affiche alors en haut de l'écran jusqu'au
 redémarrage. L'opération reste en principe au journal système ; en chercher la cause (disque plein, rapport abîmé) avant de continuer.
 
-L'export n'est ni signé ni chaîné : conserver la clé en lieu sûr. La signature est prévue juste après la 2.12.0.
+Chaque export est signé et numéroté : noter l'empreinte de la borne à la mise en service, puis vérifier chaque export sur le poste de
+préparation ([détail](suite/export-signe.md)).
 
 Rapports : `/var/lib/barbacane/rapports/`. Journal système : persistant, 1 Go par an de conservation.
 Envoi vers un syslog distant : prévu dans `/etc/systemd/journald.conf.d/barbacane.conf`, désactivé.
@@ -137,18 +145,21 @@ Administration → **Disque** : état du disque (chiffré et scellé au TPM, ou 
 (affichée une seule fois, à garder au coffre hors de la borne), nouveau scellement au TPM après une récupération.
 Détails : [chiffrement des bornes](suite/chiffrement-bornes.md) §6.
 
-## 4. Clés de sortie enrôlées
+## 4. Clés et ports
 
 Par défaut, n'importe quelle clé est acceptée en sortie (elle est toujours
 effacée et formatée en exFAT). Mode « clés enrôlées » : seules les clés de la
 liste (fabricant, produit, numéro de série) sont acceptées ; toute autre clé est
 refusée avec un message.
 
-Administration → **Clés de sortie enrôlées** : brancher la clé à enrôler, cliquer
-« Enrôler : … » ; « Activer » / « Désactiver » le mode ; « Retirer » une clé.
+Administration → **Clés et ports** : brancher la clé, cliquer « Enrôler en sortie », puis « N'accepter que ces clés » ;
+« Retirer » enlève une clé. Sur une borne en ligne, l'écran garde le nom « Clés de sortie enrôlées ».
 Une clé sans numéro de série ne peut pas être enrôlée. Le numéro de série USB
 n'est pas une authentification forte (il peut être copié) : ce mode limite les
 erreurs et les clés personnelles, il ne remplace pas un contrôle d'accès.
+
+**Entrée seule et ports**, sur le même écran (borne autonome) : désigner le port d'entrée et le port de sortie en y branchant une clé, et
+réserver la borne à l'entrée. Détail : [entree-seule.md](suite/entree-seule.md).
 
 ## 5. Limites d'analyse
 

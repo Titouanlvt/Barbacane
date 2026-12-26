@@ -16,7 +16,8 @@
 #     --clamav DOSSIER         prendre les *.cvd/*.cld de ce dossier (pas de téléchargement)
 #     --sans-clamav            ne pas inclure de signatures ClamAV
 #     --yara-sources FICHIER   une source par ligne : URL git (https://…git) ou URL d'un fichier .yar
-#     --yara DOSSIER           règles locales (*.yar, *.yara)
+#     --yara DOSSIER           règles locales (*.yar, *.yara) ; option répétable. Règles gratuites prêtes à l'emploi :
+#                              borne/update/barbacane-yara-forge DOSSIER. Ces règles remplacent celles de la borne
 #     --images-officielles FICHIER  liste « sha256 taille nom » (ou sortie de sha256sum) d'images officielles (ISO Windows,
 #                              Debian…) que la borne reconnaît sans les ouvrir ; calculer chaque
 #                              empreinte sur l'image téléchargée chez l'éditeur (sha256sum)
@@ -35,7 +36,7 @@ set -euo pipefail
 die() { echo "ERREUR : $*" >&2; exit 1; }
 etape() { echo; echo "== $*"; }
 
-CLE='' SORTIE='' VERSION='' CLAMAV='' SANS_CLAMAV=0 YARA_SRC='' YARA_DIR='' ETAT='' ISO_BORNE='' FORMAT=1 DEBS='' NOUVELLE_CLE='' IMAGES='' AUTORISES=''
+CLE='' SORTIE='' VERSION='' CLAMAV='' SANS_CLAMAV=0 YARA_SRC='' YARA_DIR=() ETAT='' ISO_BORNE='' FORMAT=1 DEBS='' NOUVELLE_CLE='' IMAGES='' AUTORISES=''
 while [ $# -gt 0 ]; do
     case "$1" in
         --cle) CLE="$2"; shift 2 ;;
@@ -44,14 +45,14 @@ while [ $# -gt 0 ]; do
         --clamav) CLAMAV="$2"; shift 2 ;;
         --sans-clamav) SANS_CLAMAV=1; shift ;;
         --yara-sources) YARA_SRC="$2"; shift 2 ;;
-        --yara) YARA_DIR="$2"; shift 2 ;;
+        --yara) YARA_DIR+=("$2"); shift 2 ;;
         --images-officielles) IMAGES="$2"; shift 2 ;;
         --fichiers-autorises) AUTORISES="$2"; shift 2 ;;
         --iso-borne) ISO_BORNE="$2"; FORMAT=2; shift 2 ;;
         --etat-borne) ETAT="$2"; shift 2 ;;
         --debs) DEBS="$2"; shift 2 ;;
         --nouvelle-cle) NOUVELLE_CLE="$2"; shift 2 ;;
-        -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,33p' "$0"; exit 0 ;;
         *) die "option inconnue : $1 (voir --help)" ;;
     esac
 done
@@ -90,12 +91,12 @@ EOF
     ls -l "$P/clamav"
 fi
 
-if [ -n "$YARA_SRC$YARA_DIR" ]; then
+if [ -n "$YARA_SRC" ] || [ "${#YARA_DIR[@]}" -gt 0 ]; then
     etape "Règles YARA"
     mkdir -p "$P/yara"
-    if [ -n "$YARA_DIR" ]; then
-        find "$YARA_DIR" -maxdepth 1 -type f \( -name '*.yar' -o -name '*.yara' \) -exec cp {} "$P/yara/" \;
-    fi
+    for d in "${YARA_DIR[@]}"; do
+        find "$d" -maxdepth 1 -type f \( -name '*.yar' -o -name '*.yara' \) -exec cp {} "$P/yara/" \;
+    done
     if [ -n "$YARA_SRC" ]; then
         n=0
         grep -vE '^\s*(#|$)' "$YARA_SRC" | while read -r src; do

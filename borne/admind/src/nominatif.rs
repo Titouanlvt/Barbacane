@@ -1,8 +1,8 @@
 //! PIN d'administration NOMINATIFS (v2.6.0, borne EN LIGNE seulement,
 //! `docs/suite/pin-administrateurs.md`).
 //!
-//! - **Borne hors ligne** (profil v1, aucune configuration d'agent) : inchangée, PIN partagé de
-//!   la borne ([`ModePin::Partage`]).
+//! - **Borne hors ligne** (aucune configuration d'agent) : PIN partagé de la borne
+//!   ([`ModePin::Partage`]), ou comptes créés sur la borne ([`ModePin::Local`], `comptes.rs`).
 //! - **Borne en ligne, transition** : tant qu'aucun PIN nominatif n'a été reçu du serveur, le PIN
 //!   partagé reste accepté ; chaque action est rapportée au serveur au nom de `pin-partage`.
 //! - **Borne en ligne, nominatif** : dès le premier cache non vide reçu, la borne passe
@@ -19,7 +19,7 @@
 
 use std::collections::BTreeMap;
 
-use anyhow::{Result, bail};
+use anyhow::{Result, anyhow, bail};
 use barbacane_protocole::administration::{
     CachePins, EvenementAdministration, ResultatAction, action_valide, decoder_entree, egales,
     empreinte_pin, identifiant_valide,
@@ -55,6 +55,8 @@ pub enum ModePin {
     Transition,
     /// PIN nominatifs (définitif).
     Nominatif,
+    /// Borne hors ligne : comptes créés sur la borne (définitif, `comptes.rs`).
+    Local,
 }
 
 impl ModePin {
@@ -63,6 +65,7 @@ impl ModePin {
             ModePin::Partage => "partage",
             ModePin::Transition => "transition",
             ModePin::Nominatif => "nominatif",
+            ModePin::Local => "local",
         }
     }
 }
@@ -128,7 +131,12 @@ impl Ctx {
     /// nominatif, définitivement, et efface le PIN partagé.
     pub(crate) fn mode_pin(&self) -> Result<(ModePin, Option<Liaison>, Option<CachePins>)> {
         let Some(l) = Liaison::ouvrir(self)? else {
-            return Ok((ModePin::Partage, None, None));
+            let mode = if self.path(crate::comptes::FICHIER).exists() {
+                ModePin::Local
+            } else {
+                ModePin::Partage
+            };
+            return Ok((mode, None, None));
         };
         let cache = self.cache(&l);
         let marque = self.path(MARQUE);
@@ -209,13 +217,7 @@ impl Ctx {
                 "journal d'administration en attente plein : rétablissez la liaison avec le serveur avant toute administration"
             );
         }
-        let mut global: Lock = self.read_json("verrou.json");
-        if global.until > now() {
-            bail!(
-                "trop d'échecs : mode administrateur verrouillé pendant encore {} min",
-                (global.until - now()) / 60 + 1
-            );
-        }
+        let global = self.verrou_global()?;
         let Some(cache) = cache else {
             bail!(
                 "PIN nominatifs : aucun cache valide reçu du serveur ; rétablissez la liaison avec le serveur"
@@ -236,14 +238,7 @@ impl Ctx {
         } else {
             INCONNU
         };
-        let mut verrous: BTreeMap<String, Lock> = self.read_json(VERROUS);
-        // Seuls les administrateurs du cache gardent un état.
-        verrous.retain(|k, _| cache.entree(k).is_some());
-        if let Some(v) = verrous.get(nom).filter(|v| v.until > now()) {
-            let m = (v.until - now()) / 60 + 1;
-            self.evenement(Some(l), nom, "connexion_verrouillee", false);
-            bail!("identifiant verrouillé après trop d'échecs : réessayez dans {m} min");
-        }
+        let verrous = self.verrous(Some(l), nom, |k| cache.entree(k).is_some())?;
         // Calcul toujours fait (identifiant inconnu : sel factice), comparaison en temps constant.
         let poivre = cache.poivre().unwrap_or([0u8; 32]);
         let (sel, attendue) = entree.unwrap_or(([0u8; 16], [0u8; 32]));
@@ -253,34 +248,83 @@ impl Ctx {
             && barbacane_protocole::administration::pin_valide(pin)
             && egales(&calculee, &attendue);
         if !ok {
-            let g = echec(&mut global, ECHECS_GLOBAL_MAX);
-            let a = if entree.is_some() {
-                echec(verrous.entry(id.clone()).or_default(), ECHECS_ADMIN_MAX)
-            } else {
-                None
-            };
-            self.write_json("verrou.json", &global)?;
-            self.write_json(VERROUS, &verrous)?;
-            self.evenement(Some(l), nom, "connexion", false);
-            log::warn!(
-                "échec de connexion administrateur ({} au total)",
-                global.failures
-            );
-            match (g, a) {
-                (Some(m), _) => {
-                    bail!("identifiant ou PIN incorrect : mode administrateur verrouillé {m} min")
-                }
-                (None, Some(m)) => {
-                    bail!("identifiant ou PIN incorrect : identifiant verrouillé {m} min")
-                }
-                (None, None) => bail!("identifiant ou PIN incorrect"),
-            }
+            let connu = entree.map(|_| id.as_str());
+            return Err(self.connexion_refusee(Some(l), global, verrous, connu)?);
         }
-        verrous.remove(&id);
+        let jeton = self.connexion_acceptee(Some(l), verrous, &id)?;
+        Ok((jeton, id))
+    }
+
+    /// Verrou commun à tous les identifiants ; erreur s'il est posé.
+    pub(crate) fn verrou_global(&self) -> Result<Lock> {
+        let global: Lock = self.read_json("verrou.json");
+        if global.until > now() {
+            bail!(
+                "trop d'échecs : mode administrateur verrouillé pendant encore {} min",
+                (global.until - now()) / 60 + 1
+            );
+        }
+        Ok(global)
+    }
+
+    /// Verrous par administrateur ; erreur si celui de `nom` est posé. Seuls les administrateurs
+    /// existants gardent un état.
+    pub(crate) fn verrous(
+        &self,
+        l: Option<&Liaison>,
+        nom: &str,
+        existe: impl Fn(&str) -> bool,
+    ) -> Result<BTreeMap<String, Lock>> {
+        let mut verrous: BTreeMap<String, Lock> = self.read_json(VERROUS);
+        verrous.retain(|k, _| existe(k));
+        if let Some(v) = verrous.get(nom).filter(|v| v.until > now()) {
+            let m = (v.until - now()) / 60 + 1;
+            self.evenement(l, nom, "connexion_verrouillee", false);
+            bail!("identifiant verrouillé après trop d'échecs : réessayez dans {m} min");
+        }
+        Ok(verrous)
+    }
+
+    /// Compte l'échec (`connu` : identifiant existant) et renvoie le message à afficher.
+    pub(crate) fn connexion_refusee(
+        &self,
+        l: Option<&Liaison>,
+        mut global: Lock,
+        mut verrous: BTreeMap<String, Lock>,
+        connu: Option<&str>,
+    ) -> Result<anyhow::Error> {
+        let g = echec(&mut global, ECHECS_GLOBAL_MAX);
+        let a =
+            connu.and_then(|id| echec(verrous.entry(id.to_owned()).or_default(), ECHECS_ADMIN_MAX));
+        self.write_json("verrou.json", &global)?;
+        self.write_json(VERROUS, &verrous)?;
+        self.evenement(l, connu.unwrap_or(INCONNU), "connexion", false);
+        log::warn!(
+            "échec de connexion administrateur ({} au total)",
+            global.failures
+        );
+        Ok(match (g, a) {
+            (Some(m), _) => {
+                anyhow!("identifiant ou PIN incorrect : mode administrateur verrouillé {m} min")
+            }
+            (None, Some(m)) => {
+                anyhow!("identifiant ou PIN incorrect : identifiant verrouillé {m} min")
+            }
+            (None, None) => anyhow!("identifiant ou PIN incorrect"),
+        })
+    }
+
+    pub(crate) fn connexion_acceptee(
+        &self,
+        l: Option<&Liaison>,
+        mut verrous: BTreeMap<String, Lock>,
+        id: &str,
+    ) -> Result<String> {
+        verrous.remove(id);
         self.write_json(VERROUS, &verrous)?;
         self.write_json("verrou.json", &Lock::default())?;
-        let jeton = self.open_session(&id)?;
-        self.evenement(Some(l), &id, "connexion", true);
-        Ok((jeton, id))
+        let jeton = self.open_session(id)?;
+        self.evenement(l, id, "connexion", true);
+        Ok(jeton)
     }
 }

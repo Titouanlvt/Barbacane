@@ -20,7 +20,7 @@
 - **Borne autonome** (v1) : poste dédié sous Debian 13, **jamais relié au réseau**. Elle lit une
   clé USB ou un disque optique **sans le monter** (pile USB en espace utilisateur issue d'usbsas,
   processus isolés par seccomp et Landlock), analyse chaque fichier, archives comprises (ClamAV,
-  YARA, extraction dans bubblewrap), puis **copie** les fichiers sains vers une clé de sortie, les
+  règles YARA si l'organisme en fournit, extraction dans bubblewrap), puis **copie** les fichiers sains vers une clé de sortie, les
   **grave**, ou **blanchit** le support. Rapport à chaque passage ; en cas de doute, tout est refusé.
 - **Suite en ligne** (v2) : le **Serveur Barbacane** (ISO durcie, PKI, **Liaison bornes** en TLS 1.3
   mutuel, **Console** d'administration web, **Journal** d'audit chaîné, mises à jour centralisées,

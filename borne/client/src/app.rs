@@ -78,6 +78,9 @@ pub enum Msg {
     Admin(AdminMsg),
     /// Interrogation périodique du lecteur optique
     OptiqueTick,
+    /// Ports désignés : une clé est-elle branchée ailleurs ?
+    PortsTick,
+    HorsPort(bool),
     Optique(Result<crate::optique::Etat, String>),
     Ejecter,
     Fait(Result<serde_json::Value, String>),
@@ -147,6 +150,10 @@ pub struct App {
     /// Espace de travail de la session précédente NON recréé (S-08, v2.5.0) : aucune nouvelle
     /// analyse tant que le renouvellement n'a pas réussi (nouvel essai à chaque minute).
     travail_ko: bool,
+    /// Une clé est branchée sur un port qui n'est ni celui d'entrée, ni celui de sortie
+    hors_port: bool,
+    /// Première réponse sans antivirus ; `None` : il répond
+    antivirus_muet: Option<std::time::Instant>,
     /// Renouvellement de la session demandé, réponse attendue
     renouvellement: bool,
     /// Blanchiment « en gardant démarrable » choisi (clé Ventoy reconstruite)
@@ -299,6 +306,8 @@ impl App {
             // session) : l'espace de travail est recréé au premier passage par l'accueil.
             session_sale: true,
             travail_ko: false,
+            hors_port: false,
+            antivirus_muet: None,
             renouvellement: false,
             demarrable: false,
             maintien: None,
@@ -328,6 +337,38 @@ impl App {
                 .etat
                 .as_ref()
                 .is_some_and(|e| e["antivirus_neuf"].as_bool() == Some(true))
+    }
+
+    /// Aucun support accepté : antivirus en attente, ou réglages de la borne pas encore lus (elle
+    /// peut être réservée à l'entrée).
+    fn en_preparation(&self) -> bool {
+        self.etat.is_none() || self.travail_ko || self.antivirus_en_attente()
+    }
+
+    /// Panne qui empêche tout transfert, annoncée dès l'accueil.
+    fn hors_service(&self) -> Option<&'static str> {
+        if self.travail_ko {
+            Some(
+                "La borne n'a pas pu se remettre à neuf après le passage précédent. Aucune analyse n'est possible : redémarrez la borne ou prévenez votre administrateur.",
+            )
+        } else if self.usage("ports_perdus") {
+            Some(
+                "Les ports USB désignés par l'administrateur sont introuvables. Aucun transfert n'est possible : prévenez votre administrateur.",
+            )
+        } else {
+            None
+        }
+    }
+
+    fn usage(&self, k: &str) -> bool {
+        self.etat.as_ref().is_some_and(|e| e["usage"][k] == true)
+    }
+
+    /// Clé branchée ailleurs que sur les ports désignés : usbsas ne la voit pas, l'écran le dit.
+    fn surveille_ports(&self) -> bool {
+        matches!(self.screen, Screen::Accueil | Screen::Sortie)
+            && (self.usage("port_entree") || self.usage("port_sortie"))
+            && !self.usage("ports_perdus")
     }
 
     fn renouveler_travail(&mut self) -> Task<Msg> {
@@ -411,6 +452,9 @@ impl App {
                 iced::time::every(std::time::Duration::from_secs(2)).map(|_| Msg::OptiqueTick),
             );
         }
+        if self.surveille_ports() {
+            subs.push(iced::time::every(std::time::Duration::from_secs(2)).map(|_| Msg::PortsTick));
+        }
         Subscription::batch(subs)
     }
 
@@ -426,7 +470,9 @@ impl App {
         if e["enrolled_mode"].as_bool() != Some(true) {
             return None;
         }
-        Some(e["enrolled"].as_array().cloned().unwrap_or_default())
+        let cles = e["enrolled"].as_array().into_iter().flatten();
+        // Une clé d'entrée n'est jamais une clé de sortie.
+        Some(cles.filter(|k| k["sens"] != "entree").cloned().collect())
     }
 
     fn is_enrolled(&self, d: &UsbDevice) -> bool {
@@ -437,11 +483,7 @@ impl App {
         }
         match self.enrolled() {
             None => true,
-            Some(list) => list.iter().any(|k| {
-                k["vendorid"].as_u64() == Some(d.vendorid as u64)
-                    && k["productid"].as_u64() == Some(d.productid as u64)
-                    && k["serial"].as_str() == Some(d.serial.as_str())
-            }),
+            Some(list) => list.iter().any(|k| utilisateur::meme_cle(k, d)),
         }
     }
 
@@ -468,7 +510,7 @@ impl App {
         match &self.screen {
             Screen::Connexion => self.screen = Screen::Accueil,
             Screen::Accueil => {
-                if let Some(s) = first_src.filter(|_| !self.antivirus_en_attente()) {
+                if let Some(s) = first_src.filter(|_| !self.en_preparation()) {
                     self.src = Some(s);
                     self.entrer_source();
                 }
@@ -541,7 +583,7 @@ impl App {
                     && e.donnees
                     && !occupe
                     && !self.disque_ecarte
-                    && !self.antivirus_en_attente() =>
+                    && !self.en_preparation() =>
             {
                 self.src = Some(barbacane_parcours::optique(&e.libelle));
                 self.entrer_source();
@@ -644,11 +686,13 @@ impl App {
     /// demandée si le site l'exige.
     fn entrer_source(&mut self) {
         let Some(src) = self.src.clone() else { return };
-        if !utilisateur::entree_autorisee(self.etat.as_ref(), &src) {
-            log::warn!(
-                "support refusé en entrée par la politique du site (fabricant {:04x})",
-                src.vendorid
-            );
+        let refus = if !utilisateur::entree_autorisee(self.etat.as_ref(), &src) {
+            Some("Ce support n'est pas autorisé sur cette borne par la politique du site (clé non enrôlée). Retirez-le ; si besoin, prévenez votre administrateur.".into())
+        } else {
+            utilisateur::refus_entree_seule(self.etat.as_ref(), &src)
+        };
+        if let Some(message) = refus {
+            log::warn!("support refusé en entrée (fabricant {:04x})", src.vendorid);
             if est_optique(&src) {
                 self.disque_ecarte = true;
             } else {
@@ -656,7 +700,7 @@ impl App {
             }
             self.src = None;
             self.screen = Screen::Erreur {
-                message: "Ce support n'est pas autorisé sur cette borne par la politique du site (clé non enrôlée). Retirez-le ; si besoin, prévenez votre administrateur.".into(),
+                message,
                 retry: false,
             };
             return;
@@ -986,6 +1030,8 @@ impl App {
                             p["animations_reduites"].as_bool() == Some(true),
                         );
                         self.admin.apres_etat(&v);
+                        self.antivirus_muet = (v["versions"]["clamav"] == "indisponible")
+                            .then(|| self.antivirus_muet.unwrap_or_else(std::time::Instant::now));
                         self.etat = Some(v)
                     }
                     Err(e) => log::warn!("état admin : {e}"),
@@ -1009,7 +1055,7 @@ impl App {
                 self.refresh_etat()
             }
             Msg::SessionRenouvelee(r) => {
-                let attendait = self.antivirus_en_attente();
+                let attendait = self.en_preparation();
                 self.renouvellement = false;
                 match &r {
                     Ok(()) => {
@@ -1058,6 +1104,22 @@ impl App {
                 crate::optique::etat_async(self.cfg.optique_socket.clone()),
                 Msg::Optique,
             ),
+            Msg::PortsTick => {
+                let sock = self.cfg.admin_socket.clone();
+                Task::perform(
+                    async move {
+                        let op = serde_json::json!({"op": "hors_port"});
+                        crate::admin::call(sock, op)
+                            .await
+                            .is_ok_and(|r| r["hors_port"] == true)
+                    },
+                    Msg::HorsPort,
+                )
+            }
+            Msg::HorsPort(oui) => {
+                self.hors_port = oui;
+                Task::none()
+            }
             Msg::Optique(r) => {
                 let err = r.as_ref().err().cloned();
                 if err != self.optique_err {
@@ -1101,6 +1163,13 @@ impl App {
         let (Some(src), Some(an)) = (self.src.clone(), self.analysis.clone()) else {
             return Task::none();
         };
+        if self.mode != Mode::Copier && utilisateur::entree_seule(self.etat.as_ref()) {
+            self.screen = Screen::Erreur {
+                message: "Cette borne est réservée à l'entrée : seule la copie vers une clé de sortie est possible.".into(),
+                retry: false,
+            };
+            return Task::none();
+        }
         let dst = match self.mode {
             Mode::Blanchir => src.clone(),
             Mode::Copier | Mode::Graver => match self.dst.clone() {
@@ -1290,6 +1359,11 @@ impl App {
                 }
                 centre(c)
             }
+            Screen::Accueil if self.hors_service().is_some() => centre(column![
+                dessin::hors_service(),
+                titre("Borne hors service"),
+                carte(column![texte(self.hors_service().unwrap_or_default())]),
+            ]),
             Screen::Accueil => centre(column![
                 // Charte : en attente, la clé invite à entrer ; après une copie, les clés
                 // repartent et la herse se referme (1,5 s), puis l'attente reprend.
@@ -1307,14 +1381,16 @@ impl App {
                     sequences::vue(sequences::Seq::EmblemePivot, i, sequences::COTE)
                 },
                 // Charte : « clé à analyser » / « disque à analyser » ; les deux si un lecteur existe
-                titre(if self.antivirus_en_attente() {
+                titre(if self.en_preparation() {
                     "Préparation de la borne"
                 } else if self.optique.is_some() {
                     "Insérez la clé ou le disque à analyser"
                 } else {
                     "Insérez la clé à analyser"
                 }),
-                texte(if self.antivirus_en_attente() {
+                texte(if self.etat.is_none() {
+                    "Lecture des réglages. Si ce message reste affiché, prévenez l'administrateur."
+                } else if self.antivirus_en_attente() {
                     "L'antivirus redémarre avant le prochain passage. Patientez un instant."
                 } else if self.optique.is_some() {
                     "sur le port d'entrée ou dans le lecteur de la borne."
@@ -1322,6 +1398,20 @@ impl App {
                     "sur le port d'entrée de la borne."
                 }),
                 Space::new().height(30),
+                if self.hors_port && self.surveille_ports() {
+                    alerte(
+                        "Appareil de stockage sur un port non prévu. Pour une clé, utilisez le port d'entrée.",
+                    )
+                } else if self
+                    .antivirus_muet
+                    .is_some_and(|d| d.elapsed() >= ANTIVIRUS_CHARGE)
+                {
+                    alerte(
+                        "L'antivirus ne répond pas : l'analyse échouera. Prévenez l'administrateur.",
+                    )
+                } else {
+                    Space::new().height(0).into()
+                },
                 petit(if self.cle_ecartee.is_some() {
                     "Passage terminé : retirez la clé. Pour un nouveau passage, rebranchez-la."
                 } else {
@@ -1609,7 +1699,9 @@ impl App {
         // Parcours unique (17/11/2026) : on analyse d'abord ; copier, graver, blanchir ou arrêter
         // se décide sur l'écran de résultat, en connaissant ce que contient le support.
         let reinscriptible = self.optique.as_ref().is_some_and(|e| e.reinscriptible);
-        let lecture_seule = source_lecture_seule(self.src.as_ref(), None);
+        // Port d'entrée dédié : c'est bien une clé, seulement lue.
+        let lecture_seule = source_lecture_seule(self.src.as_ref(), None)
+            && !utilisateur::entree_seule(self.etat.as_ref());
         let choix = row![grand_choix(
             "Analyser",
             if disque {
@@ -2115,17 +2207,21 @@ impl App {
         // Clé Etcher / Rufus « mode DD » : proposé seulement si l'administrateur a déclaré des
         // images officielles (écart n° 11) ; la borne vérifie l'image avant d'écrire.
         let lecture_seule = source_lecture_seule(self.src.as_ref(), Some(a));
+        // Borne réservée à l'entrée : rien n'est réécrit sur la clé lue, rien n'est gravé.
+        let copie_seule = utilisateur::entree_seule(self.etat.as_ref());
         let image_possible = !optique_src
+            && !copie_seule
             && !lecture_seule
             && a.demarrable_autre
             && !barbacane_parcours::images_officielles(barbacane_parcours::LISTE_IMAGES).is_empty();
-        let deux_lignes = !optique_src && !lecture_seule && (a.ventoy || image_possible);
-        let avertissement = !optique_src && !lecture_seule && a.demarrable_autre;
+        let deux_lignes =
+            !copie_seule && !optique_src && !lecture_seule && (a.ventoy || image_possible);
+        let avertissement = !copie_seule && !optique_src && !lecture_seule && a.demarrable_autre;
         // Ligne « archives avec des fichiers refusés » (sinon les boutons sont rognés).
         let extraites = a.report.files.iter().any(|f| a.report.is_unpacked(f));
         let hauteur_liste: f32 = 126.0
             - if deux_lignes { 74.0 } else { 0.0 }
-            - if avertissement || lecture_seule {
+            - if avertissement || (lecture_seule && !copie_seule) {
                 46.0
             } else {
                 0.0
@@ -2273,7 +2369,7 @@ impl App {
         // Ventoy, 5e choix, passe sur une seconde ligne.
         // Charte : l'action principale (Copier) en bas à droite ; l'effacement, le plus loin d'elle.
         let mut actions = row![].spacing(24);
-        if (!disque || reinscriptible) && !lecture_seule && a.officielle.is_none() {
+        if !copie_seule && (!disque || reinscriptible) && !lecture_seule && a.officielle.is_none() {
             actions = actions.push(bouton(
                 if disque {
                     "Blanchir le disque"
@@ -2284,7 +2380,7 @@ impl App {
                 style::danger,
             ));
         }
-        if self.optique.is_some() {
+        if !copie_seule && self.optique.is_some() {
             actions = actions.push(bouton(
                 "Graver un disque",
                 Msg::Action(Mode::Graver),
@@ -2305,7 +2401,7 @@ impl App {
                  une image officielle.",
             ));
         }
-        if lecture_seule {
+        if lecture_seule && !copie_seule {
             c = c.push(petit(LECTURE_SEULE));
         }
         c = c.push(Space::new().height(10)).push(actions);
@@ -2416,6 +2512,9 @@ impl App {
             } else {
                 "sur le port de sortie de la borne."
             }));
+            if self.hors_port && self.surveille_ports() {
+                c = c.push(alerte("Appareil de stockage sur un port non prévu. Pour une clé, utilisez le port de sortie."));
+            }
         }
         if let Some(r) = &self.dst_refused {
             c = c.push(
@@ -2571,6 +2670,14 @@ pub fn icone_etat<'a>(svg: &'static [u8], taille: f32, c: iced::Color) -> Elemen
         .width(taille)
         .height(taille)
         .style(move |_, _| iced::widget::svg::Style { color: Some(c) })
+        .into()
+}
+
+fn alerte<'a>(t: &str) -> Element<'a, Msg> {
+    container(texte(t))
+        .padding(12)
+        .max_width(900)
+        .style(style::alerte)
         .into()
 }
 
@@ -2756,6 +2863,9 @@ fn sur_sol<'a>(ecran: impl Into<Element<'a, Msg>>) -> Element<'a, Msg> {
     .into()
 }
 
+/// clamd met jusqu'à une minute environ à charger sa base, au démarrage de la borne : pas une panne.
+const ANTIVIRUS_CHARGE: std::time::Duration = std::time::Duration::from_secs(120);
+
 /// Après ce délai sur l'accueil (s), l'emblème cesse de pivoter (charte v2, animations.md).
 const VEILLE_EMBLEME: f32 = 120.0;
 /// Image de face de la séquence embleme-pivot (lacet 0°, milieu de −22° → +22°).
@@ -2811,6 +2921,53 @@ mod tests_retour_accueil {
         // Disque optique : suivi par disque_ecarte, pas par cle_ecartee.
         let o = barbacane_parcours::optique("CD");
         assert!(cle_a_ecarter(Some(&o), &d).is_none());
+    }
+}
+
+#[cfg(test)]
+mod tests_hors_service {
+    use super::*;
+
+    #[test]
+    fn panne_annoncee_des_l_accueil_puis_cle_reprise() {
+        let mut a = App::new(Config::default()).0;
+        a.screen = Screen::Accueil;
+        a.etat = Some(serde_json::json!({}));
+        assert!(a.hors_service().is_none() && !a.surveille_ports());
+        let _ = a.maj(Msg::SessionRenouvelee(Err("antivirus muet".into())));
+        assert!(a.hors_service().is_some());
+        // Clé insérée pendant la panne : pas de choix proposé, puis prise en compte au retour.
+        let mut d = Devices::default();
+        let cle = UsbDevice {
+            is_src: true,
+            ..Default::default()
+        };
+        d.usb.push((1, cle));
+        a.on_devices(d);
+        assert!(matches!(a.screen, Screen::Accueil));
+        let _ = a.maj(Msg::SessionRenouvelee(Ok(())));
+        assert!(a.hors_service().is_none());
+        assert!(!matches!(a.screen, Screen::Accueil));
+        a.screen = Screen::Accueil;
+        a.etat = Some(serde_json::json!({"usage": {"port_entree": true}}));
+        assert!(a.surveille_ports());
+        a.etat = Some(serde_json::json!({"usage": {"ports_perdus": true}}));
+        assert!(a.hors_service().is_some() && !a.surveille_ports());
+    }
+
+    /// Le chargement au démarrage n'est pas une panne ; une panne garde sa date de début.
+    #[test]
+    fn antivirus_muet_depuis_sa_premiere_absence() {
+        let mut a = App::new(Config::default()).0;
+        let mut etat = |clamav: &str| {
+            let v = serde_json::json!({"versions": {"clamav": clamav}});
+            let _ = a.maj(Msg::Etat(Ok(v)));
+            a.antivirus_muet
+        };
+        let debut = etat("indisponible");
+        assert!(debut.is_some_and(|d| d.elapsed() < ANTIVIRUS_CHARGE));
+        assert_eq!(etat("indisponible"), debut);
+        assert!(etat("ClamAV 1.4.3").is_none());
     }
 }
 

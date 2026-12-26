@@ -50,4 +50,4 @@ l'autorité d'homologation et la chaîne de sécurité de l'organisme. Si des do
 
 Si l'incident dure encore au bout d'un mois : rapport d'avancement, puis rapport final un mois après la fin du traitement.
 
-L'extrait automatique du journal pour un incident (période, borne, support) est prévu en 2.16.0.
+L'extrait automatique du journal pour un incident (période, borne, support) est prévu en 2.17.0.

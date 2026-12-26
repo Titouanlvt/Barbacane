@@ -1,6 +1,6 @@
 # Deuxième antivirus et liste blanche (v2.12.0)
 
-État au 25/12/2026 : essayé en machine virtuelle, avec un programme d'essai pour le raccord. **ClamAV et YARA sont les seuls moteurs fournis.** Le raccord
+État au 25/12/2026 : essayé en machine virtuelle, avec un programme d'essai pour le raccord. **ClamAV est le seul antivirus fourni ; le moteur YARA est présent, sans règle.** Le raccord
 d'un deuxième antivirus est facultatif ; aucun vrai produit n'est livré ni essayé.
 
 ## 1. Pourquoi
@@ -65,12 +65,46 @@ mais pour tout fichier, même dans une archive ; usbsas ne la lit pas.
 
 ## 4. Règles YARA supplémentaires
 
-PG-076 demande aussi « plusieurs sources de signatures ». `yara-sources.exemple` en propose déjà. Essai du paquet « core » de
-[YARA Forge](https://yarahq.github.io) du 20/12/2026 : 5 088 règles, toutes acceptées par
-notre moteur YARA et chargées en 2 secondes. Aucune fausse alerte sur 73 222 fichiers d'un système Linux (5,3 Go, 2 à 3 minutes et demie
-sur un cœur, 0,5 Go de mémoire) ; un script piégé d'essai a bien été détecté. Pas encore essayé sur des documents ni des programmes Windows.
+PG-076 demande aussi « plusieurs sources de signatures ». La borne est livrée sans règle YARA et ne cite YARA, à l'écran et
+dans le rapport, que si des règles valides sont chargées. Le poste de préparation peut y ajouter le paquet « Core » de
+[YARA Forge](https://yarahq.github.io), gratuit (`borne/update/barbacane-yara-forge`) : menu **Mettre à jour**, ou
+`maj-borne.preparer --yara-forge`. Ni le dépôt ni l'ISO ne contiennent ces règles.
 
-Il rassemble des dépôts aux licences diverses, dont certains sans licence : à télécharger par l'organisme, pas à livrer dans l'ISO.
+Filtre, sur le paquet du 20/12/2026 (4 151 règles gardées sur 5 088) :
+
+- **Licences** : 417 règles sans licence reconnue sont écartées. La liste des licences admises est fermée ; auteurs et licences restent dans le fichier.
+- **Règles trop larges** : 252 règles « indicateur » de ditekSHen et « outil » sont écartées. Une seule règle suffit à refuser un fichier, et
+  celles-ci refusaient des documents RTF et des installateurs sains.
+- **Règles peu sûres** : 201 règles notées moins de 75 par YARA Forge sont écartées (75 est sa note par défaut ; en dessous, l'auteur parle
+  d'indice suspect). L'une d'elles refusait `Clipchamp.Widgets.exe`, livré avec Windows 11. On y perd surtout des règles pour journaux de
+  serveurs et pilotes, mais aussi quelques-unes utiles sur une clé : archives RAR piégées (CVE-2025-8088), Excel et OneNote piégés.
+- **Règles du bac à sable CAPE** : 62 règles qui portent `cape_options` sont écartées. Elles posent des points d'arrêt dans la mémoire d'un
+  programme déjà suspect. L'une d'elles refusait `handle.exe` de Sysinternals.
+- **Règles écartées par leur nom** : 5. Trois reconnaissent du code de bibliothèque présent dans des programmes sains (`libstdc++`, livrée
+  avec KeePassXC ; scipy ; programmes écrits en Go), deux des protecteurs que des éditeurs honnêtes utilisent aussi (Themida, Obfuscar).
+- Un paquet tronqué, au format inattendu ou de moins de 3 000 règles gardées est refusé.
+
+Mesures en conteneur, sur un cœur : 2 secondes de chargement, 160 Mo de mémoire, 500 Mo au pic. Core entier a refusé à tort 8 fichiers sains sur
+279 961, le filtre aucun ; mais le filtre a été réglé sur ces fichiers. Ensuite, sur 76 364 autres fichiers sains (260 paquets Windows et
+les documents de 32 sources Debian, 7,2 Go), le paquet filtré n'en a refusé aucun. Sur Windows 11, il a refusé un fichier sain,
+d'où le tri par note. Le paquet ainsi trié a refusé 2 fichiers de 48 installateurs (62 656 fichiers), puis 36 fichiers sur 22 157 programmes
+et bibliothèques Windows (24 Go : conda-forge, paquets MinGW et Wine de Debian, PyPI), dont 34 bibliothèques scipy par une seule règle.
+Les règles en cause sont écartées ; le paquet du 18/10/2026 donnait les mêmes alertes.
+
+Critères comparés pour ces quatre règles, sur les 4 218 gardées jusque-là :
+
+| Critère | Règles perdues | Des 4 règles en cause, écartées | Retenu |
+|---|---|---|---|
+| Les 4 noms seulement | 4 | 4 | non : rien contre les règles voisines |
+| Règles automatiques de Malpedia | 1 621 (38 %) | 2 | non : 2 sur 1 621 se trompent, et 1 427 n'ont aucune séquence en commun avec les 22 157 programmes |
+| Une seule séquence d'octets suffit | 164 (4 %) | 1 | non : on perdrait xz piégé, 3CX, Cobalt Strike |
+| Séquences trop courtes (règles de Malpedia) | aucun seuil utile | 0 | non : les deux règles en cause ont des séquences plus longues que la médiane |
+| Bac à sable CAPE, et 5 noms | 67 (1,6 %) | 4 | **oui** |
+
+**Limites** : le gain de détection n'est pas mesuré. Le filtre a été réglé sur ces fichiers : un autre programme sain peut encore être refusé.
+S'il l'est, l'autoriser par son empreinte (§3). Si les règles de Malpedia se trompent encore, les écarter toutes (et baisser `MINIMUM`).
+Le téléchargement est protégé par HTTPS, sans signature vérifiée ; la signature de la mise à
+jour protège ensuite les règles jusqu'à la borne. Une règle que le moteur refuse est ignorée, les autres restent actives.
 
 ## 5. Environnement réinitialisé entre deux analyses
 

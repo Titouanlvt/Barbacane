@@ -333,7 +333,7 @@ pub fn controles(s: &Stockage, profil: Profil, f: &Faits, t: u64) -> Result<Vec<
         "Plusieurs moteurs antivirus",
         ["", "ANSSI, sas et stations blanches (FS5)"],
         false,
-        "ClamAV et règles YARA livrés ; deuxième antivirus facultatif sur les bornes (2.12.0), non fourni",
+        "ClamAV livré, règles YARA à fournir ; deuxième antivirus facultatif sur les bornes (2.12.0), non fourni",
         None,
     );
     l.ajouter(

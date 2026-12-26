@@ -297,7 +297,16 @@ pub fn apply_from(ctx: &Ctx, dir: &Path, attendue: Option<u64>) -> Result<Outcom
         if !yara.is_empty() {
             replace_dir(&yara, &c.yara_dir, &backup.join("yara"))?;
             done_yara = true;
-            report += &format!("- règles YARA : {} fichier(s)\n", yara.len());
+            // Les règles livrées remplacent toutes les autres : une règle fautive doit pouvoir partir.
+            for p in files_in(&c.yara_dir, &["yar", "yara"]) {
+                if !yara.iter().any(|f| f.file_name() == p.file_name()) {
+                    std::fs::remove_file(&p)?;
+                }
+            }
+            report += &format!(
+                "- règles YARA : {} fichier(s) (remplacent les précédentes)\n",
+                yara.len()
+            );
         }
         if !listes.is_empty() {
             for l in &listes {

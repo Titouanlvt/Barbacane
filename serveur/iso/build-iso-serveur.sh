@@ -122,6 +122,13 @@ if [ -n "$ISO_EL$ISO_HL" ]; then
     for i in "$ISO_EL" "$ISO_HL"; do
         e=$(sha256sum "$i" | cut -d' ' -f1)
         grep -Eq "^${e}[[:space:]]+\\*?(.*/)?$(basename "$i")\$" "$SHA_BORNES" || refus "$i : empreinte $e absente de $SHA_BORNES"
+        # Sans base antivirus, la borne installée refuserait tous les fichiers.
+        base=$(mktemp -d -p /var/tmp) # plusieurs centaines de Mo : pas dans /tmp, en mémoire sur Debian 13
+        if ! { xorriso -osirrox on -indev "$i" -extract /barbacane/donnees.tar "$base/donnees.tar" && tar -xf "$base/donnees.tar" -C "$base" ./var/lib/clamav &&
+            "$REPO/systeme/iso/base-clamav.sh" --verifier "$base/var/lib/clamav"; } > /dev/null 2>&1; then
+            rm -rf "$base"; refus "$i : ISO de borne sans base antivirus valide, à recréer"
+        fi
+        rm -rf "$base"
     done
     "$ICI/../iso-bornes/barbacane-iso-borne" parametres "$ISO_EL" >/dev/null || refus "$ISO_EL : pas une ISO de borne en ligne"
     if xorriso -indev "$ISO_HL" -find /barbacane/en-ligne 2>/dev/null | grep -q en-ligne; then refus "$ISO_HL : profil en ligne, pas l'ISO hors ligne"; fi
@@ -171,6 +178,7 @@ echec() {
         echo "Dernières lignes du journal ($JOURNAL) :"
         tail -n 25 "$JOURNAL" | sed 's/^/  │ /'
     fi
+    [ ! -f "$SORTIE" ] || echo "L'ISO précédente n'a pas été touchée : $SORTIE"
     exit "$code"
 }
 trap echec ERR
@@ -193,7 +201,7 @@ if [ -z "$PAQUETS" ] || [ -z "$NETINST" ]; then
     getent hosts deb.debian.org >/dev/null || { echo "Réseau indisponible (deb.debian.org) : nécessaire pendant la construction." >&2; exit 1; }
 fi
 T="$(mktemp -d -p "${TMPDIR:-/var/tmp}" barbacane-serveur-iso.XXXXXX)"
-trap 'rm -rf "$T"' EXIT
+trap 'rm -rf "$T" "$SORTIE.partiel"' EXIT
 B="$T/iso/barbacane"
 mkdir -p "$B/debs"
 export DEBIAN_FRONTEND=noninteractive
@@ -425,13 +433,14 @@ label serveur
   kernel /install.amd/vmlinuz
   append initrd=/install.amd/initrd.gz $PARAMS
 CFG
-rm -f "$SORTIE"
+rm -f "$SORTIE.partiel"
 VOLID=BARBACANE_SERVEUR
 [ -z "$PKI_TEST" ] || VOLID=BARBACANE_SERVEUR_TEST
-journal xorriso -report_about SORRY -indev "$NETINST" -outdev "$SORTIE" -volid "$VOLID" \
+journal xorriso -report_about SORRY -indev "$NETINST" -outdev "$SORTIE.partiel" -volid "$VOLID" \
     -map "$B" /barbacane \
     -map "$T/grub.cfg" /boot/grub/grub.cfg -map "$T/isolinux.cfg" /isolinux/isolinux.cfg \
     -boot_image any replay
+mv -f "$SORTIE.partiel" "$SORTIE"
 fin_etape
 
 # ------------------------------------------------------------------ bilan

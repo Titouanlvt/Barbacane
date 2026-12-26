@@ -1,0 +1,114 @@
+#!/usr/bin/python3 -I
+"""Télécharge les règles YARA Forge « Core » (https://yarahq.github.io), les filtre et écrit DOSSIER/yara-forge-core.yar.
+    borne/update/barbacane-yara-forge DOSSIER [--zip yara-forge-rules-core.zip déjà téléchargé]
+Dossier à donner ensuite à barbacane-update-prepare --yara. Pourquoi ce filtre : docs/suite/moteurs-et-liste-blanche.md, §4."""
+import argparse
+import io
+import re
+import sys
+import urllib.request
+import zipfile
+from pathlib import Path
+
+URL = "https://github.com/YARAHQ/yara-forge/releases/latest/download/yara-forge-rules-core.zip"
+TAILLE_MAX = 64 << 20
+# Core en donne environ 4 100 : bien moins, c'est un paquet abîmé ou un format qui a changé.
+MINIMUM = 3000
+# Licences libres reconnues dans l'en-tête de chaque source ; toute autre est écartée.
+LICENCES = re.compile(r"Detection Rule License|Redistribution and use in source and binary forms|Apache License|GNU GENERAL PUBLIC LICENSE|MIT License")
+# Sources sans fichier de licence, mais licence écrite dans la règle (Malpedia, BlackBerry, Cado).
+LICENCE_REGLE = re.compile(r'malpedia_license = "CC BY-SA 4\.0"|\blicense = "[^"]*Apache License')
+# Indices trop généraux et outils : ils refusaient des documents et des installateurs sains.
+TROP_LARGES = re.compile(r"^DITEKSHEN_INDICATOR_|_Tool_|_TOOL_")
+# Règles écartées une à une : elles reconnaissent du code de bibliothèque présent dans des programmes sains (libstdc++, scipy,
+# programmes Go), ou un protecteur que des éditeurs honnêtes utilisent aussi. YARA Forge ajoute parfois « _1 » au nom.
+FAUSSES_ALERTES = re.compile(r"(MALPEDIA_Win_(Bqtlock|Sadbridge)_Auto|SIGNATURE_BASE_Sliver_Implant_32Bit|CAPE_(Themida|Obfuscar))(_\d+)?")
+# Points d'arrêt du bac à sable CAPE : faits pour la mémoire d'un programme déjà suspect, pas pour trier des fichiers.
+BAC_A_SABLE = re.compile(r"^\s*cape_options = ", re.M)
+# Note de confiance de la règle (75 par défaut chez YARA Forge) : en dessous, l'auteur la dit seulement suspecte, trop peu
+# pour refuser un fichier. Une règle sans note est écartée.
+SCORE = re.compile(r"^\s*score = (\d+)\s*$", re.M)
+SCORE_MINIMUM = 75
+SOURCE = re.compile(r"^/\*\s*\n \* YARA Rule Set\s*\n", re.M)
+REGLE = re.compile(r"^(?:(?:private|global)\s+)*rule\s+(\w+)", re.M)
+
+
+def refus(raison):
+    sys.exit(f"ERREUR : règles YARA Forge : {raison}")
+
+
+def lire(chemin):
+    try:
+        if chemin:
+            donnees = Path(chemin).read_bytes()
+        else:
+            with urllib.request.urlopen(URL, timeout=60) as r:
+                donnees = r.read(TAILLE_MAX + 1)
+        if len(donnees) > TAILLE_MAX:
+            refus("paquet trop gros")
+        with zipfile.ZipFile(io.BytesIO(donnees)) as z:
+            noms = [n for n in z.namelist() if n.endswith("/yara-rules-core.yar")]
+            if len(noms) != 1 or z.getinfo(noms[0]).file_size > TAILLE_MAX:
+                refus("contenu du paquet inattendu")
+            return z.read(noms[0]).decode("utf-8")
+    except (OSError, zipfile.BadZipFile, UnicodeDecodeError) as e:
+        refus(f"paquet illisible ou téléchargement impossible ({e})")
+
+
+def bornes(motif, texte):
+    debuts = [m.start() for m in motif.finditer(texte)]
+    return debuts, zip(debuts, debuts[1:] + [len(texte)])
+
+
+def peu_sure(regle):
+    nom = REGLE.match(regle)[1]
+    note = int((SCORE.search(regle) or [0, 0])[1])
+    return bool(TROP_LARGES.search(nom) or FAUSSES_ALERTES.fullmatch(nom) or BAC_A_SABLE.search(regle) or note < SCORE_MINIMUM)
+
+
+def filtrer(texte):
+    """Texte gardé, puis nombre de règles : gardées, sans licence reconnue, trop larges ou peu sûres."""
+    debuts, sources = bornes(SOURCE, texte)
+    garde, n = [texte[: debuts[0]]] if debuts else [], [0, 0, 0]
+    for a, b in sources:
+        source = texte[a:b]
+        positions, regles = bornes(REGLE, source)
+        if not positions:
+            continue
+        entete, gardees = source[: positions[0]], []
+        for c, d in regles:
+            regle = source[c:d]
+            if not (LICENCES.search(entete) or LICENCE_REGLE.search(regle)):
+                n[1] += 1
+            elif peu_sure(regle):
+                n[2] += 1
+            else:
+                n[0] += 1
+                gardees.append(regle)
+        if gardees:
+            garde += [entete, *gardees]  # l'en-tête porte l'auteur et la licence : obligatoire
+    return "".join(garde), n
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("dossier", type=Path)
+    p.add_argument("--zip")
+    o = p.parse_args()
+    texte = lire(o.zip)
+    annonce = re.search(r"^ \* Number of Rules: (\d+)", texte, re.M)
+    date = re.search(r"^ \* Creation Date: ([\d-]+)", texte, re.M)
+    garde, (gardees, sans_licence, larges) = filtrer(texte)
+    total = gardees + sans_licence + larges
+    if not annonce or not date or int(annonce[1]) != total:
+        refus(f"format inattendu : {total} règles lues, {annonce[1] if annonce else '?'} annoncées")
+    if gardees < MINIMUM:
+        refus(f"{gardees} règles seulement après filtrage, {MINIMUM} au moins attendues")
+    o.dossier.mkdir(parents=True, exist_ok=True)
+    (o.dossier / "yara-forge-core.yar").write_text(garde, encoding="utf-8")
+    print(f"YARA Forge du {date[1]} : {gardees} règles gardées sur {total} "
+          f"({sans_licence} sans licence reconnue, {larges} trop larges ou peu sûres)")
+
+
+if __name__ == "__main__":
+    main()

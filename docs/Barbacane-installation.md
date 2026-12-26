@@ -10,13 +10,13 @@ lang: fr
 
 Vous devez installer et faire vivre **Barbacane** : des **bornes** qui vérifient les clés USB
 (et les disques optiques) d'origine inconnue, et, si vous le choisissez, un **serveur** qui les
-supervise. La borne analyse tous les fichiers (antivirus ClamAV, règles YARA, contenu des
-archives) puis :
+supervise. La borne analyse tous les fichiers (antivirus ClamAV, vos règles YARA si vous en
+fournissez, contenu des archives) puis :
 
 - **copie** les seuls fichiers sains vers une clé de sortie ;
 - ou **blanchit** le support : effacement complet, puis réécriture des seuls fichiers sains.
 
-Aucune connaissance du projet n'est nécessaire. Ce manuel correspond à **Barbacane v2.12.0**.
+Aucune connaissance du projet n'est nécessaire. Ce manuel correspond à **Barbacane v2.13.0**.
 
 ## Les noms utilisés
 
@@ -140,6 +140,7 @@ Tab et Entrée, ou à la souris si le terminal le permet :
 | 3. Copier une ISO | met l'ISO sur la clé USB qui démarrera le poste ; ne propose que les clés USB, puis relit la copie |
 | 4. Mettre à jour | **les bornes** déjà en place (antivirus, nouvelle version, règles YARA, images officielles) ou **le serveur** ; signe et copie |
 | 5. Poste sans Internet | facultatif : prépare une clé pour travailler sur un poste sans Internet (§3.5) |
+| 6. Vérifier un export | contrôle les journaux exportés par une borne : signature, contenu intact, exports manquants |
 
 **Dans quel ordre ?** Le menu indique l'étape suivante et la sélectionne déjà.
 
@@ -318,10 +319,18 @@ Sécurités du PIN :
 
 ![Cinq mauvais PIN : administration verrouillée](captures/borne/manuel/pin-verrouille.png)
 
+## Un compte par administrateur (borne autonome)
+
+Administration → **Administrateurs** → **Créer mon compte** : identifiant, puis PIN personnel. Ce premier compte remplace le PIN partagé,
+définitivement. **Ajouter un administrateur** crée ensuite un compte avec un PIN provisoire, que son titulaire change à sa première
+connexion. Chaque action est inscrite au nom de son auteur ([détail](suite/comptes-borne-autonome.md)).
+
+Créez **deux comptes au moins** : en cas de PIN oublié, l'autre administrateur retire le compte et le crée de nouveau.
+
 *Borne connectée (v2.6.0)* : ce PIN partagé ne sert que jusqu'à ce que le serveur distribue les
 PIN personnels des administrateurs ; ensuite il est refusé (§12.6).
 
-**PIN oublié** : il n'existe volontairement aucune porte dérobée (root verrouillé, aucun pilote
+**PIN oublié**, sans autre compte : il n'existe volontairement aucune porte dérobée (root verrouillé, aucun pilote
 clavier, menu de démarrage protégé par un mot de passe que personne ne connaît). Il faut
 **réinstaller** la borne (§4), puis refaire l'enrôlement des clés (§6).
 
@@ -334,9 +343,9 @@ fichiers. C'est une mesure d'organisation, pas un contrôle d'accès : un numér
 
 ## Enrôler une clé
 
-1. Administration → PIN → **Clés de sortie enrôlées**.
-2. Brancher la clé : elle apparaît sous « Enrôler : … ». Cliquer dessus.
-3. Cliquer **Activer** pour n'accepter que les clés de la liste.
+1. Administration → PIN → **Clés et ports** (« Clés de sortie enrôlées » sur une borne en ligne).
+2. Brancher la clé, puis cliquer **Enrôler en sortie**.
+3. Cliquer **N'accepter que ces clés**.
 
 ![Clé enrôlée, mode activé](captures/borne/jour/14-admin-enrolement.png)
 
@@ -346,6 +355,18 @@ Sur le même écran, **Retirer** supprime une clé de la liste. Une clé enrôl�
 retirée tout de suite. Toute clé non enrôlée est refusée en sortie avec un message :
 
 ![Clé non enrôlée refusée](captures/borne/jour/07-cle-non-enrolee.png)
+
+## Réserver la borne à l'entrée
+
+Pour une borne autonome qui ne sert qu'à faire entrer des fichiers. Administration → **Clés et ports** :
+
+1. Enrôler chaque clé avec son rôle : **Enrôler en entrée** ou **Enrôler en sortie**.
+2. **Entrée seule et ports** : brancher une clé sur le port d'entrée, cliquer **Port d'entrée** ; faire de même pour la sortie.
+3. Borne réservée à l'entrée : **Oui**.
+
+La borne ne propose plus que la copie d'une clé d'entrée vers une clé de sortie : ni « Blanchir », ni gravure, ni disque, ni clé
+démarrable. Tant qu'un port ou une clé manque, aucun transfert n'est possible et l'écran dit ce qui manque. Le profil
+« Préparation IGI 1300 » impose ce réglage ([détail](suite/entree-seule.md)).
 
 # 7. Utilisation
 
@@ -464,8 +485,17 @@ détectée par ClamAV : … », « archive chiffrée », « nom de fichier dange
 ## Mises à jour signées et base antivirale
 
 Les signatures antivirales vieillissent : l'en-tête de la borne affiche leur âge, et une
-alerte apparaît au-delà de 7 jours. Une mise à jour apporte les signatures ClamAV, les règles
-YARA et, si besoin, les paquets Debian.
+alerte apparaît au-delà de 7 jours. Une mise à jour apporte les signatures ClamAV et, si besoin,
+vos règles YARA et les paquets Debian.
+
+**Aucune règle YARA n'est livrée** : la borne neuve analyse avec ClamAV seul. Le moteur YARA est présent ; il sert dès qu'une
+mise à jour signée apporte des règles valides. Le rapport de passage et **État de la borne** ne citent YARA que dans ce cas.
+
+Pour en ajouter sans en écrire, cochez **Règles YARA Forge, gratuites** dans la mise à jour. Le poste télécharge les règles publiques de
+[YARA Forge](https://yarahq.github.io) et retire celles sans licence claire, trop larges ou trop peu sûres. Un poste sans Internet les reçoit avec sa clé USB.
+Elles remplacent toutes les règles de la borne : cochez aussi **Vos propres règles YARA** si vous en avez. Refaites-les chaque mois environ ;
+une mise à jour sans cette case laisse celles de la borne en place.
+Si un fichier sûr est refusé à tort par YARA, autorisez-le avec **Fichiers autorisés**.
 
 Sur le poste administrateur, menu **Mettre à jour** (il signe et copie sur la clé
 USB). Sans le menu :
@@ -548,9 +578,9 @@ N'autoriser que des fichiers obtenus à la source : aucun antivirus de la borne 
 
 ### Deuxième antivirus (2.12.0, facultatif)
 
-**ClamAV et les règles YARA sont les seuls moteurs fournis**, et ils suffisent au fonctionnement de la borne. Un organisme qui
+**ClamAV est le seul antivirus fourni**, et il suffit au fonctionnement de la borne ; les règles YARA s'ajoutent par une mise à jour. Un organisme qui
 possède déjà un autre antivirus peut le raccorder : il relit tout ce que ClamAV
-et YARA ont jugé sain, contenu des archives compris. S'il ne répond plus, si sa licence expire ou s'il ne reconnaît pas le fichier
+(et YARA, si des règles sont chargées) a jugé sain, contenu des archives compris. S'il ne répond plus, si sa licence expire ou s'il ne reconnaît pas le fichier
 d'essai présenté avant chaque transfert, rien n'est copié. Mise en place : `suite/moteurs-et-liste-blanche.md`.
 
 ### Grandes images ISO non déclarées : analyse complète
@@ -594,6 +624,9 @@ Administration → **Journaux** → brancher une clé sur le port SORTIE (elle e
 Le même écran règle la durée de conservation : 1, 3 ou 5 ans. La borne ne supprime rien d'ancien
 avant de l'avoir exporté. Si l'accueil affiche « Journaux à exporter », faites un export sans attendre.
 Ne branchez pas cette clé sur un poste relié à Internet.
+
+Chaque export est signé et numéroté. À la mise en service, notez l'**empreinte de la borne** affichée sur cet écran. Pour vérifier un
+export : sur le poste de préparation, menu de l'Atelier, **Vérifier un export** ([détail](suite/export-signe.md)).
 
 ## Date, heure et profil de sécurité (borne autonome)
 
@@ -688,7 +721,7 @@ La commande `iso.creer --type serveur` (§3.6) fait la même chose. Les scripts 
 **Fichier de configuration (facultatif, v2.10.0)** : sites, clés USB, durée des journaux, sauvegardes et préréglage peuvent
 être préparés d'avance dans un fichier texte, **sans aucun secret**. `systeme/barbacane executer configuration.exemple` en donne un
 modèle commenté, `configuration.verifier --fichier FICHIER` le contrôle, et `--configuration FICHIER` le place dans l'ISO du serveur. Le serveur ne l'applique
-pas tout seul : il le propose au premier démarrage (§10.4). Détail : `docs/suite/commandes.md` §2.2.
+pas tout seul : il le propose au premier démarrage (§10.4), depuis `/etc/barbacane-serveur/configuration.toml`. Détail : `docs/suite/commandes.md` §2.2.
 
 **1. ISO des bornes.** L'ISO en ligne connaît l'adresse du serveur et ses deux ports ; ils sont
 figés dans l'ISO.
@@ -776,7 +809,8 @@ sudo barbacane executer serveur.etat                 # étapes restantes, sauveg
 sudo barbacane executer configuration.verifier --fichier usb:serveur.toml
 ```
 
-`usb:` désigne la clé USB branchée : inutile de la monter soi-même. La clé de secours, le premier compte, les jetons et les PIN restent
+`usb:` désigne la clé USB branchée : inutile de la monter soi-même. Le fichier de réglages mis dans l'ISO est déjà sur le serveur :
+`--fichier /etc/barbacane-serveur/configuration.toml`. Pour les certificats, lancer d'abord `pki.demandes`, signer hors ligne (§10.5, étape B), puis `pki.deposer`. La clé de secours, le premier compte, les jetons et les PIN restent
 réservés à une **personne** devant l'écran. Le détail de chaque étape, et les commandes d'origine :
 
 
@@ -1308,7 +1342,7 @@ Elle est **désactivée par défaut** ; rien n'est reçu tant qu'elle n'est pas 
   qu'un site est en mode Aucun (règle D13, §11.5).
 - Conservation 30 jours, puis purge automatique ; chaque consultation est auditée ; l'export
   demande aussi une double validation et donne un fichier neutralisé (`quarantaine-<id>.bin`).
-- L'envoi des fichiers par les bornes n'est pas encore livré (prévu en 2.14).
+- L'envoi des fichiers par les bornes n'est pas encore livré (prévu en 2.15).
 
 # 12. Bornes connectées
 

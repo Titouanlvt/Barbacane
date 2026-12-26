@@ -3,6 +3,8 @@
 # Choisir des règles maintenues et adaptées : chaque détection refuse un fichier.
 # Les règles qui ne compilent pas sont retirées si l'outil « yr » (YARA-X) est installé.
 
+# Plus simple, et déjà filtré : borne/update/barbacane-yara-forge (il contient une partie de signature-base : ne pas cumuler).
+
 https://github.com/Neo23x0/signature-base.git
 # https://github.com/elastic/protections-artifacts.git
 # https://exemple.interne/regles/maison.yar

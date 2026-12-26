@@ -23,7 +23,8 @@ pub struct Engines {
 impl Engines {
     pub fn new(clamd_socket: PathBuf, yara_dir: Option<&Path>) -> Result<Self> {
         let yara = match yara_dir {
-            Some(dir) if dir.is_dir() => Some(compile_yara(dir)?),
+            // Le dossier existe toujours ; vide, il ne fait pas un moteur de plus.
+            Some(dir) if dir.is_dir() => Some(compile_yara(dir)?).filter(|r| r.iter().len() > 0),
             _ => None,
         };
         Ok(Engines { clamd_socket, yara })
@@ -40,8 +41,9 @@ impl Engines {
         ))
     }
 
-    pub fn yara_enabled(&self) -> bool {
-        self.yara.is_some()
+    /// Règles YARA chargées ; 0 : YARA ne passe pas.
+    pub fn yara_rules(&self) -> usize {
+        self.yara.as_ref().map_or(0, |r| r.iter().len())
     }
 
     /// Analyse un fichier. Toute erreur de moteur remonte : l'appelant refuse le fichier.
@@ -134,6 +136,22 @@ fn compile_yara(dir: &Path) -> Result<yara_x::Rules> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn sans_regle_yara_n_est_pas_annonce() {
+        let d = tempfile::tempdir().unwrap();
+        let regles = || {
+            super::Engines::new("/x".into(), Some(d.path()))
+                .unwrap()
+                .yara_rules()
+        };
+        assert_eq!(regles(), 0, "dossier vide, comme sur une borne neuve");
+        std::fs::write(d.path().join("a.yar"), "// rien\n").unwrap();
+        std::fs::write(d.path().join("b.yar"), "rule b { invalide }").unwrap();
+        assert_eq!(regles(), 0);
+        std::fs::write(d.path().join("c.yar"), "rule c { condition: false }").unwrap();
+        assert_eq!(regles(), 1);
+    }
+
     #[test]
     fn regle_invalide_ignoree() {
         let d = tempfile::tempdir().unwrap();

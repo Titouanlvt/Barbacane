@@ -69,6 +69,7 @@ if [ "${1:-}" = --travail ]; then
             mv "$W/$NOM" "$K/netinst.iso"
             # Antivirus d'abord, une seule fois : un échec se voit avant la compilation, pas après.
             "$REPO/systeme/iso/base-clamav.sh" "$K/clamav"
+            "$REPO/borne/update/barbacane-yara-forge" "$K/yara"
             debootstrap --variant=minbase trixie "$W/chroot" http://deb.debian.org/debian > /dev/null
             chroot "$W/chroot" apt-get install -y -qq --download-only --no-install-recommends \
                 dialog python3 openssl xorriso minisign zstd > /dev/null
@@ -94,9 +95,12 @@ if [ "${1:-}" = --travail ]; then
             chmod -R u+w "$W/sources"; hardlink -q "$K" || true
             echo "[3/3] Écriture et empreinte"
             mkdir -p "$ISOS/kit"
-            tar --owner=0 --group=0 -cf "$ISOS/kit/barbacane-kit.tar" -C "$W/sources" .
-            cp "$REPO/systeme/kit/installer.sh" "$ISOS/kit/"
-            (cd "$ISOS/kit" && sha256sum barbacane-kit.tar installer.sh > barbacane-kit.sha256) ;;
+            # Complet avant de remplacer le précédent.
+            mkdir "$W/pret"
+            tar --owner=0 --group=0 -cf "$W/pret/barbacane-kit.tar" -C "$W/sources" .
+            cp "$REPO/systeme/kit/installer.sh" "$W/pret/"
+            (cd "$W/pret" && sha256sum barbacane-kit.tar installer.sh > barbacane-kit.sha256)
+            mv -f "$W"/pret/* "$ISOS/kit/" ;;
         *) echo "travail inconnu : $2" >&2; exit 2 ;;
     esac
     exit 0
@@ -245,7 +249,7 @@ suivre() {
     elif [ "$code" = 0 ]; then
         # Bilan des scripts (empreintes, mot de passe initial du serveur), affiché puis effacé.
         { echo "À noter, puis à ranger au coffre : cet écran ne sera plus affiché."; echo
-          grep -E 'prête|^  (fichier|sha256|compte) |ATTENTION' "$SUIVI/sortie"; } > "$T/bilan"
+          grep -E 'prête|^  (fichier|sha256|antivirus|compte) |ATTENTION' "$SUIVI/sortie"; } > "$T/bilan"
         fichier "C'est prêt" "$T/bilan"
         rm -f "$T/bilan"; oublier
         d --title " Et maintenant ? " --yes-label "Copier sur une clé USB" --no-label "Plus tard" --yesno \
@@ -309,7 +313,7 @@ menu_iso() {
     if en_cours; then suivre; return; fi
     local choix court="30 à 40 min" long="1 h à 2 h"
     [ ! -d "$KIT" ] || court="quelques minutes" long="quelques minutes" # rien à compiler ni à télécharger
-    d --title " Créer une ISO " --menu "\nUne ISO est un fichier qui installe un poste tout seul, sans Internet et sans question. Vous la copierez ensuite sur une clé USB.\n\n\ZbBorne autonome\ZB : elle analyse les clés USB, seule, sans réseau. Le plus simple pour commencer.\n\ZbServeur et ses bornes\ZB : plusieurs bornes suivies depuis une Console web.\n\ZbBorne de plus\ZB : pour un serveur déjà créé ici.\n\nQue voulez-vous installer ?" 21 74 3 \
+    d --title " Créer une ISO " --menu "\nUne ISO est un fichier qui installe un poste tout seul, sans Internet et sans question. Vous la copierez ensuite sur une clé USB.\n\n\ZbBorne autonome\ZB : elle analyse les clés USB, seule, sans réseau. Le plus simple pour commencer.\n\ZbServeur et ses bornes\ZB : plusieurs bornes suivies depuis une Console web. Refait aussi les ISO des bornes.\n\ZbBorne de plus\ZB : pour un serveur déjà créé ici.\n\nQue voulez-vous installer ?" 21 74 3 \
         1 "Une borne autonome, sans réseau        $court" \
         2 "Un serveur et ses bornes connectées    $long" \
         3 "Une borne connectée de plus            $court" || return
@@ -419,10 +423,11 @@ maj_bornes() {
     [ ! -d "$KIT" ] || version="Version de Barbacane apportée par la clé"
     [ -f "$SECRETE" ] || { message "Clé secrète absente" "Il faut la clé secrète pour signer :\n$SECRETE\n\nRecopiez-la ici, ou créez-la avec le menu « Clé de signature »."; return; }
     en_cours && { message "Création en cours" "Attendez la fin de la création de l'ISO."; return; }
-    d --title " Préparer une mise à jour " --separate-output --no-tags --checklist "\nPour des bornes déjà installées. L'Atelier fabrique un fichier signé, à apporter sur une clé USB ou à déposer dans la Console. L'antivirus est à refaire au moins chaque semaine.\n\nQue doit-elle contenir ? Espace ou clic pour cocher." 19 74 6 \
+    d --title " Préparer une mise à jour " --separate-output --no-tags --checklist "\nPour des bornes déjà installées. L'Atelier fabrique un fichier signé, à apporter sur une clé USB ou à déposer dans la Console. L'antivirus est à refaire au moins chaque semaine.\n\nQue doit-elle contenir ? Espace ou clic pour cocher." 20 74 7 \
         antivirus "Antivirus" on barbacane "$version" off \
         debian "Mises à jour de Debian (demande l'ISO de la borne)" off \
-        yara "Règles de détection YARA" off images "Images officielles (ISO Windows, Debian)" off \
+        yaraforge "Règles YARA Forge, gratuites (détection en plus)" off \
+        yara "Vos propres règles YARA" off images "Images officielles (ISO Windows, Debian)" off \
         fichiers "Fichiers autorisés, copiés sans analyse" off || return
     choix=" ${R//$'\n'/ } "
     [ -n "${choix// /}" ] || { message "Rien de coché" "Cochez au moins un élément avec la barre d'espace."; return; }
@@ -432,6 +437,7 @@ maj_bornes() {
         d --title " Mises à jour de Debian " --inputbox "\nISO qui a installé la borne (rien à ressortir de la borne) :" 10 74 "$ISOS/barbacane-borne-autonome.iso" || return
         options+=(--debian --iso-borne "$R")
     fi
+    [[ $choix != *" yaraforge "* ]] || options+=(--yara-forge)
     if [[ $choix = *" yara "* ]]; then
         d --title " Règles YARA " --inputbox "\nDossier qui contient les fichiers .yar :" 10 74 "$HOME/yara" || return
         options+=(--yara "$R")
@@ -457,6 +463,16 @@ maj_bornes() {
         && message "Clé prête" "Retirez la clé. Sur la borne : Administration, Mettre à jour, puis branchez la clé sur le port ENTRÉE.\n\nPour des bornes connectées, déposez plutôt les deux fichiers dans la Console, page Mises à jour : toutes les bornes les recevront."
 }
 
+verifier_export() {
+    local cle
+    choisir_cle "Sur quelle clé sont les journaux exportés ? Rien n'y est écrit." || return
+    cle=$R
+    d --title " Empreinte de la borne " --inputbox "\nEmpreinte affichée sur la borne : Administration, Journaux.\n\nElle prouve de quelle borne vient l'export. Laissez vide pour la comparer après." 13 74 || return
+    dialog --backtitle "$ENTETE" --title " Vérification " --infobox "\nVérification en cours. Ne retirez pas la clé..." 7 74
+    agir export.verifier --cle "$cle" ${R:+--empreinte "$R"} || { echec "Export à ne pas croire"; return; }
+    fichier "Export intact" "$T/resultat"
+}
+
 # ------------------------------------------------------------------ menu principal
 guide() {
     message "Par où commencer ?" "L'Atelier prépare tout ici, sans rien installer sur ce poste.\nLes numéros sont ceux du menu.\n\n\ZbLa première fois\ZB\n1. \ZbClé de signature\ZB : créez-la, puis copiez-la au coffre.\n2. \ZbCréer une ISO\ZB : borne autonome, ou serveur et ses bornes.\n3. \ZbCopier une ISO\ZB sur une clé USB.\nPuis démarrez le poste à installer dessus. \Z1Son disque est effacé.\Zn\n\n\ZbEnsuite, au moins chaque semaine\ZB\n4. \ZbMettre à jour\ZB : l'antivirus surtout.\n\n\ZbSi la clé de signature reste sur un poste sans Internet\ZB\n5. \ZbPoste sans Internet\ZB : remplit ici une clé USB pour ce poste.\n\nTouches : flèches, Tab pour les boutons, Entrée, Échap pour revenir." 23
@@ -467,6 +483,7 @@ entrees=(0 "Par où commencer ?     les étapes, dans l'ordre"
     3 "Copier une ISO         sur la clé USB qui démarrera le poste"
     4 "Mettre à jour          les bornes (antivirus surtout) ou le serveur")
 [ -d "$KIT" ] || entrees+=(5 "Poste sans Internet    facultatif : tout préparer pour un autre poste")
+entrees+=(6 "Vérifier un export     journaux d'une borne : signature et contenu")
 [ ! -f "$SUIVI/pid" ] || suivre
 while :; do
     # L'étape suivante est dite en haut et déjà sélectionnée.
@@ -474,6 +491,6 @@ while :; do
     elif [ ! -f "$PUB" ]; then suivante=0 etat="Clé de signature : \Z1à créer\Zn. Première fois ? Commencez par 0."
     elif ! compgen -G "$ISOS/*.iso" > /dev/null; then suivante=2 etat="Clé de signature : en place. Étape suivante : créer une ISO."
     else suivante=3 etat="Clé de signature : en place. ISO prêtes : $(compgen -G "$ISOS/*.iso" | wc -l)."; fi
-    d --title " Que voulez-vous faire ? " --ok-label Ouvrir --cancel-label Quitter --default-item "$suivante" --menu "\n$etat" 16 78 6 "${entrees[@]}" || break
-    case "$R" in 0) guide ;; 1) menu_cle ;; 2) menu_iso ;; 3) copier_iso ;; 4) menu_maj ;; 5) menu_kit ;; esac
+    d --title " Que voulez-vous faire ? " --ok-label Ouvrir --cancel-label Quitter --default-item "$suivante" --menu "\n$etat" 17 78 7 "${entrees[@]}" || break
+    case "$R" in 0) guide ;; 1) menu_cle ;; 2) menu_iso ;; 3) copier_iso ;; 4) menu_maj ;; 5) menu_kit ;; 6) verifier_export ;; esac
 done

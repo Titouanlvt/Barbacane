@@ -120,8 +120,7 @@ fi
 etape "Terminé"
 cat <<'EOF'
 Étapes restantes (voir docs/installation.md) :
-  1. Relever les ports USB (usbsas-devmonitor) et renseigner [usb_port_accesses] dans /etc/usbsas/config.toml
-     (port d'entrée dans ports_src ET ports_dst, port de sortie dans ports_dst, souris dans ports_hid).
+  1. Facultatif : désigner le port d'entrée et le port de sortie (Administration → Clés et ports → Entrée seule et ports).
   2. Réglages BIOS : mot de passe, démarrage sur le disque interne uniquement, Secure Boot.
   3. Redémarrer : la borne démarre directement sur l'interface Barbacane.
 EOF

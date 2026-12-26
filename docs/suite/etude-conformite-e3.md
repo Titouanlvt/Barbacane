@@ -79,7 +79,7 @@ Ce découpage est notre lecture du texte. Seule l'autorité d'homologation peut 
 
 | Exigence | État |
 |---|---|
-| Innocuité vérifiée avant usage (§6.8) | ClamAV et YARA, archives comprises, refus en cas de doute ; un seul moteur antivirus aujourd'hui |
+| Innocuité vérifiée avant usage (§6.8) | ClamAV (YARA si l'organisme fournit des règles), archives comprises, refus en cas de doute ; un seul moteur antivirus aujourd'hui |
 | Pas d'accès à distance (§6.7.2), flux bloqués (§6.6.7) | aucun réseau : pare-feu fermé hors boucle locale, services réseau masqués |
 | Rupture protocolaire (§6.8.2) | lecture de la clé en espace utilisateur, puis fichiers réécrits sur un système de fichiers neuf. C'est un **argument à faire valoir**, pas une équivalence reconnue |
 | Configuration durcie (§6.5) | services confinés, `usb_storage` interdit, GRUB verrouillé, aucun clavier |

@@ -394,10 +394,16 @@ pub static ACTIONS: &[Action] = &[
         "pki.deposer --dossier usb:signes",
         "certificats autorité racine",
         |x| {
-            let s = usb::source(x.exiger("dossier")?, x.cle())?;
+            let s = usb::source(x.exiger("dossier")?, x.cle()).context(
+                "certificats signés introuvables. Lancer d'abord pki.demandes, puis signer hors ligne (cérémonie)",
+            )?;
             if x.simuler {
+                lancer(
+                    &["barbacane-pki", "controler", &s.chemin.to_string_lossy()],
+                    None,
+                )?;
                 return Ok(json!(
-                    "contrôler puis installer les certificats, redémarrer la Liaison bornes et la Console"
+                    "installer ces certificats, déjà contrôlés, puis redémarrer la Liaison bornes et la Console"
                 ));
             }
             Ok(
@@ -482,11 +488,7 @@ pub static ACTIONS: &[Action] = &[
         [FICHIER, CLE],
         "configuration.verifier --fichier usb:serveur.toml",
         "toml contrôler réglages",
-        |x| configuration::verifier(&usb::texte(
-            x.exiger("fichier")?,
-            x.cle(),
-            configuration::TAILLE_MAX
-        )?)
+        |x| configuration::verifier(&fichier_reglages(x)?)
     ),
     action!(
         "configuration.appliquer",
@@ -504,7 +506,7 @@ pub static ACTIONS: &[Action] = &[
         "configuration.appliquer --fichier usb:serveur.toml --confirmer 1a2b3c4d",
         "toml réglages",
         |x| {
-            let t = usb::texte(x.exiger("fichier")?, x.cle(), configuration::TAILLE_MAX)?;
+            let t = fichier_reglages(x)?;
             if x.simuler {
                 return Ok(configuration::verifier(&t)?["changements"].clone());
             }
@@ -1027,6 +1029,16 @@ const SIGNATAIRE: Opt = ob(
     "FICHIER",
     "signature.pub gardé hors du serveur",
 );
+
+/// Texte du fichier de réglages ; s'il manque, dit où est celui de l'ISO.
+fn fichier_reglages(x: &Options) -> Result<String> {
+    let t = usb::texte(x.exiger("fichier")?, x.cle(), configuration::TAILLE_MAX);
+    let iso = format!("{CONF}/configuration.toml");
+    if Path::new(&iso).exists() {
+        return t.with_context(|| format!("le fichier mis dans l'ISO est ici : --fichier {iso}"));
+    }
+    t
+}
 
 fn lignes(t: &str) -> Vec<&str> {
     t.lines().map(str::trim).filter(|l| !l.is_empty()).collect()

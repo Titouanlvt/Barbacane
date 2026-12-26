@@ -73,6 +73,10 @@ FIN
 cp "$W/depot/systeme/iso/build-iso.sh" "$W/depot/serveur/iso/build-iso-serveur.sh"
 # shellcheck disable=SC2016  # développé par le script simulé
 printf '#!/bin/bash\nmkdir -p "$1"; echo base > "$1/main.cvd"\n' > "$W/depot/systeme/iso/base-clamav.sh"
+# Règles YARA Forge : téléchargement simulé (le filtre est essayé par tests/maj/maj.sh).
+# shellcheck disable=SC2016  # développé par le script simulé
+printf '#!/bin/bash\nmkdir -p "$1"; echo "rule forge { condition: false }" > "$1/yara-forge-core.yar"\n' > "$W/depot/borne/update/barbacane-yara-forge"
+chmod +x "$W/depot/borne/update/barbacane-yara-forge"
 echo 'echo "  compte   : barbadmin, mot de passe initial SECRET-TEST"' >> "$W/depot/serveur/iso/build-iso-serveur.sh"
 echo 0 > "$W/lenteur"
 chmod +x "$W"/bin/* "$W"/depot/{systeme,serveur}/iso/*.sh
@@ -164,6 +168,12 @@ ENTREE="$W/phrase" code 0 executer maj-borne.preparer --sans-antivirus --fichier
 tar --zstd -xOf "$(ls "$W"/maison2/iso-barbacane/mises-a-jour/*.bcu)" --wildcards '*fichiers-autorises.sha256' \
     | grep -qx "$(echo outil | sha256sum | cut -c1-64)  outils/mon outil.exe"
 rm -rf "$W/maison2/iso-barbacane/mises-a-jour"
+echo "- commandes : règles YARA Forge, avec celles de l'organisme"
+mkdir "$W/regles"; echo 'rule maison { condition: false }' > "$W/regles/maison.yar"
+code 0 executer maj-borne.preparer --sans-antivirus --yara-forge --simuler --json; json '"github.com" in r["simulation"][1] and "remplacent" in r["simulation"][2]'
+ENTREE="$W/phrase" code 0 executer maj-borne.preparer --sans-antivirus --yara-forge --yara "$W/regles" --json
+[ "$(tar --zstd -tf "$(ls "$W"/maison2/iso-barbacane/mises-a-jour/*.bcu)" | grep -cE 'yara/(maison|yara-forge-core)\.yar$')" = 2 ]
+rm -rf "$W/maison2/iso-barbacane/mises-a-jour"
 echo "- commandes : mise à jour du serveur, avec sa propre clé"
 code 3 executer maj-serveur.preparer
 echo "PHRASE-SERVEUR-1" > "$W/phrase2"; ENTREE="$W/phrase2" code 0 executer cle.creer --pour serveur
@@ -177,6 +187,31 @@ code 2 executer maj-serveur.copier --cle "$CLE"
 ENTREE="$W/phrase2" code 0 executer maj-serveur.preparer --json; json 'r["resultat"]["fichiers"][1].endswith(".bms.minisig")'
 mkfs.ext4 -qF "$CLE"; code 0 executer maj-serveur.copier --cle "$CLE"
 code 0 executer cle.copier --pour serveur --publique-seule --cle "$CLE" --json; json 'r["resultat"]["fichiers"] == ["maj-serveur.pub"]'
+echo "- commandes : exports signés d'une borne"
+minisign -G -W -p "$W/borne.pub" -s "$W/borne.key" > /dev/null
+exporter() { # DOSSIER NUMERO PRECEDENT : même forme que borne/admind/src/signature.rs
+    mkdir -p "$1/rapports"; echo "journal $2" > "$1/journal.txt"; echo "{}" > "$1/rapports/r.json"; cp "$W/borne.pub" "$1/"
+    { printf '# Barbacane, export signé, format 1\n# numero %s\n# date 2026-12-25T00:00:00Z\n# precedent %s\n' "$2" "$3"
+      (cd "$1" && sha256sum journal.txt rapports/r.json); } > "$1/manifeste.sha256"
+    minisign -S -W -s "$W/borne.key" -m "$1/manifeste.sha256" > /dev/null
+}
+suite() { sha256sum "$1/manifeste.sha256" | cut -c1-64; }
+E="$W/exports"; exporter "$E/barbacane-export-1" 1 aucun
+exporter "$E/barbacane-export-2" 2 "$(suite "$E/barbacane-export-1")"; exporter "$W/export-3" 3 "$(suite "$E/barbacane-export-2")"
+code 2 executer export.verifier; code 2 executer export.verifier --source "$W/vide"; code 2 executer export.verifier --source "$E" --empreinte 12
+code 0 executer export.verifier --source "$E" --json
+json '[e["numero"] for e in r["resultat"]["exports"]] == [1, 2] and r["resultat"]["exports_absents_ici"] == [] and "comparer" in r["resultat"]["a_faire"]'
+empreinte=$(python3 -Ic "import json; print(json.load(open('$W/sortie'))['resultat']['bornes'][0])")
+code 0 executer export.verifier --source "$E" --empreinte "$empreinte" --json; json 'r["resultat"]["a_faire"] is None'
+code 1 executer export.verifier --source "$E" --empreinte "0000${empreinte:4}" --json; json '"autre borne" in r["erreur"]'
+code 0 executer export.verifier --source "$W/export-3" --json; json 'r["resultat"]["exports_absents_ici"][0].startswith("n° 2 ")'
+faux() { # MOTIF COMMANDE : export 2 modifié par la commande, refusé avec ce motif
+    rm -rf "$W/faux"; cp -r "$E" "$W/faux"; (cd "$W/faux/barbacane-export-2" && eval "$2")
+    code 1 executer export.verifier --source "$W/faux" --json; json "'$1' in r['erreur']"
+}
+faux "journal.txt : modifié" "echo x >> journal.txt"; faux "r.json : manquant" "rm rapports/r.json"; faux "autre : ajouté" "touch autre"
+faux "signature fausse" "sed -i s/numero/numera/ manifeste.sha256"; faux "signature absente" "rm manifeste.sha256"
+faux "journal.txt : lien" "mv journal.txt ../j; ln -s ../j journal.txt"
 rm -f /run/barbacane-atelier/*; mkfs.ext4 -qF "$CLE"
 
 # ------------------------------------------------------------------ conduite du menu
@@ -252,7 +287,15 @@ options build-iso-serveur | grep -q -- "--paquets /opt/barbacane/kit/serveur --p
 options build-iso-serveur | grep -q -- "--cle-maj-serveur .*/maj-serveur.pub"
 [ ! -s "$W/apt" ]                                       # aucun recours à apt, donc au réseau
 [ -s /opt/barbacane/kit/clamav/main.cvd ]
+[ -s /opt/barbacane/kit/yara/yara-forge-core.yar ]
 [ ! -e /run/barbacane-atelier/sortie ]                  # le mot de passe initial n'est pas conservé
+
+echo "- mise à jour des bornes avec les règles YARA Forge, sans Internet"
+touches 4 Enter; voir "Que voulez-vous mettre à jour"; touches 1 Enter; voir "Règles YARA Forge"
+touches Space Down Down Down Space Enter; voir "clé de signature"; touches "phrase de passe" Enter; voir "Mise à jour prête"; touches Tab Enter
+voir "Que voulez-vous faire"
+tar --zstd -tf "$(ls "$W"/maison/iso-barbacane/mises-a-jour/*.bcu)" | grep -q 'yara/yara-forge-core\.yar$'
+[ ! -s "$W/apt" ]
 
 echo "- mise à jour du serveur"
 rm -f "$W/maison/cles-barbacane/maj-serveur.pub"
@@ -263,4 +306,10 @@ voir "Clé créée"; touches Tab Enter; voir "signe une mise à jour"; touches E
 voir "clé de signature du serveur"; touches "phrase du serveur" Enter; voir "Mise à jour prête"; voir "page Serveur"; touches Tab Enter
 voir "Que voulez-vous faire"
 [ "$(find "$W/maison/iso-barbacane/mises-a-jour-serveur" -name '*.minisig' | wc -l)" = 1 ]
+
+echo "- vérification d'un export, depuis la clé"
+umount "$W/usb" 2>/dev/null || true
+mkfs.ext4 -qF -d "$E" "$CLE"
+touches 6 Enter; voir "sont les journaux exportés"; touches Enter; voir "Empreinte affichée sur la borne"; touches "$empreinte" Enter
+voir "Export intact"; voir "signature et contenu intacts"; touches Enter; voir "Que voulez-vous faire"
 echo "OK : Atelier et poste sans Internet"

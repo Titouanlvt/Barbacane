@@ -145,6 +145,10 @@ Un seul workspace Cargo ; `.cargo/config.toml` fait pointer `USBSAS_BIN_PATH` su
   suit un export CONFIRMÉ. Le dossier des rapports appartient à l'analyseur : ne jamais y suivre un lien. Un admind d'essai doit régler
   `journal_dir` et `journald_conf`, sinon il écrit dans `/etc`. Paquet `.bcu` au format 2 = Debian calculé depuis l'ISO (`--iso-borne`).
 
+- v2.13.0 : borne autonome, `usage.rs` (ports et entrée seule), `comptes.rs`, `signature.rs` d'admind. Le numéro de bus USB change à chaque démarrage :
+  jamais le garder ; `barbacane-admind --ports` réécrit `/etc/usbsas/config.toml` avant usbsas, sous son UMask : garder les droits du fichier.
+  Le dossier YARA existe toujours : demander le nombre de règles à l'analyseur, ne pas compter les fichiers.
+
 ## Travail autonome (règles de l'utilisateur, 17/11/2026)
 - Toute commande longue : `timeout`, en arrière-plan avec journal dans `/root/BARBACANE/logs/`,
   attente par `lab/attendre.sh JOURNAL MOTIF ÉCHÉANCE [BLOCAGE]` (jamais `pgrep -f` : se trouve lui-même).

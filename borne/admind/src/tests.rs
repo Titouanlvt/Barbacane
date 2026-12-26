@@ -17,6 +17,8 @@ fn ctx(dir: &Path) -> Ctx {
         update_pubkey: dir.join("maj.pub"),
         journal_dir: dir.join("journal"),
         journald_conf: dir.join("journald.conf"),
+        usbsas_config: dir.join("usbsas.toml"),
+        sysfs_usb: dir.join("sysfs"),
         dry_run: true,
         // Absente : borne hors ligne (profil v1), sauf dans les tests « serveur ».
         agent_config: dir.join("agent.toml"),
@@ -205,6 +207,76 @@ fn export() {
     );
 }
 
+/// Manifeste signé, vérifié par minisign-verify et `sha256sum -c` ; numéro et chaînage n'avancent
+/// qu'à la confirmation.
+#[test]
+fn exports_signes_et_chaines() {
+    let t = tempfile::tempdir().unwrap();
+    let c = ctx(t.path());
+    std::fs::write(c.conf.reports_dir.join("r1.json"), "{}").unwrap();
+    std::fs::write(c.conf.reports_dir.join("r2\n0  x.json"), "{}").unwrap();
+    let tok = login(&c);
+    let op = |op: &str| req(&c, json!({"op": op, "token": tok}));
+    let lire = || {
+        let d = std::fs::read_dir(&c.conf.export_dir)
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        let l = |n: &str| std::fs::read_to_string(d.join(n)).unwrap();
+        let (m, s) = (l("manifeste.sha256"), l("manifeste.sha256.minisig"));
+        let p = minisign_verify::PublicKey::decode(&l("borne.pub")).unwrap();
+        let s = minisign_verify::Signature::decode(&s).unwrap();
+        p.verify(m.as_bytes(), &s, false).unwrap();
+        assert!(
+            p.verify(m.replace("numero", "numera").as_bytes(), &s, false)
+                .is_err()
+        );
+        let r = std::process::Command::new("sha256sum")
+            .args(["--check", "--strict", "--quiet", "manifeste.sha256"])
+            .current_dir(&d)
+            .status()
+            .unwrap();
+        assert!(r.success());
+        m
+    };
+    let champ = |m: &str, n: &str| {
+        let p = format!("# {n} ");
+        m.lines()
+            .find_map(|l| l.strip_prefix(&p))
+            .unwrap()
+            .to_owned()
+    };
+    op("prepare_export").unwrap();
+    let m = lire();
+    assert_eq!(
+        (champ(&m, "numero"), champ(&m, "precedent")),
+        ("1".into(), "aucun".into())
+    );
+    assert!(m.contains("  rapports/r1.json\n") && m.contains("  journal.txt\n"));
+    assert!(m.contains("  etat.json\n") && !m.contains("x.json"));
+    let empreinte = champ(&m, "borne");
+    // Non confirmé : même numéro.
+    op("prepare_export").unwrap();
+    let premier = lire();
+    assert_eq!(champ(&premier, "numero"), "1");
+    op("confirmer_export").unwrap();
+    op("prepare_export").unwrap();
+    let m = lire();
+    assert_eq!(champ(&m, "numero"), "2");
+    assert_eq!(
+        champ(&m, "precedent"),
+        hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&premier))
+    );
+    let e = req(&c, json!({"op": "status"})).unwrap();
+    assert_eq!(e["signature_export"], empreinte.as_str());
+    assert_eq!(e["journaux"]["dernier_numero"], 1);
+    use std::os::unix::fs::PermissionsExt;
+    let cle = std::fs::metadata(c.path("signature-export.cle")).unwrap();
+    assert_eq!(cle.permissions().mode() & 0o777, 0o600);
+}
+
 /// Export suivi : le suivant n'emporte que le nouveau ; rien n'est supprimé sans export confirmé.
 #[test]
 fn exports_suivis_et_purge() {
@@ -305,12 +377,18 @@ fn conservation_et_profils() {
     let conf = std::fs::read_to_string(&c.conf.journald_conf).unwrap();
     assert!(conf.contains("SystemMaxUse=3G") && conf.contains("MaxRetentionSec=0"));
 
-    // Sans clé enrôlée, le mode n'est pas activé (la borne n'écrirait plus rien) : écart affiché.
+    // Sans clé enrôlée, aucun transfert : écart affiché.
     let m = profil("igi1300").unwrap()["message"].to_string();
-    assert!(m.contains("enrôler"), "{m}");
+    assert!(
+        m.contains("« Clés et ports »") && m.contains("« Administrateurs »"),
+        "{m}"
+    );
+    assert_eq!(constat("Compte administrateur individuel"), "ecart");
+    assert!(duree(5).is_err(), "rien d'autre avant de créer son compte");
+    creer(&c, &tok, "alice", "502817").unwrap();
     assert_eq!(etat()["journaux"]["annees"], 5);
-    assert_eq!(constat("Clés de sortie enrôlées seulement"), "ecart");
-    assert_eq!(constat("Compte administrateur individuel"), "logiciel");
+    assert_eq!(constat("Borne dédiée à l'entrée"), "ecart");
+    assert_eq!(constat("Compte administrateur individuel"), "respecte");
     assert_eq!(constat("Analyse de risques et homologation"), "organisme");
     assert!(duree(3).is_err(), "le profil fixe 5 ans au moins");
     assert_eq!(etat()["antivirus_neuf"], true);
@@ -353,6 +431,153 @@ fn conservation_et_profils() {
     let md = std::fs::read_to_string(d.join("comparaison.md")).unwrap();
     assert!(md.contains(profil::AVERTISSEMENT) && md.contains("§6.8.2"));
     assert!(!md.to_lowercase().contains("| conforme"));
+}
+
+#[test]
+fn entree_seule_imposee_par_le_profil() {
+    let t = tempfile::tempdir().unwrap();
+    let c = ctx(t.path());
+    std::fs::write(&c.conf.usbsas_config, "lang = \"fr\"\n").unwrap();
+    for (nom, dev) in [("1-1", "5"), ("1-2", "6")] {
+        let d = c.conf.sysfs_usb.join(nom);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("busnum"), "1\n").unwrap();
+        std::fs::write(d.join("devnum"), format!("{dev}\n")).unwrap();
+    }
+    let controleur = |bus: u8| {
+        let _ = std::fs::remove_dir_all(t.path().join("pci"));
+        let d = t.path().join(format!("pci/usb{bus}"));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("speed"), "480\n").unwrap();
+        std::os::unix::fs::symlink(&d, c.conf.sysfs_usb.join(format!("usb{bus}"))).unwrap();
+    };
+    controleur(1);
+    let tok = login(&c);
+    let op = |mut v: Value| {
+        v["token"] = json!(tok);
+        req(&c, v)
+    };
+    let etat = || req(&c, json!({"op": "status"})).unwrap();
+    let seule = |b: bool| op(json!({"op": "set_entree_seule", "enabled": b}));
+    let port = |role: &str, dev: u64| {
+        op(json!({"op": "set_port", "role": role, "busnum": 1, "devnum": dev}))
+    };
+    let cle = |sens: &str, serie: &str| {
+        op(
+            json!({"op": "enroll_add", "sens": sens, "vendorid": 1, "productid": 2, "serial": serie, "description": "d"}),
+        )
+    };
+    assert!(req(&c, json!({"op": "set_entree_seule", "enabled": true})).is_err());
+    seule(true).unwrap();
+    seule(false).unwrap();
+    assert_eq!(etat()["enrolled_mode"], false);
+
+    op(json!({"op": "set_profil", "profil": "igi1300"})).unwrap();
+    assert_eq!(
+        etat()["usage"]["manque"],
+        json!([
+            "le port d'entrée",
+            "le port de sortie",
+            "une clé d'entrée",
+            "une clé de sortie"
+        ])
+    );
+    creer(&c, &tok, "alice", "502817").unwrap();
+    assert!(seule(false).is_err(), "le profil l'impose");
+    // Sans clé enrôlée, aucune n'est acceptée en sortie.
+    assert_eq!(etat()["enrolled_mode"], true);
+
+    port("entree", 5).unwrap();
+    assert!(port("sortie", 5).is_err(), "un port n'a qu'un rôle");
+    assert!(port("sortie", 9).is_err(), "clé retirée");
+    port("sortie", 6).unwrap();
+    let conf = std::fs::read_to_string(&c.conf.usbsas_config).unwrap();
+    assert!(
+        conf.contains("ports_src = [[1, 1]]\nports_dst = [[1, 2]]"),
+        "{conf}"
+    );
+    cle("entree", "E").unwrap();
+    cle("sortie", "S").unwrap();
+    assert!(
+        cle("entree", "S").is_err(),
+        "une clé de sortie ne revient pas"
+    );
+    assert!(cle("autre", "X").is_err());
+    assert_eq!(etat()["usage"]["manque"], json!([]));
+    let e = etat();
+    for titre in [
+        "Borne dédiée à l'entrée",
+        "Fonctions indispensables seulement",
+    ] {
+        let points = e["profil"]["points"].as_array().unwrap();
+        let p = points.iter().find(|p| p["titre"] == titre).unwrap();
+        assert_eq!(p["constat"], "respecte", "{titre}");
+    }
+    // Clé branchée ailleurs : signalée, sauf un lecteur optique.
+    let ailleurs = || req(&c, json!({"op": "hors_port"})).unwrap()["hors_port"] == true;
+    let interface = |dev: &str, sous_classe: &str| {
+        let i = c.conf.sysfs_usb.join(dev).join("interface");
+        std::fs::create_dir_all(&i).unwrap();
+        std::fs::write(i.join("bInterfaceClass"), "08\n").unwrap();
+        std::fs::write(i.join("bInterfaceSubClass"), sous_classe).unwrap();
+    };
+    interface("1-1", "06\n");
+    assert!(!ailleurs());
+    interface("1-3", "02\n");
+    assert!(!ailleurs());
+    interface("1-3", "06\n");
+    assert!(ailleurs());
+
+    // Redémarrage : même contrôleur, autre numéro de bus.
+    controleur(7);
+    // Droits qu'aucun masque ne donne : ceux de l'ancien fichier sont gardés, usbsas doit le lire.
+    use std::os::unix::fs::PermissionsExt;
+    let droits = std::fs::Permissions::from_mode;
+    std::fs::set_permissions(&c.conf.usbsas_config, droits(0o604)).unwrap();
+    c.appliquer_ports().unwrap();
+    let m = std::fs::metadata(&c.conf.usbsas_config).unwrap();
+    assert_eq!(m.permissions().mode() & 0o777, 0o604);
+    let conf = || std::fs::read_to_string(&c.conf.usbsas_config).unwrap();
+    assert!(conf().contains("ports_src = [[7, 1]]\nports_dst = [[7, 2]]"));
+    assert_eq!(etat()["usage"]["manque"], json!([]));
+    // Contrôleur absent, puis fichier perdu ou abîmé : aucun port accepté, et l'écran le dit.
+    let ferme = || {
+        c.appliquer_ports().unwrap();
+        assert!(conf().contains("ports_src = []\nports_dst = []"));
+        let u = etat()["usage"].clone();
+        assert_eq!(u["ports_perdus"], true);
+        assert!(u["manque"][0].as_str().unwrap().contains("introuvables"));
+    };
+    std::fs::rename(t.path().join("pci"), t.path().join("autre")).unwrap();
+    ferme();
+    controleur(2);
+    c.appliquer_ports().unwrap();
+    assert_eq!(etat()["usage"]["ports_perdus"], false);
+    let ports = std::fs::read(c.path("ports.json")).unwrap();
+    std::fs::write(
+        c.path("ports.json"),
+        "{\"entree\": [[9, 1]], \"sortie\": []}",
+    )
+    .unwrap();
+    ferme();
+    std::fs::remove_file(c.path("ports.json")).unwrap();
+    ferme();
+    std::fs::write(c.path("ports.json"), ports).unwrap();
+    op(json!({"op": "liberer_ports"})).unwrap();
+    assert!(!conf().contains("usb_port_accesses"));
+    c.appliquer_ports().unwrap();
+    assert!(!conf().contains("usb_port_accesses"));
+    assert_eq!(etat()["usage"]["port_entree"], false);
+    // Repasser à un autre profil ne lève rien tout seul.
+    op(json!({"op": "set_profil", "profil": "standard"})).unwrap();
+    assert_eq!(etat()["usage"]["entree_seule"], true);
+    seule(false).unwrap();
+
+    en_ligne(&c, t.path());
+    assert!(
+        seule(true).is_err() && port("entree", 5).is_err(),
+        "borne en ligne"
+    );
 }
 
 #[test]
@@ -1457,6 +1682,117 @@ fn evenements(etat: &Path) -> Vec<(String, String, String)> {
 
 fn connexion(c: &Ctx, id: &str, pin: &str) -> Result<Value> {
     req(c, json!({"op": "login", "identifiant": id, "pin": pin}))
+}
+
+fn creer(c: &Ctx, tok: &str, id: &str, pin: &str) -> Result<Value> {
+    req(
+        c,
+        json!({"op": "compte_ajouter", "token": tok, "identifiant": id, "pin": pin}),
+    )
+}
+
+#[test]
+fn comptes_de_la_borne_autonome() {
+    let t = tempfile::tempdir().unwrap();
+    let c = ctx(t.path());
+    let tok = login(&c);
+    let op = |tok: &str, op: &str, champ: &str, v: &str| {
+        let mut r = json!({"op": op, "token": tok});
+        r[champ] = json!(v);
+        req(&c, r)
+    };
+    let mode = || req(&c, json!({"op": "status"})).unwrap()["pin_mode"].clone();
+    let jeton = |r: &Value| r["token"].as_str().unwrap().to_owned();
+    assert!(
+        req(
+            &c,
+            json!({"op": "compte_ajouter", "identifiant": "a", "pin": "502817"})
+        )
+        .is_err()
+    );
+    for (id, pin) in [
+        ("Alice", "502817"),
+        ("", "502817"),
+        ("pin-partage", "502817"),
+        ("inconnu", "502817"),
+        ("alice", "50281"),
+        ("alice", "123456"),
+        ("alice", "987654"),
+        ("alice", "0000000"),
+        ("alice", "50281a"),
+        ("alice", "5028175028175"),
+    ] {
+        assert!(creer(&c, &tok, id, pin).is_err(), "{id} {pin}");
+    }
+    assert_eq!(mode(), "partage");
+
+    // Premier compte : la connexion continue à son nom, le PIN partagé n'existe plus.
+    let r = creer(&c, &tok, "alice", "502817").unwrap();
+    assert_eq!(r["administrateur"], "alice");
+    assert_eq!(mode(), "local");
+    assert!(!c.path("pin").exists());
+    assert!(connexion(&c, "", "246813").is_err());
+    assert!(c.set_pin("246813").is_err(), "--set-pin ne le recrée pas");
+    let l = op(&tok, "comptes", "", "").unwrap()["comptes"].clone();
+    assert_eq!(
+        l,
+        json!([{"identifiant": "alice", "provisoire": false, "moi": true}])
+    );
+    let o = std::fs::read_to_string(c.path(comptes::FICHIER)).unwrap();
+    assert!(!o.contains("502817"));
+
+    // Compte ajouté : rien avant d'avoir choisi son PIN.
+    creer(&c, &tok, "bob", "730194").unwrap();
+    assert!(creer(&c, &tok, "bob", "730195").is_err(), "existe déjà");
+    let r = connexion(&c, " Bob ", "730194").unwrap();
+    assert_eq!(
+        (r["administrateur"].as_str(), r["a_faire"].as_str()),
+        (Some("bob"), Some("changer_pin"))
+    );
+    let bob = jeton(&r);
+    assert!(op(&bob, "set_preferences", "theme", "nuit").is_err());
+    assert!(op(&bob, "compte_retirer", "identifiant", "alice").is_err());
+    assert!(op(&bob, "set_pin", "pin", "730194").is_err(), "le même");
+    op(&bob, "set_pin", "pin", "618205").unwrap();
+    op(&bob, "set_preferences", "theme", "nuit").unwrap();
+    assert!(connexion(&c, "bob", "730194").is_err(), "ancien PIN");
+
+    // Retrait : jamais le sien, donc jamais le dernier.
+    assert!(op(&bob, "compte_retirer", "identifiant", "bob").is_err());
+    assert!(op(&bob, "compte_retirer", "identifiant", "carol").is_err());
+    op(&bob, "compte_retirer", "identifiant", "alice").unwrap();
+    assert!(connexion(&c, "alice", "502817").is_err());
+
+    // Liste abîmée : administration fermée, jamais de retour au premier PIN saisi.
+    std::fs::write(c.path(comptes::FICHIER), "{").unwrap();
+    let e = connexion(&c, "", "135790").unwrap_err().to_string();
+    assert!(e.contains("illisibles"), "{e}");
+    assert!(!c.path("pin").exists());
+    assert_eq!(mode(), "local");
+}
+
+#[test]
+fn comptes_locaux_verrouillages() {
+    let t = tempfile::tempdir().unwrap();
+    let c = ctx(t.path());
+    let tok = login(&c);
+    creer(&c, &tok, "alice", "502817").unwrap();
+    creer(&c, &tok, "bob", "730194").unwrap();
+    for _ in 0..4 {
+        assert!(connexion(&c, "bob", "000000").is_err());
+    }
+    let e = connexion(&c, "bob", "000000").unwrap_err().to_string();
+    assert!(e.contains("identifiant verrouillé 15 min"), "{e}");
+    assert!(connexion(&c, "bob", "730194").is_err());
+    connexion(&c, "alice", "502817").unwrap();
+    for i in 0..10 {
+        let e = connexion(&c, &format!("x{i}"), "000000")
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("identifiant ou PIN incorrect"), "{e}");
+    }
+    let e = connexion(&c, "alice", "502817").unwrap_err().to_string();
+    assert!(e.contains("mode administrateur verrouillé"), "{e}");
 }
 
 #[test]

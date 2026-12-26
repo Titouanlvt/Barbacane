@@ -66,7 +66,8 @@ longdescr = "Journaux et rapports de la borne"
 write_dest = false
 write_local = "/var/lib/usbsas/reports"
 
-# Ports physiques : à relever sur chaque modèle avec usbsas-devmonitor (voir docs/installation.md).
+# Ports physiques : se désignent à l'écran (Administration → Clés et ports), qui ajoute la section en fin de fichier. À la main,
+# l'écran refuse ensuite d'y toucher.
 # Le port d'entrée figure aussi dans ports_dst (option « Blanchir »).
 #[usb_port_accesses]
 #ports_src = [ [1, 2] ]

@@ -321,7 +321,7 @@ fn run_scan(app: &App, job: &Job, tar_path: &std::path::Path, import: Option<std
         .map(|s| (s.conf.nom.clone(), s.version()));
     {
         let mut s = job.lock();
-        s.yara = app.engines.yara_enabled();
+        s.yara = app.engines.yara_rules() > 0;
         s.second = second;
         if let Ok((v, db, date)) = &av {
             s.antivirus = job::Antivirus {
@@ -561,7 +561,7 @@ async fn status(State(app): State<Shared>) -> Response {
         "version": env!("CARGO_PKG_VERSION"),
         "clamav": av.as_ref().ok().map(|(v, db, date)| json!({"version": v, "database_version": db, "database_timestamp": date})),
         "clamav_error": av.err().map(|e| format!("{e:#}")),
-        "yara": app.engines.yara_enabled(),
+        "yara_rules": app.engines.yara_rules(),
         "second": app.second.as_ref().map(|s| &s.conf.nom),
         "limits": {
             "max_depth": app.conf.limits.max_depth,

@@ -62,7 +62,7 @@ fournir une). La CI publie aussi une ISO de test (artefact `barbacane-iso`, sans
 6. Appliquer les réglages BIOS du §2 (désactiver le démarrage USB).
 
 Les ports USB n'ont pas à être configurés : par défaut tout port peut servir
-d'entrée ou de sortie. Ne pas les restreindre à la main (§3.3).
+d'entrée ou de sortie. Pour leur donner un rôle : §3.3, à l'écran seulement.
 
 ## 3 bis. Installation par script (maquette ou développement uniquement)
 
@@ -106,33 +106,15 @@ Le script (relançable sans risque) :
 
 ### 3.3 Affecter les ports USB (facultatif)
 
-Sans section `[usb_port_accesses]`, tout port est accepté. Pour restreindre chaque rôle à un port physique, avant de débrancher le clavier :
-
-```shell
-sudo systemctl stop barbacane-kiosk
-watch -n1 lsusb -t
-```
-
-Brancher une clé successivement sur chaque port physique et noter le chemin
-affiché : numéro de bus puis numéros de port (ex. `Bus 001` → `Port 002` →
-chemin `[1, 2]` ; derrière un concentrateur interne `[1, 2, 5]`). L'outil
-`usbsas-devmonitor` (crate `usbsas-tools`) affiche directement ces chemins. **Un port USB 3 apparaît sur deux bus** (USB 2 et USB 3) :
-déclarer les deux chemins. Renseigner `/etc/usbsas/config.toml` :
-
-```toml
-[usb_port_accesses]
-ports_src = [ [1, 2], [2, 2] ]            # port d'entrée (bus USB 2 et USB 3)
-ports_dst = [ [1, 2], [2, 2], [1, 3], [2, 3] ]   # entrée (Blanchir) + sortie
-ports_hid = [ [1, 4] ]                     # souris
-```
+Par défaut, tout port est accepté. Pour donner un rôle à un port : Administration → **Clés et ports** → **Entrée seule et ports**, brancher
+une clé sur le port, puis « Port d'entrée » ou « Port de sortie ». Les deux bus d'un port USB 3 sont relevés d'un coup
+([détail](suite/entree-seule.md)).
 
 Étiqueter physiquement les ports (« ENTRÉE », « SORTIE », souris) et obturer les autres.
 
-> **Déconseillé jusqu'à la 2.12.0 comprise.** Linux peut donner un autre numéro de bus au même port à chaque démarrage. Ces chemins
-> deviennent alors faux : clés et souris refusées ou, avec plusieurs contrôleurs USB, **entrée et sortie échangées**. La clé à analyser
-> pourrait alors être proposée comme clé de sortie, donc effacée. Sans cette section, tout port est accepté et l'écran nomme chaque clé :
-> c'est le réglage conseillé. Si la section est déjà en place, la retirer et
-> redémarrer la borne.
+> **Ne pas écrire `[usb_port_accesses]` à la main**, comme on pouvait le faire jusqu'à la 2.12.0 : Linux peut donner un autre numéro de bus
+> au même port à chaque démarrage, et entrée et sortie peuvent s'échanger. Si cette section existe déjà, la retirer, redémarrer la borne, puis
+> désigner les ports à l'écran : la borne les retrouve alors à chaque démarrage, ou les ferme tous.
 
 ### 3.4 Redémarrer
 
@@ -190,8 +172,7 @@ cd systeme/mkosi && BARBACANE_PIN=xxxxxx mkosi -f build
 Démarrer la borne sur un support de maintenance (autorisé temporairement dans le
 BIOS), puis `dd if=barbacane.raw of=/dev/nvme0n1 bs=4M conv=fsync` ; ou retirer
 le disque et le flasher sur le poste administrateur. Rétablir ensuite les
-réglages BIOS du §2 et affecter les ports (§3.3, en démarrant temporairement
-avec un clavier : le blocage du clavier est appliqué au premier démarrage par usbsas-hid).
+réglages BIOS du §2 et affecter les ports à l'écran (§3.3).
 
 ### 6.3 Secure Boot avec l'image mkosi
 

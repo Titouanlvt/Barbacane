@@ -3,6 +3,8 @@ Description=Barbacane : disques optiques (lecture de toutes les sessions, gravur
 After=local-fs.target barbacane-travail.service
 # Contenu des disques extrait dans le volume chiffré éphémère (recréé à chaque session)
 Requires=barbacane-travail.service
+# Borne réservée à l'entrée (Administration → Clés et ports) : ni gravure ni disque
+ConditionPathExists=!/var/lib/barbacane/admin/entree-seule
 
 [Service]
 ExecStart=/usr/bin/barbacane-optique -c /etc/barbacane/optique.toml

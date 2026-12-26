@@ -408,5 +408,35 @@ Choix de Claude, à valider :
 
 - **Liste des fichiers autorisés signée sur le poste de préparation** (« Garde ce choix »), et non gérée sur le serveur comme prévu le
   21/11 : un serveur piraté ne peut pas faire accepter un virus aux bornes.
-- **Aucun antivirus payant** (« Si rien en gratuit, on peut pas ») : ClamAV et YARA sont les seuls moteurs fournis. Le raccord d'un
+- **Aucun antivirus payant** (« Si rien en gratuit, on peut pas ») : ClamAV est le seul antivirus fourni (le moteur YARA est présent, sans règle). Le raccord d'un
   deuxième antivirus reste, facultatif. Le point « plusieurs moteurs » du profil ANSSI PG-076 n'est donc pas couvert d'origine.
+- **Règles YARA Forge « Core », gratuites et filtrées, après la 2.12.0** (choix laissé à Claude, « Comme tu veux ») : téléchargées par le poste de
+  préparation, facultatives, ni dans le dépôt ni dans l'ISO ([moteurs-et-liste-blanche.md](moteurs-et-liste-blanche.md) §4).
+
+## 25/12/2026 — borne réservée à l'entrée (après la 2.12.0, choix à présenter à l'utilisateur)
+
+- **À l'entrée, seulement des clés enrôlées**, dans le sens de sa demande (« être le plus conforme possible » à l'IGI 1300). Écarté : accepter
+  toute clé sur le port d'entrée, plus simple pour un visiteur. Facile à changer.
+- Aucun disque optique dans ce mode ; une clé n'a qu'un rôle ; aucun transfert tant qu'un port ou une clé manque ; une borne déjà dans le
+  profil « Préparation IGI 1300 » n'est pas changée par la mise à jour ([entree-seule.md](entree-seule.md)).
+
+## 25/12/2026 — comptes administrateurs de la borne autonome (après la 2.12.0, choix à présenter à l'utilisateur)
+
+- Le premier compte remplace le PIN partagé sans retour possible ; sinon, le PIN connu de tous resterait une porte anonyme.
+- PIN provisoire à changer à la première connexion ; tous les comptes ont les mêmes droits.
+- Seul compte et PIN oublié : réinstallation. Écarté : un code de secours, qui serait un accès de plus à garder.
+- Profil « Préparation IGI 1300 » : l'administration attend la création d'un compte, les transferts continuent
+  ([comptes-borne-autonome.md](comptes-borne-autonome.md)).
+
+## 25/12/2026 — export signé de la borne (après la 2.12.0, choix à présenter à l'utilisateur)
+
+- Toujours actif, sur toutes les bornes : aucun réglage à oublier. Une clé par borne, créée par elle, jamais exportée.
+- Format minisign, déjà utilisé pour les mises à jour, et `sha256sum` : vérifiable sans Barbacane.
+- La confiance vient de l'empreinte notée à la mise en service, pas d'une autorité : la borne autonome n'a pas de PKI
+  ([export-signe.md](export-signe.md)).
+
+## 25/12/2026 — numéro 2.13.0 donné à la borne autonome (choix de Claude)
+
+- La suite « entrée seule », comptes, export signé et les règles YARA Forge forment la **2.13.0**. Les versions prévues gardent leur ordre et
+  se décalent d'un cran : utilisateurs hybride 2.13 → 2.14, quarantaine par la borne 2.14 → 2.15, dépôt vers le SI 2.15 → 2.16, ergonomie
+  et statistiques 2.16 → 2.17 ; 3.0.0 inchangée. Les études E1 à E3 et les entrées antérieures gardent les anciens numéros.

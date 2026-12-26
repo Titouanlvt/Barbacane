@@ -77,3 +77,13 @@ fn config_ancienne_borne_completee_par_postinst() {
     // Une option inconnue est bien refusée (garde-fou de ce test)
     assert!(usbsas_config::conf_parse(&format!("{ancien}\noption_inconnue = 1\n")).is_err());
 }
+
+/// Ports désignés dans Administration : même texte que celui écrit par admind (`usage.rs`).
+#[test]
+fn ports_designes_acceptes_par_usbsas() {
+    let ports = "\n[usb_port_accesses]\nports_src = [[1, 2], [2, 1]]\nports_dst = [[1, 3]]\n";
+    let c = usbsas_config::conf_parse(&(config_borne() + ports)).unwrap();
+    let p = c.usb_port_accesses.unwrap();
+    assert_eq!(p.ports_src.unwrap(), [vec![1, 2], vec![2, 1]]);
+    assert_eq!(p.ports_dst.unwrap(), [vec![1, 3]]);
+}

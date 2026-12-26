@@ -423,14 +423,14 @@ fi
 # === enrolement : clé de sortie enrôlée, mode activé ================================
 if test_actif enrolement; then
     debut enrolement "enrôlement de la clé de sortie $SERIE_SORTIE"
-    admin; cliquer "Clés de sortie enrôlées"
-    brancher usb1 "$SERIE_SORTIE"; attendre "Enrôler" 60 "$D/01-cle-branchee.png"
+    admin; cliquer "Clés et ports"
+    brancher usb1 "$SERIE_SORTIE"; attendre "Enrôler en sortie" 60 "$D/01-cle-branchee.png"
     # Preuves exactes : la clé apparaît dans la liste (bouton « Retirer ») et le texte « ACTIVÉ (seules
     # ces clés…) » ; « ACTIVÉ » seul est aussi lu dans « désactivé » (faux OK jusqu'au 15/11).
-    cliquer "Enrôler"
+    cliquer "Enrôler en sortie"
     si voir "Retirer" 30 "$D/02-cle-dans-la-liste.png" -- "clé enrôlée : elle figure dans la liste" "clé absente de la liste après « Enrôler »"
     # Mode déjà actif (REPRISE=propre, enrôlement d'une vraie clé en plus) : ne pas cliquer « Désactiver ».
-    voir "seules ces clés sont acceptées" 5 || cliquer "Activer"
+    voir "seules ces clés sont acceptées" 5 || cliquer "accepter que ces clés"
     si voir "seules ces clés sont acceptées" 30 "$D/03-mode-active.png" -- "mode « clés enrôlées » activé" "mode clés enrôlées non activé"
     capture 04-page-enrolement; lire 04-page-enrolement >/dev/null
     cliquer "Retour au menu"; debrancher usb1; quitter_admin
@@ -485,9 +485,9 @@ if test_actif captures; then
         cliquer "Annuler"; debrancher usb1; attendre "à analyser" 120
         ouvrir "Administration" "Saisissez le PIN"; c 11-admin-pin
         "${B[@]}" pin "$PIN"; cliquer "Valider" || "${B[@]}" xy 730 638; attendre "Quitter le mode administrateur" 30; c 12-admin-menu
-        for p in "État de la borne:13-admin-etat" "Clés de sortie enrôlées:14-admin-enrolement" "Mettre à jour:16-admin-mise-a-jour" \
+        for p in "État de la borne:13-admin-etat" "Clés et ports:14-admin-enrolement" "Mettre à jour:16-admin-mise-a-jour" \
                  "Journaux:17-admin-export" "Limites d'analyse:18-admin-limites" "À propos:19-admin-a-propos" \
-                 "Date et heure:20-admin-heure" "Profil de sécurité:21-admin-profil"; do
+                 "Date et heure:20-admin-heure" "Profil de sécurité:21-admin-profil" "Administrateurs:22-admin-comptes"; do
             cliquer "${p%%:*}"; sleep 3; c "${p##*:}"; cliquer "Retour" || true; voir "Quitter le mode administrateur" 20 || true
         done
         [ "$theme" = jour ] && { cliquer "Affichage"; sleep 3; c 15-admin-affichage; cliquer "Retour" || true; }

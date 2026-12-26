@@ -46,7 +46,7 @@ EI : entité importante ; EE : entité essentielle.
 
 | Objectif ou mesure | Apport de Barbacane | État | Reste à faire |
 |---|---|---|---|
-| **9.7** (EI, EE) analyser les données externes à la réception ; un sas pour clés USB est cité en exemple | borne : ClamAV et YARA, archives ouvertes, seuls les fichiers sains sont copiés | **FAIT** | imposer le passage par la borne : ORGANISME (3.0.0 pour les postes) |
+| **9.7** (EI, EE) analyser les données externes à la réception ; un sas pour clés USB est cité en exemple | borne : ClamAV (YARA si des règles sont fournies), archives ouvertes, seuls les fichiers sains sont copiés | **FAIT** | imposer le passage par la borne : ORGANISME (3.0.0 pour les postes) |
 | **9.5** (EI, EE) seuls les supports nécessaires sont connectés | clés enrôlées, politique par site | PARTIEL : le n° de série se copie (S-05) ; les postes ne sont pas contrôlés | 3.0.0 |
 | **5.B.2** (EI, EE) bases antivirales à jour | mises à jour signées ; alerte sur la borne au-delà de 7 jours | PARTIEL | alerte sur le serveur (C2) |
 | **5.B.3, 5.B.4, 5.B.8** (EI, EE) veille, correctifs, sources authentiques | `.bcu` et `.bms` signés, retour arrière, [plan de MCS](plan-mcs.md) | PARTIEL : délais du plan à valider | nomenclature des composants, adresse de signalement (C6) |
@@ -76,7 +76,7 @@ seules celles où Barbacane apporte quelque chose, ou présente un écart, figur
 | Mesure de l'annexe A | Apport | État | Reste à faire |
 |---|---|---|---|
 | **7.10** supports de stockage | décontamination, blanchiment, enrôlement, trace de chaque passage | **FAIT** | inventaire et mise au rebut des clés : ORGANISME |
-| **8.7** logiciels malveillants | ClamAV, YARA, analyse isolée | **FAIT**, un seul moteur antivirus | C2, C4 |
+| **8.7** logiciels malveillants | ClamAV, YARA si des règles sont fournies, analyse isolée | **FAIT**, un seul moteur antivirus | C2, C4 |
 | **5.3** séparation des tâches | 4 rôles, double validation, remises séparées | **FAIT** dans la Console | rôles séparés par machine : 2.11.0 |
 | **5.15 à 5.18, 8.2, 8.5** accès, identités, privilèges, authentification | comptes nominatifs, certificat et mot de passe, révocation en une minute environ sur les bornes connectées | PARTIEL | C1 ; facteur matériel (C9) |
 | **8.15, 8.16, 8.17** journaux, surveillance, horloges | journal chaîné, export Syslog, contrôle de l'écart d'horloge | PARTIEL | C1, C2 ; surveillance : ORGANISME |
@@ -100,7 +100,7 @@ Pour un audit, l'organisme peut s'appuyer sur la matrice des rôles
 | **C1** | `sudo barbacane-registre` s'exécute sous le compte de service : `acteur_local()` (`serveur/passerelle/src/admin.rs`) inscrit donc le même `admin:uid-…` quelle que soit la personne. Le nom n'est que dans `/var/log/sudo.log` et `auditd`, hors du journal chaîné et de l'export Syslog. | II 901, EXP-GEST-ADMIN : actions d'administration imputables individuellement [S8] ; ReCyF 10.A, 11.A ; ISO 8.15 | **élevée** |
 | **C2** | Chaque borne transmet l'âge de ses signatures (`age_signatures_s`), mais le serveur ne s'en sert pas : ni affichage, ni alerte. Seule la borne prévient, à l'écran. | ReCyF 5.B.2 ; ISO 8.7 | **moyenne**, correction simple |
 | **C3** | La Console accepte de 180 à 730 jours. L'II 901 (EXP-CONS-JOUR) demande **douze mois glissants**, sauf contrainte légale [S8]. La valeur par défaut (365) convient. | II 901 | **moyenne** : ne pas descendre sous 365 jours pour un SI DR |
-| **C4** | Le profil ANSSI des sas et stations blanches (PG-076) demande plusieurs moteurs antivirus (FS5) et le chiffrement complet du disque (FS6) [S9]. Barbacane a ClamAV et des règles YARA ; le disque de la borne **hors ligne** est en clair. | recommandation ; exigée pour présenter un produit à la **qualification** | retenu pour la 2.12.0 (24/12/2026) ; bloquant seulement si une qualification est visée |
+| **C4** | Le profil ANSSI des sas et stations blanches (PG-076) demande plusieurs moteurs antivirus (FS5) et le chiffrement complet du disque (FS6) [S9]. Barbacane a ClamAV, et YARA sans règle livrée ; le disque de la borne **hors ligne** est en clair. | recommandation ; exigée pour présenter un produit à la **qualification** | retenu pour la 2.12.0 (24/12/2026) ; bloquant seulement si une qualification est visée |
 | **C5** | Sauvegarde du serveur lancée à la main. | ReCyF 13 ; ISO 8.13 | moyenne |
 | **C6** | Ni nomenclature des composants (SBOM), ni `SECURITY.md`, ni durée de support annoncée. | ReCyF 3 et 5.B ; ISO 5.21, 8.8 ; CRA en cas de vente | moyenne |
 | **C7** | Pas d'extrait « incident » (une période, une borne, un support) ni de modèle de déclaration 24 h / 72 h / 1 mois. | loi NIS 2, art. 17 ; ISO 5.24 à 5.28 | faible |

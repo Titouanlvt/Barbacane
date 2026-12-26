@@ -51,6 +51,8 @@ yara_dir = "$W/yara"
 update_pubkey = "$W/maj.pub"
 journal_dir = "$W/journal"
 journald_conf = "$W/journald.conf"
+usbsas_config = "$W/usbsas.toml"
+sysfs_usb = "$W/sysfs"
 dry_run = true
 EOF
 cat > "$W/client.toml" <<EOF
@@ -63,6 +65,12 @@ EOF
 sed -e "s|/var/lib/usbsas/tmp|$W/usbsas|" -e "s|/var/lib/usbsas/reports|$W/rapports-usbsas|" \
     -e "s|/var/lib/barbacane/travail/sortie|$W/sortie|" -e "s|/var/lib/barbacane/export|$W/export|" \
     -e "s|127.0.0.1:8042|127.0.0.1:18242|" "$B/systeme/etc/config.toml" > "$W/usbsas.toml"
+
+# Clés du mode simulé, chacune sur son port (Administration → Entrée seule et ports)
+for n in 1 2 3; do
+    mkdir -p "$W/sysfs/1-$n"; echo 1 > "$W/sysfs/1-$n/busnum"; echo "$n" > "$W/sysfs/1-$n/devnum"
+done
+mkdir -p "$W/pci/usb1"; echo 480 > "$W/pci/usb1/speed"; ln -sfn "$W/pci/usb1" "$W/sysfs/usb1"
 
 /usr/sbin/clamd --config-file "$W/clamd.conf" & echo $! > "$W/pids"
 "$B/target/debug/barbacane-analyzer" -c "$W/analyzer.toml" > "$W/analyzer.log" 2>&1 & echo $! >> "$W/pids"

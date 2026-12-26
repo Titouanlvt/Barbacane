@@ -98,6 +98,10 @@ grep -q accueil "$SORTIE" && grep -q 365 "$SORTIE" && grep -qi EXEMPLE0001 "$SOR
 racine "barbacane executer configuration.verifier --fichier usb:absent.toml"
 [ "$RC" = 2 ] && grep -q 'introuvable sur la clé.*maj-serveur.pub' "$SORTIE" && ok "fichier absent de la clé : refusé, contenu de la clé montré" || echec "fichier absent : code $RC, $(tr '\n' ' ' < "$SORTIE" | cut -c1-300)"
 
+[ "$RC" = 2 ] && grep -q 'fichier /etc/barbacane-serveur/configuration.toml' "$SORTIE" && ok "fichier absent : chemin du fichier de l'ISO donné" || echec "chemin du fichier de l'ISO absent du message"
+racine "mkdir -p /root/vide; barbacane executer pki.deposer --dossier /root/vide --simuler; echo code=\$?; barbacane executer pki.deposer --dossier usb:signes --simuler; echo code=\$?; rmdir /root/vide"
+[ "$(grep -c "lancer d'abord pki.demandes\|Lancer d'abord pki.demandes" "$SORTIE")" -ge 2 ] && ! grep -q 'code=0' "$SORTIE" && ok "certificats absents : la simulation échoue et dit de lancer pki.demandes" || echec "pki.deposer --simuler : $(tr '\n' ' ' < "$SORTIE" | cut -c1-400)"
+
 echo "== cérémonie (clé USB retirée du serveur, espace sans réseau)"
 mon mon.sock "device_del cletr"; sleep 3
 mon mon.sock "drive_del tr"; sleep 1

@@ -16,7 +16,7 @@ interdit), 4 occupé (une création est en cours). Le déroulement va sur la sor
 Un secret n'est jamais une option ni un résultat : il est lu sur l'entrée standard, ou saisi au clavier.
 Le menu (systeme/atelier.sh) lance ces mêmes actions. Manuel, §3.6.
 """
-import getpass, hashlib, json, os, random, re, shlex, shutil, signal, subprocess, sys, tempfile, time, tomllib, unicodedata
+import base64, contextlib, getpass, hashlib, json, os, random, re, shlex, shutil, signal, subprocess, sys, tempfile, time, tomllib, unicodedata
 from pathlib import Path
 
 DEPOT = Path(__file__).resolve().parent.parent
@@ -139,7 +139,9 @@ def etat_travail():
                  minutes=int((time.time() - (SUIVI / "pid").stat().st_mtime) / 60))
     elif r["etat"] == "termine":
         r["fini_le"] = time.strftime("%d/%m/%Y %H:%M", time.localtime((SUIVI / "code").stat().st_mtime))
-        r["bilan"] = [x.strip() for x in re.findall(r"^  (?:fichier|sha256) .*$", sortie, re.M)]
+        r["bilan"] = [x.strip() for x in re.findall(r"^  (?:fichier|sha256|antivirus) .*$", sortie, re.M)]
+        if avis := re.findall(r"^ *ATTENTION : (.*)$", sortie, re.M):
+            r["avertissements"] = list(dict.fromkeys(avis))
         if mot_de_passe_a_noter():
             r["a_noter"] = "mot de passe initial du serveur : ouvrir le menu (« barbacane ») pour le lire, une seule fois"
     else:
@@ -475,10 +477,12 @@ def cle_copier(o):
 def maj_borne_preparer(o):
     libre()
     sortie, options = ISOS / "mises-a-jour", []
-    if o["sans-antivirus"] and not any(o[k] for k in ("version-barbacane", "debian", "yara", "images", "fichiers")):
-        raise incorrect("rien à mettre dans la mise à jour : --version-barbacane, --debian, --yara, --images ou --fichiers")
+    if o["sans-antivirus"] and not any(o[k] for k in ("version-barbacane", "debian", "yara", "yara-forge", "images", "fichiers")):
+        raise incorrect("rien à mettre dans la mise à jour : --version-barbacane, --debian, --yara, --yara-forge, --images ou --fichiers")
     if o["yara"] and not Path(o["yara"]).is_dir():
         raise incorrect(f"Ce dossier n'existe pas : {o['yara']}")
+    if o["yara-forge"] and KIT.exists() and not (KIT / "yara").is_dir():
+        raise refus("ce poste n'a pas les règles YARA Forge : refaire la clé du poste sans Internet (kit.creer) avec cette version")
     images = sorted(Path(o["images"]).glob("*.iso")) if o["images"] else []
     if o["images"] and not images:
         raise incorrect(f"Aucune ISO dans : {o['images']}")
@@ -499,7 +503,9 @@ def maj_borne_preparer(o):
             raise incorrect(f"Un nom de fichier contient un caractère interdit dans : {dossier}")
     cle_secrete(SECRETE)
     simuler(o, [f"créer et signer un fichier .bcu dans {sortie} ; phrase de passe lue sur l'entrée standard"]
-            + ([f"autoriser {len(autorises)} fichier(s) sans analyse ; cette liste remplace la précédente"] if o["fichiers"] else []))
+            + ([f"autoriser {len(autorises)} fichier(s) sans analyse ; cette liste remplace la précédente"] if o["fichiers"] else [])
+            + (["ajouter les règles YARA Forge filtrées" + ("" if KIT.exists() else ", téléchargées sur github.com")] if o["yara-forge"] else [])
+            + (["ces règles YARA remplacent toutes celles de la borne"] if o["yara"] or o["yara-forge"] else []))
     phrase = secret("Phrase de passe de la clé de signature")
     outils("minisign", "zstd", *([] if KIT.exists() else ["clamav-freshclam"]))
     if o["sans-antivirus"]:
@@ -516,7 +522,12 @@ def maj_borne_preparer(o):
             lancer([DEPOT / "systeme/build-debs.sh"])
         options += ["--debs", KIT / "version" if KIT.exists() else DEPOT / "systeme/mkosi/paquets"]
     avant = set(sortie.glob("*.bcu"))
-    with tempfile.NamedTemporaryFile("w") as liste, tempfile.NamedTemporaryFile("w") as permis:
+    with tempfile.NamedTemporaryFile("w") as liste, tempfile.NamedTemporaryFile("w") as permis, tempfile.TemporaryDirectory() as regles:
+        if o["yara-forge"]:
+            if not KIT.exists():
+                outils("ca-certificates")
+                lancer([DEPOT / "borne/update/barbacane-yara-forge", regles])
+            options += ["--yara", KIT / "yara" if KIT.exists() else regles]
         if o["fichiers"]:
             for f in autorises:
                 with f.open("rb") as contenu:
@@ -570,6 +581,102 @@ def maj_serveur_copier(o):
     if not f or not f.is_file() or not Path(f"{f}.minisig").is_file():
         raise incorrect("mise à jour signée introuvable : maj-serveur.preparer d'abord")
     return copier_fichiers(o, [f, Path(f"{f}.minisig")])
+
+
+# ------------------------------------------------------------------ exports signés des bornes (borne/admind/src/signature.rs)
+SIGNATURE = {"manifeste.sha256", "manifeste.sha256.minisig", "borne.pub"}
+
+
+def lire_export(d):
+    """Contrôle un export et rend ses champs. Tout y est douteux tant que la signature n'est pas vérifiée."""
+    if any(not (d / n).is_file() or (d / n).is_symlink() or (d / n).stat().st_size > 1 << 28 for n in SIGNATURE):
+        raise Arret("signature absente ou incomplète")
+    cle = re.search(r"^([A-Za-z0-9+/]{56})$", (d / "borne.pub").read_text("ascii", "replace"), re.M)
+    if not cle or not (octets := base64.b64decode(cle[1])).startswith(b"Ed"):
+        raise Arret("clé publique illisible")
+    if lire(["minisign", "-V", "-q", "-P", cle[1], "-m", str(d / "manifeste.sha256")]).returncode:
+        raise Arret("signature fausse")
+    brut = (d / "manifeste.sha256").read_bytes()
+    h = hashlib.sha256(octets[10:]).hexdigest()[:32].upper()
+    champs, attendus = {}, {}
+    for ligne in brut.decode().splitlines():
+        if ligne.startswith("# "):
+            nom, _, valeur = ligne[2:].partition(" ")
+            champs[nom] = valeur
+        else:
+            attendus[ligne[66:]] = ligne[:64]
+    presents = {str(f.relative_to(d)): f for f in d.rglob("*") if f.is_symlink() or not f.is_dir()}
+    for n in SIGNATURE:
+        del presents[n]
+    fautes = [f"{n} : manquant" for n in attendus.keys() - presents.keys()] + [f"{n} : ajouté" for n in presents.keys() - attendus.keys()]
+    for n in attendus.keys() & presents.keys():
+        if presents[n].is_symlink():
+            fautes.append(f"{n} : lien")
+            continue
+        with presents[n].open("rb") as f:
+            if hashlib.file_digest(f, "sha256").hexdigest() != attendus[n]:
+                fautes.append(f"{n} : modifié")
+    if fautes:
+        raise Arret(", ".join(sorted(fautes)[:10]) + (f" et {len(fautes) - 10} autres" if len(fautes) > 10 else ""))
+    return {"borne": "-".join(h[i:i + 4] for i in range(0, 32, 4)), "numero": int(champs["numero"]), "date": champs["date"],
+            "fichiers": len(attendus), "precedent": champs["precedent"], "manifeste": hashlib.sha256(brut).hexdigest()}
+
+
+@contextlib.contextmanager
+def cle_en_lecture(chemin):
+    if os.geteuid():
+        raise refus("lire une clé USB demande les droits root ; sinon, ouvrir la clé et donner son dossier avec --source")
+    b = trouver_cle(chemin)
+    liberer(b)
+    partitions = [p["path"] for p in [b, *b.get("children", [])] if p.get("fstype")]
+    with tempfile.TemporaryDirectory() as t:
+        if not partitions or lire(["mount", "-o", "ro,nosuid,nodev,noexec", partitions[0], t]).returncode:
+            raise Arret("cette clé ne se lit pas")
+        try:
+            yield Path(t)
+        finally:
+            lire(["umount", t])
+
+
+def export_verifier(o):
+    if bool(o["cle"]) == bool(o["source"]):
+        raise incorrect("donner la clé USB (--cle) ou un dossier (--source)")
+    if o["source"] and not Path(o["source"]).is_dir():
+        raise incorrect(f"dossier introuvable : {o['source']}")
+    attendue = re.sub(r"[^0-9A-F]", "", (o["empreinte"] or "").upper())
+    if o["empreinte"] and len(attendue) != 32:
+        raise incorrect("--empreinte : 32 chiffres et lettres de A à F, comme sur la borne (Journaux)")
+    simuler(o, [f"vérifier les exports de {o['cle'] or o['source']}, sans rien y écrire"])
+    if not shutil.which("minisign"):
+        if os.geteuid():
+            raise refus("il manque minisign : l'installer (apt install minisign), ou relancer en root")
+        outils("minisign")
+    exports, fautes = [], []
+    with cle_en_lecture(o["cle"]) if o["cle"] else contextlib.nullcontext(Path(o["source"])) as racine:
+        # Un export sans manifeste (borne 2.12.0 ou avant, ou manifeste retiré) doit se voir.
+        dossiers = {f.parent for f in racine.rglob("manifeste.sha256")} | {d for d in racine.rglob("barbacane-export-*") if d.is_dir()}
+        for d in sorted(dossiers | ({racine} if (racine / "manifeste.sha256").exists() else set())):
+            try:
+                e = lire_export(d)
+                if attendue and e["borne"].replace("-", "") != attendue:
+                    raise Arret(f"signé par une autre borne ({e['borne']})")
+                exports.append({**e, "dossier": d.name})
+            except (Arret, OSError, ValueError, KeyError) as x:
+                fautes.append(f"{d.name or d} : {x}")
+    if fautes:
+        raise Arret("export à ne pas croire :\n  - " + "\n  - ".join(fautes) + (f"\nIntacts : {len(exports)}." if exports else ""))
+    if not exports:
+        raise incorrect("aucun export de borne trouvé ici")
+    connus, manquants = {e["manifeste"] for e in exports}, set()
+    for e in exports:
+        if e["precedent"] != "aucun" and e["precedent"] not in connus:
+            autre = any(x["borne"] == e["borne"] and x["numero"] == e["numero"] - 1 for x in exports)
+            manquants.add(f"n° {e['numero'] - 1} de la borne {e['borne']}" + (" (celui présent n'a pas été confirmé par la borne)" if autre else ""))
+    exports.sort(key=lambda e: (e["borne"], e["numero"]))
+    return {"etat": "signature et contenu intacts", "bornes": sorted({e["borne"] for e in exports}),
+            "a_faire": None if attendue else "comparer cette empreinte avec celle affichée sur la borne (Administration, Journaux) : sans cela, rien ne prouve d'où vient l'export",
+            "exports": [{"numero": e["numero"], "date": e["date"], "dossier": e["dossier"], "fichiers": e["fichiers"]} for e in exports],
+            "exports_absents_ici": sorted(manquants)}
 
 
 JOURS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
@@ -683,7 +790,7 @@ ACTIONS = {
     "etapes": (etapes, "Par où commencer : toutes les étapes d'une installation, dans l'ordre, avec ce qui est fait et ce qui revient à une personne",
                [Option("type", "borne autonome, ou serveur et ses bornes", "TYPE", True, ("autonome", "serveur"))],
                "etapes --type autonome", "commencer ordre suite début première fois guide installer installation borne", "lecture"),
-    "iso.creer": (iso_creer, "Créer l'ISO qui installe une borne autonome, un serveur (avec les ISO de ses bornes, faites à la suite), ou une borne connectée de plus",
+    "iso.creer": (iso_creer, "Créer l'ISO qui installe une borne autonome, un serveur (refait aussi les ISO de ses bornes, qui remplacent les précédentes), ou une borne connectée de plus",
                   [Option("type", "ce qu'on installe ; connectee reprend les réglages du serveur déjà créé", "TYPE", True, tuple(TYPES)), ATTENDRE, REMPLACER, *SERVEUR],
                   "iso.creer --type autonome --attendre", "fabriquer construire image installer installation poste", ""),
     "iso.etat": (iso_etat, "Suivre la création en cours sur ce poste (une seule à la fois), ou lire le résultat de la dernière", [ATTENDRE], "iso.etat --attendre", "avancement progression fini suivi", "lecture"),
@@ -701,7 +808,8 @@ ACTIONS = {
                            [Option("sans-antivirus", "sans la base antivirus du jour"), Option("version-barbacane", "avec cette version de Barbacane"),
                             Option("debian", "avec les mises à jour Debian, calculées depuis l'ISO de la borne : rien à ressortir de la borne"),
                             Option("iso-borne", "ISO qui a installé la borne ; par défaut celle de la borne autonome créée ici", "FICHIER"),
-                            Option("yara", "dossier de règles .yar", "DOSSIER"), Option("images", "dossier d'ISO téléchargées chez l'éditeur", "DOSSIER"),
+                            Option("yara-forge", "avec les règles YARA Forge, gratuites et filtrées ; elles remplacent les règles de la borne"),
+                            Option("yara", "dossier de vos règles .yar ; elles remplacent les règles de la borne, sauf celles de --yara-forge si les deux sont donnés", "DOSSIER"), Option("images", "dossier d'ISO téléchargées chez l'éditeur", "DOSSIER"),
                             Option("fichiers", "dossier de fichiers sûrs, copiés ensuite sans analyse ; la liste remplace la précédente, un dossier vide la retire", "DOSSIER")],
                            "maj-borne.preparer", "mettre jour actualiser clamav signatures liste blanche autoriser", "personne"),
     "maj-borne.copier": (maj_borne_copier, "Copier une mise à jour signée sur une clé USB, sans l'effacer",
@@ -710,6 +818,10 @@ ACTIONS = {
                            "Signer la plus petite version de mise à jour que le serveur acceptera",
                            [Option("version-min", "numéro de version", "N", True), Option("sortie", "dossier du résultat", "DOSSIER", True), SECRET_CLE],
                            "maj-borne.plancher --version-min 202612230800 --sortie plancher", "retour arrière minimum refuser", "personne"),
+    "export.verifier": (export_verifier, "Vérifier les journaux exportés par une borne : signature, contenu intact, exports qui manquent dans la suite",
+                        [Option("cle", "clé USB de l'export, donnée par usb.lister (droits root)", "/dev/sdX"), Option("source", "ou dossier contenant un ou plusieurs exports", "DOSSIER"),
+                         Option("empreinte", "empreinte affichée sur la borne (Administration, Journaux) ; sinon la comparer à celle du résultat", "EMPREINTE")],
+                        "export.verifier --source /mnt/exports", "journaux rapports signature signé authentique intégrité borne contrôle audit", "lecture"),
     "maj-serveur.preparer": (maj_serveur_preparer, "Préparer et signer une mise à jour du serveur, à partir de sa nouvelle ISO",
                              [Option("iso", "ISO du serveur ; par défaut celle créée ici", "FICHIER"), Option("sortie", "dossier du résultat", "DOSSIER"), SECRET_CLE],
                              "maj-serveur.preparer", "mettre jour actualiser paquet", "personne"),

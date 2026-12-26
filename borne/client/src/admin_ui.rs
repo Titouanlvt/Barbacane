@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Page {
-    /// Borne en ligne, PIN nominatifs (v2.6.0) : identifiant du compte de la Console
+    /// PIN nominatifs : identifiant du compte (de la Console, ou créé sur la borne autonome)
     Identifiant,
     Pin,
     Menu,
@@ -20,7 +20,13 @@ pub enum Page {
     MiseAJour,
     Export,
     Enrolement,
+    /// Borne autonome seulement : borne réservée à l'entrée, ports par rôle
+    Usage,
     Limites,
+    /// Borne autonome seulement : comptes administrateurs
+    Comptes,
+    /// Identifiant du compte à créer, puis son PIN ([`Page::NouveauPin`])
+    CompteNouveau,
     NouveauPin,
     /// Thème Jour / Nuit (valeur enregistrée « pierre » / « nuit »), animations réduites
     Affichage,
@@ -62,13 +68,21 @@ pub enum AdminMsg {
     /// Date et heure saisies : à régler par admind
     ReglerHeure,
     Profil(&'static str),
-    Enroler(UsbDevice),
+    /// Rôle (« entree » ou « sortie ») et clé
+    Enroler(&'static str, UsbDevice),
+    EntreeSeule(bool),
+    LibererPorts,
+    /// Port où la clé est branchée, pour ce rôle
+    Port(&'static str, UsbDevice),
     Retirer(Value),
     ModeEnrole(bool),
     AntivirusNeuf(bool),
     Limite(&'static str, i64),
     EnregistrerLimites,
     EnregistrerPin,
+    /// Identifiant du nouveau compte saisi : passer à son PIN
+    CompteSuivant,
+    RetirerCompte(String),
     Executer(&'static str),
     /// Thème (« pierre » ou « nuit ») et animations réduites
     Affichage(&'static str, bool),
@@ -92,6 +106,10 @@ pub struct AdminUi {
     identifiant: String,
     /// Administrateur connecté (identifiant, ou `pin-partage`)
     administrateur: Option<String>,
+    /// Compte en cours de création (None : c'est son propre PIN que l'on change)
+    nouveau: Option<String>,
+    /// Comptes de la borne, demandés à l'ouverture de la page
+    comptes: Vec<Value>,
     message: Option<(bool, String)>,
     /// Texte de l'accusé « Jeton enregistré… » : retiré dès que l'agent a quitté l'état
     /// « non enrôlée » (défaut du labo 21/11 : il restait affiché sur la borne connectée).
@@ -112,6 +130,8 @@ impl AdminUi {
             first_pin: None,
             identifiant: String::new(),
             administrateur: None,
+            nouveau: None,
+            comptes: Vec::new(),
             message: None,
             message_jeton: None,
             limits: json!({}),
@@ -142,9 +162,9 @@ impl AdminUi {
     }
 }
 
-/// PIN nominatifs (borne en ligne qui en a reçu du serveur, v2.6.0).
+/// PIN nominatifs : borne en ligne qui en a reçu du serveur, ou comptes créés sur la borne.
 pub fn nominatif(etat: &Value) -> bool {
-    etat["pin_mode"] == "nominatif"
+    etat["pin_mode"] == "nominatif" || etat["pin_mode"] == "local"
 }
 
 /// Première page de connexion : identifiant (PIN nominatifs) ou PIN partagé.
@@ -212,6 +232,20 @@ pub fn update(app: &mut App, m: AdminMsg) -> Task<Msg> {
                 Input::digits(12)
             };
             a.first_pin = None;
+            a.nouveau = None;
+            if p == Page::Comptes {
+                a.page = p;
+                return Task::batch([
+                    a.call("comptes", json!({"op": "comptes"})),
+                    app.refresh_etat(),
+                ]);
+            }
+            if p == Page::CompteNouveau {
+                a.input = Input {
+                    visible: true,
+                    ..Input::text(32)
+                };
+            }
             if p == Page::Limites {
                 a.limits = app
                     .etat
@@ -238,10 +272,47 @@ pub fn update(app: &mut App, m: AdminMsg) -> Task<Msg> {
                 ("login", Ok(v)) => {
                     a.token = v["token"].as_str().map(str::to_string);
                     a.administrateur = v["administrateur"].as_str().map(str::to_string);
-                    a.page = Page::Menu;
                     a.message = None;
+                    // Imposé par admind, qui refuse tout le reste.
+                    a.page = match v["a_faire"].as_str() {
+                        Some("creer_compte") => {
+                            a.message = Some((
+                                true,
+                                "Le profil de la borne impose un compte par administrateur : créez le vôtre.".into(),
+                            ));
+                            a.comptes.clear();
+                            Page::Comptes
+                        }
+                        Some("changer_pin") => {
+                            a.nouveau = None;
+                            a.first_pin = None;
+                            a.input = Input::digits(12);
+                            a.message = Some((
+                                true,
+                                "Votre PIN est provisoire : choisissez le vôtre (6 chiffres minimum)."
+                                    .into(),
+                            ));
+                            Page::NouveauPin
+                        }
+                        _ => Page::Menu,
+                    };
                 }
                 ("logout", _) => (),
+                ("comptes", Ok(v)) => {
+                    a.comptes = v["comptes"].as_array().cloned().unwrap_or_default();
+                }
+                ("compte", Ok(v)) => {
+                    if let Some(id) = v["administrateur"].as_str() {
+                        a.administrateur = Some(id.into());
+                    }
+                    a.message = v["message"].as_str().map(|m| (true, m.into()));
+                    a.nouveau = None;
+                    a.page = Page::Comptes;
+                    return Task::batch([
+                        a.call("comptes", json!({"op": "comptes"})),
+                        app.refresh_etat(),
+                    ]);
+                }
                 ("disque_cle_secours", Ok(v)) => {
                     a.message = None;
                     a.cle_secours = v["cle"].as_str().map(|c| c.to_string().into());
@@ -375,10 +446,25 @@ pub fn update(app: &mut App, m: AdminMsg) -> Task<Msg> {
                 }
             }
         }
-        AdminMsg::Enroler(d) => {
+        AdminMsg::EntreeSeule(on) => {
+            return a.call(
+                "set_entree_seule",
+                json!({"op": "set_entree_seule", "enabled": on}),
+            );
+        }
+        AdminMsg::LibererPorts => {
+            return a.call("liberer_ports", json!({"op": "liberer_ports"}));
+        }
+        AdminMsg::Port(role, d) => {
+            return a.call(
+                "set_port",
+                json!({"op": "set_port", "role": role, "busnum": d.busnum, "devnum": d.devnum}),
+            );
+        }
+        AdminMsg::Enroler(sens, d) => {
             return a.call(
                 "enroll_add",
-                json!({"op": "enroll_add", "vendorid": d.vendorid, "productid": d.productid, "serial": d.serial,
+                json!({"op": "enroll_add", "sens": sens, "vendorid": d.vendorid, "productid": d.productid, "serial": d.serial,
                        "description": barbacane_parcours::describe(&d)}),
             );
         }
@@ -420,16 +506,37 @@ pub fn update(app: &mut App, m: AdminMsg) -> Task<Msg> {
                             Some((false, "Le PIN doit comporter au moins 6 chiffres.".into()));
                     } else {
                         a.first_pin = Some(v);
-                        a.message = Some((true, "Saisissez à nouveau le nouveau PIN.".into()));
+                        a.message = None; // la consigne demande de confirmer
                     }
                 }
                 Some(first) if *first == *v => {
+                    if let Some(id) = &a.nouveau {
+                        return a.call(
+                            "compte",
+                            json!({"op": "compte_ajouter", "identifiant": id, "pin": v.as_str()}),
+                        );
+                    }
                     return a.call("set_pin", json!({"op": "set_pin", "pin": v.as_str()}));
                 }
                 Some(_) => {
                     a.message = Some((false, "Les deux saisies diffèrent, recommencez.".into()))
                 }
             }
+        }
+        AdminMsg::CompteSuivant => {
+            let id = a.input.value.trim().to_lowercase();
+            a.message = None;
+            if id.is_empty() {
+                a.message = Some((false, "Saisissez un identifiant.".into()));
+            } else {
+                a.nouveau = Some(id);
+                a.first_pin = None;
+                a.input = Input::digits(12);
+                a.page = Page::NouveauPin;
+            }
+        }
+        AdminMsg::RetirerCompte(id) => {
+            return a.call("compte", json!({"op": "compte_retirer", "identifiant": id}));
         }
         AdminMsg::Executer(op) => return a.call(op, json!({"op": op})),
         AdminMsg::EnregistrerJeton => {
@@ -551,20 +658,40 @@ pub fn view(app: &App) -> Element<'_, Msg> {
         style::secondaire,
     );
     let nomin = nominatif(&etat);
-    let consigne_pin = if nomin {
+    let local = etat["pin_mode"] == "local";
+    let consigne_pin = if local {
+        format!("PIN de {}.", a.identifiant)
+    } else if nomin {
         format!("PIN de {} (6 chiffres).", a.identifiant)
     } else if etat["pin_set"] == false {
         "Premier démarrage : choisissez le PIN administrateur (6 chiffres minimum).".into()
     } else {
         "Saisissez le PIN administrateur.".into()
     };
+    // Écrans de saisie : un message prend la place de la consigne, il ne tient pas en plus en 1280×768.
+    let consigne = |t: &str| -> Element<Msg> {
+        match &a.message {
+            Some((ok, m)) => texte_c(
+                m,
+                if *ok {
+                    style::c().encre
+                } else {
+                    style::c().menace
+                },
+            ),
+            None => texte(t),
+        }
+    };
     let body: Element<Msg> = match &a.page {
         Page::Identifiant => column![
             titre("Mode administrateur"),
-            texte("Saisissez votre identifiant (votre compte de la Console du serveur), puis votre PIN personnel."),
+            consigne(if local {
+                "Saisissez votre identifiant, puis votre PIN personnel."
+            } else {
+                "Saisissez votre identifiant (votre compte de la Console du serveur), puis votre PIN personnel."
+            }),
             container(text(a.input.shown()).size(30).font(style::MONO)).padding(8).width(Length::Fixed(480.0)).style(style::creux),
             a.input.view(|k| am(AdminMsg::Key(k))),
-            msg,
             row![bouton("Annuler", am(AdminMsg::Quitter), style::secondaire), bouton("Suivant", am(AdminMsg::IdentifiantSuivant), style::primaire)].spacing(30),
         ]
         .spacing(12) // tient en 1280×768
@@ -572,10 +699,9 @@ pub fn view(app: &App) -> Element<'_, Msg> {
         .into(),
         Page::Pin => column![
             titre("Mode administrateur"),
-            texte(&consigne_pin),
+            consigne(&consigne_pin),
             container(text(a.input.shown()).size(30)).padding(8).width(Length::Fixed(360.0)).style(style::creux),
             a.input.view(|k| am(AdminMsg::Key(k))),
-            msg,
             row![bouton("Annuler", am(AdminMsg::Quitter), style::secondaire), bouton("Valider", am(AdminMsg::Login), style::primaire)].spacing(30),
         ]
         .spacing(12) // tient en 1280×768
@@ -584,6 +710,7 @@ pub fn view(app: &App) -> Element<'_, Msg> {
         Page::Menu => column![
             titre("Administration"),
             texte(&match a.administrateur.as_deref() {
+                Some(id) if local => format!("Connecté : {id} (actions inscrites à votre nom au journal de la borne)"),
                 Some(id) if nomin => format!("Connecté : {id} (actions inscrites à votre nom au journal du serveur)"),
                 _ => String::new(),
             }),
@@ -593,10 +720,15 @@ pub fn view(app: &App) -> Element<'_, Msg> {
                 if profil_en_ligne(&etat) { r.push(menu_btn("Serveur", Page::Serveur)) } else { r.push(menu_btn("Profil de sécurité", Page::Profil)) }
             },
             {
-                let r = row![menu_btn("Clés de sortie enrôlées", Page::Enrolement), menu_btn("Limites d'analyse", Page::Limites)].spacing(20);
+                let r = row![menu_btn(if profil_en_ligne(&etat) { "Clés de sortie enrôlées" } else { "Clés et ports" }, Page::Enrolement), menu_btn("Limites d'analyse", Page::Limites)].spacing(20);
                 // PIN nominatifs : changés dans la Console du serveur, jamais sur la borne.
-                let r = if nomin { r } else { r.push(menu_btn("Changer le PIN", Page::NouveauPin)) };
-                if profil_en_ligne(&etat) { r } else { r.push(menu_btn("Date et heure", Page::Heure)) }
+                if !profil_en_ligne(&etat) {
+                    r.push(menu_btn("Administrateurs", Page::Comptes)).push(menu_btn("Date et heure", Page::Heure))
+                } else if nomin {
+                    r
+                } else {
+                    r.push(menu_btn("Changer le PIN", Page::NouveauPin))
+                }
             },
             {
                 let r = if profil_en_ligne(&etat) { row![] } else { row![menu_btn("Disque", Page::Disque)] };
@@ -626,7 +758,7 @@ pub fn view(app: &App) -> Element<'_, Msg> {
             let v = |k: &str| etat["versions"][k].as_str().unwrap_or("?").to_string();
             c = c.push(line("Versions", format!("Barbacane {}, usbsas {}", v("barbacane"), v("usbsas"))));
             c = c.push(line("Antivirus", format!("{}, signatures de {}", v("clamav"), etat["signatures_age_days"].as_u64().map_or("? jours".into(), |d| crate::app::nombre(d as usize, "jour", "jours")))));
-            c = c.push(line("Règles YARA", etat["yara_rules"].as_u64().map(|n| crate::app::nombre(n as usize, "fichier", "fichiers")).unwrap_or("?".into())));
+            c = c.push(line("Règles YARA", etat["yara_rules"].as_u64().map(|n| if n == 0 { "aucune, analyse par ClamAV seul".into() } else { crate::app::nombre(n as usize, "règle", "règles") }).unwrap_or("?".into())));
             c = c.push(line("Deuxième antivirus", etat["second_moteur"].as_str().unwrap_or("aucun").into()));
             c = c.push(line("Fichiers autorisés sans analyse", etat["fichiers_autorises"].as_u64().map_or("?".into(), |n| n.to_string())));
             c = c.push(line("Dernier paquet de mise à jour", etat["update_version"].as_u64().map(|n| n.to_string()).unwrap_or("aucun".into())));
@@ -660,14 +792,18 @@ pub fn view(app: &App) -> Element<'_, Msg> {
                         AdminMsg::Conservation(n),
                     ))
                 }),
-                petit("Rien d'ancien n'est supprimé avant d'avoir été exporté."),
+                // la place manque en 1280×768 avec une alerte ou un message
+                (a.message.is_none() && etat["journaux"]["alerte"].is_null()).then(|| petit("Rien d'ancien n'est supprimé avant d'avoir été exporté.")),
             ]),
             carte(column![
                 texte(&resume_journaux(&etat["journaux"])),
                 texte_c("Clé administrateur sur le port de sortie : elle sera effacée et formatée en exFAT.", style::c().menace),
+                petit("Empreinte de la borne, à noter pour vérifier ses exports :"),
+                text(etat["signature_export"].as_str().unwrap_or("absente").to_string()).size(34).font(style::MONO),
                 petit("« Exporter le nouveau » : ce qui ne l'a pas encore été. « Tout exporter » : si une clé d'export a été perdue."),
             ]),
-            match etat["journaux"]["alerte"].as_str() {
+            // un message prend sa place : l'alerte reste dans le bandeau du haut
+            match etat["journaux"]["alerte"].as_str().filter(|_| a.message.is_none()) {
                 Some(t) => container(texte_c(t, style::c().menace)).padding(12).style(style::alerte).into(),
                 None => Element::from(Space::new().height(0)),
             },
@@ -679,7 +815,7 @@ pub fn view(app: &App) -> Element<'_, Msg> {
             ]
             .spacing(30),
         ]
-        .spacing(12) // tient en 1280×768 avec une alerte et un message
+        .spacing(12) // tient en 1280×768 avec une alerte ou un message
         .align_x(Alignment::Center)
         .into(),
         Page::Heure => column![
@@ -703,49 +839,8 @@ pub fn view(app: &App) -> Element<'_, Msg> {
         .align_x(Alignment::Center)
         .into(),
         Page::Profil => view_profil(&etat["profil"], msg, retour),
-        Page::Enrolement => {
-            let on = etat["enrolled_mode"].as_bool() == Some(true);
-            let mut list = Column::new().spacing(8);
-            for k in etat["enrolled"].as_array().cloned().unwrap_or_default() {
-                list = list.push(
-                    row![
-                        container(texte(k["description"].as_str().unwrap_or("?"))).width(Length::Fill),
-                        bouton("Retirer", am(AdminMsg::Retirer(k.clone())), style::secondaire)
-                    ]
-                    .spacing(20)
-                    .align_y(Alignment::Center),
-                );
-            }
-            let plugged: Vec<UsbDevice> = app.devices.usb.iter().map(|(_, d)| d.clone()).collect();
-            let mut add = Column::new().spacing(8);
-            let deja: Vec<serde_json::Value> = etat["enrolled"].as_array().cloned().unwrap_or_default();
-            for d in plugged {
-                // Une clé déjà enrôlée n'est plus proposée.
-                if deja.iter().any(|k| k["serial"].as_str() == Some(d.serial.as_str())
-                    && k["vendorid"].as_u64() == Some(u64::from(d.vendorid))
-                    && k["productid"].as_u64() == Some(u64::from(d.productid)))
-                {
-                    continue;
-                }
-                add = add.push(bouton(&format!("Enrôler : {}", barbacane_parcours::describe(&d)), am(AdminMsg::Enroler(d)), style::primaire));
-            }
-            column![
-                titre("Clés de sortie enrôlées"),
-                row![
-                    texte(if on { "Mode clés enrôlées : ACTIVÉ (seules ces clés sont acceptées en sortie)" } else { "Mode clés enrôlées : désactivé (toute clé acceptée en sortie)" }),
-                    bouton(if on { "Désactiver" } else { "Activer" }, am(AdminMsg::ModeEnrole(!on)), style::secondaire),
-                ]
-                .spacing(20)
-                .align_y(Alignment::Center),
-                container(scrollable(list).height(Length::Fixed(120.0)).width(Length::Fixed(1000.0))).padding(12).style(style::carte),
-                petit("Pour enrôler une clé, branchez-la : elle apparaît ci-dessous."),
-                add,
-                row![msg, retour].spacing(20).align_y(Alignment::Center),
-            ]
-            .spacing(20)
-            .align_x(Alignment::Center)
-            .into()
-        }
+        Page::Enrolement => view_cles(app, &etat, msg, retour),
+        Page::Usage => view_usage(app, &etat["usage"], msg),
         Page::Affichage => {
             let p = &etat["preferences"];
             let nuit = p["theme"].as_str() == Some("nuit");
@@ -848,7 +943,7 @@ pub fn view(app: &App) -> Element<'_, Msg> {
                     ligne(
                         "Taille décompressée par transfert",
                         "max_total_size",
-                        format!("{:.1} Go", l["max_total_size"].as_f64().unwrap_or(0.0) / 1073741824.0)
+                        format!("{:.1} Go", l["max_total_size"].as_f64().unwrap_or(0.0) / 1073741824.0).replace('.', ",")
                     ),
                 ]),
                 msg,
@@ -868,12 +963,26 @@ pub fn view(app: &App) -> Element<'_, Msg> {
             .align_x(Alignment::Center)
             .into()
         }
+        Page::Comptes => view_comptes(a, local, msg, retour),
+        Page::CompteNouveau => column![
+            titre("Nouvel administrateur"),
+            consigne("Identifiant : par exemple prenom.nom, sans accent ni espace."),
+            container(text(a.input.shown()).size(30).font(style::MONO)).padding(8).width(Length::Fixed(480.0)).style(style::creux),
+            a.input.view(|k| am(AdminMsg::Key(k))),
+            row![menu_btn("Annuler", Page::Comptes), bouton("Suivant", am(AdminMsg::CompteSuivant), style::primaire)].spacing(30),
+        ]
+        .spacing(12) // tient en 1280×768
+        .align_x(Alignment::Center)
+        .into(),
         Page::NouveauPin => column![
-            titre("Changer le PIN"),
-            texte(if a.first_pin.is_some() { "Confirmez le nouveau PIN." } else { "Nouveau PIN (6 chiffres minimum)." }),
+            titre(&match &a.nouveau {
+                Some(id) if local => format!("PIN provisoire de {id}"),
+                Some(id) => format!("PIN de {id}"),
+                None => "Changer le PIN".into(),
+            }),
+            consigne(if a.first_pin.is_some() { "Confirmez le nouveau PIN." } else { "Nouveau PIN (6 chiffres minimum)." }),
             container(text(a.input.shown()).size(30)).padding(8).width(Length::Fixed(360.0)).style(style::creux),
             a.input.view(|k| am(AdminMsg::Key(k))),
-            msg,
             row![retour, bouton("Valider", am(AdminMsg::EnregistrerPin), style::primaire)].spacing(30),
         ]
         .spacing(12) // tient en 1280×768
@@ -961,11 +1070,294 @@ fn choix<'a>(lib: &str, actif: bool, m: AdminMsg) -> Element<'a, Msg> {
     )
 }
 
+/// Comptes administrateurs de la borne autonome.
+fn view_comptes<'a>(
+    a: &AdminUi,
+    local: bool,
+    msg: Element<'a, Msg>,
+    retour: Element<'a, Msg>,
+) -> Element<'a, Msg> {
+    let liste: Element<Msg> = if local {
+        let mut l = Column::new().spacing(8);
+        for c in &a.comptes {
+            let id = c["identifiant"].as_str().unwrap_or("?");
+            let nom = if c["moi"] == true {
+                format!("{id} (vous)")
+            } else if c["provisoire"] == true {
+                format!("{id} (PIN provisoire, à changer à la première connexion)")
+            } else {
+                id.to_string()
+            };
+            let mut r = row![container(texte(&nom)).width(Length::Fill)]
+                .spacing(20)
+                .align_y(Alignment::Center);
+            if c["moi"] != true {
+                r = r.push(bouton(
+                    "Retirer",
+                    am(AdminMsg::RetirerCompte(id.into())),
+                    style::secondaire,
+                ));
+            }
+            l = l.push(r);
+        }
+        container(
+            scrollable(l)
+                .height(Length::Fixed(220.0))
+                .width(Length::Fixed(1000.0)),
+        )
+        .padding(12)
+        .style(style::carte)
+        .into()
+    } else {
+        texte(
+            "Toute l'équipe utilise le même PIN. Créez un compte par personne : chaque action sera inscrite à son nom.\nLe premier compte est le vôtre. Il remplace le PIN partagé, définitivement.",
+        )
+    };
+    let creer = if local {
+        "Ajouter un administrateur"
+    } else {
+        "Créer mon compte"
+    };
+    column![
+        titre("Administrateurs"),
+        liste,
+        petit("PIN oublié : un autre administrateur retire le compte, puis le crée de nouveau."),
+        msg,
+        row![
+            retour,
+            menu_btn(
+                if local {
+                    "Changer mon PIN"
+                } else {
+                    "Changer le PIN"
+                },
+                Page::NouveauPin
+            ),
+            bouton(
+                creer,
+                am(AdminMsg::Aller(Page::CompteNouveau)),
+                style::primaire
+            ),
+        ]
+        .spacing(20),
+    ]
+    .spacing(18)
+    .align_x(Alignment::Center)
+    .into()
+}
+
+/// Clés enrôlées, en entrée et en sortie.
+fn view_cles<'a>(
+    app: &App,
+    etat: &Value,
+    msg: Element<'a, Msg>,
+    retour: Element<'a, Msg>,
+) -> Element<'a, Msg> {
+    let en_ligne = profil_en_ligne(etat);
+    let seule = etat["usage"]["entree_seule"] == true;
+    let on = etat["enrolled_mode"] == true;
+    let cles: Vec<Value> = etat["enrolled"].as_array().cloned().unwrap_or_default();
+    let mut list = Column::new().spacing(8);
+    for k in &cles {
+        let role = if k["sens"] == "entree" {
+            "Entrée"
+        } else {
+            "Sortie"
+        };
+        let d = k["description"].as_str().unwrap_or("?");
+        list = list.push(
+            row![
+                container(texte(&format!("{role} : {d}"))).width(Length::Fill),
+                bouton(
+                    "Retirer",
+                    am(AdminMsg::Retirer(k.clone())),
+                    style::secondaire
+                )
+            ]
+            .spacing(20)
+            .align_y(Alignment::Center),
+        );
+    }
+    let mut add = Column::new().spacing(8).align_x(Alignment::Center);
+    // Une clé déjà enrôlée n'est plus proposée.
+    for (_, d) in app
+        .devices
+        .usb
+        .iter()
+        .filter(|(_, d)| !cles.iter().any(|k| crate::utilisateur::meme_cle(k, d)))
+        // Une à la fois, sinon l'écran déborde ; la suivante apparaît une fois celle-ci enrôlée.
+        .take(1)
+    {
+        let enroler =
+            |t: &str, sens| bouton(t, am(AdminMsg::Enroler(sens, d.clone())), style::primaire);
+        add = add.push(if en_ligne {
+            enroler(
+                &format!("Enrôler : {}", barbacane_parcours::describe(d)),
+                "sortie",
+            )
+        } else {
+            row![
+                texte(&barbacane_parcours::describe(d)),
+                enroler("Enrôler en entrée", "entree"),
+                enroler("Enrôler en sortie", "sortie"),
+            ]
+            .spacing(14)
+            .align_y(Alignment::Center)
+            .into()
+        });
+    }
+    let mode = texte(if seule {
+        "Borne réservée à l'entrée : seules ces clés sont acceptées, chacune dans son rôle."
+    } else if on {
+        "Seules les clés de sortie de cette liste sont acceptées en sortie."
+    } else {
+        "Toute clé est acceptée en sortie."
+    });
+    let mut boutons = row![retour].spacing(20);
+    if !en_ligne {
+        boutons = boutons.push(menu_btn("Entrée seule et ports", Page::Usage));
+    }
+    column![
+        titre("Clés enrôlées"),
+        if seule {
+            row![mode]
+        } else {
+            row![
+                mode,
+                bouton(
+                    if on {
+                        "Accepter toute clé"
+                    } else {
+                        "N'accepter que ces clés"
+                    },
+                    am(AdminMsg::ModeEnrole(!on)),
+                    style::secondaire
+                ),
+            ]
+        }
+        .spacing(20)
+        .align_y(Alignment::Center),
+        container(
+            scrollable(list)
+                .height(Length::Fixed(140.0))
+                .width(Length::Fixed(1000.0))
+        )
+        .padding(12)
+        .style(style::carte),
+        petit("Pour enrôler une clé, branchez-la : elle apparaît ci-dessous."),
+        add,
+        msg,
+        boutons,
+    ]
+    .spacing(14)
+    .align_x(Alignment::Center)
+    .into()
+}
+
+/// Borne réservée à l'entrée : réglage, ports, ce qui manque encore.
+fn view_usage<'a>(app: &App, u: &Value, msg: Element<'a, Msg>) -> Element<'a, Msg> {
+    let seule = u["entree_seule"] == true;
+    let (entree, sortie) = (u["port_entree"] == true, u["port_sortie"] == true);
+    let perdus = u["ports_perdus"] == true;
+    let etat_port = |ok: bool| match (perdus, ok) {
+        (true, _) => "introuvable",
+        (_, true) => "désigné",
+        _ => "tout port",
+    };
+    let manque: Vec<_> = u["manque"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        // Hors « entrée seule », seuls les ports introuvables (en tête) bloquent.
+        .take(if seule { usize::MAX } else { 1 })
+        .collect();
+    let mut ports = row![texte(&format!(
+        "Port d'entrée : {}. Port de sortie : {}.",
+        etat_port(entree),
+        etat_port(sortie)
+    ))]
+    .spacing(20)
+    .align_y(Alignment::Center);
+    if entree || sortie || perdus {
+        ports = ports.push(bouton(
+            "Libérer les ports",
+            am(AdminMsg::LibererPorts),
+            style::secondaire,
+        ));
+    }
+    let mut c = column![
+        titre("Entrée seule et ports"),
+        carte(
+            column![
+                row![
+                    texte("Borne réservée à l'entrée"),
+                    choix("Oui", seule, AdminMsg::EntreeSeule(true)),
+                    choix("Non", !seule, AdminMsg::EntreeSeule(false)),
+                ]
+                .spacing(20)
+                .align_y(Alignment::Center),
+                petit("Oui : clés et ports imposés ; ni « Blanchir », ni gravure, ni disque, ni clé démarrable."),
+            ]
+            .spacing(10)
+        ),
+        ports,
+    ]
+    .spacing(9) // tient en 1280×768
+    .align_x(Alignment::Center);
+    if !(perdus || entree && sortie) {
+        c = c.push(petit(
+            "Branchez une clé sur le port à désigner, une seule à la fois.",
+        ));
+        // Deux clés branchées : impossible de savoir laquelle est sur le port montré.
+        if let [(_, d)] = app.devices.usb.as_slice() {
+            let mut r = row![texte(&barbacane_parcours::describe(d))]
+                .spacing(14)
+                .align_y(Alignment::Center);
+            for (fait, t, role) in [
+                (entree, "Port d'entrée", "entree"),
+                (sortie, "Port de sortie", "sortie"),
+            ] {
+                if !fait {
+                    r = r.push(bouton(
+                        t,
+                        am(AdminMsg::Port(role, d.clone())),
+                        style::primaire,
+                    ));
+                }
+            }
+            c = c.push(r);
+        }
+    }
+    // L'un ou l'autre : les deux ne tiennent pas en 1280×768.
+    let alerte = if app.admin.message.is_none() && (seule || perdus) && !manque.is_empty() {
+        container(texte_c(
+            &format!(
+                "Aucun transfert possible : il manque {}.",
+                manque.join(", ")
+            ),
+            style::c().menace,
+        ))
+        .padding(12)
+        .style(style::alerte)
+        .into()
+    } else {
+        msg
+    };
+    c.push(alerte)
+        .push(menu_btn("Retour aux clés", Page::Enrolement))
+        .into()
+}
+
 /// « Dernier export : il y a 12 jours ; 34 rapports à exporter. »
 fn resume_journaux(j: &Value) -> String {
     let n = j["rapports_a_exporter"].as_u64().unwrap_or(0) as usize;
     format!(
-        "Dernier export : {} ; {} à exporter.",
+        "Dernier export : {}{} ; {} à exporter.",
+        match j["dernier_numero"].as_u64() {
+            Some(n) if n > 0 => format!("n° {n}, "),
+            _ => String::new(),
+        },
         il_y_a(j["dernier_export"].as_u64()),
         crate::app::nombre(n, "rapport", "rapports")
     )
@@ -1018,7 +1410,9 @@ fn view_profil<'a>(p: &Value, msg: Element<'a, Msg>, retour: Element<'a, Msg>) -
             .width(Length::Fixed(1160.0))
             .padding(12)
             .style(style::carte),
-        row![msg, retour].spacing(20).align_y(Alignment::Center),
+        row![container(msg).max_width(900.0), retour]
+            .spacing(20)
+            .align_y(Alignment::Center),
     ]
     .spacing(14)
     .align_x(Alignment::Center)
@@ -1353,6 +1747,7 @@ mod tests {
             (json!({"pin_mode": "partage"}), false),
             (json!({"pin_mode": "transition"}), false),
             (json!({"pin_mode": "nominatif"}), true),
+            (json!({"pin_mode": "local"}), true),
         ] {
             assert_eq!(nominatif(&etat), attendu, "{etat}");
             let mut a = AdminUi::new(String::new());

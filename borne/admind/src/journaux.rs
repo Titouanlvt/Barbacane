@@ -40,6 +40,9 @@ pub struct Exports {
     /// Horodatage Unix du dernier export confirmé
     date: Option<i64>,
     rapports: BTreeMap<String, i64>,
+    /// Dernier export confirmé : son numéro, et l'empreinte de son manifeste (chaînage)
+    numero: u64,
+    manifeste: Option<String>,
 }
 
 const EXPORTS: &str = "exports.json";
@@ -176,7 +179,8 @@ impl Ctx {
         Ok(())
     }
 
-    /// Rapports présents : nom → date de modification.
+    /// Rapports présents : nom → date de modification. Un nom inhabituel (saut de ligne…) pourrait
+    /// tromper la lecture du manifeste signé : ignoré, comme les liens.
     fn rapports(&self) -> BTreeMap<String, i64> {
         std::fs::read_dir(&self.conf.reports_dir)
             .map(|rd| {
@@ -189,6 +193,10 @@ impl Ctx {
                     })
                     .filter_map(|e| {
                         Some((e.file_name().into_string().ok()?, date_fichier(&e.path())?))
+                    })
+                    .filter(|(n, _)| {
+                        n.bytes()
+                            .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
                     })
                     .collect()
             })
@@ -233,6 +241,7 @@ impl Ctx {
             "journal_octets": octets,
             "journal_max": limite,
             "dernier_export": ex.date,
+            "dernier_numero": ex.numero,
             "rapports_a_exporter": a_exporter,
             "alerte": alerte(octets, limite, non_exporte, total, libre),
         })
@@ -299,7 +308,9 @@ impl Ctx {
             .filter(|_| !complet && ex.date.is_some_and(|d| d <= now()));
         let (curseur, continu) = self.exporter_journal(&out, depuis.as_deref())?;
         let n = copies.len();
+        let numero = ex.numero + 1;
         let resume = json!({
+            "numero": numero,
             "complet": complet,
             "rapports": n,
             "journal_depuis": if depuis.is_some() { json!(ex.date) } else { Value::Null },
@@ -313,6 +324,7 @@ impl Ctx {
         if !self.conf.dry_run {
             let _ = std::fs::copy("/var/lib/dpkg/status", out.join("dpkg-status"));
         }
+        let manifeste = self.signer_export(&out, numero, ex.manifeste.as_deref())?;
         // Lisible par usbsas (source « dossier local »).
         let _ = self.run(&["chmod", "-R", "a+rX", &dir.display().to_string()]);
         self.write_json(
@@ -321,6 +333,8 @@ impl Ctx {
                 curseur,
                 date: Some(now()),
                 rapports: copies,
+                numero,
+                manifeste: Some(manifeste),
             },
         )?;
         let mut m = format!("{n} rapport(s) et le journal prêts");
@@ -380,6 +394,8 @@ impl Ctx {
         let mut ex: Exports = self.read_json(EXPORTS);
         ex.curseur = p.curseur.or(ex.curseur);
         ex.date = p.date;
+        ex.numero = p.numero;
+        ex.manifeste = p.manifeste;
         ex.rapports.extend(p.rapports);
         let presents = self.rapports();
         ex.rapports.retain(|n, _| presents.contains_key(n));
@@ -404,7 +420,8 @@ impl Ctx {
             &format!("--vacuum-time={}d", annees * 366 + 31),
         ])?;
         log::info!(
-            "export des journaux confirmé, clé {} ; {purges} rapport(s) de plus de {annees} an(s), déjà exporté(s), supprimé(s)",
+            "export {} des journaux confirmé, clé {} ; {purges} rapport(s) de plus de {annees} an(s), déjà exporté(s), supprimé(s)",
+            ex.numero,
             crate::traces::support_lisible(cle)
         );
         Ok("Journaux et rapports exportés. Vous pouvez retirer la clé.".into())

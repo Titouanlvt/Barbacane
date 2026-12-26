@@ -118,7 +118,8 @@ Leurs sections ci-dessous sont gardées pour l'historique.
 autre, le nôtre reste nécessaire), 7 (ISO hybride), 9 (Ventoy ; champ `bootable` ajouté aux tests
 amont qui construisent `RequestInitTransfer`), 11 (RewriteImage), 12 (http de bouclage, réécrit en
 v2.5.1 : constructeur `HttpClient::for_url`), 14 (image officielle portée comme fichier ; son test
-gardé à côté du module de tests amont de `usbsas-config`), 16 (taille des secteurs de la source).
+gardé à côté du module de tests amont de `usbsas-config`), 16 (taille des secteurs de la source),
+17 (effacement réservé à une destination, après la 2.12.0).
 
 Le code usbsas n'est modifié que par les écarts listés ci-dessous (commits dédiés). Le noyau est dans `noyau/`, le code de la borne dans `borne/`.
 Ajouts hors code : `docs/`, `.github/workflows/ci.yml` et `iso.yml`, les copies `noyau/fscommon`,
@@ -341,3 +342,11 @@ Ajouts hors code : `docs/`, `.github/workflows/ci.yml` et `iso.yml`, les copies 
   sortie simulée acceptée, lecteur optique annoncé comme une clé refusé, CD simulé lu, analysé, copié,
   signalé en lecture seule), `client` (`lecteur_optique_usb_jamais_blanchi`,
   `lecteur_optique_usb_jamais_cle_de_sortie`). Spécifique à Barbacane.
+
+### 17. Effacement et réécriture d'image réservés à une destination (`usbsas/src/states.rs`)
+- Constat : `[usb_port_accesses]` n'était appliqué à l'écriture que par `InitTransfer`. `Wipe` (amont) et
+  `RewriteImage` (écart 11) acceptaient toute clé vue : un écran détourné pouvait effacer la clé du port d'entrée.
+- Correctif : les deux exigent `is_dst`, comme `InitTransfer`. Sans ports désignés, toute clé est source et destination :
+  « Blanchir » est inchangé.
+- Test : `parcours` (e2e : clé source seulement, effacement et réécriture refusés, contenu intact ; blanchiment d'une
+  clé source et destination accepté). `Wipe` est à proposer à l'amont.

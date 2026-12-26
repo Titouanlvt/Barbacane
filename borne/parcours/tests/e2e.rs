@@ -482,6 +482,27 @@ fn bout_en_bout() {
     fs::write(src.join("garder.txt"), "à garder\n").unwrap();
     fs::write(src.join("eicar.com"), EICAR).unwrap();
     make_disk(&input, &src, "vfat");
+    // Port d'entrée (lu seulement) : ni effacement ni réécriture, même demandés directement à usbsas
+    let avant = fs::read(&input).unwrap();
+    for image in [false, true] {
+        let mut s = session(&env);
+        let id = parcours::devices(&mut s.comm)
+            .unwrap()
+            .sources()
+            .next()
+            .unwrap()
+            .0;
+        let (tx, _rx) = mpsc::channel();
+        let r = if image {
+            parcours::reecrire_image(&mut s.comm, id, &[[0; 32]], &tx)
+        } else {
+            parcours::wipe(&mut s.comm, id, &tx)
+        };
+        let r = r.unwrap_err().to_string();
+        assert!(r.contains("no matching device"), "{r}");
+        end(s);
+    }
+    assert!(avant == fs::read(&input).unwrap(), "clé d'entrée modifiée");
     unsafe { std::env::set_var("USBSAS_MOCK_OUT_DEV", &input) };
     run(&env, true);
     assert_eq!(names(&read_exfat(&input)), ["garder.txt"], "blanchir");

@@ -13,6 +13,8 @@ La borne connectée n'a pas cet écran : ses réglages viennent du serveur ([pre
 |---|---|---|---|---|
 | Journaux et rapports | 1 an au moins | 1 an au moins | 1 an au moins | **5 ans**, non réductible |
 | Clés de sortie | au choix | au choix | au choix | **enrôlées seulement**, dès qu'une clé est enrôlée |
+| Borne réservée à l'entrée ([détail](entree-seule.md)) | au choix | au choix | au choix | **toujours** ; aucun transfert avant d'avoir désigné les ports et enrôlé une clé de chaque rôle |
+| Un compte par administrateur ([détail](comptes-borne-autonome.md)) | au choix | au choix | au choix | **obligatoire** : le PIN partagé ne sert qu'à créer le premier |
 | Antivirus remis à neuf entre deux passages (ANSSI PG-076) | au choix | au choix | au choix | **toujours** ; la borne prend plus de temps entre deux clés |
 | Comparaison | points généraux | points généraux | points généraux | en plus, références de l'IGI 1300 et points propres à ce texte |
 
@@ -28,7 +30,10 @@ Elle s'affiche à l'écran et part avec chaque export (`comparaison.md`, daté).
 | Point | Condition |
 |---|---|
 | Journaux et rapports gardés 5 ans | exports réguliers, 90 jours au plus conseillés |
+| Journaux exportés signés et chaînés | automatique ; empreinte de la borne notée à la mise en service, exports vérifiés ([détail](export-signe.md)) |
 | Trace de chaque transfert | automatique : clés, opération, dates, résultat |
+| Borne dédiée à l'entrée, fonctions indispensables seulement | imposé par le profil ; ports désignés, clés d'entrée et de sortie enrôlées |
+| Compte administrateur individuel | imposé par le profil : un compte par personne, deux au moins |
 | Clés de sortie enrôlées | au moins une clé enrôlée ; un numéro de série se copie |
 | Signatures antivirales de moins de 7 jours | mise à jour chaque semaine |
 | Mises à jour signées, sans rien ressortir de la borne | préparées depuis l'ISO |
@@ -41,10 +46,7 @@ Elle s'affiche à l'écran et part avec chaque export (`comparaison.md`, daté).
 
 | Point | Prévu |
 |---|---|
-| Borne dédiée à l'entrée, « Blanchir », gravure et clés démarrables désactivables | version « entrée seule », après la 2.12.0 |
-| Compte administrateur individuel hors ligne | PIN nominatifs hors ligne, après la 2.12.0 |
-| Journaux exportés signés et chaînés | export signé, après la 2.12.0 |
-| Utilisateur identifié à chaque transfert | après la 2.13.0 |
+| Utilisateur identifié à chaque transfert | après la 2.14.0 |
 
 **À la charge de l'organisme** : point de connexion agréé ou dérogation (un échange par clé entre classifié et non classifié est interdit par
 principe), analyse de risques et homologation, produit de chiffrement agréé ou disque extractible rangé au coffre, locaux et scellés,

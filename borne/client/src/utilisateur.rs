@@ -68,6 +68,43 @@ pub fn sortie_restreinte(etat: Option<&Value>) -> bool {
     politique(etat).is_some()
 }
 
+/// Même clé (fabricant, produit, numéro de série) qu'une ligne de la liste enrôlée.
+pub fn meme_cle(k: &Value, d: &UsbDevice) -> bool {
+    k["vendorid"].as_u64() == Some(u64::from(d.vendorid))
+        && k["productid"].as_u64() == Some(u64::from(d.productid))
+        && k["serial"].as_str() == Some(d.serial.as_str())
+}
+
+/// Borne autonome réservée à l'entrée (Administration → Clés et ports).
+pub fn entree_seule(etat: Option<&Value>) -> bool {
+    etat.is_some_and(|e| e["usage"]["entree_seule"] == true)
+}
+
+/// Pourquoi une borne réservée à l'entrée n'accepte pas cette source (None : acceptée).
+pub fn refus_entree_seule(etat: Option<&Value>, d: &UsbDevice) -> Option<String> {
+    let e = etat.filter(|_| entree_seule(etat))?;
+    let manque: Vec<_> = e["usage"]["manque"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    if !manque.is_empty() {
+        return Some(format!(
+            "Borne réservée à l'entrée, réglage à terminer par l'administrateur (Clés et ports) : {}.",
+            manque.join(", ")
+        ));
+    }
+    if barbacane_parcours::est_optique(d) {
+        return Some(
+            "Cette borne n'accepte pas les disques : utilisez une clé d'entrée enrôlée.".into(),
+        );
+    }
+    let cles = e["enrolled"].as_array().into_iter().flatten();
+    (!cles.filter(|k| k["sens"] == "entree").any(|k| meme_cle(k, d)))
+        .then(|| "Cette clé n'est pas une clé d'entrée enrôlée. Retirez-la ; si besoin, prévenez votre administrateur.".into())
+}
+
 /// Message de refus d'une vérification (réponse minimale du serveur).
 pub fn message_refus(mode: ModeUtilisateurs, attente_s: Option<u64>) -> String {
     match attente_s {
@@ -115,6 +152,28 @@ mod tests {
             assert!(sortie_autorisee(e, &barbacane_parcours::optique("CD")));
             assert!(!sortie_restreinte(e));
         }
+    }
+
+    #[test]
+    fn borne_reservee_a_l_entree() {
+        let c = cle(0x0781, "E1");
+        let cles = json!([
+            {"vendorid": 0x0781, "productid": 0, "serial": "E1", "sens": "entree"},
+            {"vendorid": 0x0781, "productid": 0, "serial": "S1", "sens": "sortie"},
+            {"vendorid": 0x0781, "productid": 0, "serial": "V1"},
+        ]);
+        let e = |actif: bool, manque: Value| json!({"enrolled": cles, "usage": {"entree_seule": actif, "manque": manque}});
+        let refus = |e: &Value, d: &UsbDevice| refus_entree_seule(Some(e), d);
+        assert!(refus(&e(false, json!(["x"])), &cle(1, "X")).is_none());
+        let oui = e(true, json!([]));
+        assert!(refus(&oui, &c).is_none());
+        // Clé de sortie (même enrôlée avant la 2.13.0), inconnue, ou disque : refusés.
+        for d in ["S1", "V1", "X"].map(|s| cle(0x0781, s)) {
+            assert!(refus(&oui, &d).is_some(), "{}", d.serial);
+        }
+        assert!(refus(&oui, &barbacane_parcours::optique("CD")).is_some());
+        let a_finir = refus(&e(true, json!(["le port d'entrée"])), &c).unwrap();
+        assert!(a_finir.contains("le port d'entrée"));
     }
 
     #[test]

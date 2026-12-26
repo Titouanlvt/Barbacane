@@ -131,6 +131,7 @@ echec() {
         echo "Dernières lignes du journal ($JOURNAL) :"
         tail -n 25 "$JOURNAL" | sed 's/^/  │ /'
     fi
+    [ ! -f "$SORTIE" ] || echo "L'ISO précédente n'a pas été touchée : $SORTIE"
     exit "$code"
 }
 trap echec ERR
@@ -154,19 +155,30 @@ if [ -n "$DEPENDANCES" ] && [ -n "$DEBS" ] && [ -n "$CLAMAV" ] && [ -n "$NETINST
 [ "$HORS_RESEAU" = 1 ] || getent hosts deb.debian.org >/dev/null || { echo "Réseau indisponible (deb.debian.org introuvable) : nécessaire pendant la construction." >&2; exit 1; }
 # Dossier de travail hors de /tmp : souvent monté « nodev », ce que debootstrap signale.
 T="$(mktemp -d -p /var/tmp barbacane-iso.XXXXXX)"
-trap 'rm -rf "$T"' EXIT
+trap 'rm -rf "$T" "$SORTIE.partiel"' EXIT
 B="$T/iso/barbacane"
 mkdir -p "$B/debs"
 export DEBIAN_FRONTEND=noninteractive
 MIROIR=http://deb.debian.org/debian
 
 # ------------------------------------------------------------------ 1. outils
-etape "Outils de construction"
+etape "Outils de construction et base antivirus"
 if [ "$HORS_RESEAU" = 1 ]; then journal command -v xorriso openssl
 else
     journal apt-get update -qq
     journal apt-get install -y -qq --no-install-recommends xorriso debootstrap wget ca-certificates openssl clamav-freshclam
 fi
+# Base antivirus d'abord : sans elle, la borne refuserait tout. Un échec se voit ici, pas après la compilation.
+mkdir -p "$T/donnees/var/lib/clamav" "$T/donnees/var/lib/barbacane/yara"
+if [ -n "$CLAMAV" ]; then
+    journal cp "$CLAMAV"/*.c[lv]d "$T/donnees/var/lib/clamav/"
+else
+    journal "$ICI/base-clamav.sh" "$T/donnees/var/lib/clamav"
+    if gardee=$(grep -m1 '^ATTENTION : base antivirus' "$JOURNAL"); then attention "${gardee#ATTENTION : }"; fi
+fi
+journal "$ICI/base-clamav.sh" --verifier "$T/donnees/var/lib/clamav"
+DATE_BASE=$("$ICI/base-clamav.sh" --verifier "$T/donnees/var/lib/clamav")
+note "base antivirus du $DATE_BASE"
 
 # ------------------------------------------------------------------ 2. paquets Barbacane
 etape "Paquets Barbacane (compilation : 10 à 40 min)"
@@ -217,15 +229,7 @@ fi
 note "$(find "$B/debs" -name '*.deb' | wc -l) paquets embarqués"
 
 # ------------------------------------------------------------------ 5. données initiales
-etape "Données initiales (base ClamAV, clé de mise à jour)"
-mkdir -p "$T/donnees/var/lib/clamav" "$T/donnees/var/lib/barbacane/yara"
-if [ -n "$CLAMAV" ]; then
-    cp "$CLAMAV"/*.c[lv]d "$T/donnees/var/lib/clamav/"
-else
-    journal "$ICI/base-clamav.sh" "$T/donnees/var/lib/clamav" \
-        || attention "base ClamAV non téléchargée : la borne refusera tout jusqu'à une mise à jour"
-fi
-note "base ClamAV : $(find "$T/donnees/var/lib/clamav" -name '*.c[lv]d' | wc -l) fichier(s)"
+etape "Données initiales (clé de mise à jour, réglages)"
 if [ -n "$YARA" ]; then cp "$YARA"/*.yar "$T/donnees/var/lib/barbacane/yara/"; fi
 tar -cf "$B/donnees.tar" -C "$T/donnees" .
 if [ -n "$CLE_PUB" ]; then
@@ -319,12 +323,14 @@ label barbacane
   kernel /install.amd/vmlinuz
   append initrd=/install.amd/initrd.gz $PARAMS
 CFG
-rm -f "$SORTIE"
+# Écrite à côté, mise en place une fois complète : une ISO précédente ne disparaît jamais sur un échec.
+rm -f "$SORTIE.partiel"
 # Nom de volume conforme ISO 9660 (majuscules, chiffres, « _ ») : pas d'avertissement xorriso.
-journal xorriso -report_about SORRY -indev "$NETINST" -outdev "$SORTIE" -volid BARBACANE \
+journal xorriso -report_about SORRY -indev "$NETINST" -outdev "$SORTIE.partiel" -volid BARBACANE \
     -map "$B" /barbacane \
     -map "$T/grub.cfg" /boot/grub/grub.cfg -map "$T/isolinux.cfg" /isolinux/isolinux.cfg \
     -boot_image any replay
+mv -f "$SORTIE.partiel" "$SORTIE"
 fin_etape
 
 # ------------------------------------------------------------------ bilan
@@ -335,5 +341,6 @@ echo
 printf '%sISO prête%s en %s\n' "$VERT$GRAS" "$FIN" "$(duree $(($(date +%s) - DEBUT)))"
 echo "  fichier  : $SORTIE ($TAILLE)"
 echo "  sha256   : $EMPREINTE   (à noter avec la date)"
+echo "  antivirus : base du $DATE_BASE"
 echo "  journal  : $JOURNAL"
 echo "Étape suivante : copier l'ISO sur une clé USB (guide, étape 2)."
