@@ -20,12 +20,11 @@ journal() { logger -t barbacane-secours "$*" 2>/dev/null || true; echo "barbacan
 [ -f "$D" ] && [ ! -L "$D" ] || exit 0
 
 # Dépôt pour l'agent : fichier 0600 de son compte, écrit atomiquement ; la demande est retirée.
+# Écrit SOUS son compte : le dossier est à lui, un lien qu'il y poserait ne doit rien ouvrir de plus.
 deposer() {
-    local t=$E/.secours.tmp
-    rm -f "$t"
-    (umask 077; printf '%s\n' "$1" > "$t")
-    chown barbacane-agent:barbacane-agent "$t"
-    mv -f "$t" "$S"
+    # shellcheck disable=SC2016
+    printf '%s\n' "$1" | setpriv --reuid=barbacane-agent --regid=barbacane-agent --clear-groups -- \
+        sh -c 'umask 077; rm -f "$1.tmp" && cat > "$1.tmp" && mv -fT "$1.tmp" "$1"' sh "$S"
     rm -f "$D"
 }
 

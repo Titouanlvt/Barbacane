@@ -36,7 +36,9 @@ lancer cargo 'set -e
   cargo build -p barbacane-admind && tests/maj/maj.sh
   cargo build -p barbacane-passerelle -p barbacane-web -p barbacane-audit -p barbacane-cles && tests/iso/serveur-config.sh
   tests/serveur/sauvegarde.sh
-  tests/serveur/tpm.sh'
+  tests/serveur/tpm.sh
+  tests/suite/machine-tpm.sh
+  sudo tests/suite/secours-depot.sh'
 if [ "${1:-}" = --iso ]; then
   lancer iso "set -e; systeme/iso/build-iso.sh ${CI_ISO_OPTIONS:-} --sortie '$J/ci.iso' && bash tests/iso/hors-ligne.sh '$J/ci.iso' && bash tests/iso/qemu.sh '$J/ci.iso' '$J/qemu'"
 fi
