@@ -1063,7 +1063,7 @@
 2026-11-17T19:47:25+01:00 barbacane kernel: usb 12-1: New USB device strings: Mfr=1, Product=2, SerialNumber=3
 2026-11-17T19:47:25+01:00 barbacane kernel: usb 12-1: Product:  SanDisk 3.2Gen1
 2026-11-17T19:47:25+01:00 barbacane kernel: usb 12-1: Manufacturer:  USB
-2026-11-17T19:47:25+01:00 barbacane kernel: usb 12-1: SerialNumber: 0501f66b357c3cb8eaaf6efb1d11265cc6fcdab3ce4e06b163ad06c25b56858f2dd900000000000000000000d8d8d3fcff960b108155810725ae0edb
+2026-11-17T19:47:25+01:00 barbacane kernel: usb 12-1: SerialNumber: …0edb
 2026-11-17T19:47:25+01:00 barbacane kernel: Lockdown: resume: hibernation is restricted; see man kernel_lockdown.7
 2026-11-17T19:47:25+01:00 barbacane kernel: EXT4-fs (sda2): orphan cleanup on readonly fs
 2026-11-17T19:47:25+01:00 barbacane kernel: EXT4-fs (sda2): mounted filesystem 536f51e8-6709-4476-941e-6972af8eb359 ro with ordered data mode. Quota mode: none.
@@ -1311,7 +1311,7 @@
 2026-11-17T19:47:27+01:00 barbacane usbsas-usbsas[750]: [2026-11-17T18:47:27Z INFO  usbsas_dev2scsi] start (750)
 2026-11-17T19:47:27+01:00 barbacane systemd[723]: Queued start job for default target default.target.
 2026-11-17T19:47:27+01:00 barbacane usbsas-usbsas[751]: [2026-11-17T18:47:27Z INFO  usbsas_jsonparser] start (751)
-2026-11-17T19:47:27+01:00 barbacane usbsas-usbsas[733]: [2026-11-17T18:47:27Z INFO  usbsas_usbdev] Device plugged 12-2 ( USB -  SanDisk 3.2Gen1 - 0501f66b357c3cb8eaaf6efb1d11265cc6fcdab3ce4e06b163ad06c25b56858f2dd900000000000000000000d8d8d3fcff960b108155810725ae0edb) [12, 1], src: true, dst: true]
+2026-11-17T19:47:27+01:00 barbacane usbsas-usbsas[733]: [2026-11-17T18:47:27Z INFO  usbsas_usbdev] Device plugged 12-2 ( USB -  SanDisk 3.2Gen1 - …0edb) [12, 1], src: true, dst: true]
 2026-11-17T19:47:27+01:00 barbacane systemd[723]: Reached target paths.target - Paths.
 2026-11-17T19:47:27+01:00 barbacane systemd[723]: Reached target sockets.target - Sockets.
 2026-11-17T19:47:27+01:00 barbacane systemd[723]: Reached target timers.target - Timers.
@@ -3867,9 +3867,9 @@
 2026-11-18T07:57:02+01:00 barbacane kernel: usb 12-2: New USB device strings: Mfr=1, Product=2, SerialNumber=3
 2026-11-18T07:57:02+01:00 barbacane kernel: usb 12-2: Product:  SanDisk 3.2Gen1
 2026-11-18T07:57:02+01:00 barbacane kernel: usb 12-2: Manufacturer:  USB
-2026-11-18T07:57:02+01:00 barbacane kernel: usb 12-2: SerialNumber: 0501f66b357c3cb8eaaf6efb1d11265cc6fcdab3ce4e06b163ad06c25b56858f2dd900000000000000000000d8d8d3fcff960b108155810725ae0edb
-2026-11-18T07:57:02+01:00 barbacane usbsas-usbsas[725]: [2026-11-18T06:57:02Z INFO  usbsas_usbdev] Device plugged 12-2 ( USB -  SanDisk 3.2Gen1 - 0501f66b357c3cb8eaaf6efb1d11265cc6fcdab3ce4e06b163ad06c25b56858f2dd900000000000000000000d8d8d3fcff960b108155810725ae0edb) [12, 2], src: true, dst: true]
-2026-11-18T07:57:11+01:00 barbacane barbacane-admind[651]: [2026-11-18T06:57:11Z INFO  barbacane_admind] clé enrôlée : "USB SanDisk 3.2Gen1 (n° de série 0501f66b35…ae0edb, 0781:5581)"
+2026-11-18T07:57:02+01:00 barbacane kernel: usb 12-2: SerialNumber: …0edb
+2026-11-18T07:57:02+01:00 barbacane usbsas-usbsas[725]: [2026-11-18T06:57:02Z INFO  usbsas_usbdev] Device plugged 12-2 ( USB -  SanDisk 3.2Gen1 - …0edb) [12, 2], src: true, dst: true]
+2026-11-18T07:57:11+01:00 barbacane barbacane-admind[651]: [2026-11-18T06:57:11Z INFO  barbacane_admind] clé enrôlée : "USB SanDisk 3.2Gen1 (n° de série …0edb, 0781:5581)"
 2026-11-18T07:57:11+01:00 barbacane barbacane-admind[651]: [2026-11-18T06:57:11Z INFO  barbacane_admind] commande : dpkg-query -W -f=${Version} usbsas-server
 2026-11-18T07:57:17+01:00 barbacane barbacane-admind[651]: [2026-11-18T06:57:17Z INFO  barbacane_admind] mode clés enrôlées : true
 2026-11-18T07:57:17+01:00 barbacane barbacane-admind[651]: [2026-11-18T06:57:17Z INFO  barbacane_admind] commande : dpkg-query -W -f=${Version} usbsas-server
@@ -3926,9 +3926,9 @@
 2026-11-18T07:57:57+01:00 barbacane kernel: usb 12-2: New USB device strings: Mfr=1, Product=2, SerialNumber=3
 2026-11-18T07:57:57+01:00 barbacane kernel: usb 12-2: Product:  SanDisk 3.2Gen1
 2026-11-18T07:57:57+01:00 barbacane kernel: usb 12-2: Manufacturer:  USB
-2026-11-18T07:57:57+01:00 barbacane kernel: usb 12-2: SerialNumber: 03020611111524225725
-2026-11-18T07:57:57+01:00 barbacane usbsas-usbsas[725]: [2026-11-18T06:57:57Z INFO  usbsas_usbdev] Device plugged 12-2 ( USB -  SanDisk 3.2Gen1 - 03020611111524225725) [12, 2], src: true, dst: true]
-2026-11-18T07:58:07+01:00 barbacane usbsas-usbsas[708]: [2026-11-18T06:58:07Z INFO  usbsas_usbsas::states] Init transfer from Usb(UsbDevice { busnum: 12, devnum: 2, vendorid: 1921, productid: 21889, manufacturer: " USB", description: " SanDisk 3.2Gen1", serial: "03020611111524225725", dev_size: None, block_size: None, is_src: true, is_dst: true }) to Command(Command { bin: "/bin/true", args: [], title: "Analyse", description: "Analyse des fichiers sans copie", is_src: false, is_dst: true }) for Some("Tartempion")
+2026-11-18T07:57:57+01:00 barbacane kernel: usb 12-2: SerialNumber: …5725
+2026-11-18T07:57:57+01:00 barbacane usbsas-usbsas[725]: [2026-11-18T06:57:57Z INFO  usbsas_usbdev] Device plugged 12-2 ( USB -  SanDisk 3.2Gen1 - …5725) [12, 2], src: true, dst: true]
+2026-11-18T07:58:07+01:00 barbacane usbsas-usbsas[708]: [2026-11-18T06:58:07Z INFO  usbsas_usbsas::states] Init transfer from Usb(UsbDevice { busnum: 12, devnum: 2, vendorid: 1921, productid: 21889, manufacturer: " USB", description: " SanDisk 3.2Gen1", serial: "…5725", dev_size: None, block_size: None, is_src: true, is_dst: true }) to Command(Command { bin: "/bin/true", args: [], title: "Analyse", description: "Analyse des fichiers sans copie", is_src: false, is_dst: true }) for Some("Tartempion")
 2026-11-18T07:58:07+01:00 barbacane usbsas-usbsas[741]: [2026-11-18T06:58:07Z WARN  usbsas_mass_storage] Error mass storage init: usb error during command stage: Input/Output Error, resetting device and retrying
 2026-11-18T07:58:07+01:00 barbacane kernel: usb 12-2: reset SuperSpeed USB device number 2 using xhci_hcd
 2026-11-18T07:58:07+01:00 barbacane usbsas-usbsas[726]: [2026-11-18T06:58:07Z INFO  usbsas_scsi2files] Reading partition: PartitionInfo { size: 15374951424, start: 2048, ptype: 12, name_str: "SOURCE", type_str: "FAT" }
@@ -3956,7 +3956,7 @@
 2026-11-18T07:58:22+01:00 barbacane usbsas-usbsas[1452]: [2026-11-18T06:58:22Z INFO  usbsas_cmdexec] start (1452): /var/lib/barbacane/travail/usbsas/usbsas_8a1ecfb01f6748db9b4762f10894eac1.tar /var/lib/barbacane/travail/usbsas/usbsas_8a1ecfb01f6748db9b4762f10894eac1.img
 2026-11-18T07:58:22+01:00 barbacane usbsas-usbsas[1455]: [2026-11-18T06:58:22Z INFO  usbsas_scsi2files] start (1455)
 2026-11-18T07:58:22+01:00 barbacane usbsas-usbsas[1458]: [2026-11-18T06:58:22Z INFO  usbsas_files2tar] start (1458): /var/lib/barbacane/travail/usbsas/usbsas_8a1ecfb01f6748db9b4762f10894eac1.tar
-2026-11-18T07:58:22+01:00 barbacane usbsas-usbsas[1454]: [2026-11-18T06:58:22Z INFO  usbsas_usbdev] Device plugged 12-2 ( USB -  SanDisk 3.2Gen1 - 03020611111524225725) [12, 2], src: true, dst: true]
+2026-11-18T07:58:22+01:00 barbacane usbsas-usbsas[1454]: [2026-11-18T06:58:22Z INFO  usbsas_usbdev] Device plugged 12-2 ( USB -  SanDisk 3.2Gen1 - …5725) [12, 2], src: true, dst: true]
 2026-11-18T07:58:22+01:00 barbacane usbsas-usbsas[1457]: [2026-11-18T06:58:22Z INFO  usbsas_local2files] start (1457)
 2026-11-18T07:58:22+01:00 barbacane usbsas-usbsas[1460]: [2026-11-18T06:58:22Z INFO  usbsas_files2tar] start (1460): /var/lib/barbacane/travail/usbsas/usbsas_8a1ecfb01f6748db9b4762f10894eac1_clean.tar
 2026-11-18T07:58:22+01:00 barbacane usbsas-usbsas[1463]: [2026-11-18T06:58:22Z INFO  usbsas_tar2files] start (1463): /var/lib/barbacane/travail/usbsas/usbsas_8a1ecfb01f6748db9b4762f10894eac1.tar
@@ -3979,8 +3979,8 @@
 2026-11-18T07:59:00+01:00 barbacane kernel: usb 12-3: New USB device strings: Mfr=1, Product=2, SerialNumber=3
 2026-11-18T07:59:00+01:00 barbacane kernel: usb 12-3: Product:  SanDisk 3.2Gen1
 2026-11-18T07:59:00+01:00 barbacane kernel: usb 12-3: Manufacturer:  USB
-2026-11-18T07:59:00+01:00 barbacane kernel: usb 12-3: SerialNumber: 0501f66b357c3cb8eaaf6efb1d11265cc6fcdab3ce4e06b163ad06c25b56858f2dd900000000000000000000d8d8d3fcff960b108155810725ae0edb
-2026-11-18T07:59:00+01:00 barbacane usbsas-usbsas[1454]: [2026-11-18T06:59:00Z INFO  usbsas_usbdev] Device plugged 12-3 ( USB -  SanDisk 3.2Gen1 - 0501f66b357c3cb8eaaf6efb1d11265cc6fcdab3ce4e06b163ad06c25b56858f2dd900000000000000000000d8d8d3fcff960b108155810725ae0edb) [12, 3], src: true, dst: true]
+2026-11-18T07:59:00+01:00 barbacane kernel: usb 12-3: SerialNumber: …0edb
+2026-11-18T07:59:00+01:00 barbacane usbsas-usbsas[1454]: [2026-11-18T06:59:00Z INFO  usbsas_usbdev] Device plugged 12-3 ( USB -  SanDisk 3.2Gen1 - …0edb) [12, 3], src: true, dst: true]
 2026-11-18T07:59:10+01:00 barbacane barbacane-analyzer[706]: [2026-11-18T06:59:10Z INFO  barbacane_analyzer] 8 fichier(s) sain(s) préparé(s) ; copie de travail vidée (espace libre : 30714 Mo)
 2026-11-18T07:59:10+01:00 barbacane systemd[1]: usbsas-server.service: Deactivated successfully.
 2026-11-18T07:59:10+01:00 barbacane systemd[1]: usbsas-server.service: Scheduled restart job, restart counter is at 2.
@@ -4000,10 +4000,10 @@
 2026-11-18T07:59:10+01:00 barbacane usbsas-usbsas[1637]: [2026-11-18T06:59:10Z INFO  usbsas_tar2files] start (1637): /var/lib/barbacane/travail/usbsas/usbsas_90cc5d4e84f5468bb546ea5f5b25e2b8.tar
 2026-11-18T07:59:10+01:00 barbacane usbsas-usbsas[1632]: [2026-11-18T06:59:10Z INFO  usbsas_files2tar] start (1632): /var/lib/barbacane/travail/usbsas/usbsas_90cc5d4e84f5468bb546ea5f5b25e2b8.tar
 2026-11-18T07:59:10+01:00 barbacane usbsas-usbsas[1639]: [2026-11-18T06:59:10Z INFO  usbsas_analyzer] start (1639): /var/lib/barbacane/travail/usbsas/usbsas_90cc5d4e84f5468bb546ea5f5b25e2b8.tar
-2026-11-18T07:59:10+01:00 barbacane usbsas-usbsas[1628]: [2026-11-18T06:59:10Z INFO  usbsas_usbdev] Device plugged 12-2 ( USB -  SanDisk 3.2Gen1 - 03020611111524225725) [12, 2], src: true, dst: true]
-2026-11-18T07:59:10+01:00 barbacane usbsas-usbsas[1628]: [2026-11-18T06:59:10Z INFO  usbsas_usbdev] Device plugged 12-3 ( USB -  SanDisk 3.2Gen1 - 0501f66b357c3cb8eaaf6efb1d11265cc6fcdab3ce4e06b163ad06c25b56858f2dd900000000000000000000d8d8d3fcff960b108155810725ae0edb) [12, 3], src: true, dst: true]
+2026-11-18T07:59:10+01:00 barbacane usbsas-usbsas[1628]: [2026-11-18T06:59:10Z INFO  usbsas_usbdev] Device plugged 12-2 ( USB -  SanDisk 3.2Gen1 - …5725) [12, 2], src: true, dst: true]
+2026-11-18T07:59:10+01:00 barbacane usbsas-usbsas[1628]: [2026-11-18T06:59:10Z INFO  usbsas_usbdev] Device plugged 12-3 ( USB -  SanDisk 3.2Gen1 - …0edb) [12, 3], src: true, dst: true]
 2026-11-18T07:59:10+01:00 barbacane usbsas-usbsas[1640]: [2026-11-18T06:59:10Z INFO  usbsas_jsonparser] start (1640)
-2026-11-18T07:59:10+01:00 barbacane usbsas-usbsas[1623]: [2026-11-18T06:59:10Z INFO  usbsas_usbsas::states] Init transfer from LocalDir(LocalDir { path: "/var/lib/barbacane/travail/sortie", title: "Fichiers sains", description: "Fichiers sains préparés par Barbacane", is_src: true, is_dst: false }) to Usb(UsbDevice { busnum: 12, devnum: 3, vendorid: 1921, productid: 21889, manufacturer: " USB", description: " SanDisk 3.2Gen1", serial: "0501f66b357c3cb8eaaf6efb1d11265cc6fcdab3ce4e06b163ad06c25b56858f2dd900000000000000000000d8d8d3fcff960b108155810725ae0edb", dev_size: None, block_size: None, is_src: true, is_dst: true }) for Some("Tartempion")
+2026-11-18T07:59:10+01:00 barbacane usbsas-usbsas[1623]: [2026-11-18T06:59:10Z INFO  usbsas_usbsas::states] Init transfer from LocalDir(LocalDir { path: "/var/lib/barbacane/travail/sortie", title: "Fichiers sains", description: "Fichiers sains préparés par Barbacane", is_src: true, is_dst: false }) to Usb(UsbDevice { busnum: 12, devnum: 3, vendorid: 1921, productid: 21889, manufacturer: " USB", description: " SanDisk 3.2Gen1", serial: "…0edb", dev_size: None, block_size: None, is_src: true, is_dst: true }) for Some("Tartempion")
 2026-11-18T07:59:10+01:00 barbacane usbsas-usbsas[1636]: [2026-11-18T06:59:10Z WARN  usbsas_mass_storage] Error mass storage init: usb error during command stage: Input/Output Error, resetting device and retrying
 2026-11-18T07:59:10+01:00 barbacane kernel: usb 12-3: reset SuperSpeed USB device number 3 using xhci_hcd
 2026-11-18T07:59:11+01:00 barbacane usbsas-usbsas[1623]: [2026-11-18T06:59:11Z INFO  usbsas_usbsas::states] transfer done, waiting end
@@ -4026,8 +4026,8 @@
 2026-11-18T07:59:12+01:00 barbacane usbsas-usbsas[1659]: [2026-11-18T06:59:12Z INFO  usbsas_tar2files] start (1659): /var/lib/barbacane/travail/usbsas/usbsas_7f5d07049e084e40b18064b1494bac8b.tar
 2026-11-18T07:59:12+01:00 barbacane usbsas-usbsas[1658]: [2026-11-18T06:59:12Z INFO  usbsas_fs2dev] start (1658): /var/lib/barbacane/travail/usbsas/usbsas_7f5d07049e084e40b18064b1494bac8b.img
 2026-11-18T07:59:12+01:00 barbacane usbsas-usbsas[1661]: [2026-11-18T06:59:12Z INFO  usbsas_analyzer] start (1661): /var/lib/barbacane/travail/usbsas/usbsas_7f5d07049e084e40b18064b1494bac8b.tar
-2026-11-18T07:59:12+01:00 barbacane usbsas-usbsas[1650]: [2026-11-18T06:59:12Z INFO  usbsas_usbdev] Device plugged 12-2 ( USB -  SanDisk 3.2Gen1 - 03020611111524225725) [12, 2], src: true, dst: true]
-2026-11-18T07:59:12+01:00 barbacane usbsas-usbsas[1650]: [2026-11-18T06:59:12Z INFO  usbsas_usbdev] Device plugged 12-3 ( USB -  SanDisk 3.2Gen1 - 0501f66b357c3cb8eaaf6efb1d11265cc6fcdab3ce4e06b163ad06c25b56858f2dd900000000000000000000d8d8d3fcff960b108155810725ae0edb) [12, 3], src: true, dst: true]
+2026-11-18T07:59:12+01:00 barbacane usbsas-usbsas[1650]: [2026-11-18T06:59:12Z INFO  usbsas_usbdev] Device plugged 12-2 ( USB -  SanDisk 3.2Gen1 - …5725) [12, 2], src: true, dst: true]
+2026-11-18T07:59:12+01:00 barbacane usbsas-usbsas[1650]: [2026-11-18T06:59:12Z INFO  usbsas_usbdev] Device plugged 12-3 ( USB -  SanDisk 3.2Gen1 - …0edb) [12, 3], src: true, dst: true]
 2026-11-18T07:59:12+01:00 barbacane usbsas-usbsas[1662]: [2026-11-18T06:59:12Z INFO  usbsas_jsonparser] start (1662)
 2026-11-18T07:59:20+01:00 barbacane kernel: usb 12-3: USB disconnect, device number 3
 2026-11-18T07:59:25+01:00 barbacane kernel: usb 12-2: USB disconnect, device number 2
@@ -4306,7 +4306,7 @@
 2026-11-18T08:04:26+01:00 barbacane kernel: usb 12-2: New USB device strings: Mfr=1, Product=2, SerialNumber=3
 2026-11-18T08:04:26+01:00 barbacane kernel: usb 12-2: Product:  SanDisk 3.2Gen1
 2026-11-18T08:04:26+01:00 barbacane kernel: usb 12-2: Manufacturer:  USB
-2026-11-18T08:04:26+01:00 barbacane kernel: usb 12-2: SerialNumber: 0501f66b357c3cb8eaaf6efb1d11265cc6fcdab3ce4e06b163ad06c25b56858f2dd900000000000000000000d8d8d3fcff960b108155810725ae0edb
-2026-11-18T08:04:26+01:00 barbacane usbsas-usbsas[2883]: [2026-11-18T07:04:26Z INFO  usbsas_usbdev] Device plugged 12-2 ( USB -  SanDisk 3.2Gen1 - 0501f66b357c3cb8eaaf6efb1d11265cc6fcdab3ce4e06b163ad06c25b56858f2dd900000000000000000000d8d8d3fcff960b108155810725ae0edb) [12, 2], src: true, dst: true]
+2026-11-18T08:04:26+01:00 barbacane kernel: usb 12-2: SerialNumber: …0edb
+2026-11-18T08:04:26+01:00 barbacane usbsas-usbsas[2883]: [2026-11-18T07:04:26Z INFO  usbsas_usbdev] Device plugged 12-2 ( USB -  SanDisk 3.2Gen1 - …0edb) [12, 2], src: true, dst: true]
 2026-11-18T08:04:28+01:00 barbacane barbacane-admind[651]: [2026-11-18T07:04:28Z INFO  barbacane_admind] commande : dpkg-query -W -f=${Version} usbsas-server
 2026-11-18T08:04:37+01:00 barbacane barbacane-admind[651]: [2026-11-18T07:04:37Z INFO  barbacane_admind] commande : journalctl --no-pager -o short-iso --since -90d

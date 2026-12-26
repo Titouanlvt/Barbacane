@@ -77,10 +77,12 @@ Un seul workspace Cargo ; `.cargo/config.toml` fait pointer `USBSAS_BIN_PATH` su
   contrôleur SATA porte le disque système de l'hôte) ; tiroir à refermer à la main (prévenir).
 - RTX 4000 non passée aux VM (seule carte d'affichage de l'hôte). Clés Phison très lentes (~4 Mo/s).
 - Stockage (22/11/2026, `docs/lab/stockage.md`) : pool **`nvme`** = agrégat (sans redondance) de 2 Micron 2650
-  (`/dev/disk/by-id/nvme-2650_Micron_256GB_2523509303FF`, `…_252350930419`) : disques de bu et de la 950,
+  (`/dev/disk/by-id/nvme-2650_Micron_256GB_…03FF`, `…0419`) : disques de bu et de la 950,
   `/nvme/{contenu,correctifs,virt}`. Rien dans `rpool`/`local-zfs` ni `/var/lib/vz` (système seulement).
+- Dépôt public : jamais un numéro de série entier (disque, clé), seulement les 4 derniers caractères ; retrouver le disque par
+  `ls /dev/disk/by-id/`. Captures comprises.
 - **Hôte partagé avec Clautilde** (Claude Code de l'infra LLC) : son pool PVE `clautilde`, ses stockages
-  `clautilde` et `clautilde-iso` (disque WDC …20041A804255), ses ponts `vmbr9` (NAT Internet) et `vmbr20` (isolé).
+  `clautilde` et `clautilde-iso` (disque WDC …4255), ses ponts `vmbr9` (NAT Internet) et `vmbr20` (isolé).
   Ne jamais toucher à ses VM, volumes, stockages ni ponts ; ne jamais utiliser `vmbr9`/`vmbr20` pour Barbacane.
 
 ## Pièges encore utiles

@@ -8,7 +8,7 @@ Verdict du script : **OK**.
 |---|---|
 | Borne | VM Proxmox 910 « barbacane-borne », UEFI (OVMF), 16 Go de RAM, **sans carte réseau**, installée par l'ISO sans intervention |
 | Pilotage | souris (tablette QMP) et lecture de l'écran par OCR ; aucun accès au système de la borne |
-| Clé à analyser / à blanchir | SanDisk 3.2Gen1 16 Go (0781:5581, n° `03020611111524225725`), port USB 2 |
+| Clé à analyser / à blanchir | SanDisk 3.2Gen1 16 Go (0781:5581, n° `…5725`), port USB 2 |
 | Clé de destination enrôlée | SanDisk Ultra 64 Go (0781:5581), port USB 3 |
 | Contenu de test | 4 fichiers sains (texte accentué, CSV, binaire aléatoire de 300 ko, sous-dossier avec espace) + `docs/eicar.com` (fichier de test antivirus EICAR) |
 
