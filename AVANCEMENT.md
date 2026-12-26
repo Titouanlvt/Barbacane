@@ -62,9 +62,9 @@ plus comptées comme des menaces, durées et tailles plus justes. Essais :
 
 ### Suite (feuille de route acceptée par l'utilisateur, 26/12/2026)
 
-- **2.15.0** : adresses des bornes par le SI ou par le serveur, équipements autorisés et alerte ([reseau-bornes.md](docs/suite/reseau-bornes.md), écrit, essayé en
-  conteneurs, essais PVE à faire : [essais-2.15.0.md](docs/suite/essais-2.15.0.md)) ; borne réinstallée reconnue
-  ([reconnaissance-machine.md](docs/suite/reconnaissance-machine.md)) ; supervision par Checkmk.
+- **2.15.0** (assemblée, pas publiée) : adresses des bornes par le SI ou par le serveur, équipements autorisés et alerte
+  ([reseau-bornes.md](docs/suite/reseau-bornes.md)) ; borne réinstallée reconnue ([reconnaissance-machine.md](docs/suite/reconnaissance-machine.md)) ;
+  supervision par Checkmk ([checkmk.md](docs/suite/checkmk.md)). Essais PVE à faire : [essais-2.15.0.md](docs/suite/essais-2.15.0.md).
 - **2.16.0** : installation des bornes connectées par le réseau (UEFI HTTPS Boot), au choix de l'administrateur ; clé USB par défaut. Pas de PXE classique.
 - **2.17.0** : utilisateur identifié sur la borne hors ligne.
 - **3.0.0** : essais sur du vrai matériel, relecture de sécurité, nouvelle clé de signature.

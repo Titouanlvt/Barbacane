@@ -1,4 +1,4 @@
-# Reconnaître une borne réinstallée (prévu pour la v2.15.0)
+# Reconnaître une borne réinstallée (v2.15.0)
 
 Une borne connectée réinstallée refait une demande d'enrôlement. Le serveur reconnaît la machine à sa puce TPM et propose l'ancienne
 borne. **Il ne décide jamais seul** : l'administrateur compare toujours l'empreinte affichée par la borne, puis valide. La borne garde alors
@@ -65,4 +65,4 @@ Une panne du TPM ou du service ne bloque ni l'enrôlement ni la borne : la Conso
 
 `borne/agent/tests/passerelle.rs` (`machine_*`, `preuve_de_machine_recopiee_refusee`), `serveur/web/tests/web.rs`
 (`machine_reconnue_proposee_et_choix_contraire_confirme`), `serveur/protocole/src/machine.rs`, et `tests/suite/machine-tpm.sh` (vrai script, vrais TPM
-logiciels). Reste à essayer sur le PVE : [essais-reconnaissance-machine.md](essais-reconnaissance-machine.md).
+logiciels). Reste à essayer sur le PVE : [essais-2.15.0.md](essais-2.15.0.md), partie R.

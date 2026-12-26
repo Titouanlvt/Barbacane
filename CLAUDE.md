@@ -159,6 +159,10 @@ Un seul workspace Cargo ; `.cargo/config.toml` fait pointer `USBSAS_BIN_PATH` su
   `/run/systemd/network/`, tri des MAC dans nftables (chaînes `dhcp`, vides par défaut). networkd refuse l'adresse d'un bail à la même MAC venue avec un
   autre identifiant client : bail d'une heure, `ClientIdentifier=mac` sur la borne. nft tait `timeout` d'un élément égal à celui de l'ensemble.
   Une unité lancée par `.path` : `StartLimitIntervalSec=0`, sinon la surveillance s'arrête au 6e changement en 10 s. Banc : `tests/serveur/dhcp.sh` (Docker).
+  Borne réinstallée (`docs/suite/reconnaissance-machine.md`) : le modèle de clé TPM de `systeme/machine/barbacane-machine` ne doit JAMAIS changer. Un
+  service root de la borne n'écrit jamais dans `/var/lib/barbacane-agent` : dossier de root, ou écriture sous le compte de l'agent (`setpriv`).
+  Checkmk (`docs/suite/checkmk.md`) : ni nom ni adresse dans la page lue ; liste de services fixe. Bancs : `tests/suite/machine-tpm.sh`,
+  `tests/suite/secours-depot.sh`, `tests/serveur/checkmk.sh`.
 
 ## Travail autonome (règles de l'utilisateur, 17/11/2026)
 - Toute commande longue : `timeout`, en arrière-plan avec journal dans `/root/BARBACANE/logs/`,

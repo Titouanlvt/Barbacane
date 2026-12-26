@@ -441,7 +441,7 @@ Choix de Claude, à valider :
   se décalent d'un cran : utilisateurs hybride 2.13 → 2.14, quarantaine par la borne 2.14 → 2.15, dépôt vers le SI 2.15 → 2.16, ergonomie
   et statistiques 2.16 → 2.17 ; 3.0.0 inchangée. Les études E1 à E3 et les entrées antérieures gardent les anciens numéros.
 
-## 26/12/2026 — reconnaître une borne réinstallée (demande de l'utilisateur, prévu pour la 2.15.0)
+## 26/12/2026 — reconnaître une borne réinstallée (demande de l'utilisateur, v2.15.0)
 
 - Le serveur **propose**, l'administrateur valide ; l'empreinte reste à comparer.
 - Preuve : une signature du TPM, déjà exigé sur les bornes connectées. Écarté : numéro de série ou adresse MAC, falsifiables.
@@ -461,3 +461,9 @@ Choix de Claude, faciles à changer :
 - **pas de DNS** : les bornes n'en ont pas besoin ;
 - **pas de PXE classique** : même avec Secure Boot, un faux serveur peut fournir son propre installateur, car seuls le chargeur et le noyau sont vérifiés ;
 - écart affiché en Diffusion Restreinte quand le serveur donne les adresses.
+
+## 26/12/2026 — supervision par Checkmk (demande de l'utilisateur, v2.15.0)
+
+- Lecture seule, facultative, fermée par défaut : Checkmk lit une page de la Console avec son propre certificat, depuis une seule adresse.
+- Écartés : agent officiel (root, un port de plus) et SNMP. Raisons et protections : [checkmk.md](checkmk.md).
+- « Barbacane Enrôlements » porte aussi l'alerte « nouvel équipement » du réseau des bornes, sans adresse MAC.

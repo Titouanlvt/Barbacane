@@ -1,7 +1,31 @@
-# Essais de la 2.15.0 sur le PVE : adresses des bornes
+# Essais de la 2.15.0 sur le PVE
 
-À jouer sur un pont interne Barbacane sans autre machine, jamais sur l'hôte ni sur un pont partagé. Déjà bon hors PVE :
-`tests/serveur/dhcp.sh`, en conteneurs. Fonctionnement attendu : [reseau-bornes.md](reseau-bornes.md).
+Liste unique de la version assemblée. Quatre parties : ensemble (A), adresses des bornes (D), borne réinstallée (R), Checkmk (K). Un essai déjà
+bon sur la branche d'un lot n'est à refaire que s'il figure en A.
+
+Machines : un serveur, deux bornes en ligne, un Checkmk dans une VM jetable. VM 900 à 999, ponts internes Barbacane sans autre machine, rien sur
+l'hôte ni sur un pont partagé. Chaque borne garde son **propre TPM virtuel** d'une installation à l'autre (ne pas recréer `tpmstate0`).
+
+Déjà bon hors PVE : `tests/serveur/dhcp.sh`, `tests/serveur/checkmk.sh` (vrais Checkmk 2.4 et 2.5), `tests/suite/machine-tpm.sh`,
+`tests/suite/secours-depot.sh`, tests des crates.
+
+## A. Version assemblée
+
+- **A1. Non-régression** : CI locale avec ISO, `ROLES=1 tests/suite/agent-bout-en-bout.sh`, `tests/iso/en-ligne.sh`, les trois bancs ci-dessus.
+- **A2. Serveur neuf complet** : `tests/serveur/qemu-serveur.sh`.
+- **A3. Mise à jour 2.14.0 vers 2.15.0, puis retour arrière** (`MAJ_ISO`, `AVANT=2.14.0`, `APRES=2.15.0`) : regrouper D2, R14 et K8 en un passage, avec
+  une demande `configurer_reseau` et une demande `configurer_checkmk` en attente. L'ancienne Console démarre, ses données sont celles d'avant.
+- **A4. Tout ensemble** : adresses données par le serveur, Checkmk qui lit, borne A réinstallée. Elle retrouve la même adresse, est proposée comme la même
+  borne, et « Barbacane Enrôlements » passe en attention puis revient à OK.
+- **A5. Clé de secours du disque** (défaut de sécurité corrigé) : sur une borne en ligne chiffrée, `systemctl start barbacane-secours.path` et une
+  demande du serveur créent la clé ; `secours.json` est à `barbacane-agent`, en 0600 ; « clé de secours créée » au journal ; récupération et rescellement
+  comme avant (`tests/iso/qemu-chiffrement.sh`). Borne au disque non chiffré : toujours signalée.
+- **A6. Borne autonome** : aucun de ses programmes n'a changé ; un démarrage et un transfert sur la 950 suffisent.
+- **A7. Affichage** : pages Serveur, Réseau des bornes, Supervision par Checkmk, Enrôlement et tableau de bord, en 1280 × 768 et 1920 × 1080, clair et sombre.
+
+## D. Adresses des bornes
+
+Attendu : [reseau-bornes.md](reseau-bornes.md).
 
 - **D1. Serveur neuf** : `tests/serveur/qemu-serveur.sh`. Chaînes DHCP vides, `reseau.etat` dit « si », rien sur le port UDP 67.
 - **D2. Mise à jour 2.14.0 vers 2.15.0**, puis retour arrière (`MAJ_ISO`) : toujours le mode SI ; `barbacane-reseau.path` actif après la mise à jour ; pare-feu
@@ -20,3 +44,55 @@
 - **D10. Retour au SI** : service arrêté ; la borne retrouve une adresse du DHCP d'essai.
 - **D11. Sauvegarde et restauration** : la liste et le mode reviennent sur un serveur réinstallé.
 - **D12. Affichage** : page Réseau des bornes en 1280 × 768 et 1920 × 1080, clair et sombre.
+
+## R. Borne réinstallée
+
+Attendu : [reconnaissance-machine.md](reconnaissance-machine.md).
+
+**Marche normale**
+
+- **R1.** Borne A installée depuis l'ISO 2.15.0, jeton : dans la minute, « Machine prouvée, aucune borne connue ». `systemctl status barbacane-machine`
+  sans refus du durcissement (TPM ouvert, réponse en `root:barbacane-agent` 0640). Valider.
+- **R2.** Réinstaller A (disque effacé, même TPM) : A est proposée et déjà choisie. Valider : même nom, même identifiant, rapports de passage toujours
+  là, ancien certificat révoqué. Nouvelle clé de secours du disque déposée.
+- **R3.** Comme R2 par la commande : `borne.demandes` donne `meme_machine`, `borne.valider --remplace` passe sans confirmation.
+- **R4.** Redémarrer A deux fois : une seule signature par démarrage, aucune ligne d'erreur dans le journal de l'agent.
+
+**Attaques et erreurs**
+
+- **R5.** Borne B (autre TPM) avec un jeton du même site, l'administrateur choisit A : refusé, A reste connectée. Même chose sans TPM utilisable
+  (`systemctl mask barbacane-machine.path` avant le jeton) : refusé, « rien ne prouve ».
+- **R6.** Machine de A enrôlée comme « nouvelle borne » : refusé ; accepté après confirmation, puis « Plusieurs bornes » à la demande suivante.
+- **R7.** A révoquée (volée), puis réinstallée : avis rouge, rien de proposé, refus sans confirmation.
+- **R8.** Clone de A avec son TPM virtuel, démarré pendant que A tourne : noter ce qu'affiche la Console (limite connue).
+- **R9.** Disque de A démarré dans une VM au TPM différent, avec la clé de secours : la borne fonctionne, `machine-differente` au journal d'audit.
+- **R10.** Jeton d'un autre site sur la machine de A : avis « du site… », remplacement impossible.
+- **R11.** Couper le réseau entre la demande et la preuve, puis le rétablir ; couper le courant pendant la validation : reprise sans doublon.
+
+**Versions mélangées**
+
+- **R12.** Borne 2.14.0 enrôlée, mise à jour en 2.15.0 : `machine` apparaît dans `parc/registre.json` au premier démarrage. La réinstaller : reconnue.
+- **R13.** Borne 2.15.0 avec un serveur 2.14.0 : enrôlement normal, un seul message par heure. Mettre le serveur à jour : preuve reçue dans l'heure.
+- **R14.** Serveur mis à jour de 2.14.0 à 2.15.0, borne enrôlée, puis retour arrière : la 2.14.0 démarre avec ses données d'avant.
+- **R15.** Vraie puce TPM (Intel PTT ou puce soudée), dès qu'une vraie borne existe : R1, R2, puis effacer le TPM dans le micrologiciel et refaire R2.
+
+## K. Supervision par Checkmk
+
+Attendu : [checkmk.md](checkmk.md).
+
+- **K1. Serveur neuf, par commande** : avant l'ouverture de la Console, `checkmk.configurer --simuler`, puis sans `--simuler`, `checkmk.etat`, `checkmk.essayer`.
+  Attendu : `actif.json` présent, `systemctl list-timers barbacane-sante.timer` actif, `sante.json` renouvelé chaque minute.
+- **K2. Unité du relevé** : `systemctl start barbacane-sante.service` finit à 0 ; `systemd-analyze security barbacane-sante.service` ; `systemctl` y
+  répond bien (services « actifs ») malgré le bac à sable ; aucune ligne par minute dans `journalctl -u barbacane-sante`.
+- **K3. Adresse vue par la Console** : Checkmk lit, donc l'adresse source traverse le réseau du conteneur (pasta) sans être changée. Depuis une autre
+  machine du réseau d'administration, avec le même certificat et la même clé : 403, une ligne `checkmk-refuse` au journal avec la bonne adresse.
+- **K4. Par la Console**, à deux administrateurs : ouvrir, lire, changer le certificat, arrêter. L'ancien certificat est refusé aussitôt.
+- **K5. Pannes vues dans Checkmk** : `systemctl stop chrony` ; remplir `/var` à 85 puis 95 % (fichier d'essai) ; arrêter la Liaison bornes ; arrêter la
+  Console ; arrêter `barbacane-sante.timer` plus de 5 minutes ; module Export Syslog retiré : « Barbacane Services » reste OK.
+- **K6. Bornes** : demande d'enrôlement en attente (« nouvel équipement »), borne 950 éteinte (« muette »). Adresses données par le serveur : une machine
+  non déclarée démarre, « Barbacane Enrôlements » passe en attention sous trois minutes, sans adresse MAC ; autorisée, il revient à OK.
+- **K7. Réseau inchangé** : `nft list ruleset`, `ss -ltnup`, `ip route` identiques avant et après l'activation.
+- **K8. Mise à jour 2.14.0 vers 2.15.0**, puis **retour arrière** avec une demande `configurer_checkmk` en attente et la lecture ouverte : l'ancienne
+  Console démarre, `sante.json` n'est plus écrit, le certificat de Checkmk n'ouvre rien. Nouvelle mise à jour : la lecture reprend.
+- **K9. Droits** : `registre/checkmk` en 700, à `barbacane-svc` ; illisible par `barbacane-bornes`.
+- **K10. Durée** : une nuit de lectures chaque minute ; ni alerte passagère, ni croissance du journal d'audit.

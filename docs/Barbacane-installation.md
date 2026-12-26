@@ -16,7 +16,7 @@ fournissez, contenu des archives) puis :
 - **copie** les seuls fichiers sains vers une clé de sortie ;
 - ou **blanchit** le support : effacement complet, puis réécriture des seuls fichiers sains.
 
-Aucune connaissance du projet n'est nécessaire. Ce manuel correspond à **Barbacane v2.14.0**.
+Aucune connaissance du projet n'est nécessaire. Ce manuel correspond à **Barbacane v2.15.0**.
 
 ## Les noms utilisés
 
@@ -1559,6 +1559,17 @@ Secure Boot modifié. La borne affiche alors au démarrage **« clé de secours 
 
 Serveur 2.4.0 → 2.5.0 : `sudo barbacane-cles initialiser /etc/barbacane-cles/cles.conf secours`,
 puis redémarrer le serveur (clé d'échange des clés de secours, née dans le TPM).
+
+## 12.9 Réinstaller une borne sans perdre son historique (v2.15.0)
+
+1. Réinstaller la borne avec une ISO du **même site**, puis saisir un nouveau jeton (§12.3).
+2. Console, **Enrôlement**, **Examiner** : le serveur reconnaît la machine à sa puce TPM et propose l'ancienne borne, déjà choisie.
+3. Comparer l'empreinte affichée par la borne, puis **Valider**. La borne garde son nom, son identifiant et ses rapports.
+
+Un choix qui contredit la preuve est refusé. Après un changement de carte mère, choisir la borne soi-même et cocher **Machine vérifiée sur place**.
+Une borne installée avant la 2.15.0 doit s'être connectée une fois avec la 2.15.0 pour être reconnue.
+
+Par commande : `borne.demandes`, puis `borne.valider … --remplace UUID`. Messages et limites : `docs/suite/reconnaissance-machine.md`.
 
 # 13. Dépannage du serveur et des Bornes connectées
 
