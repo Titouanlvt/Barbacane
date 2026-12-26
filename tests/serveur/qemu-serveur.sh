@@ -419,6 +419,11 @@ if [ -z "${MAJ_ISO:-}" ] || dpkg --compare-versions "$AVANT" ge 2.14.0; then
     awk '/set annuaire/ { s = 1 } s && /elements/ { e = 1 } s && /}/ { exit } END { exit e }' <<<"$nft" \
         && ok "pare-feu : ensemble annuaire vide à l'installation" || echec "pare-feu : ensemble annuaire non vide à l'installation"
 fi
+# v2.15.0 : le SI donne les adresses par défaut ; aucune règle DHCP tant que la Console ne change pas ce choix.
+if [ -z "${MAJ_ISO:-}" ] || dpkg --compare-versions "$AVANT" ge 2.15.0; then
+    awk '/chain dhcp(_sortie)? \{/ { n++; c = 1; next } c && /}/ { c = 0 } c && NF { r = 1 } END { exit !(n == 2 && !r) }' <<<"$nft" \
+        && ok "pare-feu : chaînes DHCP vides à l'installation (adresses données par le SI)" || echec "pare-feu : chaînes DHCP absentes ou non vides"
+fi
 autorises=$(grep -E '\baccept\b' <<<"$nft" | grep -v 'type nat hook' | grep -vE '@(syslog|annuaire)' | sed 's/^[[:space:]]*//' | sort || true)
 attendu=$(printf '%s\n' 'ct state established,related accept' 'ct state established,related accept' 'iif "lo" accept' \
     "iifname \"$IF_ADMIN\" ip daddr 10.0.3.15 tcp dport 443 ct state new accept" \
