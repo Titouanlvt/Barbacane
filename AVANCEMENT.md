@@ -1,4 +1,4 @@
-# Avancement — Barbacane (état au 25/12/2026 : v1.0.0 à v2.12.0 publiées)
+# Avancement — Barbacane (état au 26/12/2026 : v1.0.0 à v2.13.0 publiées)
 
 ## Versions publiées
 - **v1.0.0** (19/11/2026) : borne hors ligne — [notes](docs/notes-de-version/v1.0.0.md),
@@ -12,7 +12,7 @@
   **v2.4.0** (01/12), **v2.5.0** (08/12, sur 3a1d2bd), **v2.5.1** (08/12, sur 1c76adb),
   **v2.6.0** (22/12), **v2.7.0** (23/12), **v2.8.0** (23/12),
   **v2.9.0** (23/12), **v2.10.0** (24/12), **v2.10.1** (25/12), **v2.11.0** (25/12),
-  **v2.12.0** (25/12) : détail
+  **v2.12.0** (25/12), **v2.13.0** (26/12) : détail
   ci-dessous, notes dans [docs/notes-de-version/](docs/notes-de-version/).
 - Vue d'ensemble FAIT/PRÉVU : [docs/suite/README.md](docs/suite/README.md).
 
@@ -22,6 +22,8 @@
   ([notes](docs/notes-de-version/v2.11.0.md)).
 - **Reste à essayer de la v2.12.0** : vraie machine de borne, vrai deuxième antivirus, vraie clé démarrable
   ([notes](docs/notes-de-version/v2.12.0.md)).
+- **Reste à essayer de la v2.13.0** : vraie machine de borne, clé USB 2 puis USB 3 dans la même prise, installation depuis le kit sans Internet
+  ([notes](docs/notes-de-version/v2.13.0.md)).
 - **Installateur graphique** (maquette du 23/12) : non validé par l'utilisateur ; la 2.10.0 garde l'installateur Debian,
   sans question, au style de l'Atelier.
 
@@ -37,7 +39,7 @@ Une version = une seule famille de fonctions ; tests + non-régression 950 si la
 
 Sécurité d'abord ; porte de sortie de chaque version : revue de sécurité, CI, QEMU, 950, labo Proxmox, mise à jour depuis la précédente, retour arrière, doc. 2.0.1 fiabilité (USB ppoll, ISO serveur complète, banc QEMU, HTTPS, version) · 2.0.2 défauts du labo + noms · E1 étude de conformité (en parallèle, avant 2.4) · 2.1.0 grandes images ISO (Debian 13, Windows 11 : liste officielle ou analyse complète, sortie FAT32/exFAT/NTFS au choix) · 2.2.0 comptes administrateurs + D13 · 2.3.0 journal structuré + Syslog · 2.4.0 TPM serveur, AC hors passerelle, PKI de production · 2.5.0 chiffrement des bornes · 2.6.0 PIN par administrateur · 2.7.0 mises à jour signées du serveur + retour arrière · 2.8.0 borne en charte v2 et 3D · 2.9.0 Atelier expliqué, commande `barbacane` sans question, installation au style de l'Atelier · 2.10.0 premier démarrage du serveur guidé, sauvegardes et réglages dans la Console, réglages du serveur par commande, journaux gardés 12 mois au moins pour le niveau DR · **étape « première borne réelle »** (sans numéro, ci-dessous) · 2.11.0 installation modulaire + rôles séparés · étude E3 (faite le 25/12) · **2.12.0 deuxième antivirus, liste blanche, chiffrement du disque des bornes hors ligne, traçabilité de la borne autonome et profil « Préparation IGI 1300 »** · **2.13.0 borne autonome : « entrée seule », PIN administrateurs nominatifs hors ligne, export signé, règles YARA Forge** (ci-dessous) · 2.14.0 utilisateurs hybride puis utilisateur identifié hors ligne · 2.15.0 quarantaine par la borne · 2.16.0 dépôt vers le SI · 2.17.0 ergonomie et statistiques · 3.0.0 contrôle postes. Module SOC/SIEM abandonné le 24/12/2026.
 
-### 2.13.0 (écrite, en essai) : rapprocher la borne autonome de l'IGI 1300
+### 2.13.0 (publiée le 26/12/2026) : rapprocher la borne autonome de l'IGI 1300
 
 Demande de l'utilisateur (25/12/2026). L'[étude E3](docs/suite/etude-conformite-e3.md) est faite. Ordre retenu, le profil « Préparation
 IGI 1300 » activant chaque ajout dès sa livraison :

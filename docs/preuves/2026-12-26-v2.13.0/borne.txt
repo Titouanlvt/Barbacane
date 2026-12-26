@@ -1,0 +1,227 @@
+VM d'essai, sans réseau, clés USB émulées. Tête finale de la borne : fadce721 (code de borne identique à la version publiée).
+Les échecs des têtes antérieures sont gardés, avec leur suite.
+
+== Accès direct à usbsas : port d'entrée protégé (tête a27becdf)
+OK [installation] : borne remise à l'état « propre » (installée, PIN, clé enrôlée)
+OK [i_direct] : E2 : port d'entrée : rien n'est écrit, même demandé directement
+OK [i_direct] : E2 : port d'entrée : réécriture d'image refusée aussi
+OK [i_direct] : E2 : refus dit par usbsas
+OK [i_direct] : témoin : la même demande efface bien la clé du port de sortie
+
+== Borne réservée à l'entrée (tête a27becdf)
+OK [installation] : borne remise à l'état « propre » (installée, PIN, clé enrôlée)
+OK [i_entree] : E : réglage incomplet : transfert refusé, l'écran dit ce qui manque
+OK [i_entree] : E : borne réservée à l'entrée, rien ne manque
+OK [i_entree] : E2 : ports écrits dans la configuration d'usbsas
+OK [i_entree] : E4 : clé d'entrée enrôlée analysée
+OK [i_entree] : E : seule la copie est proposée
+OK [i_entree] : E4 : transfert entrée vers sortie complet
+OK [i_entree] : E3 : clé non enrôlée en entrée : refusée, contenu intact
+OK [i_entree] : E3 : clé de sortie présentée en entrée : refusée, contenu intact
+OK [i_entree] : E2 : clé d'entrée sur le port de sortie : refusée, contenu intact
+OK [i_entree] : E2 : clé de sortie sur un port non désigné : refusée
+OK [i_entree] : E2 : clé intacte
+OK [i_entree] : E3 : clé non enrôlée refusée en sortie
+OK [i_entree] : E5 : disque non proposé
+OK [i_entree] : E5 : service du lecteur arrêté
+OK [i_entree] : E5 : toujours arrêté après un redémarrage, réglages gardés
+OK [i_entree] : E6 : écran et pointeur utilisables après redémarrage
+OK [i_entree] : E7 : export vers le port de sortie
+OK [i_entree] : E7 : mise à jour lue sur le port d'entrée
+OK [i_entree] : E5 : toujours arrêté après la mise à jour
+OK [i_entree] : E5 : « Non » relance le lecteur, configuration d'usbsas rendue
+
+== Comptes d'administrateurs, export de 5 018 rapports (tête a27becdf)
+OK [installation] : borne remise à l'état « propre » (installée, PIN, clé enrôlée)
+OK [i_volume] : X7 : 5018 rapports exportés en 183 s (clé émulée)
+OK [i_volume] : X7 : vérifié en 1 s
+OK [i_comptes] : P8 : PIN 123456 refusé, message affiché
+OK [i_comptes] : P8 : boutons entiers avec le message
+OK [i_comptes] : P1 : premier compte créé à l'écran
+OK [i_comptes] : P2 : coupure de courant : le compte est conservé
+OK [i_comptes] : P1 : ancien PIN partagé refusé
+OK [i_comptes] : --set-pin refusé dès qu'un compte existe
+OK [i_comptes] : P3 : PIN provisoire : toute action refusée
+OK [i_comptes] : P3 : l'écran demande le changement de PIN
+OK [i_comptes] : P3 : PIN choisi, actions possibles
+OK [i_comptes] : P4 : verrou gardé après un redémarrage
+OK [i_comptes] : P4 : alice n'est pas bloquée
+OK [i_comptes] : P5 : actions au nom de chacun dans le journal exporté
+OK [i_comptes] : P5 : aucun PIN dans l'export
+OK [i_comptes] : P4 : 10 échecs : administration bloquée
+OK [i_comptes] : P4 : verrou global gardé après un redémarrage
+
+== Export signé et numéroté (tête a27becdf)
+OK [installation] : borne remise à l'état « propre » (installée, PIN, clé enrôlée)
+OK [i_export] : X1 : empreinte de la borne : (masquée)
+OK [i_export] : X1 : empreinte affichée à l'écran Journaux
+OK [i_export] : X1 : premier export, numéro 1
+OK [i_export] : X2 : numéro 2, enchaîné au premier
+OK [i_export] : X2 : export.verifier : suite complète, code 0
+OK [i_export] : X3 : clé retirée : aucune réussite affichée
+OK [i_export] : X3 : le numéro n'avance pas
+OK [i_export] : X3 : l'export suivant reprend le numéro 3
+OK [i_export] : X4 : « Tout exporter » : numéro 4
+OK [i_export] : X4 : suite de quatre exports vérifiée
+OK [i_export] : X6 : un octet changé : code 1, fichier nommé
+OK [i_export] : empreinte d'une autre borne : refusé
+OK [i_export] : X5 : empreinte et numéro inchangés après un redémarrage
+ÉCHEC [i_export] : X5 : même version refusée ()
+OK [i_export] : X5 : empreinte inchangée après la mise à jour
+Note : X5 : le banc présentait un paquet plus ancien que la version installée ; la borne l'a refusé, comme prévu (« retour arrière interdit »).
+
+== Antivirus en panne, YARA sans règle (tête a27becdf)
+OK [installation] : borne remise à l'état « propre » (installée, PIN, clé enrôlée)
+ÉCHEC [i_moteurs] : E14 : YARA cité sans règle
+OK [i_moteurs] : E14 : règle YARA apportée par une mise à jour
+OK [i_moteurs] : E14 : une règle : YARA cité, fichier visé non copié
+OK [i_moteurs] : E13 : antivirus empêché : hors service dès l'accueil, sans rien toucher
+OK [i_moteurs] : E13 : clé branchée pendant la panne : rien de proposé
+OK [i_moteurs] : E13 : retour seul, clé déjà branchée reprise (0 s)
+Note : E14 est repassé bon sur fadce721 (Y4 : « aucune règle, ClamAV seul »).
+
+== Ports désignés (tête a27becdf)
+OK [installation] : borne remise à l'état « propre » (installée, PIN, clé enrôlée)
+OK [i_ports] : E10 : un port désigné sur chaque contrôleur
+OK [i_ports] : E10 : transfert avant redémarrage
+OK [i_ports] : E7 : export vers le port de sortie
+OK [i_ports] : E7 : mise à jour lue sur le port d'entrée
+OK [i_ports] : E10 : redémarrage 1 : transfert, mêmes rôles
+OK [i_ports] : E10 : redémarrage 2 : transfert, mêmes rôles
+OK [i_ports] : E10 : redémarrage 3 : transfert, mêmes rôles
+OK [i_ports] : E10 : redémarrage 4 : transfert, mêmes rôles
+OK [i_ports] : E10 : les numéros de bus ont bien changé entre les démarrages
+OK [i_ports] : E10 : clé d'entrée sur le port de sortie : pas analysée, intacte
+OK [i_ports] : E7 : export après redémarrages
+ÉCHEC [i_ports] : E7 : mise à jour refusée après redémarrages
+OK [i_ports] : E6 : écran et pointeur utilisables après redémarrages
+OK [i_ports] : E12 : clé sur un troisième port : message à l'accueil
+OK [i_ports] : E12 : message disparu au retrait
+OK [i_ports] : E12 : message à l'étape de la clé de sortie
+ÉCHEC [i_ports] : E12 : message à tort pour un lecteur optique
+ÉCHEC [i_ports] : E11 : pas de mise hors service
+OK [i_ports] : E11 : démarrage sans le contrôleur : hors service
+OK [i_ports] : E11 : clé d'entrée non acceptée
+OK [i_ports] : E11 : contrôleur remis : la borne revient
+OK [i_ports] : E11 : transfert après le retour
+OK [i_ports] : ports.json abîmé (ancien format) : hors service
+OK [i_ports] : ports désignés de nouveau : transfert
+Note : les trois échecs (E7, E11, E12) sont repassés bons sur fadce721, ci-dessous ; E12 a demandé une correction du message (Z4).
+
+== Contrôleur de sortie retiré en marche (tête a27becdf)
+OK [installation] : borne remise à l'état « propre » (installée, PIN, clé enrôlée)
+OK [i_e11] : E11 : transfert avant le retrait
+OK [i_e11] : E11 : contrôleur bien retiré (témoin)
+OK [i_e11] : E11 : contrôleur de sortie retiré en marche : hors service à l'accueil
+OK [i_e11] : E11 : clé d'entrée non acceptée, intacte
+OK [i_e11] : E11 : contrôleur remis et redémarrage : la borne revient
+OK [i_e11] : E11 : transfert après le retour
+
+== Règles YARA Forge, premier passage (filtre 42b9d2d2)
+OK [installation] : borne remise à l'état « propre » (installée, PIN, clé enrôlée)
+OK [y_regles] : Y4 : avant : aucune règle, ClamAV seul (0)
+OK [y_regles] : Y4 : mise à jour YARA Forge appliquée
+OK [y_regles] : Y4 : 4219 règles chargées sur la borne, nombre attendu
+OK [y_regles] : Y5 : fichier sain copié
+OK [y_regles] : Y5 : fichier visé par YARA et EICAR non copiés
+OK [y_regles] : Y4 : le rapport cite YARA
+OK [y_regles] : Y5 : chaque refus porte sa signature (règle YARA, EICAR)
+OK [y_regles] : Y6 : mise à jour ClamAV seule appliquée
+OK [y_regles] : Y6 : nombre de règles inchangé après ClamAV
+OK [y_regles] : Y6 : nombre de règles inchangé après un redémarrage
+OK [y_regles] : Y7 : mise à jour d'une seule règle appliquée
+ÉCHEC [y_regles] : Y7 : 4219 règles
+OK [y_regles] : Y12 : règle maison ajoutée à YARA Forge
+OK [y_regles] : Y12 : fichier sain refusé par la règle maison
+OK [y_regles] : Y12 : fichier autorisé par mise à jour signée
+OK [y_regles] : Y12 : fichier autorisé copié, identique
+ÉCHEC [y_regles] : Y12 : 4220 règles
+Note : Y7 et Y12 : les anciennes règles restaient sur la borne. Corrigé, puis repassé bon sur fadce721, ci-dessous.
+
+== Ports, règles YARA, messages, listes (tête fadce721)
+OK [installation] : borne remise à l'état « propre » (installée, PIN, clé enrôlée)
+OK [i_ports] : E10 : un port désigné sur chaque contrôleur
+OK [i_ports] : E10 : transfert avant redémarrage
+OK [i_ports] : E7 : export vers le port de sortie
+OK [i_ports] : E7 : mise à jour lue sur le port d'entrée
+OK [i_ports] : E10 : redémarrage 1 : transfert, mêmes rôles
+OK [i_ports] : E10 : redémarrage 2 : transfert, mêmes rôles
+OK [i_ports] : E10 : redémarrage 3 : transfert, mêmes rôles
+OK [i_ports] : E10 : redémarrage 4 : transfert, mêmes rôles
+OK [i_ports] : E10 : les numéros de bus ont bien changé entre les démarrages
+OK [i_ports] : E10 : clé d'entrée sur le port de sortie : pas analysée, intacte
+OK [i_ports] : E7 : export après redémarrages
+OK [i_ports] : E7 : mise à jour après redémarrages
+OK [i_ports] : E6 : écran et pointeur utilisables après redémarrages
+OK [i_ports] : E12 : clé sur un troisième port : message à l'accueil
+OK [i_ports] : E12 : message disparu au retrait
+OK [i_ports] : E12 : message à l'étape de la clé de sortie
+OK [i_ports] : E11 : contrôleur de sortie retiré : hors service à l'accueil
+OK [i_ports] : E11 : démarrage sans le contrôleur : hors service
+OK [i_ports] : E11 : clé d'entrée non acceptée
+OK [i_ports] : E11 : contrôleur remis : la borne revient
+OK [i_ports] : E11 : transfert après le retour
+OK [i_ports] : ports.json abîmé (ancien format) : hors service
+OK [i_ports] : ports désignés de nouveau : transfert
+OK [y_regles] : Y4 : avant : aucune règle, ClamAV seul (0)
+OK [y_regles] : Y4 : mise à jour YARA Forge appliquée
+OK [y_regles] : Y4 : 4219 règles chargées sur la borne, nombre attendu
+OK [y_regles] : Y5 : fichier sain copié
+OK [y_regles] : Y5 : fichier visé par YARA et EICAR non copiés
+OK [y_regles] : Y4 : le rapport cite YARA
+OK [y_regles] : Y5 : chaque refus porte sa signature (règle YARA, EICAR)
+OK [y_regles] : Y6 : mise à jour ClamAV seule appliquée
+OK [y_regles] : Y6 : nombre de règles inchangé après ClamAV
+OK [y_regles] : Y6 : nombre de règles inchangé après un redémarrage
+OK [y_regles] : Y7 : mise à jour d'une seule règle appliquée
+OK [y_regles] : Y7 : il ne reste qu'une règle
+OK [y_regles] : Y12 : règle maison ajoutée à YARA Forge
+OK [y_regles] : Y12 : fichier sain refusé par la règle maison
+OK [y_regles] : Y12 : fichier autorisé par mise à jour signée
+OK [y_regles] : Y12 : fichier autorisé copié, identique
+OK [y_regles] : Y12 : les règles restent en place
+OK [z_ports] : Z4 : cle-troisieme-port : message en 0 s au plus
+OK [z_ports] : Z4 : cle-troisieme-port : jamais « Clé détectée »
+OK [z_ports] : Z4 : cle-troisieme-port : « Appareil de stockage »
+OK [z_ports] : Z4 : message disparu au retrait
+OK [z_ports] : Z4 : lecteur-080650 : message en 0 s au plus
+OK [z_ports] : Z4 : lecteur-080650 : jamais « Clé détectée »
+OK [z_ports] : Z4 : lecteur-080650 : « Appareil de stockage »
+OK [z_ports] : Z4 : lecteur : message disparu au retrait
+OK [z_ports] : Z4 : souris : aucun message
+OK [z_ports] : Z4 : cle-etape-sortie : message en 0 s au plus
+OK [z_ports] : Z4 : cle-etape-sortie : jamais « Clé détectée »
+OK [z_ports] : Z4 : cle-etape-sortie : « Appareil de stockage »
+OK [z_ports] : Z4 : lecteur-etape-sortie : message en 0 s au plus
+OK [z_ports] : Z4 : lecteur-etape-sortie : jamais « Clé détectée »
+OK [z_ports] : Z4 : lecteur-etape-sortie : « Appareil de stockage »
+OK [z_antivirus] : Z5 : démarrage à froid normal : aucun message sur l'antivirus
+OK [z_antivirus] : Z5 : accueil normal (témoin)
+OK [z_antivirus] : Z5 : antivirus masqué : message 118 s après l'accueil
+OK [z_antivirus] : Z5 : délai de deux à trois minutes
+OK [z_antivirus] : Z5 : message disparu 2 s après le retour
+ÉCHEC [z_antivirus] : Z5 : pas de mise hors service
+OK [z_virgule] : Z6 : aucun point décimal devant une taille
+OK [z_virgule] : Z6 : virgule lue
+OK [z_liste] : Z8 : règle maison installée
+OK [z_liste] : Z8 : liste de deux fichiers
+OK [z_liste] : Z8 : les deux fichiers autorisés passent
+OK [z_liste] : Z8 : liste d'un seul fichier
+OK [z_liste] : Z8 : fichier resté dans la liste : passe
+OK [z_liste] : Z8 : fichier retiré de la liste : analysé et refusé par YARA
+Note : Z5, panne de l'antivirus neuf : rejoué seul ci-dessous.
+
+== Antivirus absent ou en panne (tête fadce721)
+OK [installation] : borne remise à l'état « propre » (installée, PIN, clé enrôlée)
+OK [z_antivirus] : Z5 : démarrage à froid normal : aucun message sur l'antivirus
+OK [z_antivirus] : Z5 : accueil normal (témoin)
+OK [z_antivirus] : Z5 : antivirus masqué : message 117 s après l'accueil
+OK [z_antivirus] : Z5 : délai de deux à trois minutes
+OK [z_antivirus] : Z5 : message disparu 57 s après le retour
+OK [z_antivirus] : Z5 : antivirus neuf en panne : « Borne hors service »
+
+== Passages sans et avec YARA Forge, mémoire (tête fadce721)
+OK [installation] : borne remise à l'état « propre » (installée, PIN, clé enrôlée)
+OK [y_memoire] : Y11 : passage sans règles
+OK [y_memoire] : Y11 : YARA Forge appliquée
+OK [y_memoire] : Y11 : passage avec règles

@@ -1,0 +1,6 @@
+Serveur neuf suivi avec le guide (tests/serveur/qemu-guide.sh), tête b0d9c9a3.
+
+== Bilan
+Installation de base : code 0
+Guide : 22 OK, 0 échec
+Note : premier passage arrêté à « configuration appliquée » : mauvais fichier de réglages dans l'ISO du banc. Rejoué en entier, bon. Seul ce bilan est gardé.

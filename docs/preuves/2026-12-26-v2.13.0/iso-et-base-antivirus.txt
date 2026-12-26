@@ -1,0 +1,177 @@
+Création des ISO par la commande « barbacane », poste de préparation Debian 13 (tête b0d9c9a3).
+Les sources du kit ont été lues par un remplaçant de git ; aucune installation à partir de ce kit.
+
+== ISO de borne, puis du serveur et de ses bornes
+== R2 : borne autonome, réseau normal
+étape 1 sur 6 : Préparation
+étape 1 sur 6 : Outils de construction et base antivirus
+étape 2 sur 6 : Paquets Barbacane (compilation : 10 à 40 min)
+étape 3 sur 6 : ISO netinst Debian 13 (téléchargement et empreinte)
+étape 4 sur 6 : Dépendances (résolues dans un Debian 13 minimal)
+étape 5 sur 6 : Données initiales (clé de mise à jour, réglages)
+étape 6 sur 6 : Assemblage de l'ISO
+{
+  "action": "iso.creer",
+  "ok": true,
+  "resultat": {
+    "etat": "termine",
+    "titre": "Création : borne autonome",
+    "fini_le": "25/12/2026 19:13",
+    "bilan": [
+      "fichier  : …/iso-barbacane/barbacane-borne-autonome.iso (1.2G)",
+      "sha256   : aa02d48384a48b7d75d70d417cfa34cc618500386996945c86f1abd1f180cff4   (à noter avec la date)",
+      "antivirus : base du 24 Dec 2026 06-26 +0000"
+    ]
+  }
+}
+OK : R2
+   durée : 1500 s
+== R3 : base vide, miroir coupé
+      ÉCHEC
+
+La construction s'est arrêtée à l'étape « Outils de construction et base antivirus » (code 1).
+Dernières lignes du journal (…/iso-barbacane/barbacane-borne-autonome.log) :
+  │ WARNING: Fri Dec 25 19:13:52 2026 -> remote_cvdhead: Download failed (7) WARNING: Fri Dec 25 19:13:52 2026 ->  Message: Could not connect to server
+  │ WARNING: Fri Dec 25 19:13:52 2026 -> Failed to get daily database version information from server: https://database.clamav.net
+  │ ERROR: Fri Dec 25 19:13:52 2026 -> check_for_new_database_version: Failed to find daily database using server https://database.clamav.net.
+  │ Fri Dec 25 19:13:52 2026 -> Trying again in 5 secs...
+  │ Fri Dec 25 19:13:57 2026 -> Trying to retrieve CVD header from https://database.clamav.net/daily.cvd
+  │ WARNING: Fri Dec 25 19:13:57 2026 -> remote_cvdhead: Download failed (7) WARNING: Fri Dec 25 19:13:57 2026 ->  Message: Could not connect to server
+  │ WARNING: Fri Dec 25 19:13:57 2026 -> Failed to get daily database version information from server: https://database.clamav.net
+  │ ERROR: Fri Dec 25 19:13:57 2026 -> check_for_new_database_version: Failed to find daily database using server https://database.clamav.net.
+  │ Fri Dec 25 19:13:57 2026 -> Trying again in 5 secs...
+  │ Fri Dec 25 19:14:02 2026 -> Trying to retrieve CVD header from https://database.clamav.net/daily.cvd
+  │ WARNING: Fri Dec 25 19:14:02 2026 -> remote_cvdhead: Download failed (7) WARNING: Fri Dec 25 19:14:02 2026 ->  Message: Could not connect to server
+  │ WARNING: Fri Dec 25 19:14:02 2026 -> Failed to get daily database version information from server: https://database.clamav.net
+  │ ERROR: Fri Dec 25 19:14:02 2026 -> check_for_new_database_version: Failed to find daily database using server https://database.clamav.net.
+  │ Fri Dec 25 19:14:02 2026 -> Trying again in 5 secs...
+  │ Fri Dec 25 19:14:07 2026 -> Trying to retrieve CVD header from https://database.clamav.net/daily.cvd
+  │ ERROR: Fri Dec 25 19:14:07 2026 -> remote_cvdhead: Download failed (7) ERROR: Fri Dec 25 19:14:07 2026 ->  Message: Could not connect to server
+  │ WARNING: Fri Dec 25 19:14:07 2026 -> Failed to get daily database version information from server: https://database.clamav.net
+  │ ERROR: Fri Dec 25 19:14:07 2026 -> check_for_new_database_version: Failed to find daily database using server https://database.clamav.net.
+  │ Fri Dec 25 19:14:07 2026 -> Giving up on https://database.clamav.net...
+  │ ERROR: Fri Dec 25 19:14:07 2026 -> Update failed for database: daily
+  │ ERROR: Fri Dec 25 19:14:07 2026 -> Database update process failed: HTTP GET failed
+  │ ERROR: Fri Dec 25 19:14:07 2026 -> Update failed.
+  │ base antivirus incomplète : main absent de /var/lib/clamav
+  │ ÉCHEC : pas de base antivirus valide (freshclam : code 11). Sans elle, une borne refuserait tous les fichiers.
+  │ À faire : vérifier l'accès de ce poste à database.clamav.net, puis recommencer dans une heure (ce site limite les téléchargements répétés).
+L'ISO précédente n'a pas été touchée : …/iso-barbacane/barbacane-borne-autonome.iso
+OK : R3 : refus et marche à suivre (code 1)
+OK : R3 : ISO précédente inchangée
+OK : R3 : aucun .partiel
+   durée : 49 s
+== R4b : base abîmée d'un octet, miroir coupé
+      ÉCHEC
+  │ base antivirus abîmée : /var/lib/clamav/main.cvd
+  │ ÉCHEC : pas de base antivirus valide (freshclam : code 11). Sans elle, une borne refuserait tous les fichiers.
+OK : R4b (code 1)
+   durée : 45 s
+== R4 : base valide, miroir coupé
+ 6 : Préparation
+étape 1 sur 6 : Outils de construction et base antivirus
+étape 2 sur 6 : Paquets Barbacane (compilation : 10 à 40 min)
+étape 3 sur 6 : ISO netinst Debian 13 (téléchargement et empreinte)
+étape 4 sur 6 : Dépendances (résolues dans un Debian 13 minimal)
+étape 6 sur 6 : Assemblage de l'ISO
+{
+  "action": "iso.creer",
+  "ok": true,
+  "resultat": {
+    "etat": "termine",
+    "titre": "Création : borne autonome",
+    "fini_le": "25/12/2026 19:26",
+    "bilan": [
+      "fichier  : …/iso-barbacane/barbacane-borne-autonome.iso (1.2G)",
+      "sha256   : 0f10906021e0d92b6688bfbb525a1684c89379f1f91fa98079bb7c06179eda7b   (à noter avec la date)",
+      "antivirus : base du 24 Dec 2026 06-26 +0000"
+    ],
+    "avertissements": [
+      "base antivirus du 24 Dec 2026 06-26 +0000 gardée, la version du jour n'a pas pu être téléchargée"
+    ]
+  }
+}
+OK : R4
+OK : R4 : aucun .partiel
+   durée : 696 s
+== R5 : serveur et ses bornes
+étape 16 sur 18 : Paquets du serveur et dépendances (résolus dans un Debian 13 minimal)
+étape 17 sur 18 : Fichiers et configuration du serveur
+étape 18 sur 18 : Assemblage de l'ISO
+etat : termine
+titre : Création : serveur et ses bornes
+fini_le : 25/12/2026 20:04
+bilan :
+  - fichier  : …/iso-barbacane/barbacane-borne-connectee.iso (1.2G)
+  - sha256   : b687376a05c6551d59d472e588290923addbf5ce07786bb1eb2fab63349887c7   (à noter avec la date)
+  - antivirus : base du 24 Dec 2026 06-26 +0000
+  - fichier  : …/iso-barbacane/barbacane-borne-autonome.iso (1.2G)
+  - sha256   : 5e677c5d641c7971bc192e7dbb7d340855fd8c5d4846b101e3ff3f206ed7ca02   (à noter avec la date)
+  - antivirus : base du 24 Dec 2026 06-26 +0000
+  - fichier  : …/iso-barbacane/barbacane-serveur.iso (3.1G)
+  - sha256   : f28d61faa383edf04d6a4de51e58ebd6018aa97628a1ebe911e5344513e8ea26   (à noter avec la date)
+a_noter : mot de passe initial du serveur : ouvrir le menu (« barbacane ») pour le lire, une seule fois
+OK : R5
+   durée : 2266 s
+  │ base antivirus incomplète : main absent de /var/lib/clamav
+  │ ÉCHEC : pas de base antivirus valide (freshclam : code 11). Sans elle, une borne refuserait tous les fichiers.
+  │ À faire : vérifier l'accès de ce poste à database.clamav.net, puis recommencer dans une heure (ce site limite les téléchargements répétés).
+L'ISO précédente n'a pas été touchée : …/iso-barbacane/barbacane-borne-connectee.iso
+OK : R5b : les trois ISO gardées (code 1)
+   durée : 69 s
+24 Dec 2026 06-26 +0000
+   contrôle d'une ISO de borne : 433 ms
+
+== ISO du serveur avec une ISO de borne sans base (R6)
+Premier passage arrêté par le banc : ports oubliés. Rejoué : l'ISO de borne sans base est refusée.
+
+== Kit sans Internet (R7)
+- fichier  : …/iso-barbacane/kit.travail/borne-autonome.iso (1.2G)
+  - sha256   : 3afee5d37274b83fd8de82069f07c1bcdd858673127ab8cc6142b1619ba8b53d   (à noter avec la date)
+  - antivirus : base du 24 Dec 2026 06-26 +0000
+  - fichier  : …/iso-barbacane/kit.travail/serveur.iso (904M)
+  - sha256   : c24d30ffafd2a0860d3d64260ec774d0fea92b161d542d187461db884c8bac45   (à noter avec la date)
+avertissements :
+  - aucune clé publique de mise à jour (systeme/iso/maj.pub) : mises à jour impossibles sur les bornes
+a_noter : mot de passe initial du serveur : ouvrir le menu (« barbacane ») pour le lire, une seule fois
+total 1675756
+drwxr-xr-x 2 root root       4096 Dec 25 20:13 .
+drwx------ 3 root root       4096 Dec 25 20:13 ..
+-rw-r--r-- 1 root root        163 Dec 25 20:13 barbacane-kit.sha256
+-rw-r--r-- 1 root root 1715957760 Dec 25 20:13 barbacane-kit.tar
+-rwxr-xr-x 1 root root       2719 Dec 25 20:13 installer.sh
+barbacane-kit.tar: OK
+installer.sh: OK
+OK : R7
+   durée : 408 s
+ERROR: Fri Dec 25 20:25:47 2026 -> Update failed.
+base antivirus incomplète : main absent de /var/lib/clamav
+ÉCHEC : pas de base antivirus valide (freshclam : code 11). Sans elle, une borne refuserait tous les fichiers.
+À faire : vérifier l'accès de ce poste à database.clamav.net, puis recommencer dans une heure (ce site limite les téléchargements répétés).
+OK : R7b : ancien kit gardé (code 1)
+   durée : 738 s
+
+== ISO de R2 installée dans une VM neuve
+OK [installation] : ISO copiée sur la clé émulée (relecture identique)
+OK [installation] : VM sans carte réseau
+OK [installation] : installation automatique depuis la clé USB, interface affichée (8192 Mo de RAM)
+OK [installation] : borne remise à l'état « installée » (instantané, REPRISE=1)
+== pin : premier démarrage (choix du PIN), mauvais PIN, bon PIN
+OK [pin] : premier PIN choisi, menu d'administration ouvert
+OK [pin] : mauvais PIN refusé (essais restants affichés)
+OK [pin] : bon PIN accepté après une erreur
+== transfert : clé inconnue virt:source → clé enrôlée virt:sortie
+OK [transfert] : mot de passe d'archive demandé (clavier virtuel)
+OK [transfert] : écran : menaces détectées
+ÉCHEC [transfert] : clé non enrôlée : refus non affiché
+OK [transfert] : clé non enrôlée intacte (rien n'y a été écrit)
+OK [transfert] : 4 fichiers sains copiés intacts (sha256 identiques à la source)
+OK [transfert] : aucun fichier inattendu en sortie (sains, extraits d'archives et rapports seulement)
+OK [transfert] : aucun fichier de la sortie ne contient EICAR
+OK [transfert] : fichiers EICAR (dont le .jpg déguisé) absents
+OK [transfert] : archive chiffrée (bon mot de passe) copiée
+OK [transfert] : archive mixte : seul son fichier sain est extrait
+OK [transfert] : noms piégés (traversée, absolu) non écrits
+OK [transfert] : contenu précédent de la destination effacé (témoin absent)
+OK [transfert] : rapport : EICAR détecté et refusé
+Note : la clé n'avait pas été enrôlée par le banc (libellé écrit sur deux lignes, non reconnu) : toute clé était donc acceptée. Le refus d'une clé non enrôlée n'est pas rejoué sur cette ISO ; il est bon dans vraies-cles.txt (tête a27becdf).
