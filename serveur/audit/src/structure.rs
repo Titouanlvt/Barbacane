@@ -45,7 +45,11 @@ pub fn gravite(e: &Evenement) -> (u8, &'static str) {
         },
         UtilisateurVerrouille { .. } | BorneBloquee { .. } => 3,
         Administration { action } => {
-            if action.contains("refus") || action.contains("verrouill") {
+            if action.contains("refus")
+                || action.contains("verrouill")
+                || action.starts_with("equipement-inconnu")
+                || action.starts_with("dhcp-etranger")
+            {
                 4
             } else if action.starts_with("consultation")
                 || action.starts_with("export")

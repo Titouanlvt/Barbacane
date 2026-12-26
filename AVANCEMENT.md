@@ -60,11 +60,14 @@ Comptes locaux et annuaire ensemble, liaison entre les deux, annuaire réglé da
 plus comptées comme des menaces, durées et tailles plus justes. Essais :
 [essais-2.14.0.md](docs/suite/essais-2.14.0.md).
 
-### Prévu pour la 2.15.0 : borne réinstallée reconnue
+### Suite (feuille de route acceptée par l'utilisateur, 26/12/2026)
 
-Demande de l'utilisateur (26/12/2026). Écrit et essayé sans machine virtuelle : la puce TPM prouve la machine, la Console propose l'ancienne borne,
-l'administrateur valide : [reconnaissance-machine.md](docs/suite/reconnaissance-machine.md). Reste la campagne :
-[essais-reconnaissance-machine.md](docs/suite/essais-reconnaissance-machine.md).
+- **2.15.0** : adresses des bornes par le SI ou par le serveur, équipements autorisés et alerte ([reseau-bornes.md](docs/suite/reseau-bornes.md), écrit, essayé en
+  conteneurs, essais PVE à faire : [essais-2.15.0.md](docs/suite/essais-2.15.0.md)) ; borne réinstallée reconnue
+  ([reconnaissance-machine.md](docs/suite/reconnaissance-machine.md)) ; supervision par Checkmk.
+- **2.16.0** : installation des bornes connectées par le réseau (UEFI HTTPS Boot), au choix de l'administrateur ; clé USB par défaut. Pas de PXE classique.
+- **2.17.0** : utilisateur identifié sur la borne hors ligne.
+- **3.0.0** : essais sur du vrai matériel, relecture de sécurité, nouvelle clé de signature.
 
 ### Étude E3, objectif d'origine (24/12/2026)
 

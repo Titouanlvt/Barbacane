@@ -25,6 +25,16 @@ frequence = "quotidien"     # ou un jour : lundi à dimanche
 heure = "02:30"
 garder = 14                 # par support
 
+# Adresses des bornes. "si" : DHCP ou adresses fixes de l'organisme (sans ce bloc aussi). "barbacane" : ce serveur
+# les donne aux seuls équipements déclarés ; ajouter alors premiere = "10.20.0.100" et nombre = 50.
+[reseau]
+adresses = "si"
+
+# Un bloc par équipement du réseau des bornes, déclaré par son adresse MAC (elle ne sert qu'avec "barbacane") :
+# [[equipements]]
+# mac = "0c:9d:92:12:34:56"
+# nom = "Hall nord"
+
 # Un bloc par site. mode : aucun, identification (identifiant) ou authentification (identifiant et PIN).
 # Ces deux modes demandent des comptes, qui ne sont PAS dans ce fichier : sans eux, les bornes du site refusent tout le monde.
 #   sudo barbacane executer utilisateur.creer --identifiant NOM      ou un annuaire : annuaire.configurer

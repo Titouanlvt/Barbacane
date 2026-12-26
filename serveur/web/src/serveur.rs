@@ -16,6 +16,7 @@ use barbacane_passerelle::modules::{self, Module};
 use barbacane_passerelle::outils::date_utc;
 use barbacane_passerelle::preregles::{self, Constat, Controle, Faits};
 use barbacane_passerelle::registre::Stockage;
+use barbacane_passerelle::reseau::{self, EtatReseau, Reseau};
 use barbacane_passerelle::sauvegarde::{
     self, EtatServeur, GARDER_DEFAUT, GARDER_MAX, Plan, Reglage,
 };
@@ -62,6 +63,7 @@ pub(crate) fn alertes(s: &Stockage, t: u64) -> Vec<String> {
         etat.as_ref().and_then(|e| e.integrite.as_ref()),
         t,
     ));
+    v.extend(reseau::alertes(s, t));
     match &etat {
         Some(e) if e.le + ETAT_MAX_S < t => v.push(format!(
             "Le serveur n'a plus transmis son état depuis le {}.",
@@ -109,6 +111,7 @@ pub struct Vue<'a> {
     pub reglage: Reglage,
     pub etat: Option<EtatServeur>,
     pub profil: Profil,
+    pub reseau: (Reseau, EtatReseau),
     pub alertes: Vec<String>,
     pub demandes: &'a [Demande],
     pub message: Option<(bool, &'a str)>,
@@ -287,6 +290,14 @@ fn carte_validation(c: &mut Html, ctx: &Contexte) {
     c.b("</div>");
 }
 
+fn carte_reseau(c: &mut Html, (r, e): &(Reseau, EtatReseau)) {
+    c.b("<div class=\"b-carte\"><h2>Réseau des bornes</h2><p>");
+    crate::reseau::resume(c, r, e);
+    c.b("</p><p>Adresses données par votre organisme, ou par ce serveur aux seuls équipements déclarés. <a href=\"")
+        .b(crate::reseau::ROUTE)
+        .b("\">Régler et voir les équipements</a></p></div>");
+}
+
 fn carte_modules(c: &mut Html, ctx: &Contexte) {
     c.b("<div class=\"b-carte\"><h2>Modules</h2><p class=\"b-aide\">Retirez ce que vous n'utilisez pas : ses pages et ses actions disparaissent. Aucune donnée n'est effacée, et un module se remet quand vous voulez.</p><dl class=\"b-details\">");
     for m in modules::TOUS {
@@ -370,6 +381,7 @@ pub fn page_serveur(ctx: &Contexte, v: &Vue) -> String {
     carte_validation(&mut c, ctx);
     carte_sauvegardes(&mut c, ctx, v);
     carte_maj(&mut c, ctx, v);
+    carte_reseau(&mut c, &v.reseau);
     carte_modules(&mut c, ctx);
     c.b("</div>");
     pages::coque(ctx, Rubrique::Serveur, "Serveur", "Serveur", Html::new(), c)
@@ -495,6 +507,7 @@ impl Web {
                         | Operation::MettreAJourServeur { .. }
                         | Operation::DesactiverDoubleValidation
                         | Operation::ChangerModule { .. }
+                        | Operation::ConfigurerReseau { .. }
                 )
             })
             .collect())
@@ -520,6 +533,10 @@ impl Web {
                     reglage: sauvegarde::lire(&s)?,
                     etat: sauvegarde::lire_etat(&s).ok().flatten(),
                     profil: Profil::lire(s.dossier())?,
+                    reseau: (
+                        reseau::lire(&s).unwrap_or_default(),
+                        reseau::lire_etat(&s).ok().flatten().unwrap_or_default(),
+                    ),
                     alertes: alertes(&s, t),
                     demandes: &self.demandes_serveur(t)?,
                     message,

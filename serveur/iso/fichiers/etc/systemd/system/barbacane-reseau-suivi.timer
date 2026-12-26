@@ -1,0 +1,9 @@
+# Serveur Barbacane (v2.15.0) : lancée par « barbacane service reseau », tant que le serveur donne les
+# adresses des bornes. Jamais activée au démarrage par elle-même.
+[Unit]
+Description=Suivi du réseau des bornes, chaque minute (Barbacane)
+
+[Timer]
+OnActiveSec=1min
+OnUnitActiveSec=1min
+AccuracySec=5s

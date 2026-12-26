@@ -282,7 +282,8 @@ TOML
             [ -z "$ROUTEUR" ] || printf 'Gateway=%s\n' "$ROUTEUR"
         fi
         printf 'LinkLocalAddressing=no\nIPv6AcceptRA=no\nLLDP=no\nEmitLLDP=no\nMulticastDNS=no\nLLMNR=no\n'
-        [ "$RESEAU" != dhcp ] || printf '\n[DHCPv4]\nUseDNS=no\nUseNTP=no\nUseHostname=no\nSendHostname=no\nUseDomains=no\n'
+        # Identifiant stable : une borne réinstallée retrouve tout de suite son adresse.
+        [ "$RESEAU" != dhcp ] || printf '\n[DHCPv4]\nClientIdentifier=mac\nUseDNS=no\nUseNTP=no\nUseHostname=no\nSendHostname=no\nUseDomains=no\n'
     } > "$E/10-barbacane.network"
     printf '# Écrit par build-iso.sh --profil en-ligne : seule adresse joignable par l'"'"'agent.\n[Service]\nIPAddressAllow=%s/32\n' \
         "$SERVEUR" > "$E/serveur.conf"

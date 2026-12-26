@@ -41,7 +41,8 @@ entrante. Un autre processus de la borne (même root) ne peut pas sortir.
 ### Statique ou DHCP
 
 - **DHCP** (défaut) : une seule ISO pour tout un site. Exception unique du pare-feu : DHCP par
-  `systemd-network`. Recommandé : bail réservé par adresse MAC et sous-réseau dédié aux bornes.
+  `systemd-network`. Adresse donnée par le SI ou par le serveur Barbacane
+  ([reseau-bornes.md](reseau-bornes.md)). Recommandé : bail réservé par adresse MAC et sous-réseau dédié aux bornes.
 - **Statique** : aucune exception, mais une ISO par borne (adresse inscrite dans l'ISO).
 
 ## Enrôlement d'une borne (2e jalon : écran Administration → Serveur)

@@ -63,6 +63,7 @@ jour restent des `.bcu` signés hors ligne et revérifiés par la borne.
 | [serveur-maj-audit.md](serveur-maj-audit.md) | Journal d'audit chaîné et mises à jour centralisées. |
 | [serveur-web.md](serveur-web.md) | Interface web d'administration (mTLS, Argon2id, CSRF, charte v2). |
 | [annuaire.md](annuaire.md) | Comptes locaux et annuaire (Active Directory, LDAP) : règles, réglage, messages. |
+| [reseau-bornes.md](reseau-bornes.md) | Adresses des bornes par le SI ou par le serveur : DHCP, équipements autorisés, alertes, homologation. |
 | [serveur-utilisateurs.md](serveur-utilisateurs.md) | Utilisateurs (identifiant/PIN, LDAPS), sites et modes, clés USB. |
 | [serveur-iso-bornes.md](serveur-iso-bornes.md) | ISO des bornes personnalisées et téléchargées depuis le serveur. |
 | [borne-en-ligne.md](borne-en-ligne.md) | Profil `en-ligne` de l'ISO borne, `barbacane-agent`, écrans identifiant/PIN. |

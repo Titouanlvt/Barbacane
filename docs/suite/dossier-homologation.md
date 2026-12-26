@@ -27,6 +27,7 @@ d'un système GNU/Linux, recommandations pour TLS.
 | Racine PKI hors ligne et sa cérémonie | oui | procédure : `politique-certification.md` §8 |
 | Bornes v1 hors ligne | non | produit distinct, aucun lien réseau |
 | Annuaire AD/LDAP de l'organisme | interface seulement | LDAPS, compte de service en lecture seule |
+| Service DHCP du serveur pour les bornes | si activé (éteint par défaut) | à justifier : service de plus, limité au réseau des bornes et aux adresses MAC déclarées ([reseau-bornes.md](reseau-bornes.md) §6) |
 | Réseaux de niveau inférieur, Internet | **exclus** | aucune interconnexion (D1) |
 
 Informations traitées : métadonnées de décontamination (verdicts, empreintes, tailles, identifiants

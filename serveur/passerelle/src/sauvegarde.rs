@@ -215,7 +215,7 @@ impl EtatServeur {
     }
 }
 
-fn dossier(s: &Stockage) -> Result<PathBuf> {
+pub(crate) fn dossier(s: &Stockage) -> Result<PathBuf> {
     let d = s.dossier().join("serveur");
     std::fs::DirBuilder::new()
         .recursive(true)
@@ -225,7 +225,7 @@ fn dossier(s: &Stockage) -> Result<PathBuf> {
     Ok(d)
 }
 
-fn lire_fichier(s: &Stockage, nom: &str, max: u64) -> Result<Option<Vec<u8>>> {
+pub(crate) fn lire_fichier(s: &Stockage, nom: &str, max: u64) -> Result<Option<Vec<u8>>> {
     let chemin = s.dossier().join("serveur").join(nom);
     match std::fs::File::open(&chemin) {
         Ok(f) => {

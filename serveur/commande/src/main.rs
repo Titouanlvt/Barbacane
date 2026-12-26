@@ -7,6 +7,7 @@ mod etat;
 mod guide;
 mod maj;
 mod outils;
+mod reseau;
 mod sauvegarde;
 mod usb;
 
@@ -360,6 +361,8 @@ fn service(nom: &str) -> Result<Value> {
             etat::publier()?;
             r
         }
+        "reseau" => reseau::appliquer(),
+        "reseau-suivi" => reseau::suivre(),
         "maj-depot" => maj::controler_depot(),
         "maj-appliquer" => maj::appliquer_demande(),
         "etat" => {

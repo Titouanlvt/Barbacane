@@ -6,6 +6,9 @@
 #            Syslog et le SEUL annuaire (v2.14.0) validés dans la Console (ensembles « syslog » et
 #            « annuaire », remplis par barbacane-syslog-pare-feu, vides par défaut), depuis le compte barbacane-svc, sur
 #            l'interface d'administration ;
+#   adresses des bornes (v2.15.0) : fermé, sauf si la Console confie le DHCP à ce serveur ; les chaînes
+#            « dhcp » et « dhcp_sortie » sont alors remplies par « barbacane service reseau » : équipements
+#            déclarés (adresse MAC) seulement, sur l'interface « bornes », les autres étant notés puis refusés ;
 #   transit : jamais (aucun routage entre les deux réseaux).
 # Généré à l'installation par configurer-serveur.sh ; tout refus est journalisé (débit limité).
 flush ruleset
@@ -17,11 +20,26 @@ table inet barbacane {
     set annuaire {
         type ipv4_addr . inet_proto . inet_service
     }
+    set dhcp_bornes {
+        type ether_addr
+    }
+    set dhcp_inconnus {
+        type ether_addr
+        size 64
+        flags dynamic,timeout
+        timeout 1h
+    }
+
+    chain dhcp {
+    }
+    chain dhcp_sortie {
+    }
 
     chain entree {
         type filter hook input priority filter; policy drop;
         iif "lo" accept
         ct state invalid drop
+        iifname "@IF_BORNES@" udp dport 67 jump dhcp
         ct state established,related accept
         iifname "@IF_BORNES@" ip daddr @IP_BORNES@ tcp dport { @PORT@, @PORT_ENROLEMENT@ } ct state new accept
         iifname "@IF_ADMIN@" ip daddr @IP_ADMIN@ tcp dport @PORT_ADMIN@ ct state new accept
@@ -37,6 +55,7 @@ table inet barbacane {
         type filter hook output priority filter; policy drop;
         oif "lo" accept
         ct state established,related accept
+        oifname "@IF_BORNES@" udp sport 67 udp dport 68 jump dhcp_sortie
         @SORTIE_HEURE@
         oifname "@IF_ADMIN@" meta skuid "barbacane-svc" ip daddr . meta l4proto . th dport @syslog ct state new accept
         oifname "@IF_ADMIN@" meta skuid "barbacane-svc" ip daddr . meta l4proto . th dport @annuaire ct state new accept

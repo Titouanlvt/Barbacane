@@ -24,6 +24,9 @@ Chaque point reçoit un constat : **respecté**, **écart**, ou **à la charge d
 Les limites connues de Barbacane sont affichées comme écarts : un seul moteur antivirus, disque des bornes hors ligne non chiffré,
 certificat d'administrateur en fichier. Les références viennent des études [E1](etude-conformite-e1.md) et [E2](etude-conformite-e2.md).
 
+« Adresses des bornes » (v2.15.0) : respecté si le SI les donne ; écart en Diffusion Restreinte si le serveur les donne, à justifier au dossier
+([reseau-bornes.md](reseau-bornes.md) §6).
+
 Le bouton **Exporter l'état daté** (ou `prereglage.comparer --dossier`) produit un document Markdown : date, version, auteur, constats.
 Il se joint au [dossier d'homologation](dossier-homologation.md) ou à un audit.
 
