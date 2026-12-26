@@ -11,7 +11,7 @@ use crate::outils::{
     CONF, INTEGRITE, MAISON, REGISTRE, SERVICES, SVC, WEB, demander, exiger_terminal, incorrect,
     lancer, lire, montrer, refus, registre, registre_entree, secret, suivre,
 };
-use crate::{configuration, etat, sauvegarde, usb};
+use crate::{configuration, etat, reseau, sauvegarde, usb};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Nature {
@@ -333,6 +333,75 @@ pub static ACTIONS: &[Action] = &[
         "prereglage.comparer --profil dr --dossier usb:homologation",
         "conformité écarts audit export",
         comparer
+    ),
+    // ── réseau des bornes
+    action!(
+        "reseau.etat",
+        Lecture,
+        "Réseau des bornes : qui donne les adresses, équipements déclarés, inconnus et alertes",
+        [],
+        "reseau.etat",
+        "dhcp ip adresse mac réseau équipement inconnu liste blanche",
+        |_| reseau::etat()
+    ),
+    action!(
+        "reseau.regler",
+        Change,
+        "Choisir qui donne les adresses des bornes : le SI, ou ce serveur (DHCP), avant l'ouverture de la Console (ensuite : page Serveur)",
+        [
+            choix(
+                "mode",
+                &["si", "barbacane"],
+                "si : DHCP ou adresses fixes de l'organisme ; barbacane : DHCP de ce serveur"
+            ),
+            o(
+                "premiere",
+                "IPV4",
+                "première adresse donnée (mode barbacane)"
+            ),
+            o("nombre", "NOMBRE", "nombre d'adresses (mode barbacane)")
+        ],
+        "reseau.regler --mode barbacane --premiere 10.20.0.100 --nombre 50",
+        "dhcp ip adresse plage réseau",
+        |x| reseau::configurer(
+            x.exiger("mode")?,
+            x.lire("premiere"),
+            x.lire("nombre"),
+            x.simuler
+        )
+    ),
+    action!(
+        "reseau.autoriser",
+        Change,
+        "Déclarer un équipement du réseau des bornes, ou une liste, même à l'avance",
+        [
+            o("mac", "MAC", "adresse MAC, par exemple 0c:9d:92:12:34:56"),
+            o("nom", "NOM", "nom de l'équipement (40 caractères au plus)"),
+            o(
+                "fichier",
+                "FICHIER",
+                "liste, une ligne par équipement « MAC nom » : usb:DOSSIER/FICHIER ou chemin absolu"
+            ),
+            CLE
+        ],
+        "reseau.autoriser --mac 0c:9d:92:12:34:56 --nom hall-nord",
+        "dhcp mac adresse équipement liste blanche ajouter borne",
+        autoriser_equipement
+    ),
+    action!(
+        "reseau.retirer",
+        Change,
+        "Retirer un équipement déclaré : il ne reçoit plus d'adresse",
+        [ob("mac", "MAC", "adresse MAC, voir reseau.etat")],
+        "reseau.retirer --mac 0c:9d:92:12:34:56",
+        "dhcp mac adresse équipement liste blanche supprimer borne",
+        |x| {
+            let mac = x.exiger("mac")?;
+            if x.simuler {
+                return Ok(json!(format!("ne plus donner d'adresse à {mac}")));
+            }
+            reseau::apres_liste(&registre(&["reseau-retirer", mac])?)
+        }
     ),
     // ── modules
     action!(
@@ -1329,6 +1398,31 @@ fn maj_revenir(x: &Options) -> Result<Value> {
     }
     suivre(&a)?;
     Ok(json!({"quittee": v}))
+}
+
+fn autoriser_equipement(x: &Options) -> Result<Value> {
+    let liste = match (x.lire("mac"), x.lire("fichier")) {
+        (Some(m), None) => format!("{m} {}", x.lire("nom").unwrap_or_default()),
+        (None, Some(f)) if !x.a("nom") => usb::texte(f, x.cle(), 65536)?,
+        _ => {
+            return Err(incorrect(
+                "--mac (et --nom), ou --fichier : l'un des deux est obligatoire",
+            ));
+        }
+    };
+    let l = barbacane_passerelle::reseau::analyser_liste(&liste)
+        .map_err(|e| incorrect(format!("{e:#}")))?;
+    if x.simuler {
+        return Ok(json!(
+            l.iter()
+                .map(|(m, n)| format!("déclarer {m} {n}").trim_end().to_owned())
+                .collect::<Vec<_>>()
+        ));
+    }
+    reseau::apres_liste(&registre_entree(
+        &["reseau-autoriser"],
+        Some(liste.as_bytes()),
+    )?)
 }
 
 fn changer_module(x: &Options, action: &str) -> Result<Value> {

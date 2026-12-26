@@ -1,0 +1,10 @@
+# Serveur Barbacane (v2.15.0) : équipements inconnus, adresses prises, autre serveur DHCP.
+[Unit]
+Description=Suivi du réseau des bornes (Barbacane)
+After=barbacane-reseau.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/barbacane service reseau-suivi
+UMask=0077
+TimeoutStartSec=2min

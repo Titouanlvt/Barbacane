@@ -9,6 +9,7 @@ use barbacane_audit::conservation::{JOURS_MAX, JOURS_MIN, Profil};
 use barbacane_passerelle::modules::{self, Module};
 use barbacane_passerelle::outils::{ecrire_atomique, maintenant};
 use barbacane_passerelle::registre::{SITE_INVALIDE, site_valide};
+use barbacane_passerelle::reseau::{Plage, analyser_liste, normaliser_mac};
 use barbacane_passerelle::sauvegarde::{GARDER_DEFAUT, Plan};
 use barbacane_protocole::utilisateurs::{normaliser_fabricant, normaliser_serie};
 use serde::Deserialize;
@@ -31,6 +32,10 @@ pub struct Configuration {
     modules: Option<Vec<String>>,
     conservation: Option<Conservation>,
     sauvegarde: Option<Sauvegarde>,
+    /// Adresses des bornes (v2.15.0).
+    reseau: Option<Reseau>,
+    #[serde(default)]
+    equipements: Vec<Equipement>,
     #[serde(default)]
     sites: BTreeMap<String, Site>,
     #[serde(default)]
@@ -49,6 +54,37 @@ struct Sauvegarde {
     frequence: String,
     heure: String,
     garder: Option<u16>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Reseau {
+    adresses: String,
+    premiere: Option<String>,
+    nombre: Option<u16>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Equipement {
+    mac: String,
+    #[serde(default)]
+    nom: String,
+}
+
+impl Reseau {
+    /// `None` : adresses données par le SI.
+    fn plage(&self) -> Result<Option<Plage>> {
+        match (self.adresses.as_str(), &self.premiere, self.nombre) {
+            ("si", None, None) => Ok(None),
+            ("barbacane", Some(p), Some(n)) => Plage::nouvelle(p, &n.to_string())
+                .map(Some)
+                .map_err(|e| incorrect(format!("reseau : {e:#}"))),
+            _ => Err(incorrect(
+                "reseau : adresses = \"si\" seul, ou adresses = \"barbacane\" avec premiere et nombre",
+            )),
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -134,6 +170,20 @@ pub fn analyser(texte: &str) -> Result<Configuration> {
     if let Some(s) = &c.sauvegarde {
         s.plan().map_err(|e| incorrect(e.to_string()))?;
     }
+    if let Some(r) = &c.reseau {
+        r.plage()?;
+    }
+    for e in &c.equipements {
+        analyser_liste(&format!("{} {}", e.mac, e.nom))
+            .ok()
+            .filter(|l| l.len() == 1)
+            .ok_or_else(|| {
+                incorrect(format!(
+                    "équipement {} : adresse MAC (0c:9d:92:12:34:56) ou nom (40 caractères) invalide",
+                    e.mac
+                ))
+            })?;
+    }
     for (nom, s) in &c.sites {
         if !site_valide(nom) {
             return Err(incorrect(format!("« {nom} » : {SITE_INVALIDE}")));
@@ -200,6 +250,7 @@ struct Existant {
     sites: Value,
     cles: Value,
     modules: Value,
+    reseau: Value,
 }
 
 impl Existant {
@@ -223,6 +274,7 @@ impl Existant {
             sites: registre(&["sites"])?,
             cles: registre(&["cles-usb"])?,
             modules: registre(&["modules"])?,
+            reseau: registre(&["reseau"])?,
         })
     }
 }
@@ -322,6 +374,58 @@ fn comparer(c: &Configuration, e: &Existant) -> Result<Ecarts> {
         }
     }
     let vide = Vec::new();
+    // Les équipements d'abord : ils ont leur adresse dès que la plage est réglée.
+    for q in &c.equipements {
+        let mac = normaliser_mac(&q.mac).unwrap_or_default();
+        let nom = q.nom.trim();
+        let connu = e.reseau["equipements"]
+            .as_array()
+            .unwrap_or(&vide)
+            .iter()
+            .any(|x| x["mac"] == mac.as_str() && (nom.is_empty() || x["nom"] == nom));
+        if !connu {
+            r.changer(
+                format!("Équipement {mac} {nom} déclaré").replace("  ", " "),
+                &["reseau-autoriser", &mac, nom],
+            );
+        }
+    }
+    if let Some(x) = &c.reseau {
+        let plage = x.plage()?;
+        let voulu = plage
+            .map(|p| json!({"premiere": p.premiere, "derniere": p.derniere(), "nombre": p.nombre}));
+        let mode = if plage.is_some() { "barbacane" } else { "si" };
+        let pareil =
+            e.reseau["mode"] == mode && voulu.as_ref().is_none_or(|v| e.reseau["plage"] == *v);
+        let serveur = e.reseau["adresse_du_serveur"].as_str().unwrap_or_default();
+        if pareil {
+        } else if e.console {
+            r.refuses.push(
+                "adresses des bornes : elles se règlent dans la Console, page Serveur".into(),
+            );
+        } else if let Some(Err(x)) = plage.map(|p| p.controler(serveur)) {
+            r.refuses.push(format!("adresses des bornes : {x:#}"));
+        } else if let Some(p) = plage {
+            r.changer(
+                format!(
+                    "Adresses des bornes données par ce serveur : {} à {}",
+                    p.premiere,
+                    p.derniere()
+                ),
+                &[
+                    "reseau-regler",
+                    "barbacane",
+                    &p.premiere.to_string(),
+                    &p.nombre.to_string(),
+                ],
+            );
+        } else {
+            r.changer(
+                "Adresses des bornes données par le SI".into(),
+                &["reseau-regler", "si"],
+            );
+        }
+    }
     for (nom, s) in &c.sites {
         let actuel = e.sites["sites"]
             .as_array()
@@ -430,6 +534,10 @@ pub fn appliquer(texte: &str, confirmer: Option<&str>) -> Result<Value> {
         faits.push(c.texte.clone());
     }
     crate::sauvegarde::appliquer_plan()?;
+    let mut a_prevoir = e.a_prevoir;
+    if let Some(x) = crate::reseau::appliquer()?["refus"].as_str() {
+        a_prevoir.push(format!("Adresses des bornes, réglage pas en place : {x}"));
+    }
     if !deja_appliquee_texte(&h) {
         let d = Path::new(CONF).join("configurations");
         std::fs::create_dir_all(&d)?;
@@ -443,7 +551,7 @@ pub fn appliquer(texte: &str, confirmer: Option<&str>) -> Result<Value> {
         "resultat": format!("fichier de réglages appliqué, {} changement(s)", faits.len()),
         "sha256": h,
         "changements": faits,
-        "a_prevoir": e.a_prevoir
+        "a_prevoir": a_prevoir
     }))
 }
 
@@ -479,6 +587,7 @@ mod tests {
             sites: json!({"sites": []}),
             cles: json!({"cles": []}),
             modules: modules_presents(&["quarantaine", "syslog", "iso-bornes"]),
+            reseau: json!({"mode": "si", "adresse_du_serveur": "10.20.0.5/24", "equipements": []}),
         }
     }
 
@@ -552,6 +661,23 @@ mod tests {
     }
 
     #[test]
+    fn adresses_des_bornes() {
+        let c = analyser("format=1\nresponsable='Service X'\nreseau={adresses='barbacane',premiere='10.20.0.100',nombre=5}\n[[equipements]]\nmac='0C-9D-92-00-00-01'\nnom='Hall nord'\n").unwrap();
+        let mut e = existant(false);
+        let r = comparer(&c, &e).unwrap();
+        let l: Vec<&str> = r.changements.iter().map(|x| x.appel[0].as_str()).collect();
+        assert_eq!(l, ["reseau-autoriser", "reseau-regler"]);
+        e.console = true;
+        assert_eq!(comparer(&c, &e).unwrap().refuses.len(), 1);
+        e.console = false;
+        e.reseau["adresse_du_serveur"] = json!("10.20.0.102/24");
+        assert_eq!(comparer(&c, &e).unwrap().refuses.len(), 1, "plage prise");
+        e.reseau = json!({"mode": "barbacane", "plage": {"premiere": "10.20.0.100", "derniere": "10.20.0.104", "nombre": 5},
+            "equipements": [{"mac": "0c:9d:92:00:00:01", "nom": "Hall nord"}]});
+        assert!(comparer(&c, &e).unwrap().changements.is_empty());
+    }
+
+    #[test]
     fn textes_refuses() {
         for x in [
             "",
@@ -564,6 +690,9 @@ mod tests {
             "format=1\nresponsable='abc'\nsource_heure='pool.ntp.org'",
             "format=1\nresponsable='abc'\nsauvegarde={frequence='lundi',heure='3h'}",
             "format=1\nresponsable='abc'\nsites.a.mode='libre'",
+            "format=1\nresponsable='abc'\nreseau.adresses='barbacane'",
+            "format=1\nresponsable='abc'\nreseau={adresses='si',nombre=5}",
+            "format=1\nresponsable='abc'\n[[equipements]]\nmac='x'",
         ] {
             assert!(analyser(x).is_err(), "{x}");
         }

@@ -1,0 +1,17 @@
+# Serveur Barbacane (v2.15.0) : adresses des bornes, d'après la page Serveur de la Console
+# (docs/suite/reseau-bornes.md). Au démarrage et à chaque changement ; sans effet si le SI les donne.
+[Unit]
+Description=Adresses des bornes (Barbacane)
+After=nftables.service systemd-networkd.service barbacane-cles.service
+ConditionPathExists=/var/lib/barbacane-serveur/svc/registre.conf
+# Plusieurs équipements autorisés à la suite : sinon systemd refuse au 6e et arrête aussi la surveillance.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/barbacane service reseau
+UMask=0077
+TimeoutStartSec=2min
+
+[Install]
+WantedBy=multi-user.target

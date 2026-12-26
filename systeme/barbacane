@@ -698,11 +698,17 @@ def configuration_valide(chemin):
              "profil": (un_de("standard", "nis2", "dr"), "standard, nis2 ou dr", False), "source_heure": (ip, "adresse IPv4 ou « aucune »", False),
              "modules": (lambda v: isinstance(v, list) and all(m in ("quarantaine", "syslog", "iso-bornes") for m in v), "liste parmi quarantaine, syslog, iso-bornes", False),
              "conservation": (lambda v: isinstance(v, dict), "bloc [conservation]", False), "sauvegarde": (lambda v: isinstance(v, dict), "bloc [sauvegarde]", False),
+             "reseau": (lambda v: isinstance(v, dict), "bloc [reseau]", False),
+             "equipements": (lambda v: isinstance(v, list) and all(isinstance(x, dict) for x in v), "blocs [[equipements]]", False),
              "sites": (lambda v: isinstance(v, dict) and all(isinstance(x, dict) for x in v.values()), "blocs [sites.NOM]", False),
              "cles_usb": (lambda v: isinstance(v, list) and all(isinstance(x, dict) for x in v), "blocs [[cles_usb]]", False)},
         "conservation": {"jours": (entier(180, 730), "de 180 à 730", True)},
         "sauvegarde": {"frequence": (un_de("quotidien", *JOURS), "quotidien ou un jour, lundi à dimanche", True),
                        "heure": (motif(r"([01]\d|2[0-3]):[0-5]\d"), "HH:MM", True), "garder": (entier(2, 365), "de 2 à 365", False)},
+        "reseau": {"adresses": (un_de("si", "barbacane"), "si ou barbacane", True), "premiere": (lambda v: v != "aucune" and ip(v), "adresse IPv4", False),
+                   "nombre": (entier(1, 500), "de 1 à 500", False)},
+        "equipements": {"mac": (motif(r"[0-9a-fA-F][02468aceACE]([:-][0-9a-fA-F]{2}){5}"), "adresse MAC, par exemple 0c:9d:92:12:34:56", True),
+                        "nom": (lambda v: texte_(v) and len(v.strip()) <= 40, "40 caractères au plus", False)},
         "site": {"mode": (un_de("aucun", "identification", "authentification"), "aucun, identification ou authentification", False),
                  "entree": (un_de("autorisee", "interdite"), "autorisee ou interdite", False)},
         "cles_usb": {"fabricant": (motif(r"(0[xX])?[0-9a-fA-F]{4}"), "4 chiffres hexadécimaux", True), "serie": (texte_, "numéro de série", True),
@@ -725,11 +731,15 @@ def configuration_valide(chemin):
         raise incorrect(f"--configuration : {e}. Un modèle : configuration.exemple") from e
     bloc(c, "", "")
     if not fautes:
-        for genre in ("conservation", "sauvegarde"):
+        for genre in ("conservation", "sauvegarde", "reseau"):
             if genre in c:
                 bloc(c[genre], genre, genre + ", ")
         if c.get("profil") == "dr" and type(j := c.get("conservation", {}).get("jours")) is int and j < 365:
             fautes.append("conservation, jours : 365 au moins avec le profil dr")
+        if (r := c.get("reseau")) and len(r.keys() & {"premiere", "nombre"}) != (2 if r.get("adresses") == "barbacane" else 0):
+            fautes.append("reseau : premiere et nombre vont avec adresses = \"barbacane\", et seulement avec")
+        for i, e in enumerate(c.get("equipements", []), 1):
+            bloc(e, "equipements", f"équipement {i}, ")
         for nom, site in c.get("sites", {}).items():
             if not nom_site(nom):
                 fautes.append(f"site « {nom} » : 1 à 32 caractères parmi a-z, 0-9 et « - » (pas de majuscule, pas de « - » au début ni à la fin)")
