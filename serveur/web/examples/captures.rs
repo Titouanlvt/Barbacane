@@ -232,7 +232,7 @@ fn vue_installation<'a>(
         etat: if n > 0 { etat } else { Default::default() },
         alertes: if ouverte {
             vec![format!(
-                "Installation par le réseau ouverte jusqu'au 2026-11-25 11:06:40 UTC pour {n} poste{}. Fermez-la dès que les bornes sont installées.",
+                "Installation par le réseau ouverte jusqu'au 2026-11-25 11:46:40 UTC pour {n} poste{}. Fermez-la dès que les bornes sont installées.",
                 if n > 1 { "s" } else { "" }
             )]
         } else {
