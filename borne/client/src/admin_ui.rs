@@ -25,6 +25,8 @@ pub enum Page {
     Limites,
     /// Borne autonome seulement : comptes administrateurs
     Comptes,
+    /// Borne autonome seulement : utilisateurs qui transfèrent, identification, badges
+    Utilisateurs,
     /// Identifiant du compte à créer, puis son PIN ([`Page::NouveauPin`])
     CompteNouveau,
     NouveauPin,
@@ -83,6 +85,10 @@ pub enum AdminMsg {
     /// Identifiant du nouveau compte saisi : passer à son PIN
     CompteSuivant,
     RetirerCompte(String),
+    /// Créer un utilisateur (et non un administrateur)
+    NouvelUtilisateur,
+    /// Réglage ou action de la page « Utilisateurs » : la liste est relue ensuite
+    Utilisateur(Value),
     Executer(&'static str),
     /// Thème (« pierre » ou « nuit ») et animations réduites
     Affichage(&'static str, bool),
@@ -108,7 +114,9 @@ pub struct AdminUi {
     administrateur: Option<String>,
     /// Compte en cours de création (None : c'est son propre PIN que l'on change)
     nouveau: Option<String>,
-    /// Comptes de la borne, demandés à l'ouverture de la page
+    /// Le compte en cours de création est celui d'un utilisateur
+    pour_utilisateur: bool,
+    /// Comptes de la borne (administrateurs ou utilisateurs), demandés à l'ouverture de la page
     comptes: Vec<Value>,
     message: Option<(bool, String)>,
     /// Texte de l'accusé « Jeton enregistré… » : retiré dès que l'agent a quitté l'état
@@ -131,6 +139,7 @@ impl AdminUi {
             identifiant: String::new(),
             administrateur: None,
             nouveau: None,
+            pour_utilisateur: false,
             comptes: Vec::new(),
             message: None,
             message_jeton: None,
@@ -149,6 +158,16 @@ impl AdminUi {
                 self.message = None;
             }
         }
+    }
+
+    /// Comptes de la page affichée.
+    fn lire_comptes(&mut self) -> Task<Msg> {
+        let op = if self.page == Page::Utilisateurs {
+            "utilisateurs"
+        } else {
+            "comptes"
+        };
+        self.call("comptes", json!({"op": op}))
     }
 
     fn call(&mut self, tag: &'static str, mut req: Value) -> Task<Msg> {
@@ -233,12 +252,11 @@ pub fn update(app: &mut App, m: AdminMsg) -> Task<Msg> {
             };
             a.first_pin = None;
             a.nouveau = None;
-            if p == Page::Comptes {
+            a.pour_utilisateur = false;
+            if p == Page::Comptes || p == Page::Utilisateurs {
                 a.page = p;
-                return Task::batch([
-                    a.call("comptes", json!({"op": "comptes"})),
-                    app.refresh_etat(),
-                ]);
+                a.comptes.clear();
+                return Task::batch([a.lire_comptes(), app.refresh_etat()]);
             }
             if p == Page::CompteNouveau {
                 a.input = Input {
@@ -299,7 +317,11 @@ pub fn update(app: &mut App, m: AdminMsg) -> Task<Msg> {
                 }
                 ("logout", _) => (),
                 ("comptes", Ok(v)) => {
-                    a.comptes = v["comptes"].as_array().cloned().unwrap_or_default();
+                    a.comptes = v["comptes"]
+                        .as_array()
+                        .or(v["utilisateurs"].as_array())
+                        .cloned()
+                        .unwrap_or_default();
                 }
                 ("compte", Ok(v)) => {
                     if let Some(id) = v["administrateur"].as_str() {
@@ -308,10 +330,14 @@ pub fn update(app: &mut App, m: AdminMsg) -> Task<Msg> {
                     a.message = v["message"].as_str().map(|m| (true, m.into()));
                     a.nouveau = None;
                     a.page = Page::Comptes;
-                    return Task::batch([
-                        a.call("comptes", json!({"op": "comptes"})),
-                        app.refresh_etat(),
-                    ]);
+                    return Task::batch([a.lire_comptes(), app.refresh_etat()]);
+                }
+                ("utilisateur", Ok(v)) => {
+                    a.message = v["message"].as_str().map(|m| (true, m.into()));
+                    a.nouveau = None;
+                    a.pour_utilisateur = false;
+                    a.page = Page::Utilisateurs;
+                    return Task::batch([a.lire_comptes(), app.refresh_etat()]);
                 }
                 ("disque_cle_secours", Ok(v)) => {
                     a.message = None;
@@ -346,7 +372,10 @@ pub fn update(app: &mut App, m: AdminMsg) -> Task<Msg> {
                         app.admin.message =
                             Some((true, "Lecture de la clé administrateur…".into()));
                         if let Some(tx) = app_cmd(app) {
-                            let _ = tx.send(Cmd::Analyse(src));
+                            let _ = tx.send(Cmd::Analyse {
+                                src,
+                                nominatif: false,
+                            });
                         }
                     }
                     None => {
@@ -510,6 +539,12 @@ pub fn update(app: &mut App, m: AdminMsg) -> Task<Msg> {
                     }
                 }
                 Some(first) if *first == *v => {
+                    if let Some(id) = a.nouveau.as_ref().filter(|_| a.pour_utilisateur) {
+                        return a.call(
+                            "utilisateur",
+                            json!({"op": "utilisateur_ajouter", "identifiant": id, "pin": v.as_str()}),
+                        );
+                    }
                     if let Some(id) = &a.nouveau {
                         return a.call(
                             "compte",
@@ -538,6 +573,16 @@ pub fn update(app: &mut App, m: AdminMsg) -> Task<Msg> {
         AdminMsg::RetirerCompte(id) => {
             return a.call("compte", json!({"op": "compte_retirer", "identifiant": id}));
         }
+        AdminMsg::NouvelUtilisateur => {
+            let t = update(app, AdminMsg::Aller(Page::CompteNouveau));
+            app.admin.pour_utilisateur = true;
+            app.admin.input = Input {
+                visible: true,
+                ..Input::text(barbacane_protocole::utilisateurs::IDENTIFIANT_MAX)
+            };
+            return t;
+        }
+        AdminMsg::Utilisateur(req) => return a.call("utilisateur", req),
         AdminMsg::Executer(op) => return a.call(op, json!({"op": op})),
         AdminMsg::EnregistrerJeton => {
             let j = a.input.value.to_string();
@@ -723,7 +768,7 @@ pub fn view(app: &App) -> Element<'_, Msg> {
                 let r = row![menu_btn(if profil_en_ligne(&etat) { "Clés de sortie enrôlées" } else { "Clés et ports" }, Page::Enrolement), menu_btn("Limites d'analyse", Page::Limites)].spacing(20);
                 // PIN nominatifs : changés dans la Console du serveur, jamais sur la borne.
                 if !profil_en_ligne(&etat) {
-                    r.push(menu_btn("Administrateurs", Page::Comptes)).push(menu_btn("Date et heure", Page::Heure))
+                    r.push(menu_btn("Utilisateurs", Page::Utilisateurs)).push(menu_btn("Administrateurs", Page::Comptes)).push(menu_btn("Date et heure", Page::Heure))
                 } else if nomin {
                     r
                 } else {
@@ -964,19 +1009,20 @@ pub fn view(app: &App) -> Element<'_, Msg> {
             .into()
         }
         Page::Comptes => view_comptes(a, local, msg, retour),
+        Page::Utilisateurs => view_utilisateurs(a, &etat, msg, retour),
         Page::CompteNouveau => column![
-            titre("Nouvel administrateur"),
+            titre(if a.pour_utilisateur { "Nouvel utilisateur" } else { "Nouvel administrateur" }),
             consigne("Identifiant : par exemple prenom.nom, sans accent ni espace."),
             container(text(a.input.shown()).size(30).font(style::MONO)).padding(8).width(Length::Fixed(480.0)).style(style::creux),
             a.input.view(|k| am(AdminMsg::Key(k))),
-            row![menu_btn("Annuler", Page::Comptes), bouton("Suivant", am(AdminMsg::CompteSuivant), style::primaire)].spacing(30),
+            row![menu_btn("Annuler", if a.pour_utilisateur { Page::Utilisateurs } else { Page::Comptes }), bouton("Suivant", am(AdminMsg::CompteSuivant), style::primaire)].spacing(30),
         ]
         .spacing(12) // tient en 1280×768
         .align_x(Alignment::Center)
         .into(),
         Page::NouveauPin => column![
             titre(&match &a.nouveau {
-                Some(id) if local => format!("PIN provisoire de {id}"),
+                Some(id) if local || a.pour_utilisateur => format!("PIN provisoire de {}", crate::app::court(id, 32)),
                 Some(id) => format!("PIN de {id}"),
                 None => "Changer le PIN".into(),
             }),
@@ -1142,6 +1188,108 @@ fn view_comptes<'a>(
         .spacing(20),
     ]
     .spacing(18)
+    .align_x(Alignment::Center)
+    .into()
+}
+
+/// Utilisateurs de la borne autonome : identification avant chaque transfert, badges.
+fn view_utilisateurs<'a>(
+    a: &AdminUi,
+    etat: &Value,
+    msg: Element<'a, Msg>,
+    retour: Element<'a, Msg>,
+) -> Element<'a, Msg> {
+    let i = &etat["identification"];
+    let (exigee, badge) = (i["exigee"] == true, i["badge"] == true);
+    let action = |op: &str, id: &str| AdminMsg::Utilisateur(json!({"op": op, "identifiant": id}));
+    let reglage = |lib: &str, op: &str, actif: bool| {
+        let m = |on: bool| AdminMsg::Utilisateur(json!({"op": op, "enabled": on}));
+        row![
+            container(texte(lib)).width(Length::Fill),
+            choix("Oui", actif, m(true)),
+            choix("Non", !actif, m(false)),
+        ]
+        .spacing(20)
+        .align_y(Alignment::Center)
+    };
+    let mut l = Column::new().spacing(8);
+    for u in &a.comptes {
+        let id = u["identifiant"].as_str().unwrap_or("?");
+        let note = if u["provisoire"] == true {
+            "PIN provisoire"
+        } else {
+            ""
+        };
+        let mut r = row![
+            container(texte(&crate::app::court(id, 34))).width(Length::Fill),
+            petit(note)
+        ]
+        .spacing(14)
+        .align_y(Alignment::Center);
+        if u["badge"] == true {
+            r = r.push(bouton(
+                "Retirer le badge",
+                am(action("badge_retirer", id)),
+                style::secondaire,
+            ));
+        } else if badge {
+            r = r.push(bouton(
+                "Associer un badge",
+                am(action("badge_associer", id)),
+                style::secondaire,
+            ));
+        }
+        l = l.push(r.push(bouton(
+            "Retirer",
+            am(action("utilisateur_retirer", id)),
+            style::secondaire,
+        )));
+    }
+    if a.comptes.is_empty() {
+        l = l.push(texte("Aucun utilisateur."));
+    }
+    column![
+        titre("Utilisateurs"),
+        container(
+            column![
+                reglage(
+                    "Identifiant et PIN avant chaque transfert",
+                    "set_identification",
+                    exigee
+                ),
+                reglage(
+                    "Badge à la place de l'identifiant (PIN toujours demandé)",
+                    "set_badge",
+                    badge
+                ),
+                petit("Badge : lecteurs ACR122U et ACR1252U. Non essayé sur un vrai lecteur."),
+            ]
+            .spacing(6)
+        )
+        .padding(12)
+        .width(Length::Fixed(1160.0))
+        .style(style::carte),
+        container(scrollable(l).height(Length::Fixed(150.0)))
+            .width(Length::Fixed(1160.0))
+            .padding(12)
+            .style(style::carte),
+        // l'un ou l'autre : les deux ne tiennent pas en 1280×768
+        if a.message.is_some() {
+            msg
+        } else {
+            petit("PIN oublié : retirez l'utilisateur, puis créez-le de nouveau.")
+        },
+        row![
+            retour,
+            bouton(
+                "Ajouter un utilisateur",
+                am(AdminMsg::NouvelUtilisateur),
+                style::primaire
+            ),
+        ]
+        .spacing(20),
+    ]
+    .spacing(12)
     .align_x(Alignment::Center)
     .into()
 }

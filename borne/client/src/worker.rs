@@ -15,6 +15,9 @@ use usbsas_comm::Comm;
 
 type Usbsas = Comm<barbacane_parcours::proto::usbsas::Request, UnixStream, UnixStream>;
 
+/// Début du refus d'un transfert nominatif qui n'a pas pu être inscrit.
+pub const NON_INSCRIT: &str = "transfert non inscrit au nom de son utilisateur";
+
 /// Clé telle qu'elle se déclare, numéro de série complet (admind nettoie ces textes).
 pub fn support(d: &UsbDevice) -> Value {
     json!({
@@ -27,7 +30,11 @@ pub fn support(d: &UsbDevice) -> Value {
 #[derive(Debug, Clone)]
 pub enum Cmd {
     /// Lire et analyser la clé
-    Analyse(UsbDevice),
+    Analyse {
+        src: UsbDevice,
+        /// Transfert nominatif : sans inscription au rapport, il est refusé
+        nominatif: bool,
+    },
     /// Préparer puis écrire sur `dst` ; `wipe` : effacer `dst` d'abord (Blanchir)
     Write {
         src: UsbDevice,
@@ -42,6 +49,7 @@ pub enum Cmd {
         fstype: FsType,
         /// Image officielle reconnue : copiée intacte, sans analyse (écart n° 14)
         officielle: Option<Box<Officielle>>,
+        nominatif: bool,
     },
     /// Écrire un dossier local (export admin) sur la première de ces clés où la borne peut écrire
     Export { dst: Vec<UsbDevice> },
@@ -186,17 +194,21 @@ impl Worker {
             }
         });
         match cmd {
-            Cmd::Analyse(src) => {
+            Cmd::Analyse { src, nominatif } => {
                 let debut = std::time::Instant::now();
                 let r = self.analyse(&src, &etx);
                 let (id, e) = match &r {
                     Ok(a) => (a.report.id.as_str(), None),
                     Err(e) => ("", Some(e)),
                 };
-                self.tracer(json!({
+                let trace = self.tracer(json!({
                     "op": "trace_debut", "id": id, "operation": "analyse", "source": support(&src),
                     "reussite": e.is_none(), "erreur": e, "duree": debut.elapsed().as_secs(),
                 }));
+                let r = match trace {
+                    Err(t) if nominatif && r.is_ok() => Err(format!("{NON_INSCRIT} ({t})")),
+                    _ => r,
+                };
                 self.send(Ev::Analysed(
                     r.map(std::sync::Arc::new).map_err(|e| e.to_string()),
                 ));
@@ -210,6 +222,7 @@ impl Worker {
                 job,
                 fstype,
                 officielle,
+                nominatif,
             } => {
                 let operation = if officielle.is_some() {
                     "image officielle"
@@ -233,6 +246,12 @@ impl Worker {
                     "op": "trace_debut", "id": job, "operation": operation, "source": support(&src),
                     "destination": support(&dst), "detail": detail,
                 }));
+                if nominatif && let Err(t) = &trace {
+                    self.send(Ev::Written(Err(format!("{NON_INSCRIT} ({t})"))));
+                    drop(etx);
+                    let _ = relay.join();
+                    return;
+                }
                 let r = if let Some(o) = officielle {
                     self.ecrire_officielle(&src, &dst, wipe, &o, fstype, &etx)
                 } else if image {
@@ -240,8 +259,8 @@ impl Worker {
                 } else {
                     self.write(&src, &dst, wipe, demarrable, fstype, &job, &etx)
                 };
-                if let Some(t) = trace {
-                    self.tracer(json!({
+                if let Ok(t) = trace {
+                    let _ = self.tracer(json!({
                         "op": "trace_fin", "rapport": t["rapport"], "numero": t["numero"],
                         "reussite": r.is_ok(), "erreur": r.as_ref().err(),
                     }));
@@ -263,13 +282,12 @@ impl Worker {
 
     /// Inscrit une opération au rapport local et au journal de la borne. Un échec n'arrête pas le
     /// transfert (il est journalisé et affiché) : la borne resterait sinon bloquée par un disque plein.
-    fn tracer(&self, req: Value) -> Option<Value> {
-        crate::admin::request(&self.dirs.admin_socket, req)
-            .map_err(|e| {
-                log::error!("opération non inscrite au rapport : {e}");
-                self.send(Ev::NonInscrite);
-            })
-            .ok()
+    /// Sauf un transfert nominatif : il n'existe pas sans le nom de son utilisateur.
+    fn tracer(&self, req: Value) -> Result<Value, String> {
+        crate::admin::request(&self.dirs.admin_socket, req).inspect_err(|e| {
+            log::error!("opération non inscrite au rapport : {e}");
+            self.send(Ev::NonInscrite);
+        })
     }
 
     fn analyse(

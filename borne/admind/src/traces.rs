@@ -33,6 +33,9 @@ pub const TEMPORAIRE: &str = ".rapport-";
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Operation {
     operation: String,
+    /// Borne qui identifie ses utilisateurs : qui a fait l'opération
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    utilisateur: Option<String>,
     source: Option<Support>,
     destination: Option<Support>,
     /// Format de la clé de sortie, ou image officielle copiée
@@ -206,6 +209,7 @@ impl Ctx {
         }
         let mut o = Operation {
             operation: operation.into(),
+            utilisateur: self.auteur()?,
             source: Support::lire(&req["source"]),
             destination: Support::lire(&req["destination"]),
             detail: propre(&req["detail"]),
@@ -264,9 +268,12 @@ fn finir(o: &mut Operation, req: &Value) -> Result<()> {
 fn journaliser(o: &Operation) {
     let s = |s: &Option<Support>| s.as_ref().map_or("aucune".into(), Support::to_string);
     log::info!(
-        "transfert : {} : {} ; source {} ; sortie {}{}",
+        "transfert : {} : {}{} ; source {} ; sortie {}{}",
         o.operation,
         o.resultat,
+        o.utilisateur
+            .as_ref()
+            .map_or(String::new(), |u| format!(" ; par {u}")),
         s(&o.source),
         s(&o.destination),
         if o.detail.is_empty() {

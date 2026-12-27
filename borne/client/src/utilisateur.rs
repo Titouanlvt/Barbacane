@@ -1,7 +1,8 @@
-//! Borne EN LIGNE seulement : identification des utilisateurs et politique USB du site
+//! Identification des utilisateurs, et politique USB du site d'une borne en ligne
 //! (`docs/suite/serveur-utilisateurs.md` §4).
 //!
-//! Tout part de `etat["serveur"]["politique"]`, publié par admind uniquement quand
+//! Borne autonome : `etat["identification"]`, option décochée par défaut
+//! (`docs/suite/utilisateurs-borne-autonome.md`). Borne en ligne : tout part de `etat["serveur"]["politique"]`, publié par admind uniquement quand
 //! `/etc/barbacane/agent.toml` existe ET que l'agent a reçu une politique. Sans elle (borne
 //! hors ligne v1, ou politique jamais reçue), chaque fonction rend la réponse de la v1 :
 //! aucun écran d'identification, toute clé acceptée (seul le mode « clés enrôlées » local de
@@ -32,9 +33,27 @@ pub fn politique(etat: Option<&Value>) -> Option<PolitiqueSite> {
 
 /// Mode exigeant un écran d'identification (None : v1, ou mode Aucun).
 pub fn identification(etat: Option<&Value>) -> Option<ModeUtilisateurs> {
+    if exigee_ici(etat) {
+        return Some(ModeUtilisateurs::Authentification);
+    }
     politique(etat)
         .map(|p| p.mode)
         .filter(|m| *m != ModeUtilisateurs::Aucun)
+}
+
+/// Borne autonome qui identifie ses utilisateurs (Administration → Utilisateurs).
+pub fn exigee_ici(etat: Option<&Value>) -> bool {
+    etat.is_some_and(|e| e["identification"]["exigee"] == true)
+}
+
+/// Identification exigée, personne à identifier : aucun transfert possible.
+pub fn aucun_utilisateur(etat: Option<&Value>) -> bool {
+    exigee_ici(etat) && etat.is_some_and(|e| e["identification"]["utilisateurs"] == 0)
+}
+
+/// Borne autonome : lecture des badges activée.
+pub fn badge(etat: Option<&Value>) -> bool {
+    exigee_ici(etat) && etat.is_some_and(|e| e["identification"]["badge"] == true)
 }
 
 fn autorise(etat: Option<&Value>, d: &UsbDevice, sens: Sens) -> bool {
@@ -152,6 +171,21 @@ mod tests {
             assert!(sortie_autorisee(e, &barbacane_parcours::optique("CD")));
             assert!(!sortie_restreinte(e));
         }
+    }
+
+    #[test]
+    fn borne_autonome_qui_identifie() {
+        let e = |exigee: bool, n: u32, b: bool| json!({"identification": {"exigee": exigee, "utilisateurs": n, "badge": b}});
+        let non = e(false, 3, true);
+        assert!(identification(Some(&non)).is_none() && !badge(Some(&non)));
+        assert!(!aucun_utilisateur(Some(&e(false, 0, false))));
+        let oui = e(true, 1, true);
+        assert_eq!(
+            identification(Some(&oui)),
+            Some(ModeUtilisateurs::Authentification)
+        );
+        assert!(badge(Some(&oui)) && !aucun_utilisateur(Some(&oui)));
+        assert!(aucun_utilisateur(Some(&e(true, 0, false))));
     }
 
     #[test]

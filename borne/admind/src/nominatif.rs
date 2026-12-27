@@ -71,7 +71,7 @@ impl ModePin {
 }
 
 /// Verrou progressif : `max` échecs → 15 min, doublé à chaque échec suivant (6 fois au plus).
-fn echec(l: &mut Lock, max: u32) -> Option<i64> {
+pub(crate) fn echec(l: &mut Lock, max: u32) -> Option<i64> {
     l.failures += 1;
     if l.failures >= max {
         let minutes = 15i64 << (l.failures - max).min(6);

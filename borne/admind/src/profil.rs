@@ -60,6 +60,11 @@ impl Profil {
         self == Profil::Igi1300
     }
 
+    /// Identifiant et PIN de l'utilisateur obligatoires avant chaque transfert.
+    pub fn identification(self) -> bool {
+        self == Profil::Igi1300
+    }
+
     /// Clés de sortie enrôlées obligatoires.
     pub fn sorties_enrolees(self) -> bool {
         self == Profil::Igi1300
@@ -102,6 +107,9 @@ impl Ctx {
         if p.antivirus_neuf() && !self.antivirus_neuf() {
             self.set_antivirus_neuf(true)?;
         }
+        if p.identification() && !self.identification() {
+            self.exiger_identification()?;
+        }
         let ancien = self.profil();
         self.write_json(FICHIER, &Choix { profil: p })?;
         log::info!(
@@ -111,6 +119,9 @@ impl Ctx {
         );
         if p.comptes_nominatifs() && self.nombre_comptes() == 0 {
             m += " Créez d'abord votre compte : « Administrateurs ».";
+        }
+        if p.identification() && self.etat_identification()["utilisateurs"] == 0 {
+            m += " Créez les utilisateurs : « Utilisateurs ».";
         }
         Ok(m)
     }
@@ -265,10 +276,18 @@ fn points(p: Profil, etat: &Value, export: Option<i64>, cle_maj: bool) -> Vec<Va
         "IGI 1300 §6.7.2",
     );
 
+    let exigee = etat["identification"]["exigee"] == true;
+    let utilisateurs = etat["identification"]["utilisateurs"].as_u64().unwrap_or(0);
     point(
         "Utilisateur identifié à chaque transfert",
-        "logiciel",
-        "transferts anonymes sur la borne autonome".into(),
+        ou(exigee && utilisateurs > 0),
+        match (exigee, utilisateurs) {
+            (false, _) => "transferts anonymes : à activer dans « Utilisateurs »".into(),
+            (true, 0) => "aucun utilisateur créé : aucun transfert possible".into(),
+            (true, n) => format!(
+                "{n} utilisateur(s) ; identifiant et PIN avant chaque transfert, nom dans le rapport et au journal"
+            ),
+        },
         "IGI 1300 §6.8.2",
     );
     point(

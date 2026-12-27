@@ -19,6 +19,7 @@ fn ctx(dir: &Path) -> Ctx {
         journald_conf: dir.join("journald.conf"),
         usbsas_config: dir.join("usbsas.toml"),
         sysfs_usb: dir.join("sysfs"),
+        badge_socket: dir.join("badge.sock"),
         dry_run: true,
         // Absente : borne hors ligne (profil v1), sauf dans les tests « serveur ».
         agent_config: dir.join("agent.toml"),
@@ -42,6 +43,8 @@ fn ctx(dir: &Path) -> Ctx {
     Ctx {
         conf,
         session: Mutex::new(None),
+        utilisateur: Mutex::new(None),
+        badge_attente: Mutex::new(None),
         op: Mutex::new(()),
     }
 }
@@ -1112,7 +1115,7 @@ fn hors_ligne_aucune_fonction_serveur() {
         .to_string();
         assert!(e.contains("hors ligne"), "{op} : {e}");
     }
-    // Identification des utilisateurs : refusée hors ligne, aucun fichier créé.
+    // Identification des utilisateurs : refusée tant que l'option est décochée, aucun fichier créé.
     for op in ["utilisateur_verifier", "utilisateur_pin"] {
         let e = req(
             &c,
@@ -1120,7 +1123,7 @@ fn hors_ligne_aucune_fonction_serveur() {
         )
         .unwrap_err()
         .to_string();
-        assert!(e.contains("hors ligne"), "{op} : {e}");
+        assert!(e.contains("non activée"), "{op} : {e}");
     }
     let st2 = req(&c, json!({"op": "status"})).unwrap();
     assert!(st2.get("serveur").is_none() && st2.get("utilisateurs").is_none());
@@ -1978,4 +1981,332 @@ fn antivirus_neuf_reglage_trace_et_session() {
         assert_eq!(c.status()["antivirus_neuf"], actif);
         session().unwrap();
     }
+}
+
+#[test]
+fn utilisateurs_de_la_borne_autonome() {
+    let t = tempfile::tempdir().unwrap();
+    let c = ctx(t.path());
+    let tok = login(&c);
+    let id = "0123abcd-0123-4123-8123-0123456789ab";
+    let p = c
+        .conf
+        .reports_dir
+        .join(format!("20261228-100000-{id}.json"));
+    std::fs::write(&p, "{\"files\":[]}").unwrap();
+    let copie = || {
+        req(
+            &c,
+            json!({"op": "trace_debut", "id": id, "operation": "copie"}),
+        )
+    };
+    let operations = || -> Vec<Value> {
+        let v: Value = serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap();
+        v["operations"].as_array().unwrap().clone()
+    };
+    let verifier = |i: &str, pin: &str| {
+        req(
+            &c,
+            json!({"op": "utilisateur_verifier", "identifiant": i, "pin": pin}),
+        )
+    };
+    let admin = |mut v: Value| {
+        v["token"] = json!(tok);
+        req(&c, v)
+    };
+
+    // Sans l'option : rien ne change, ni refus ni champ en plus.
+    copie().unwrap();
+    assert!(operations()[0].get("utilisateur").is_none());
+    assert_eq!(c.status()["identification"]["exigee"], false);
+    assert!(verifier("a.martin", "502817").is_err());
+
+    // Gestion réservée à l'administrateur ; pas d'option sans utilisateur.
+    for op in [
+        "utilisateurs",
+        "utilisateur_ajouter",
+        "utilisateur_retirer",
+        "set_identification",
+        "set_badge",
+        "badge_associer",
+        "badge_retirer",
+    ] {
+        assert!(
+            req(&c, json!({"op": op, "enabled": false})).is_err(),
+            "{op}"
+        );
+    }
+    assert!(admin(json!({"op": "set_identification", "enabled": true})).is_err());
+    for mauvais in ["", "inconnu", "../x", "é"] {
+        assert!(
+            admin(json!({"op": "utilisateur_ajouter", "identifiant": mauvais, "pin": "502817"}))
+                .is_err(),
+            "{mauvais}"
+        );
+    }
+    let ajout = json!({"op": "utilisateur_ajouter", "identifiant": "A.Martin", "pin": "502817"});
+    admin(ajout.clone()).unwrap();
+    assert!(admin(ajout).is_err(), "doublon");
+    admin(json!({"op": "set_identification", "enabled": true})).unwrap();
+    assert_eq!(
+        c.status()["identification"],
+        json!({"exigee": true, "utilisateurs": 1, "badge": false}),
+        "aucun nom sans connexion"
+    );
+    let texte = std::fs::read_to_string(c.path("utilisateurs.json")).unwrap();
+    assert!(!texte.contains("502817"));
+
+    // Mise à jour lue par l'administrateur : à son nom. Personne : refus.
+    copie().unwrap();
+    assert!(
+        operations()[1]["utilisateur"]
+            .as_str()
+            .unwrap()
+            .contains("administrateur")
+    );
+    req(&c, json!({"op": "logout", "token": tok})).ok();
+    *c.session.lock().unwrap() = None;
+    assert!(copie().is_err(), "transfert sans utilisateur");
+    assert_eq!(operations().len(), 2);
+
+    // PIN provisoire : à changer avant tout transfert.
+    let r = verifier("A.MARTIN ", "502817").unwrap();
+    assert_eq!(r["decision"], "pin_a_changer");
+    assert!(copie().is_err());
+    let changer = |n: &str| {
+        req(
+            &c,
+            json!({"op": "utilisateur_pin", "identifiant": "a.martin", "pin": "502817", "nouveau_pin": n}),
+        )
+    };
+    assert_eq!(
+        changer("502817").unwrap()["decision"],
+        "pin_a_changer",
+        "même PIN"
+    );
+    assert!(changer("111111").is_err(), "PIN trop simple");
+    assert!(copie().is_err());
+    assert_eq!(changer("730418").unwrap()["decision"], "acceptee");
+    copie().unwrap();
+    assert_eq!(operations()[2]["utilisateur"], "a.martin");
+
+    // Passage fini ou abandonné : le suivant s'identifie. Un refus efface aussi le précédent.
+    req(&c, json!({"op": "nouvelle_session"})).unwrap();
+    assert!(copie().is_err());
+    verifier("a.martin", "730418").unwrap();
+    req(&c, json!({"op": "utilisateur_fin"})).unwrap();
+    assert!(copie().is_err());
+    verifier("a.martin", "730418").unwrap();
+    assert_eq!(
+        verifier("a.martin", "999999").unwrap()["decision"],
+        "refusee"
+    );
+    assert!(copie().is_err());
+}
+
+#[test]
+fn utilisateurs_blocages_separes_de_l_administration() {
+    let t = tempfile::tempdir().unwrap();
+    let c = ctx(t.path());
+    let tok = login(&c);
+    for i in ["a.martin", "b.durand"] {
+        req(
+            &c,
+            json!({"op": "utilisateur_ajouter", "identifiant": i, "pin": "502817", "token": tok}),
+        )
+        .unwrap();
+    }
+    req(
+        &c,
+        json!({"op": "set_identification", "enabled": true, "token": tok}),
+    )
+    .unwrap();
+    let v = |i: &str, p: &str| {
+        req(
+            &c,
+            json!({"op": "utilisateur_verifier", "identifiant": i, "pin": p}),
+        )
+        .unwrap()
+    };
+    for _ in 0..5 {
+        assert_eq!(v("a.martin", "000000")["decision"], "refusee");
+    }
+    let r = v("a.martin", "502817");
+    assert_eq!(r["decision"], "refusee", "bon PIN pendant le blocage");
+    assert!(r["message"].as_str().unwrap().contains("bloqué"));
+    assert_eq!(
+        v("b.durand", "502817")["decision"],
+        "pin_a_changer",
+        "les autres passent"
+    );
+    // Inconnu : même réponse qu'un PIN faux, et compté pour la borne.
+    let (inconnu, faux) = (v("personne", "000000"), v("b.durand", "000000"));
+    assert_eq!(inconnu, faux);
+    for _ in 0..3 {
+        v("personne", "000000");
+    }
+    let r = v("b.durand", "502817");
+    assert_eq!(r["decision"], "refusee");
+    assert!(
+        r["attente_s"].as_i64().unwrap() > 0,
+        "borne entière en attente"
+    );
+    // L'administration reste ouverte.
+    req(&c, json!({"op": "login", "pin": "246813"})).unwrap();
+    // Retiré puis recréé : sans blocage propre.
+    let tok = req(&c, json!({"op": "login", "pin": "246813"})).unwrap()["token"].clone();
+    req(
+        &c,
+        json!({"op": "utilisateur_retirer", "identifiant": "a.martin", "token": tok}),
+    )
+    .unwrap();
+    let vr = std::fs::read_to_string(c.path("verrous-utilisateurs.json")).unwrap();
+    assert!(!vr.contains("a.martin"));
+}
+
+#[test]
+fn identification_imposee_par_le_profil_igi() {
+    let t = tempfile::tempdir().unwrap();
+    let c = ctx(t.path());
+    let tok = login(&c);
+    let etat = || {
+        let s = c.status();
+        s["profil"].to_string()
+    };
+    assert!(etat().contains("transferts anonymes"));
+    // L'option par le chemin interne : `set_profil` a d'autres exigences, essayées ailleurs.
+    c.write_json("profil.json", &json!({"profil": "igi1300"}))
+        .unwrap();
+    // Mise à jour d'une borne déjà dans ce profil : rien ne se ferme, l'écart se voit.
+    assert_eq!(c.status()["identification"]["exigee"], false);
+    c.exiger_identification().unwrap();
+    assert!(etat().contains("aucun utilisateur créé"));
+    let e = req(
+        &c,
+        json!({"op": "set_identification", "enabled": false, "token": tok}),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(e.contains("impose"), "{e}");
+}
+
+/// Faux `barbacane-badge` : une réponse par connexion.
+fn faux_badge(c: &Ctx, reponse: Value) -> std::thread::JoinHandle<()> {
+    let _ = std::fs::remove_file(&c.conf.badge_socket);
+    let l = std::os::unix::net::UnixListener::bind(&c.conf.badge_socket).unwrap();
+    std::thread::spawn(move || {
+        let (mut s, _) = l.accept().unwrap();
+        s.write_all(reponse.to_string().as_bytes()).unwrap();
+    })
+}
+
+#[test]
+fn badge_associe_et_lu() {
+    let t = tempfile::tempdir().unwrap();
+    let c = ctx(t.path());
+    let tok = login(&c);
+    let admin = |mut v: Value| {
+        v["token"] = json!(tok);
+        req(&c, v)
+    };
+    for i in ["a.martin", "b.durand"] {
+        admin(json!({"op": "utilisateur_ajouter", "identifiant": i, "pin": "502817"})).unwrap();
+    }
+    admin(json!({"op": "set_identification", "enabled": true})).unwrap();
+    let associer = |i: &str, lecteur: bool, numero: Option<&str>, pose: u64| {
+        let f = faux_badge(
+            &c,
+            json!({"lecteur": lecteur, "numero": numero, "illisible": false, "pose": pose}),
+        );
+        let r = admin(json!({"op": "badge_associer", "identifiant": i}));
+        f.join().unwrap();
+        r
+    };
+    let lu = |numero: Option<&str>| {
+        let f = faux_badge(
+            &c,
+            json!({"lecteur": true, "numero": numero, "illisible": false, "pose": 1}),
+        );
+        let r = req(&c, json!({"op": "badge_lu"})).unwrap();
+        f.join().unwrap();
+        r
+    };
+    // Décoché : le service n'est même pas interrogé.
+    assert!(admin(json!({"op": "badge_associer", "identifiant": "a.martin"})).is_err());
+    assert_eq!(
+        req(&c, json!({"op": "badge_lu"})).unwrap()["lecteur"],
+        false
+    );
+    admin(json!({"op": "set_badge", "enabled": true})).unwrap();
+    // Service arrêté : pas de lecteur, jamais une erreur (l'identifiant se tape).
+    assert_eq!(
+        req(&c, json!({"op": "badge_lu"})).unwrap()["lecteur"],
+        false
+    );
+
+    const N: &str = "04a1b2c3d4e5f6";
+    assert!(
+        associer("a.martin", false, None, 0).is_err(),
+        "sans lecteur"
+    );
+    assert!(associer("a.martin", true, None, 0).is_err(), "sans badge");
+    assert!(
+        associer("a.martin", true, Some("08a1b2c3"), 1).is_err(),
+        "tiré au hasard"
+    );
+    assert_eq!(
+        associer("a.martin", true, Some(N), 1).unwrap()["associe"],
+        false
+    );
+    assert!(
+        associer("a.martin", true, Some(N), 1).is_err(),
+        "pas reposé"
+    );
+    assert!(
+        associer("a.martin", true, Some("04ffffffffffff"), 3).is_err(),
+        "numéro changé"
+    );
+    assert_eq!(
+        associer("a.martin", true, Some(N), 5).unwrap()["associe"],
+        false
+    );
+    assert_eq!(
+        associer("a.martin", true, Some(N), 7).unwrap()["associe"],
+        true
+    );
+    assert!(
+        associer("b.durand", true, Some(N), 9).is_err(),
+        "badge déjà pris"
+    );
+    let texte = std::fs::read_to_string(c.path("utilisateurs.json")).unwrap();
+    assert!(!texte.contains(N), "numéro écrit en clair");
+
+    // Le badge remplit l'identifiant et rien d'autre : le PIN reste exigé.
+    let r = lu(Some(N));
+    assert_eq!(
+        r,
+        json!({"lecteur": true, "inconnu": false, "identifiant": "a.martin", "pose": 1})
+    );
+    *c.session.lock().unwrap() = None;
+    assert!(c.auteur().is_err(), "un badge seul n'identifie personne");
+    assert_eq!(lu(Some("04000000000000"))["inconnu"], true);
+    assert_eq!(lu(None)["inconnu"], false);
+    let f = faux_badge(
+        &c,
+        json!({"lecteur": true, "numero": null, "illisible": true, "pose": 2}),
+    );
+    let r = req(&c, json!({"op": "badge_lu"})).unwrap();
+    f.join().unwrap();
+    assert_eq!(
+        r,
+        json!({"lecteur": true, "inconnu": true, "identifiant": null, "pose": 2})
+    );
+
+    let tok = req(&c, json!({"op": "login", "pin": "246813"})).unwrap()["token"].clone();
+    req(
+        &c,
+        json!({"op": "badge_retirer", "identifiant": "a.martin", "token": tok}),
+    )
+    .unwrap();
+    assert_eq!(lu(Some(N))["inconnu"], true);
 }

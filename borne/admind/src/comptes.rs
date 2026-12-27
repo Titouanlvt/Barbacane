@@ -29,7 +29,7 @@ struct Compte {
 type Comptes = BTreeMap<String, Compte>;
 
 /// 6 à 12 chiffres, ni un seul chiffre répété, ni une suite.
-fn hacher(pin: &str) -> Result<String> {
+pub(crate) fn hacher(pin: &str) -> Result<String> {
     if !(6..=12).contains(&pin.len()) || !pin.bytes().all(|c| c.is_ascii_digit()) {
         bail!("le PIN doit comporter de 6 à 12 chiffres");
     }
@@ -47,7 +47,7 @@ fn hacher(pin: &str) -> Result<String> {
         .to_string())
 }
 
-fn verifier(pin: &str, h: &str) -> bool {
+pub(crate) fn verifier(pin: &str, h: &str) -> bool {
     PasswordHash::new(h).is_ok_and(|h| {
         argon2::Argon2::default()
             .verify_password(pin.as_bytes(), &h)

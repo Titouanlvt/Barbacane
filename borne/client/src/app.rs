@@ -98,6 +98,9 @@ pub enum Msg {
     UValider,
     UAnnuler,
     UReponse(Result<serde_json::Value, String>),
+    /// Lecteur de badge : à interroger, réponse
+    BadgeTick,
+    BadgeLu(Result<serde_json::Value, String>),
     /// Résultat du renouvellement de l'espace de travail en fin de session (S-08)
     SessionRenouvelee(Result<(), String>),
 }
@@ -163,7 +166,7 @@ pub struct App {
     /// Barre de progression : dernière valeur affichée (jamais en recul) et son heure
     barre_val: f32,
     barre_maj: std::time::Instant,
-    /// Borne en ligne : utilisateur reconnu pour ce passage (oublié au retour à l'accueil)
+    /// Utilisateur reconnu pour ce passage (oublié au retour à l'accueil)
     utilisateur_ok: bool,
     /// Identifiant normalisé en cours de saisie
     identifiant: String,
@@ -172,8 +175,12 @@ pub struct App {
     nouveau_pin: Option<zeroize::Zeroizing<String>>,
     /// Message de l'écran d'identification
     msg_u: Option<String>,
-    /// Vérification en cours auprès du serveur
+    /// Vérification en cours (serveur, ou admind sur une borne autonome)
     attente_u: bool,
+    /// Lecteur de badge détecté
+    lecteur_badge: bool,
+    /// Dernière pose de badge traitée : un badge resté sur le lecteur ne sert qu'une fois
+    pose_badge: u64,
     /// Clé ignorée jusqu'à son retrait : refusée par la politique du site, ou passage
     /// terminé (« Arrêter ici », « Nouveau transfert », « Annuler ») alors qu'elle est branchée
     cle_ecartee: Option<UsbDevice>,
@@ -319,6 +326,8 @@ impl App {
             nouveau_pin: None,
             msg_u: None,
             attente_u: false,
+            lecteur_badge: false,
+            pose_badge: 0,
             cle_ecartee: None,
             format: FsType::Exfat,
             estimation: None,
@@ -455,7 +464,37 @@ impl App {
         if self.surveille_ports() {
             subs.push(iced::time::every(std::time::Duration::from_secs(2)).map(|_| Msg::PortsTick));
         }
+        if self.attend_badge() {
+            subs.push(iced::time::every(std::time::Duration::from_secs(1)).map(|_| Msg::BadgeTick));
+        }
         Subscription::batch(subs)
+    }
+
+    /// Écran de l'identifiant, sur une borne qui lit les badges.
+    fn attend_badge(&self) -> bool {
+        matches!(self.screen, Screen::Utilisateur(Etape::Identifiant))
+            && !self.attente_u
+            && utilisateur::badge(self.etat.as_ref())
+    }
+
+    /// Le badge remplit l'identifiant, rien de plus : le PIN reste demandé.
+    fn badge_lu(&mut self, v: &serde_json::Value) {
+        self.lecteur_badge = v["lecteur"] == true;
+        let pose = v["pose"].as_u64().unwrap_or(0);
+        if !self.attend_badge() || pose == self.pose_badge {
+            return;
+        }
+        if let Some(id) = v["identifiant"].as_str() {
+            self.pose_badge = pose;
+            self.identifiant = id.into();
+            self.aller_u(Etape::Pin, None);
+        } else if v["inconnu"] == true {
+            self.pose_badge = pose;
+            self.msg_u = Some(
+                "Badge inconnu ou mal lu : saisissez votre identifiant ou prévenez votre administrateur."
+                    .into(),
+            );
+        }
     }
 
     fn send(&self, c: Cmd) {
@@ -682,12 +721,13 @@ impl App {
     }
 
     /// Source détectée à l'accueil. Borne hors ligne (v1) : directement l'écran de choix.
-    /// Borne en ligne avec politique : clé refusée selon la politique, ou identification
-    /// demandée si le site l'exige.
+    /// Clé refusée selon la politique du site (borne en ligne), ou identification demandée.
     fn entrer_source(&mut self) {
         let Some(src) = self.src.clone() else { return };
         let refus = if !utilisateur::entree_autorisee(self.etat.as_ref(), &src) {
             Some("Ce support n'est pas autorisé sur cette borne par la politique du site (clé non enrôlée). Retirez-le ; si besoin, prévenez votre administrateur.".into())
+        } else if utilisateur::aucun_utilisateur(self.etat.as_ref()) {
+            Some("Cette borne demande un identifiant et un PIN, mais aucun utilisateur n'est encore créé. Prévenez votre administrateur (Administration, Utilisateurs).".into())
         } else {
             utilisateur::refus_entree_seule(self.etat.as_ref(), &src)
         };
@@ -730,10 +770,17 @@ impl App {
         self.nouveau_pin = None;
     }
 
-    /// Envoi à admind (qui relaie à l'agent) ; le PIN ne quitte jamais la mémoire.
+    /// Envoi à admind (qui vérifie, ou relaie à l'agent) ; le PIN ne quitte jamais la mémoire.
     fn demander_u(&mut self, req: serde_json::Value) -> Task<Msg> {
         self.attente_u = true;
-        self.msg_u = Some("Vérification auprès du serveur…".into());
+        self.msg_u = Some(
+            if utilisateur::exigee_ici(self.etat.as_ref()) {
+                "Vérification…"
+            } else {
+                "Vérification auprès du serveur…"
+            }
+            .into(),
+        );
         Task::perform(
             crate::admin::call(self.cfg.admin_socket.clone(), req),
             Msg::UReponse,
@@ -814,7 +861,8 @@ impl App {
 
     fn reponse_u(&mut self, r: Result<serde_json::Value, String>) {
         self.attente_u = false;
-        if !matches!(self.screen, Screen::Utilisateur(_)) {
+        // Identifiant vide : réponse au passage précédent, abandonné entre-temps.
+        if !matches!(self.screen, Screen::Utilisateur(_)) || self.identifiant.is_empty() {
             self.oublier_pins();
             return;
         }
@@ -839,14 +887,17 @@ impl App {
                 }
                 Some("pin_a_changer") if self.pin_saisi.is_some() => {
                     self.nouveau_pin = None;
-                    self.aller_u(
-                        Etape::NouveauPin,
-                        Some("PIN initial accepté : choisissez votre propre PIN.".into()),
-                    );
+                    let m = v["message"]
+                        .as_str()
+                        .unwrap_or("PIN initial accepté : choisissez votre propre PIN.");
+                    self.aller_u(Etape::NouveauPin, Some(m.into()));
                 }
                 _ => {
                     self.oublier_pins();
-                    let m = utilisateur::message_refus(mode, v["attente_s"].as_u64());
+                    let m = v["message"].as_str().map_or_else(
+                        || utilisateur::message_refus(mode, v["attente_s"].as_u64()),
+                        str::to_string,
+                    );
                     self.aller_u(Etape::Identifiant, Some(m));
                 }
             },
@@ -854,7 +905,6 @@ impl App {
     }
 
     fn reset(&mut self) {
-        self.utilisateur_ok = false;
         self.oublier_pins();
         self.identifiant.clear();
         self.msg_u = None;
@@ -889,6 +939,24 @@ impl App {
         let mut t = self.maj(m);
         if matches!(self.screen, Screen::Analyse) {
             self.session_sale = true;
+        }
+        if self.utilisateur_ok && matches!(self.screen, Screen::Accueil) {
+            // Retour à l'accueil par n'importe quel chemin (administration, usbsas relancé…) :
+            // personne ne transfère au nom du précédent.
+            self.utilisateur_ok = false;
+            if utilisateur::exigee_ici(self.etat.as_ref()) {
+                let sock = self.cfg.admin_socket.clone();
+                t = Task::batch([
+                    t,
+                    Task::perform(
+                        async move {
+                            let op = serde_json::json!({"op": "utilisateur_fin"});
+                            crate::admin::call(sock, op).await
+                        },
+                        Msg::Fait,
+                    ),
+                ]);
+            }
         }
         if self.session_sale && matches!(self.screen, Screen::Accueil) {
             // Fin de session : les données lues ne doivent pas rester sur le disque
@@ -946,7 +1014,10 @@ impl App {
                     self.analysis_second = None;
                     self.estimation = None;
                     self.screen = Screen::Analyse;
-                    self.send(Cmd::Analyse(src));
+                    self.send(Cmd::Analyse {
+                        src,
+                        nominatif: utilisateur::exigee_ici(self.etat.as_ref()),
+                    });
                 }
                 Task::none()
             }
@@ -1043,7 +1114,7 @@ impl App {
                 // sans aucune action pendant INACTIVITE → retour à l'accueil, qui recrée
                 // l'espace de travail : les fichiers sains ne restent pas jusqu'à la session
                 // suivante.
-                if session_abandonnee(&self.screen, self.depuis.elapsed()) {
+                if session_abandonnee(&self.screen, self.utilisateur_ok, self.depuis.elapsed()) {
                     log::info!("session abandonnée : retour à l'accueil, espace de travail recréé");
                     self.reset();
                 }
@@ -1136,8 +1207,19 @@ impl App {
             Msg::Ejecter => self.optique_op("ejecter"),
             Msg::Fait(r) => {
                 if let Err(e) = r {
-                    log::warn!("lecteur optique : {e}");
+                    log::warn!("{e}");
                 }
+                Task::none()
+            }
+            Msg::BadgeTick => Task::perform(
+                crate::admin::call(
+                    self.cfg.admin_socket.clone(),
+                    serde_json::json!({"op": "badge_lu"}),
+                ),
+                Msg::BadgeLu,
+            ),
+            Msg::BadgeLu(r) => {
+                self.badge_lu(&r.unwrap_or_default());
                 Task::none()
             }
             Msg::Passage(r) => {
@@ -1207,6 +1289,7 @@ impl App {
                 FsType::Exfat
             },
             officielle: an.officielle.clone().map(Box::new),
+            nominatif: utilisateur::exigee_ici(self.etat.as_ref()),
         });
         Task::none()
     }
@@ -1286,6 +1369,14 @@ impl App {
                 // Disque source rendu à l'utilisateur (la gravure éjecte déjà le disque gravé)
                 if self.src.as_ref().is_some_and(est_optique) {
                     return self.optique_op("ejecter");
+                }
+            }
+            Ev::Written(Err(e)) if e.starts_with(worker::NON_INSCRIT) => {
+                self.screen = Screen::Erreur {
+                    message: format!(
+                        "Transfert refusé : {e}. Rien n'a été écrit ni effacé. Prévenez votre administrateur."
+                    ),
+                    retry: true,
                 }
             }
             Ev::Written(Err(e)) => {
@@ -1665,6 +1756,14 @@ impl App {
             Space::new().width(Length::Fill),
         ]
         .align_y(Alignment::Center);
+        if self.utilisateur_ok && utilisateur::exigee_ici(self.etat.as_ref()) {
+            r = r
+                .push(petit(&format!(
+                    "Utilisateur : {}",
+                    court(&self.identifiant, 28)
+                )))
+                .push(Space::new().width(20));
+        }
         if self.enrolled().is_some() {
             r = r
                 .push(petit("Mode clés enrôlées"))
@@ -2085,12 +2184,18 @@ impl App {
             .into()
     }
 
-    /// Identification (borne en ligne seulement) : mêmes composants que la saisie du PIN
+    /// Identification : mêmes composants que la saisie du PIN
     /// administrateur (titre, champ en carte, clavier virtuel, message, Annuler / Valider).
     fn view_utilisateur(&self, e: Etape) -> Element<'_, Msg> {
         let auth = utilisateur::identification(self.etat.as_ref())
             == Some(protocole_u::ModeUtilisateurs::Authentification);
         let consigne = match e {
+            Etape::Identifiant if self.lecteur_badge && self.attend_badge() => {
+                "Posez votre badge ou saisissez votre identifiant, puis votre PIN."
+            }
+            Etape::Identifiant if self.attend_badge() => {
+                "Lecteur de badge non détecté : saisissez votre identifiant, puis votre PIN."
+            }
             Etape::Identifiant if auth => "Saisissez votre identifiant, puis votre PIN.",
             Etape::Identifiant => "Saisissez votre identifiant pour utiliser la borne.",
             Etape::Pin => "Saisissez votre PIN (6 à 12 chiffres).",
@@ -2626,6 +2731,14 @@ fn message_echec_analyse(e: &str) -> String {
     }
 }
 
+/// Texte trop long pour sa place : coupé, avec « … ».
+pub fn court(t: &str, max: usize) -> String {
+    if t.chars().count() <= max {
+        return t.into();
+    }
+    t.chars().take(max - 1).chain(['…']).collect()
+}
+
 /// Nombre et nom accordés : « 0 menace », « 1 menace », « 4 menaces ».
 pub fn nombre(n: usize, un: &str, plusieurs: &str) -> String {
     format!("{n} {}", if n < 2 { un } else { plusieurs })
@@ -2866,15 +2979,17 @@ const INACTIVITE: std::time::Duration = std::time::Duration::from_secs(600);
 
 /// Écran d'après l'analyse (des fichiers sains sont préparés) resté sans action pendant
 /// [`INACTIVITE`] : la session est abandonnée (S-08). Jamais pendant une lecture ou une écriture.
-fn session_abandonnee(ecran: &Screen, duree: std::time::Duration) -> bool {
-    matches!(
+/// Utilisateur identifié puis parti avant l'analyse : abandonnée aussi, son nom ne reste pas offert.
+fn session_abandonnee(ecran: &Screen, identifie: bool, duree: std::time::Duration) -> bool {
+    (matches!(
         ecran,
         Screen::Resume
             | Screen::Sortie
             | Screen::ConfirmBlanchir
             | Screen::Fin(_)
             | Screen::Erreur { .. }
-    ) && duree >= INACTIVITE
+    ) || identifie && matches!(ecran, Screen::Choix))
+        && duree >= INACTIVITE
 }
 
 /// Décalage du logo de veille (-0,8‥0,8 en largeur et en hauteur), lent et sans saut.
@@ -3089,8 +3204,12 @@ mod tests_session {
             Screen::ConfirmBlanchir,
             Screen::Fin(3),
         ] {
-            assert!(session_abandonnee(&e, longtemps));
-            assert!(!session_abandonnee(&e, std::time::Duration::from_secs(30)));
+            assert!(session_abandonnee(&e, false, longtemps));
+            assert!(!session_abandonnee(
+                &e,
+                true,
+                std::time::Duration::from_secs(30)
+            ));
         }
         // Lecture, analyse, écriture : jamais interrompues ; accueil : rien à effacer de plus.
         for e in [
@@ -3099,8 +3218,10 @@ mod tests_session {
             Screen::Accueil,
             Screen::Choix,
         ] {
-            assert!(!session_abandonnee(&e, longtemps * 10));
+            assert!(!session_abandonnee(&e, false, longtemps * 10));
         }
+        assert!(session_abandonnee(&Screen::Choix, true, longtemps));
+        assert!(!session_abandonnee(&Screen::Analyse, true, longtemps * 10));
     }
 }
 

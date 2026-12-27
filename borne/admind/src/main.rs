@@ -20,6 +20,7 @@ mod signature;
 mod traces;
 mod update;
 mod usage;
+mod utilisateurs;
 
 use anyhow::{Context, Result, anyhow, bail};
 use argon2::password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash};
@@ -54,6 +55,8 @@ pub struct Config {
     /// Configuration d'usbsas (ports par rôle) et périphériques USB vus par le système
     pub usbsas_config: PathBuf,
     pub sysfs_usb: PathBuf,
+    /// Lecteur de badge (barbacane-badge)
+    pub badge_socket: PathBuf,
     /// Tests : n'exécute aucune commande système (systemctl, apt-get, reboot…)
     pub dry_run: bool,
     /// Borne en ligne seulement : configuration de l'agent. Absente (borne hors ligne) → aucune
@@ -83,6 +86,7 @@ impl Default for Config {
             journald_conf: "/etc/systemd/journald.conf.d/conservation-barbacane.conf".into(),
             usbsas_config: "/etc/usbsas/config.toml".into(),
             sysfs_usb: "/sys/bus/usb/devices".into(),
+            badge_socket: "/run/barbacane-badge/badge.sock".into(),
             dry_run: false,
             agent_config: "/etc/barbacane/agent.toml".into(),
             agent_compte: "barbacane-agent".into(),
@@ -125,6 +129,9 @@ pub struct Ctx {
     pub conf: Config,
     /// Jeton, dernière activité, administrateur connecté (identifiant, ou `pin-partage`).
     session: Mutex<Option<(String, Instant, String)>>,
+    /// Borne autonome : utilisateur identifié pour le passage en cours
+    utilisateur: Mutex<Option<String>>,
+    badge_attente: Mutex<Option<utilisateurs::BadgeEnAttente>>,
     /// Une seule opération à la fois
     op: Mutex<()>,
 }
@@ -312,6 +319,8 @@ impl Ctx {
         let mut b = [0u8; 32];
         getrandom::fill(&mut b).map_err(|e| anyhow!("{e}"))?;
         let token = hex::encode(b);
+        // Ce que l'administrateur lit ensuite (mise à jour) est à son nom, pas à celui d'un utilisateur.
+        self.oublier_utilisateur();
         *self.session.lock().unwrap() =
             Some((token.clone(), Instant::now(), administrateur.to_owned()));
         log::info!("connexion administrateur : {administrateur}");
@@ -443,6 +452,7 @@ impl Ctx {
             .and_then(|o| serde_json::from_slice(&o).ok())
             .unwrap_or(Value::Null);
         if !Path::new(&self.conf.agent_config).exists() {
+            v["identification"] = self.etat_identification();
             v["profil"] = self.etat_profil(&v);
         }
         // Borne en ligne seulement.
@@ -561,9 +571,9 @@ impl Ctx {
         if op == "status" {
             return Ok(self.status());
         }
-        // Borne en ligne seulement : identification de l'utilisateur (sans PIN administrateur ;
-        // relayée par l'agent au serveur). Refusée sur une borne hors ligne. Les PIN sont
-        // retirés de la requête et effacés de la mémoire après usage.
+        // Identification de l'utilisateur (sans PIN administrateur) : relayée par l'agent au serveur
+        // (borne en ligne), ou vérifiée ici (borne autonome). Les PIN sont retirés de la requête et
+        // effacés de la mémoire après usage.
         if op == "utilisateur_verifier" || op == "utilisateur_pin" {
             let secret = |r: &mut Value, k: &str| match r.get_mut(k).map(Value::take) {
                 Some(Value::String(s)) => Some(zeroize::Zeroizing::new(s)),
@@ -571,20 +581,37 @@ impl Ctx {
             };
             let pin = secret(&mut req, "pin");
             let nouveau = secret(&mut req, "nouveau_pin");
-            let l = serveur::Liaison::exiger(self)?;
             if op == "utilisateur_pin" && (pin.is_none() || nouveau.is_none()) {
                 bail!("PIN actuel et nouveau PIN exigés");
             }
+            let Some(l) = serveur::Liaison::ouvrir(self)? else {
+                let _g = self.op.lock().unwrap();
+                return self.utilisateur_local(
+                    req["identifiant"].as_str().unwrap_or_default(),
+                    pin.as_deref().map(String::as_str),
+                    nouveau.as_deref().map(String::as_str),
+                );
+            };
             return l.utilisateur(
                 req["identifiant"].as_str().unwrap_or_default(),
                 pin.as_deref().map(String::as_str),
                 nouveau.as_deref().map(String::as_str),
             );
         }
+        // Retour à l'accueil, même sans analyse.
+        if op == "utilisateur_fin" {
+            self.oublier_utilisateur();
+            return Ok(json!({"ok": true}));
+        }
+        if op == "badge_lu" {
+            return Ok(self.badge_lu());
+        }
         // Fin de session utilisateur (interface revenue à l'accueil) : l'espace de travail chiffré
         // est recréé avec une clé neuve. Sans PIN : ne fait que jeter des données de session.
         if op == "nouvelle_session" {
             let neuf = self.antivirus_neuf();
+            // Avant le verrou : le passage suivant ne doit pas être oublié à sa place.
+            self.oublier_utilisateur();
             {
                 let _g = self.op.lock().unwrap();
                 // Redémarre aussi usbsas et l'analyseur (donc YARA), qui dépendent du volume.
@@ -678,6 +705,15 @@ impl Ctx {
                 log::info!("PIN administrateur modifié");
                 "PIN modifié.".into()
             }
+            "utilisateurs" => return self.liste_utilisateurs(),
+            "utilisateur_ajouter" => self.utilisateur_ajouter(&req)?,
+            "utilisateur_retirer" => self.utilisateur_retirer(&req)?,
+            "set_identification" => {
+                self.set_identification(req["enabled"].as_bool().context("enabled manquant")?)?
+            }
+            "set_badge" => self.set_badge(req["enabled"].as_bool().context("enabled manquant")?)?,
+            "badge_associer" => return self.badge_associer(&req),
+            "badge_retirer" => self.badge_retirer(&req)?,
             "enroll_add" => {
                 let mut e: Enrolled = self.read_json("enroles.json");
                 let sens = req["sens"].as_str().unwrap_or("sortie");
@@ -955,6 +991,8 @@ fn main() -> Result<()> {
     let ctx = Ctx {
         conf,
         session: Mutex::new(None),
+        utilisateur: Mutex::new(None),
+        badge_attente: Mutex::new(None),
         op: Mutex::new(()),
     };
     if args.iter().any(|a| a == "--ports") {
