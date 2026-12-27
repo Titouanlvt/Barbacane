@@ -20,6 +20,8 @@ fi
 # Image reçue par le réseau (HTTPS Boot, v2.16.0) : personne n'a branché de clé, donc rien n'est effacé sans
 # un mot tapé devant ce poste. Un poste resté réglé sur le réseau ne se réinstalle pas tout seul non plus.
 case "$media" in /dev/pmem*)
+    # Clavier français : l'installateur garde l'américain (« keymap=fr » n'existe plus chez Debian), où A donne Q.
+    ckbcomp -layout fr -variant latin9 2>/dev/null | loadkeys 2>/dev/null || true
     if [ -z "$meilleur" ]; then
         logger -t barbacane "installation par le réseau : aucun disque interne"
         cible="aucun disque interne trouvé"
