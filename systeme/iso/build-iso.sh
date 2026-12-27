@@ -240,7 +240,7 @@ else
 fi
 # L'installateur exige un mot de passe root : aléatoire, jamais conservé, compte verrouillé ensuite
 sed "s|@HACHE_ROOT@|$(head -c 32 /dev/urandom | base64 | openssl passwd -6 -stdin)|" "$ICI/preseed.cfg" > "$B/preseed.cfg"
-cp "$ICI/choisir-disque.sh" "$ICI/fin-installation.sh" "$ICI/configurer.sh" "$B/"
+cp "$ICI/choisir-disque.sh" "$ICI/demander-effacer.sh" "$ICI/effacer.templates" "$ICI/fin-installation.sh" "$ICI/configurer.sh" "$B/"
 # Disque chiffré (LUKS2 → LVM) : phrase TEMPORAIRE propre à cette ISO, effacée à la fin de
 # l'installation (disque scellé au TPM de la borne). Borne hors ligne : utilisé si un TPM 2.0 est présent.
 X="$B/chiffrement"

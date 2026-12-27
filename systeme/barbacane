@@ -477,6 +477,9 @@ def cle_copier(o):
     return copier_fichiers(o, [publique] if o["publique-seule"] else [Path(cle_secrete(secrete)), publique])
 
 
+SANS_BARBACANE = "aucun paquet barbacane dans cette mise à jour : la version de Barbacane des bornes ne changera pas (--version-barbacane)"
+
+
 def maj_borne_preparer(o):
     libre()
     sortie, options = ISOS / "mises-a-jour", []
@@ -508,7 +511,8 @@ def maj_borne_preparer(o):
     simuler(o, [f"créer et signer un fichier .bcu dans {sortie} ; phrase de passe lue sur l'entrée standard"]
             + ([f"autoriser {len(autorises)} fichier(s) sans analyse ; cette liste remplace la précédente"] if o["fichiers"] else [])
             + (["ajouter les règles YARA Forge filtrées" + ("" if KIT.exists() else ", téléchargées sur github.com")] if o["yara-forge"] else [])
-            + (["ces règles YARA remplacent toutes celles de la borne"] if o["yara"] or o["yara-forge"] else []))
+            + (["ces règles YARA remplacent toutes celles de la borne"] if o["yara"] or o["yara-forge"] else [])
+            + ([] if o["version-barbacane"] else [SANS_BARBACANE]))
     phrase = secret("Phrase de passe de la clé de signature")
     outils("minisign", "zstd", *([] if KIT.exists() else ["clamav-freshclam"]))
     if o["sans-antivirus"]:
@@ -547,7 +551,8 @@ def maj_borne_preparer(o):
     nouveau = sorted(set(sortie.glob("*.bcu")) - avant)
     if not nouveau:
         raise Arret(f"aucun fichier .bcu dans {sortie}")
-    return {"etat": "signee", "fichiers": [str(nouveau[-1]), f"{nouveau[-1]}.minisig"]}
+    return {"etat": "signee", "fichiers": [str(nouveau[-1]), f"{nouveau[-1]}.minisig"],
+            "avertissements": [] if o["version-barbacane"] else [SANS_BARBACANE]}
 
 
 def maj_borne_copier(o):

@@ -450,6 +450,9 @@ maj_bornes() {
         d --title " Fichiers autorisés " --inputbox "\nDossier des fichiers que les bornes copieront SANS les analyser, reconnus par leur empreinte exacte.\n\nCette liste remplace la précédente. Un dossier vide retire toutes les autorisations." 14 74 "$HOME/fichiers-autorises" || return
         options+=(--fichiers "$R")
     fi
+    if [[ $choix != *" barbacane "* ]]; then
+        d --title " Même version de Barbacane " --yes-label "Continuer" --no-label "Annuler" --yesno "\nLa case « Nouvelle version de Barbacane » n'est pas cochée : les bornes garderont leur version de Barbacane.\n\nC'est normal pour une mise à jour de l'antivirus ou de Debian." 12 74 || return
+    fi
     agir maj-borne.preparer "${options[@]}" --simuler || { echec "À corriger"; return; }
     d --title " Signature " --insecure --passwordbox "\nPhrase de passe de votre clé de signature :" 10 74 || return
     phrase=$R; : > "$T/reponse"

@@ -167,7 +167,7 @@ code 0 executer maj-borne.preparer --debian --sans-antivirus --simuler
 echo "- commandes : mise à jour des bornes, fichiers autorisés sans analyse"
 mkdir -p "$W/permis/outils" "$W/vide"; echo outil > "$W/permis/outils/mon outil.exe"
 code 2 executer maj-borne.preparer --sans-antivirus --fichiers "$W/absent"
-code 0 executer maj-borne.preparer --sans-antivirus --fichiers "$W/vide" --simuler --json; json '"autoriser 0 fichier(s)" in r["simulation"][1]'
+code 0 executer maj-borne.preparer --sans-antivirus --fichiers "$W/vide" --simuler --json; json '"autoriser 0 fichier(s)" in r["simulation"][1] and "aucun paquet barbacane" in r["simulation"][-1]'
 ENTREE="$W/phrase" code 0 executer maj-borne.preparer --sans-antivirus --fichiers "$W/permis" --json
 tar --zstd -xOf "$(ls "$W"/maison2/iso-barbacane/mises-a-jour/*.bcu)" --wildcards '*fichiers-autorises.sha256' \
     | grep -qx "$(echo outil | sha256sum | cut -c1-64)  outils/mon outil.exe"
@@ -296,7 +296,7 @@ options build-iso-serveur | grep -q -- "--cle-maj-serveur .*/maj-serveur.pub"
 
 echo "- mise à jour des bornes avec les règles YARA Forge, sans Internet"
 touches 4 Enter; voir "Que voulez-vous mettre à jour"; touches 1 Enter; voir "Règles YARA Forge"
-touches Space Down Down Down Space Enter; voir "clé de signature"; touches "phrase de passe" Enter; voir "Mise à jour prête"; touches Tab Enter
+touches Space Down Down Down Space Enter; voir "garderont leur version"; touches Enter; voir "clé de signature"; touches "phrase de passe" Enter; voir "Mise à jour prête"; touches Tab Enter
 voir "Que voulez-vous faire"
 tar --zstd -tf "$(ls "$W"/maison/iso-barbacane/mises-a-jour/*.bcu)" | grep -q 'yara/yara-forge-core\.yar$'
 [ ! -s "$W/apt" ]

@@ -34,3 +34,6 @@ aide
 openssl
 # Remaster des ISO de bornes, sans réseau (serveur/iso-bornes, serveur-iso-bornes.md)
 xorriso
+# Installation des bornes par le réseau (v2.16.0, facultative, éteinte) : TLS 1.2 et RSA pour les
+# micrologiciels, lancé seulement pendant une fenêtre (docs/suite/installation-reseau.md)
+stunnel4

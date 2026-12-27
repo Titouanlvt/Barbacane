@@ -1607,6 +1607,100 @@ fn reseau_des_bornes() {
     sans_second_administrateur(&r.texte());
 }
 
+/// v2.16.0 : installation par le réseau, décochée par défaut, risque à accepter, fenêtre validée.
+#[test]
+fn installation_par_le_reseau() {
+    use barbacane_passerelle::installation as inst;
+    let b = banc();
+    let a = &b.admin01;
+    let (c, s) = connecter(&b, a, "admin-01", MDP_ADMIN, "/tableau");
+    let envoi = |route: &str, champs: &[(&str, &str)]| {
+        let mut v = vec![("csrf", s.as_str())];
+        v.extend_from_slice(champs);
+        post(&b, a, route, &c, &v)
+    };
+    envoi(
+        "/serveur/administrateur-seul",
+        &[("mot_de_passe", MDP_ADMIN)],
+    );
+    let stock = barbacane_passerelle::registre::Stockage::ouvrir(&b.passerelle.registre).unwrap();
+    let lire = || inst::lire(&stock).unwrap();
+    let valider = |d: &str, mdp: &str| {
+        envoi(
+            "/validations/valider",
+            &[
+                ("demande", d),
+                ("mot_de_passe", mdp),
+                ("retour", "installation"),
+            ],
+        )
+    };
+    let page = "/serveur/installation";
+    let r = get(&b, a, page, Some(&c));
+    assert!(r.statut == 200 && r.texte().contains("Clé USB seulement"));
+    assert!(r.texte().contains("Un serveur piraté, ou sa clé copiée"));
+    assert!(!r.texte().contains("Fenêtre d'installation"));
+    assert_eq!(
+        get(&b, a, "/serveur/installation/certificat", Some(&c)).statut,
+        404
+    );
+    let poste = [("macs", "0C-9D-92-00-00-01 Hall"), ("heures", "2")];
+    assert_eq!(envoi("/serveur/installation/ouvrir", &poste).statut, 400);
+
+    // Case décochée : rien ; jeton anti-CSRF exigé ; risque répété dans la demande.
+    assert_eq!(envoi("/serveur/installation/activer", &[]).statut, 400);
+    let sans_jeton = [("risque", "lu")];
+    assert_eq!(
+        post(&b, a, "/serveur/installation/activer", &c, &sans_jeton).statut,
+        403
+    );
+    let r = envoi("/serveur/installation/activer", &sans_jeton);
+    assert!(r.texte().contains("Risque à accepter"));
+    let d = r.demande("installation des bornes par le réseau (HTTPS Boot)");
+    assert_eq!(valider(&d, "faux").statut, 400);
+    assert!(!lire().active);
+    assert_eq!(valider(&d, MDP_ADMIN).statut, 200);
+    assert!(lire().active && lire().fenetre.is_none());
+
+    // Une faute garde la saisie et n'écrit rien ; durée bornée.
+    let r = envoi(
+        "/serveur/installation/ouvrir",
+        &[("macs", "<b>faux</b>"), ("heures", "2")],
+    );
+    assert!(r.statut == 400 && r.texte().contains("&lt;b&gt;faux"));
+    for h in ["0", "9", "x", ""] {
+        let r = envoi(
+            "/serveur/installation/ouvrir",
+            &[("macs", "0c:9d:92:00:00:01"), ("heures", h)],
+        );
+        assert_eq!(r.statut, 400, "durée {h}");
+    }
+    let d = envoi("/serveur/installation/ouvrir", &poste)
+        .demande("installation pendant 2 h à 0c:9d:92:00:00:01");
+    assert!(lire().fenetre.is_none());
+    let r = valider(&d, MDP_ADMIN);
+    assert_eq!(r.statut, 200, "{}", r.texte());
+    sans_second_administrateur(&r.texte());
+    assert_eq!(lire().fenetre.unwrap().macs, ["0c:9d:92:00:00:01"]);
+    let le = barbacane_passerelle::outils::maintenant() + 1;
+    inst::ecrire_etat(
+        &stock,
+        format!(r#"{{"le":{le},"ouverte":true}}"#).as_bytes(),
+    )
+    .unwrap();
+    assert!(
+        get(&b, a, "/tableau", Some(&c))
+            .texte()
+            .contains("Installation par le réseau ouverte")
+    );
+
+    // Refermer et désactiver : tout de suite, sans validation.
+    let r = envoi("/serveur/installation/fermer", &[]);
+    assert!(r.statut == 200 && lire().fenetre.is_none() && lire().active);
+    let r = envoi("/serveur/installation/desactiver", &[]);
+    assert!(r.statut == 200 && !lire().active);
+}
+
 /// Administrateur seul : aucun texte ne renvoie à une seconde personne.
 fn sans_second_administrateur(page: &str) {
     let p = page.to_lowercase();

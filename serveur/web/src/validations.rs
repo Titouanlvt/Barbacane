@@ -134,6 +134,13 @@ pub enum Operation {
     ConfigurerReseau {
         plage: Option<barbacane_passerelle::reseau::Plage>,
     },
+    /// Installation des bornes par le réseau (v2.16.0), risque lu et accepté.
+    ActiverInstallation,
+    /// Image servie `heures` heures à ces adresses MAC (v2.16.0).
+    OuvrirInstallation {
+        macs: Vec<String>,
+        heures: u64,
+    },
     /// Module ajouté ou retiré (v2.11.0) ; `module` : nom court.
     ChangerModule {
         module: String,
@@ -162,6 +169,8 @@ impl Operation {
             Operation::MettreAJourServeur { .. } => "maj-serveur",
             Operation::DesactiverDoubleValidation => "administrateur-seul",
             Operation::ConfigurerReseau { .. } => "reseau-bornes",
+            Operation::ActiverInstallation => "installation-reseau",
+            Operation::OuvrirInstallation { .. } => "installation-fenetre",
             Operation::ChangerModule { .. } => "module",
         }
     }
@@ -264,6 +273,14 @@ impl Operation {
                 p.premiere,
                 p.derniere()
             ),
+            Operation::ActiverInstallation => format!(
+                "Permettre l'installation des bornes par le réseau (HTTPS Boot). Risque à accepter : {}",
+                barbacane_passerelle::installation::RISQUE
+            ),
+            Operation::OuvrirInstallation { macs, heures } => format!(
+                "Servir l'image d'installation pendant {heures} h à {}",
+                macs.join(", ")
+            ),
             Operation::ChangerModule { module, present } => format!(
                 "{} le module {}",
                 if *present { "Ajouter" } else { "Retirer" },
@@ -323,6 +340,10 @@ impl Operation {
             Operation::DesactiverDoubleValidation => "-".into(),
             Operation::ConfigurerReseau { plage } => {
                 plage.map_or_else(|| "si".into(), |p| format!("{}:{}", p.premiere, p.nombre))
+            }
+            Operation::ActiverInstallation => "active".into(),
+            Operation::OuvrirInstallation { macs, heures } => {
+                format!("{heures}h:{}-postes", macs.len())
             }
             Operation::ChangerModule { module, present } => {
                 format!("{module}:{}", if *present { "ajout" } else { "retrait" })

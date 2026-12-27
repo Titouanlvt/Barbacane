@@ -256,6 +256,10 @@ if [ -n "$NOUVELLE_CLE" ]; then
     cp "$NOUVELLE_CLE" "$P/cles/maj.pub"
 fi
 
+if ! compgen -G "$P/debs/barbacane_*.deb" >/dev/null; then
+    echo "ATTENTION : aucun paquet barbacane dans cette mise à jour : la version de Barbacane des bornes ne changera pas (--debs)" >&2
+fi
+
 etape "Manifeste"
 (
     cd "$P"

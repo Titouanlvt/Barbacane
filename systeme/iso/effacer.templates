@@ -1,0 +1,12 @@
+Template: barbacane/effacer
+Type: string
+Description: Tapez EFFACER pour installer Barbacane :
+ Cette installation vient du réseau. Tout le contenu de ce disque sera effacé :
+ .
+ ${CIBLE}
+ .
+ Si vous n'attendiez pas cette installation, éteignez ce poste.
+
+Template: barbacane/titre
+Type: title
+Description: Installation par le réseau

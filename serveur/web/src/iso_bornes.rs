@@ -248,15 +248,15 @@ pub fn page(
     c.b("<div class=\"b-cartes\"><div class=\"b-carte\"><h2>Préparer une ISO personnalisée</h2><form class=\"b-formulaire\" method=\"post\" action=\"/iso-bornes/preparer\">");
     pages::csrf(&mut c, ctx.csrf);
     c.b("<div class=\"b-champ\"><label for=\"site\">Site</label><input class=\"b-saisie b-mono\" id=\"site\" name=\"site\" required maxlength=\"32\" pattern=\"[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?\" placeholder=\"labo\"><span class=\"b-aide\">Un jeton (1 h, usage unique) est créé et inscrit dans l'ISO, qui installe la borne sans saisie. L'ISO n'est téléchargeable qu'une fois, puis supprimée. La demande de la borne reste à valider ici par l'empreinte.</span></div><div class=\"b-formulaire__actions\"><button class=\"b-btn b-btn--principal\" type=\"submit\">Préparer l'ISO</button></div></form></div>");
-    c.b("<div class=\"b-carte\"><h2>Borne autonome</h2><p>L'ISO de la Borne autonome (hors ligne) : aucun code réseau, aucun lien avec ce serveur.</p></div></div>");
-    c.b("<h2>ISO personnalisées en attente</h2><div class=\"b-tableau-cadre\"><table class=\"b-tableau\"><thead><tr><th>Site</th><th>Expire</th><th>Action</th></tr></thead><tbody>");
+    c.b("<div class=\"b-carte\"><h2>Borne autonome</h2><p>L'ISO de la Borne autonome (hors ligne) : aucun code réseau, aucun lien avec ce serveur.</p></div><div class=\"b-carte\"><h2>Clé USB ou réseau</h2><p>Une borne s'installe avec une clé USB. Une Borne connectée peut aussi s'installer par le réseau, si un administrateur le permet : page Serveur, Installation des bornes.</p></div></div>");
+    c.b("<h2>ISO personnalisées en attente</h2><div class=\"b-tableau-cadre\"><table class=\"b-tableau b-tableau--pile\"><thead><tr><th>Site</th><th>Expire</th><th>Action</th></tr></thead><tbody>");
     if personnalisees.is_empty() {
         c.b("<tr><td class=\"b-vide\" colspan=\"3\">Aucune.</td></tr>");
     }
     for p in personnalisees {
         c.b("<tr><td class=\"b-net\">")
             .t(&p.site)
-            .b("</td><td>")
+            .b("</td><td data-titre=\"Expire\">")
             .date(p.expire_le)
             .b("</td><td>");
         bouton(&mut c, ctx, &p.id, "Télécharger (une fois)");

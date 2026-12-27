@@ -562,6 +562,22 @@ impl Web {
                     None,
                 )
             }
+            op @ (Operation::ActiverInstallation | Operation::OuvrirInstallation { .. }) => {
+                use barbacane_passerelle::installation;
+                match op {
+                    Operation::OuvrirInstallation { macs, heures } => {
+                        installation::ouvrir(&self.stockage()?, macs, *heures, &a, t)?;
+                    }
+                    _ => installation::activer(&self.stockage()?, true, &a, t)?,
+                }
+                (
+                    format!(
+                        "{} ({mode}). Le serveur l'applique : rechargez cette page dans une minute.",
+                        crate::installation::applique(op, t)
+                    ),
+                    None,
+                )
+            }
             Operation::ConfigurerReseau { plage } => {
                 barbacane_passerelle::reseau::regler(&self.stockage()?, *plage, &a, t)?;
                 (
@@ -953,6 +969,7 @@ impl Web {
             "checkmk" => self.page_checkmk(u, t, Some(m)),
             "serveur" => self.page_serveur(u, t, Some(m)),
             "reseau" => self.page_reseau(u, t, Some(m), ""),
+            "installation" => self.page_installation(u, t, Some(m), ""),
             "reglages" => self.page_reglages(u, None, t, Some(m)),
             _ => self.page_comptes(u, t, Some(m), None),
         };

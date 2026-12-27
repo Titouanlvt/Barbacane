@@ -11,6 +11,7 @@ use std::os::unix::fs::OpenOptionsExt;
 
 use anyhow::{Context, Result, bail};
 use barbacane_audit::conservation::{PROFILS, Profil};
+use barbacane_passerelle::installation::{self, EtatInstallation, Installation};
 use barbacane_passerelle::maj_serveur;
 use barbacane_passerelle::modules::{self, Module};
 use barbacane_passerelle::outils::date_utc;
@@ -64,6 +65,7 @@ pub(crate) fn alertes(s: &Stockage, t: u64) -> Vec<String> {
         t,
     ));
     v.extend(reseau::alertes(s, t));
+    v.extend(installation::alertes(s, t));
     match &etat {
         Some(e) if e.le + ETAT_MAX_S < t => v.push(format!(
             "Le serveur n'a plus transmis son état depuis le {}.",
@@ -112,6 +114,7 @@ pub struct Vue<'a> {
     pub etat: Option<EtatServeur>,
     pub profil: Profil,
     pub reseau: (Reseau, EtatReseau),
+    pub installation: (Installation, EtatInstallation),
     /// Lecture par Checkmk ouverte.
     pub checkmk: bool,
     pub alertes: Vec<String>,
@@ -300,6 +303,14 @@ fn carte_reseau(c: &mut Html, (r, e): &(Reseau, EtatReseau)) {
         .b("\">Régler et voir les équipements</a></p></div>");
 }
 
+fn carte_installation(c: &mut Html, (r, e): &(Installation, EtatInstallation), t: u64) {
+    c.b("<div class=\"b-carte\"><h2>Installation des bornes</h2><p>");
+    crate::installation::resume(c, r, e, t);
+    c.b("</p><p>Par clé USB, ou aussi par le réseau (HTTPS Boot) pendant une fenêtre courte. <a href=\"")
+        .b(crate::installation::ROUTE)
+        .b("\">Choisir l'amorçage</a></p></div>");
+}
+
 fn carte_checkmk(c: &mut Html, ouverte: bool) {
     c.b("<div class=\"b-carte\"><h2>Supervision par Checkmk</h2><p>");
     if ouverte {
@@ -396,6 +407,7 @@ pub fn page_serveur(ctx: &Contexte, v: &Vue) -> String {
     carte_sauvegardes(&mut c, ctx, v);
     carte_maj(&mut c, ctx, v);
     carte_reseau(&mut c, &v.reseau);
+    carte_installation(&mut c, &v.installation, ctx.maintenant);
     carte_checkmk(&mut c, v.checkmk);
     carte_modules(&mut c, ctx);
     c.b("</div>");
@@ -523,6 +535,8 @@ impl Web {
                         | Operation::DesactiverDoubleValidation
                         | Operation::ChangerModule { .. }
                         | Operation::ConfigurerReseau { .. }
+                        | Operation::ActiverInstallation
+                        | Operation::OuvrirInstallation { .. }
                 )
             })
             .collect())
@@ -552,6 +566,13 @@ impl Web {
                     reseau: (
                         reseau::lire(&s).unwrap_or_default(),
                         reseau::lire_etat(&s).ok().flatten().unwrap_or_default(),
+                    ),
+                    installation: (
+                        installation::lire(&s).unwrap_or_default(),
+                        installation::lire_etat(&s)
+                            .ok()
+                            .flatten()
+                            .unwrap_or_default(),
                     ),
                     alertes: alertes(&s, t),
                     demandes: &self.demandes_serveur(t)?,

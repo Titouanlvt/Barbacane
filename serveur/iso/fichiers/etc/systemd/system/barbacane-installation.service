@@ -1,0 +1,18 @@
+# Serveur Barbacane (v2.16.0) : installation des bornes par le réseau (HTTPS Boot), d'après la Console
+# (docs/suite/installation-reseau.md). Au démarrage, à chaque changement, chaque minute pendant une
+# fenêtre ; sans effet tant que l'option est désactivée (défaut).
+[Unit]
+Description=Installation des bornes par le réseau (Barbacane)
+After=nftables.service systemd-networkd.service barbacane-cles.service
+ConditionPathExists=/var/lib/barbacane-serveur/svc/registre.conf
+# Plusieurs changements à la suite : sinon systemd refuse au 6e et arrête aussi la surveillance.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/barbacane service installation
+UMask=0077
+TimeoutStartSec=5min
+
+[Install]
+WantedBy=multi-user.target

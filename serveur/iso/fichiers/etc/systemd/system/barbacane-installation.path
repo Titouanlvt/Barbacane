@@ -1,0 +1,11 @@
+# Serveur Barbacane (v2.16.0) : installation des bornes par le réseau, réglée dans la Console.
+# Le fichier est écrit par la Console et relu strictement par root (« barbacane service … »).
+[Unit]
+Description=Surveillance : installation par le réseau réglée dans la Console (Barbacane)
+
+[Path]
+PathChanged=/var/lib/barbacane-serveur/svc/etat/registre/serveur/installation.json
+Unit=barbacane-installation.service
+
+[Install]
+WantedBy=paths.target

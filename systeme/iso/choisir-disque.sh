@@ -2,7 +2,7 @@
 # Installateur Debian (busybox) : choisit le plus grand disque interne, jamais un
 # périphérique USB (support d'installation, clés). Sans candidat : la question est posée.
 media=$(mount | awk '$3 == "/cdrom" { print $1 }')
-meilleur='' taille=0
+meilleur='' taille=0 mot=''
 for d in $(list-devices disk); do
     n=${d#/dev/}
     case "$media" in "$d"*) continue ;; esac
@@ -16,6 +16,22 @@ if [ -n "$meilleur" ]; then
     debconf-set partman-auto/disk "$meilleur"
     debconf-set grub-installer/bootdev "$meilleur"
 fi
+
+# Image reçue par le réseau (HTTPS Boot, v2.16.0) : personne n'a branché de clé, donc rien n'est effacé sans
+# un mot tapé devant ce poste. Un poste resté réglé sur le réseau ne se réinstalle pas tout seul non plus.
+case "$media" in /dev/pmem*)
+    if [ -z "$meilleur" ]; then
+        logger -t barbacane "installation par le réseau : aucun disque interne"
+        cible="aucun disque interne trouvé"
+    else
+        n=${meilleur#/dev/}
+        cible="$meilleur, $((taille / 2097152)) Gio, $(tr -s " " 2>/dev/null < "/sys/block/$n/device/model")"
+    fi
+    until [ "$mot" = EFFACER ] && [ -n "$meilleur" ]; do
+        mot=$(sh /cdrom/barbacane/demander-effacer.sh "$cible") || sleep 5
+    done
+    logger -t barbacane "installation par le réseau : effacement de $meilleur confirmé" ;;
+esac
 
 # Borne hors ligne : disque chiffré si le poste a un TPM 2.0 et démarre en UEFI (sans UEFI, le
 # PCR 7 ne mesure rien d'utile). Sinon, partitionnement du preseed, en clair, signalé dans

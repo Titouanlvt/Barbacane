@@ -19,6 +19,7 @@ pub mod comptes;
 pub mod disques;
 pub mod html;
 pub mod http;
+pub mod installation;
 pub mod iso_bornes;
 pub mod journal;
 pub mod multipart;
@@ -526,6 +527,8 @@ pub fn droit_route(methode: &str, chemin: &str) -> Droit {
             | pages_checkmk::ROUTE
             | serveur::ROUTE
             | reseau::ROUTE
+            | installation::ROUTE
+            | installation::ROUTE_CERTIFICAT
             | serveur::ROUTE_REGLAGES
             | serveur::ROUTE_ETAT_DATE,
         ) => Droit::ConsulterJournal,
@@ -1159,6 +1162,11 @@ impl Web {
                 self.auditer(&u.acteur(), "consultation-serveur")?;
                 self.page_serveur(u, t, None)?
             }
+            installation::ROUTE => {
+                self.auditer(&u.acteur(), "consultation-installation")?;
+                self.page_installation(u, t, None, "")?
+            }
+            installation::ROUTE_CERTIFICAT => self.certificat_installation(u)?,
             reseau::ROUTE => {
                 self.auditer(&u.acteur(), "consultation-reseau")?;
                 self.page_reseau(u, t, None, "")?
@@ -1528,6 +1536,9 @@ impl Web {
             return Ok(rep);
         }
         if let Some(rep) = self.post_reseau(&r.chemin, f, u, t)? {
+            return Ok(rep);
+        }
+        if let Some(rep) = self.post_installation(&r.chemin, f, u, t)? {
             return Ok(rep);
         }
         if let Some(rep) = self.post_serveur(&r.chemin, f, u, t)? {

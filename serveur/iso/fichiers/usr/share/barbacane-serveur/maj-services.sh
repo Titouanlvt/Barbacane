@@ -22,7 +22,7 @@ SERVICES=(barbacane-syslog-pare-feu.path barbacane-syslog.service barbacane-cons
     barbacane-sauvegarde-plan.path barbacane-sauvegarde-demande.path barbacane-maj-depot.path
     barbacane-maj-console.path barbacane-etat-console.timer barbacane-integrite.timer
     barbacane-annuaire-pare-feu.path barbacane-annuaire.timer barbacane-reseau.path
-    barbacane-sante.timer)
+    barbacane-installation.path barbacane-sante.timer)
 I=/usr/local/sbin/barbacane-integrite
 
 # Rôles séparés (v2.11.0) : compte des bornes et droits du registre. « web » et « tmp-web » restent à
@@ -44,7 +44,8 @@ arreter)
     fi
     systemctl stop barbacane-integrite.service barbacane-annuaire.service barbacane-sante.service "${SERVICES[@]}" barbacane-conservation.service barbacane-conservation-registre.service \
         barbacane-sauvegarde.timer barbacane-sauvegarde.service barbacane-sauvegarde-demande.service barbacane-etat-console.service \
-        barbacane-reseau-suivi.timer barbacane-reseau-suivi.service barbacane-reseau.service || true
+        barbacane-reseau-suivi.timer barbacane-reseau-suivi.service barbacane-reseau.service \
+        barbacane-installation.timer barbacane-installation.service barbacane-installation-https.service || true
     for c in "$SVC" "$BORNES"; do
         u=$(id -u "$c" 2>/dev/null) && systemctl is-active -q "user@$u.service" || continue
         timeout 120 runuser -u "$c" -- env XDG_RUNTIME_DIR="/run/user/$u" \
@@ -61,7 +62,7 @@ arreter)
     # appartient, et une demande qu'elle ne connaît pas lui rendrait la liste illisible (à refaire).
     [ ! -d "$H/etat" ] || chown -R -h "$SVC:$SVC" "$H/etat"
     f=$H/etat/registre/administrateurs/validations.json
-    if grep -qE '"(changer_module|demande_certificat|configurer_annuaire|configurer_reseau|configurer_checkmk)"' "$f" 2>/dev/null; then rm -f "$f"; fi
+    if grep -qE '"(changer_module|demande_certificat|configurer_annuaire|configurer_reseau|configurer_checkmk|activer_installation|ouvrir_installation)"' "$f" 2>/dev/null; then rm -f "$f"; fi
     ;;
 paquets)
     mapfile -t debs < <(find "$2" -maxdepth 1 -name '*.deb' | sort)
@@ -124,7 +125,7 @@ demarrer)
     systemctl daemon-reload
     sysctl -q --system >/dev/null || true
     systemctl enable -q barbacane-cles.service "${SERVICES[@]}" barbacane-syslog-pare-feu.service barbacane-annuaire-pare-feu.service \
-        barbacane-serveur-etat.service barbacane-maj-serveur-reprise.service barbacane-reseau.service 2>/dev/null || true
+        barbacane-serveur-etat.service barbacane-maj-serveur-reprise.service barbacane-reseau.service barbacane-installation.service 2>/dev/null || true
     systemctl restart nftables.service barbacane-cles.service
     systemctl restart barbacane-syslog-pare-feu.service barbacane-annuaire-pare-feu.service || true
     # Images toujours rechargées depuis les fichiers en place : une image de même étiquette mais d'un
@@ -147,6 +148,8 @@ demarrer)
         || echo "sauvegardes planifiées : à vérifier (sudo barbacane executer sauvegarde.etat)" >&2
     # Pare-feu rechargé : les adresses des bornes sont données de nouveau, si ce serveur s'en charge (v2.15.0).
     systemctl restart barbacane-reseau.service || echo "réseau des bornes : à vérifier (sudo barbacane executer reseau.etat)" >&2
+    # Une fenêtre d'installation encore ouverte reprend pour le temps qu'il lui reste (v2.16.0).
+    systemctl restart barbacane-installation.service || echo "installation par le réseau : à vérifier (sudo barbacane executer installation.etat)" >&2
     ;;
 controler)
     ko=0
@@ -226,8 +229,9 @@ source-heure)
     mv /etc/chrony/chrony.conf.neuf /etc/chrony/chrony.conf
     chmod 644 /etc/chrony/chrony.conf
     systemctl reload-or-restart nftables.service
-    # Les ensembles Syslog et annuaire et les règles DHCP, vidés par le rechargement, sont remplis de nouveau.
-    systemctl restart barbacane-syslog-pare-feu.service barbacane-annuaire-pare-feu.service barbacane-reseau.service || true
+    # Les ensembles Syslog, annuaire et installation et les règles DHCP, vidés par le rechargement, sont remplis de nouveau.
+    systemctl restart barbacane-syslog-pare-feu.service barbacane-annuaire-pare-feu.service barbacane-reseau.service \
+        barbacane-installation.service || true
     systemctl restart chrony.service
     echo "source d'heure : ${s:-aucune}"
     ;;

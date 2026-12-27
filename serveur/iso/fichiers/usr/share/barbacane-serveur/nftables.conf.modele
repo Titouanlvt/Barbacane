@@ -9,6 +9,8 @@
 #   adresses des bornes (v2.15.0) : fermé, sauf si la Console confie le DHCP à ce serveur ; les chaînes
 #            « dhcp » et « dhcp_sortie » sont alors remplies par « barbacane service reseau » : équipements
 #            déclarés (adresse MAC) seulement, sur l'interface « bornes », les autres étant notés puis refusés ;
+#   installation des bornes (v2.16.0) : fermée, sauf pendant une fenêtre ouverte dans la Console ; l'ensemble
+#            « installation » (adresses MAC choisies) se vide alors tout seul à la fin ;
 #   transit : jamais (aucun routage entre les deux réseaux).
 # Généré à l'installation par configurer-serveur.sh ; tout refus est journalisé (débit limité).
 flush ruleset
@@ -29,6 +31,10 @@ table inet barbacane {
         flags dynamic,timeout
         timeout 1h
     }
+    set installation {
+        type ether_addr
+        flags timeout
+    }
 
     chain dhcp {
     }
@@ -42,6 +48,7 @@ table inet barbacane {
         iifname "@IF_BORNES@" udp dport 67 jump dhcp
         ct state established,related accept
         iifname "@IF_BORNES@" ip daddr @IP_BORNES@ tcp dport { @PORT@, @PORT_ENROLEMENT@ } ct state new accept
+        iifname "@IF_BORNES@" ip daddr @IP_BORNES@ tcp dport 443 ether saddr @installation ct state new accept
         iifname "@IF_ADMIN@" ip daddr @IP_ADMIN@ tcp dport @PORT_ADMIN@ ct state new accept
         limit rate 6/minute log prefix "barbacane-refus-entree " level warn
     }

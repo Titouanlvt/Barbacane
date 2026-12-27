@@ -6,8 +6,10 @@
 //! La clé RSA est scellée par le TPM (`systemd-creds`) ; systemd l'ouvre pour ce service seul.
 
 use std::io::{Read, Write};
+use std::net::TcpStream;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use barbacane_passerelle::installation::{
@@ -222,7 +224,14 @@ fn demarrer(ip: &str) -> Result<()> {
     }
     controler_iso()?;
     ecrire_atomique(Path::new(STUNNEL), reglage_stunnel(ip).as_bytes())?;
-    if lire(&["systemctl", "restart", SERVICE], None)?.code != 0 {
+    // systemd ne dit pas si stunnel a tenu : attendre qu'il réponde vraiment.
+    let a = std::net::SocketAddr::new(ip.parse()?, 443);
+    let pret = lire(&["systemctl", "restart", SERVICE], None)?.code == 0
+        && (0..50).any(|_| {
+            std::thread::sleep(Duration::from_millis(100));
+            TcpStream::connect_timeout(&a, Duration::from_secs(1)).is_ok()
+        });
+    if !pret {
         bail!(
             "le serveur d'installation n'a pas démarré (journalctl -u {SERVICE}) ; si le TPM ou la carte mère a changé, désactivez puis réactivez l'option"
         );

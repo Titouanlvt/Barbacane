@@ -13,6 +13,7 @@ use std::path::Path;
 
 use barbacane_audit::conservation::{Profil, Reglage as ReglageJournal};
 use barbacane_audit::{Bilan, Enregistrement, Evenement, PointExporte, empreinte_initiale};
+use barbacane_passerelle::installation::{EtatInstallation, Fenetre, Installation, Telechargement};
 use barbacane_passerelle::maj::{EtatMaj, EtatMajBorne, Paquet, SuiviBorne};
 use barbacane_passerelle::passages::{Resume, Stocke};
 use barbacane_passerelle::preregles;
@@ -37,6 +38,7 @@ use barbacane_web::annuaire::{self, ConfigAnnuaire, Genre};
 use barbacane_web::checkmk::{self, ConfigCheckmk, Service};
 use barbacane_web::comptes::{BaseComptes, Role};
 use barbacane_web::disques::{self, LigneDisque};
+use barbacane_web::installation as page_installation;
 use barbacane_web::iso_bornes;
 use barbacane_web::journal;
 use barbacane_web::pages::{self, Contexte, JetonAffiche};
@@ -184,6 +186,57 @@ fn vue_reseau<'a>(
                 "64 nouveaux équipements sur le réseau des bornes, ou plus. Aucune adresse ne leur a été donnée. À autoriser ou à débrancher, page Serveur, Réseau des bornes.".into(),
                 "Un autre serveur DHCP répond sur le réseau des bornes (10.20.0.1) : débranchez-le, ou rendez les adresses au SI, page Serveur, Réseau des bornes.".into(),
             ],
+        },
+        demandes: &[],
+        message,
+        saisie,
+    }
+}
+
+/// Installation par le réseau : désactivée (`n` = 0), ou permise ; `ouverte` à `n` postes.
+fn vue_installation<'a>(
+    n: usize,
+    ouverte: bool,
+    message: Option<(bool, &'a str)>,
+    saisie: &'a str,
+) -> page_installation::Vue<'a> {
+    let macs: Vec<String> = (0..n).map(|i| format!("0c:9d:92:12:34:{i:02x}")).collect();
+    let etat = EtatInstallation {
+        le: T,
+        url: "https://10.20.0.5/borne.iso".into(),
+        certificat: "-----BEGIN CERTIFICATE-----".into(),
+        empreinte: "4f1e92c07ab35d68".repeat(4),
+        ouverte,
+        telechargements: macs
+            .iter()
+            .take(if ouverte { n } else { 0 })
+            .enumerate()
+            .map(|(i, m)| Telechargement {
+                le: T - 300 * i as u64,
+                adresse: [10, 20, 0, 100 + i as u8].into(),
+                mac: (i != 1).then(|| m.clone()),
+                complet: i > 0,
+            })
+            .collect(),
+        ..Default::default()
+    };
+    page_installation::Vue {
+        reglage: Some(Installation {
+            active: n > 0,
+            regle_le: 0,
+            fenetre: ouverte.then_some(Fenetre {
+                fin: T + 7200,
+                macs,
+            }),
+        }),
+        etat: if n > 0 { etat } else { Default::default() },
+        alertes: if ouverte {
+            vec![format!(
+                "Installation par le réseau ouverte jusqu'au 2026-11-25 11:06:40 UTC pour {n} poste{}. Fermez-la dès que les bornes sont installées.",
+                if n > 1 { "s" } else { "" }
+            )]
+        } else {
+            vec![]
         },
         demandes: &[],
         message,
@@ -700,6 +753,7 @@ fn main() {
         etat: Some(etat.clone()),
         profil: Profil::Dr,
         reseau: Default::default(),
+        installation: Default::default(),
         checkmk: true,
         alertes: vec![],
         demandes,
@@ -712,6 +766,21 @@ fn main() {
         },
         ..demande_seul[0].clone()
     }];
+    let demande_installation = [
+        validations::Demande {
+            id: "d-3".into(),
+            operation: Operation::ActiverInstallation,
+            ..demande_seul[0].clone()
+        },
+        validations::Demande {
+            id: "d-4".into(),
+            operation: Operation::OuvrirInstallation {
+                macs: (0..20).map(|i| format!("0c:9d:92:12:34:{i:02x}")).collect(),
+                heures: 8,
+            },
+            ..demande_seul[0].clone()
+        },
+    ];
     let controles = |seul| {
         preregles::controles(
             &stock,
@@ -1006,6 +1075,49 @@ fn main() {
             ),
         ),
         ("serveur", serveur::page_serveur(&ctx, &vue(&[]))),
+        (
+            "installation-vide",
+            page_installation::page(&ctx, &vue_installation(0, false, None, "")),
+        ),
+        (
+            "installation-permise",
+            page_installation::page(&ctx, &vue_installation(1, false, None, "")),
+        ),
+        (
+            "installation-ouverte",
+            page_installation::page(&ctx, &vue_installation(3, true, None, "")),
+        ),
+        (
+            "installation-longue",
+            page_installation::page(
+                &ctx_seul,
+                &page_installation::Vue {
+                    demandes: &demande_installation,
+                    ..vue_installation(20, true, None, "")
+                },
+            ),
+        ),
+        (
+            "installation-refus",
+            page_installation::page(
+                &ctx,
+                &page_installation::Vue {
+                    etat: EtatInstallation {
+                        refus: Some("empreinte fausse".into()),
+                        ..vue_installation(1, false, None, "").etat
+                    },
+                    ..vue_installation(
+                        1,
+                        false,
+                        Some((
+                            false,
+                            "Refusé : ligne 2 : adresse MAC attendue, par exemple 0c:9d:92:12:34:56",
+                        )),
+                        "0c:9d:92:12:34:56\n0c:9d:92:12:34 Accueil du bâtiment principal, porte B",
+                    )
+                },
+            ),
+        ),
         (
             "serveur-seul",
             serveur::page_serveur(&ctx_seul, &vue(&demande_seul)),

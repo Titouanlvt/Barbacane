@@ -1,0 +1,9 @@
+# Serveur Barbacane (v2.16.0) : lancée par « barbacane service installation », tant qu'une fenêtre est
+# ouverte. Jamais activée au démarrage par elle-même.
+[Unit]
+Description=Suivi de l'installation par le réseau, chaque minute (Barbacane)
+
+[Timer]
+OnActiveSec=1min
+OnUnitInactiveSec=1min
+AccuracySec=5s
