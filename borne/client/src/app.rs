@@ -2202,6 +2202,7 @@ impl App {
             Etape::NouveauPin => "Nouveau PIN : 6 à 12 chiffres, ni suite ni chiffre répété.",
             Etape::Confirmation => "Confirmez votre nouveau PIN.",
         };
+        // Un message prend la place de la consigne : les boutons ne s'écrasent pas en 1280×768.
         let msg: Element<Msg> = match &self.msg_u {
             Some(m) if self.attente_u => container(
                 row![
@@ -2211,45 +2212,48 @@ impl App {
                 .spacing(14)
                 .align_y(Alignment::Center),
             )
-            .padding(12)
+            .padding([2, 12])
             .style(style::carte)
             .into(),
             Some(m) => container(texte_c(m, style::c().menace))
-                .padding(12)
+                .padding([2, 12])
                 .style(style::alerte)
                 .into(),
-            None => Space::new().height(0).into(),
+            None => texte(consigne).into(),
         };
-        let mut c = column![titre("Identification"), texte(consigne)];
+        let mut c = column![titre("Identification"), msg];
         if e != Etape::Identifiant {
             c = c.push(petit(&format!("Identifiant : {}", self.identifiant)));
         }
-        c.push(
-            container(
-                text(self.input.shown())
-                    .size(30)
-                    .shaping(text::Shaping::Advanced),
+        let c = c
+            .push(
+                container(
+                    text(self.input.shown())
+                        .size(30)
+                        .shaping(text::Shaping::Advanced),
+                )
+                .padding(8)
+                .width(Length::Fixed(if e == Etape::Identifiant {
+                    700.0
+                } else {
+                    360.0
+                }))
+                .style(style::creux),
             )
-            .padding(8)
-            .width(Length::Fixed(if e == Etape::Identifiant {
-                700.0
-            } else {
-                360.0
-            }))
-            .style(style::creux),
-        )
-        .push(self.input.view(Msg::Key))
-        .push(msg)
-        .push(
-            row![
-                bouton("Annuler", Msg::UAnnuler, style::secondaire),
-                bouton("Valider", Msg::UValider, style::primaire),
-            ]
-            .spacing(30),
-        )
-        .spacing(12) // tient en 1280×768
-        .align_x(Alignment::Center)
-        .into()
+            .push(self.input.view(Msg::Key))
+            .push(
+                row![
+                    bouton("Annuler", Msg::UAnnuler, style::secondaire),
+                    bouton("Valider", Msg::UValider, style::primaire),
+                ]
+                .spacing(30),
+            )
+            .spacing(10) // tient en 1280×768
+            .align_x(Alignment::Center);
+        container(c)
+            .center_x(Length::Fill)
+            .center_y(Length::Fill)
+            .into()
     }
 
     fn view_password(&self, req: &PasswordRequest) -> Element<'_, Msg> {

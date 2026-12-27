@@ -762,13 +762,13 @@ pub fn view(app: &App) -> Element<'_, Msg> {
             {
                 let r = row![menu_btn("État de la borne", Page::Etat), menu_btn("Mettre à jour", Page::MiseAJour), menu_btn("Journaux", Page::Export)].spacing(20);
                 // Borne en ligne : liaison avec le serveur, qui porte aussi les préréglages.
-                if profil_en_ligne(&etat) { r.push(menu_btn("Serveur", Page::Serveur)) } else { r.push(menu_btn("Profil de sécurité", Page::Profil)) }
+                if profil_en_ligne(&etat) { r.push(menu_btn("Serveur", Page::Serveur)) } else { r.push(menu_btn("Profil de sécurité", Page::Profil)).push(menu_btn("Utilisateurs", Page::Utilisateurs)) }
             },
             {
                 let r = row![menu_btn(if profil_en_ligne(&etat) { "Clés de sortie enrôlées" } else { "Clés et ports" }, Page::Enrolement), menu_btn("Limites d'analyse", Page::Limites)].spacing(20);
                 // PIN nominatifs : changés dans la Console du serveur, jamais sur la borne.
                 if !profil_en_ligne(&etat) {
-                    r.push(menu_btn("Utilisateurs", Page::Utilisateurs)).push(menu_btn("Administrateurs", Page::Comptes)).push(menu_btn("Date et heure", Page::Heure))
+                    r.push(menu_btn("Administrateurs", Page::Comptes)).push(menu_btn("Date et heure", Page::Heure))
                 } else if nomin {
                     r
                 } else {
@@ -1202,17 +1202,21 @@ fn view_utilisateurs<'a>(
     let i = &etat["identification"];
     let (exigee, badge) = (i["exigee"] == true, i["badge"] == true);
     let action = |op: &str, id: &str| AdminMsg::Utilisateur(json!({"op": op, "identifiant": id}));
-    let reglage = |lib: &str, op: &str, actif: bool| {
+    let reglage = |lib: &str, note: &str, op: &str, actif: bool| {
         let m = |on: bool| AdminMsg::Utilisateur(json!({"op": op, "enabled": on}));
         row![
-            container(texte(lib)).width(Length::Fill),
+            column![texte(lib), petit(note)].width(Length::Fill),
             choix("Oui", actif, m(true)),
             choix("Non", !actif, m(false)),
         ]
         .spacing(20)
         .align_y(Alignment::Center)
     };
-    let mut l = Column::new().spacing(8);
+    // à droite : la place de la barre de défilement
+    let mut l = Column::new().spacing(8).padding(iced::Padding {
+        right: 20.0,
+        ..iced::Padding::ZERO
+    });
     for u in &a.comptes {
         let id = u["identifiant"].as_str().unwrap_or("?");
         let note = if u["provisoire"] == true {
@@ -1254,22 +1258,23 @@ fn view_utilisateurs<'a>(
             column![
                 reglage(
                     "Identifiant et PIN avant chaque transfert",
+                    "Le nom de l'utilisateur est inscrit au rapport et au journal.",
                     "set_identification",
                     exigee
                 ),
                 reglage(
                     "Badge à la place de l'identifiant (PIN toujours demandé)",
+                    "Lecteurs ACR122U et ACR1252U. Non essayé sur un vrai lecteur.",
                     "set_badge",
                     badge
                 ),
-                petit("Badge : lecteurs ACR122U et ACR1252U. Non essayé sur un vrai lecteur."),
             ]
             .spacing(6)
         )
         .padding(12)
         .width(Length::Fixed(1160.0))
         .style(style::carte),
-        container(scrollable(l).height(Length::Fixed(150.0)))
+        container(scrollable(l).height(Length::Fixed(144.0)))
             .width(Length::Fixed(1160.0))
             .padding(12)
             .style(style::carte),
@@ -1289,7 +1294,7 @@ fn view_utilisateurs<'a>(
         ]
         .spacing(20),
     ]
-    .spacing(12)
+    .spacing(10) // tient en 1280×768 avec un message
     .align_x(Alignment::Center)
     .into()
 }

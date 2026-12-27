@@ -5,6 +5,7 @@
 # Xvfb + barbacane-client (fonctionnalité x11).
 #
 # Usage : env.sh <dossier de travail> <image clé d'entrée> <image clé de sortie>
+# RESOLUTION : taille d'écran, 1280x768 par défaut (la plus petite visée).
 # Prérequis : tests/phase1-mock.sh et `cargo build --features x11 -p barbacane-client`.
 set -euo pipefail
 
@@ -78,9 +79,9 @@ mkdir -p "$W/pci/usb1"; echo 480 > "$W/pci/usb1/speed"; ln -sfn "$W/pci/usb1" "$
 echo 246813 | "$B/target/debug/barbacane-admind" -c "$W/admind.toml" --set-pin >/dev/null
 (
     export USBSAS_MOCK_IN_DEV="$IN" USBSAS_MOCK_OUT_DEV="$OUT"
-    while true; do setsid -w "$REPO/target/release/usbsas" -c "$W/usbsas.toml" -s "$W/run" >> "$W/usbsas.log" 2>&1; sleep 0.2; done
+    while true; do setsid -w "$REPO/target/release/usbsas" -c "$W/usbsas.toml" -s "$W/run" >> "$W/usbsas.log" 2>&1 || true; sleep 0.2; done
 ) & echo $! >> "$W/pids"
-Xvfb :42 -screen 0 1280x768x24 >/dev/null 2>&1 & echo $! >> "$W/pids"
+Xvfb :42 -screen 0 "${RESOLUTION:-1280x768}x24" >/dev/null 2>&1 & echo $! >> "$W/pids"
 sleep 2
 DISPLAY=:42 ICED_BACKEND=tiny-skia "$B/target/debug/barbacane-client" -c "$W/client.toml" > "$W/client.log" 2>&1 & echo $! >> "$W/pids"
 echo "environnement prêt dans $W (arrêt : kill \$(cat $W/pids))"

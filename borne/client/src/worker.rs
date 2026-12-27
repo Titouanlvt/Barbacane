@@ -18,6 +18,12 @@ type Usbsas = Comm<barbacane_parcours::proto::usbsas::Request, UnixStream, UnixS
 /// Début du refus d'un transfert nominatif qui n'a pas pu être inscrit.
 pub const NON_INSCRIT: &str = "transfert non inscrit au nom de son utilisateur";
 
+/// Trace manquante : l'opération est refusée si elle est nominative, d'après l'écran ou d'après
+/// admind (l'écran a pu garder un réglage ancien).
+fn refuse(nominatif: bool, erreur: &str) -> bool {
+    nominatif || erreur.contains("aucun utilisateur identifié")
+}
+
 /// Clé telle qu'elle se déclare, numéro de série complet (admind nettoie ces textes).
 pub fn support(d: &UsbDevice) -> Value {
     json!({
@@ -206,7 +212,9 @@ impl Worker {
                     "reussite": e.is_none(), "erreur": e, "duree": debut.elapsed().as_secs(),
                 }));
                 let r = match trace {
-                    Err(t) if nominatif && r.is_ok() => Err(format!("{NON_INSCRIT} ({t})")),
+                    Err(t) if refuse(nominatif, &t) && r.is_ok() => {
+                        Err(format!("{NON_INSCRIT} ({t})"))
+                    }
                     _ => r,
                 };
                 self.send(Ev::Analysed(
@@ -246,7 +254,9 @@ impl Worker {
                     "op": "trace_debut", "id": job, "operation": operation, "source": support(&src),
                     "destination": support(&dst), "detail": detail,
                 }));
-                if nominatif && let Err(t) = &trace {
+                if let Err(t) = &trace
+                    && refuse(nominatif, t)
+                {
                     self.send(Ev::Written(Err(format!("{NON_INSCRIT} ({t})"))));
                     drop(etx);
                     let _ = relay.join();
@@ -493,5 +503,17 @@ impl Worker {
             return Err("aucune clé où écrire sur le port de sortie (un lecteur de CD ou DVD ne convient pas)".into());
         };
         self.write_stage(d, ev, &export).map(|()| d.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::refuse;
+
+    #[test]
+    fn transfert_sans_utilisateur_refuse_meme_si_l_ecran_l_ignore() {
+        assert!(refuse(true, "disque plein"));
+        assert!(refuse(false, "aucun utilisateur identifié"));
+        assert!(!refuse(false, "disque plein"));
     }
 }

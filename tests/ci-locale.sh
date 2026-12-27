@@ -30,7 +30,7 @@ lancer atelier 'sudo tests/atelier/menu.sh && sudo tests/atelier/base-antivirus.
 # Chaîne compilée (même target : séquentiel pour ne pas se bloquer sur le verrou cargo)
 lancer cargo 'set -e
   tests/phase1-mock.sh
-  cargo clippy --no-deps --all-targets -p barbacane-client -p barbacane-analyzer -p barbacane-admind -p barbacane-parcours -- -D warnings
+  cargo clippy --no-deps --all-targets -p barbacane-client -p barbacane-analyzer -p barbacane-admind -p barbacane-parcours -p barbacane-badge -- -D warnings
   cargo clippy --no-deps --all-targets --workspace
   cargo test
   cargo build -p barbacane-admind && tests/maj/maj.sh

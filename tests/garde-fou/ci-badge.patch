@@ -1,0 +1,35 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 0dc4a3b..532530f 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -32,7 +32,7 @@ jobs:
+         run: |
+           sudo apt-get update -q
+           sudo apt-get install -y -q --no-install-recommends pkgconf clang cmake \
+-            libssl-dev libkrb5-dev libseccomp-dev libudev-dev libusb-1.0-0-dev \
++            libssl-dev libkrb5-dev libseccomp-dev libudev-dev libusb-1.0-0-dev libpcsclite-dev \
+             protobuf-compiler libdbus-1-dev libfuse3-dev clamav-daemon 7zip bubblewrap \
+             zip genisoimage gcab msitools qemu-utils dosfstools mtools exfatprogs ntfs-3g fdisk \
+             minisign zstd xorriso
+@@ -43,7 +43,7 @@ jobs:
+       - name: fmt
+         run: cargo fmt --all --check
+       - name: clippy
+-        run: cargo clippy --no-deps --all-targets -p barbacane-client -p barbacane-analyzer -p barbacane-admind -p barbacane-parcours -- -D warnings
++        run: cargo clippy --no-deps --all-targets -p barbacane-client -p barbacane-analyzer -p barbacane-admind -p barbacane-parcours -p barbacane-badge -- -D warnings
+       - name: clippy noyau (non strict, comme le CI amont d'usbsas)
+         run: cargo clippy --no-deps --all-targets --workspace
+       - name: tests (noyau, analyseur, archives, bout en bout mock)
+diff --git a/.github/workflows/iso.yml b/.github/workflows/iso.yml
+index 0b75c8d..637bf17 100644
+--- a/.github/workflows/iso.yml
++++ b/.github/workflows/iso.yml
+@@ -23,7 +23,7 @@ jobs:
+         run: |
+           apt-get update -q
+           apt-get install -y -q --no-install-recommends pkgconf clang cmake git dpkg-dev curl ca-certificates \
+-            libssl-dev libkrb5-dev libseccomp-dev libudev-dev libusb-1.0-0-dev protobuf-compiler libdbus-1-dev \
++            libssl-dev libkrb5-dev libseccomp-dev libudev-dev libusb-1.0-0-dev libpcsclite-dev protobuf-compiler libdbus-1-dev \
+             libwayland-dev libxkbcommon-dev libfuse3-dev build-essential
+           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+       - uses: actions/cache/restore@v4
