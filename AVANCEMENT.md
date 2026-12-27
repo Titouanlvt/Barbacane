@@ -1,4 +1,4 @@
-# Avancement — Barbacane (état au 27/12/2026 : v1.0.0 à v2.15.0 publiées)
+# Avancement — Barbacane (état au 27/12/2026 : v1.0.0 à v2.16.0 publiées)
 
 ## Versions publiées
 - **v1.0.0** (19/11/2026) : borne hors ligne — [notes](docs/notes-de-version/v1.0.0.md),
@@ -12,7 +12,7 @@
   **v2.4.0** (01/12), **v2.5.0** (08/12, sur 3a1d2bd), **v2.5.1** (08/12, sur 1c76adb),
   **v2.6.0** (22/12), **v2.7.0** (23/12), **v2.8.0** (23/12),
   **v2.9.0** (23/12), **v2.10.0** (24/12), **v2.10.1** (25/12), **v2.11.0** (25/12),
-  **v2.12.0** (25/12), **v2.13.0** (26/12), **v2.14.0** (26/12), **v2.15.0** (27/12) : détail dans les
+  **v2.12.0** (25/12), **v2.13.0** (26/12), **v2.14.0** (26/12), **v2.15.0** (27/12), **v2.16.0** (27/12) : détail dans les
   [notes de version](docs/notes-de-version/).
 - Vue d'ensemble FAIT/PRÉVU : [docs/suite/README.md](docs/suite/README.md).
 
@@ -29,6 +29,10 @@
 - **Reste à essayer de la v2.15.0** : une vraie puce TPM (Intel PTT ou puce soudée) pour la reconnaissance de machine, une vraie borne matérielle pour la
   campagne usbsas complète ([notes](docs/notes-de-version/v2.15.0.md)). Fait sur le PVE (27/12) : campagne usbsas sur la 950, retrait pendant lecture et
   écriture, et §10.14 Checkmk à la souris sur un serveur installé ([essais](docs/suite/essais-2.15.0.md)).
+- **Reste à essayer de la v2.16.0** : un vrai poste UEFI démarrant en HTTPS Boot et une vraie puce TPM côté serveur, pour l'installation d'une borne par le
+  réseau de bout en bout (poste réel → EFFACER → installation → enrôlement → battement → rapport) et les variantes « poste » des attaques et pannes
+  ([notes](docs/notes-de-version/v2.16.0.md)). Fait sur le PVE (27/12) : bancs d'installation réseau, serveur neuf (option décochée), installation pilotée
+  par la Console à deux administrateurs, mise à jour 2.15→2.16 et retour arrière, affichage des nouvelles pages ([essais](docs/suite/essais-2.16.0.md)).
 - **Installateur graphique** (maquette du 23/12) : non validé par l'utilisateur ; la 2.10.0 garde l'installateur Debian,
   sans question, au style de l'Atelier.
 
@@ -50,7 +54,7 @@ labo Proxmox, mise à jour depuis la précédente, retour arrière, documentatio
 | **2.17.0** | utilisateur identifié sur la borne autonome (G2 de l'[étude E3](docs/suite/etude-conformite-e3.md)) |
 | **3.0.0** | vrai matériel, relecture de sécurité, documentation finale, nouvelle clé de signature de production |
 
-**2.16.0 : écrite, pas publiée.** Notes : [v2.16.0.md](docs/notes-de-version/v2.16.0.md) ; essais PVE à faire :
+**2.16.0 : publiée (27/12/2026, étiquette `v2.16.0`).** Notes : [v2.16.0.md](docs/notes-de-version/v2.16.0.md) ; essais PVE menés :
 [essais-2.16.0.md](docs/suite/essais-2.16.0.md).
 
 **2.15.0 : publiée (27/12/2026, étiquette `v2.15.0`).** Notes : [v2.15.0.md](docs/notes-de-version/v2.15.0.md) ; essais PVE menés :
