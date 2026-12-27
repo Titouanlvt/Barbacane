@@ -124,6 +124,7 @@ configurer)
 demarrer)
     systemctl daemon-reload
     sysctl -q --system >/dev/null || true
+    systemctl mask -q --now stunnel4.service stunnel.target 2>/dev/null || true # celui de Debian ne sert pas (v2.16.0)
     systemctl enable -q barbacane-cles.service "${SERVICES[@]}" barbacane-syslog-pare-feu.service barbacane-annuaire-pare-feu.service \
         barbacane-serveur-etat.service barbacane-maj-serveur-reprise.service barbacane-reseau.service barbacane-installation.service 2>/dev/null || true
     systemctl restart nftables.service barbacane-cles.service

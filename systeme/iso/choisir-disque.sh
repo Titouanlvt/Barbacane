@@ -25,7 +25,8 @@ case "$media" in /dev/pmem*)
         cible="aucun disque interne trouvé"
     else
         n=${meilleur#/dev/}
-        cible="$meilleur, $((taille / 2097152)) Gio, $(tr -s " " 2>/dev/null < "/sys/block/$n/device/model")"
+        modele=$(tr -s " " 2>/dev/null < "/sys/block/$n/device/model")
+        cible="$meilleur, $((taille / 2097152)) Gio${modele:+, $modele}"
     fi
     until [ "$mot" = EFFACER ] && [ -n "$meilleur" ]; do
         mot=$(sh /cdrom/barbacane/demander-effacer.sh "$cible") || sleep 5

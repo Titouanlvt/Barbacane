@@ -165,6 +165,8 @@ sed "s|@SOURCE_HEURE@|$src_heure|" /usr/share/barbacane-serveur/chrony.conf.mode
 rm -f /etc/chrony/sources.d/* /etc/chrony/conf.d/* 2>/dev/null || true
 systemctl mask systemd-timesyncd.service 2>/dev/null || true
 systemctl enable chrony.service
+# Le stunnel du paquet Debian ne sert pas : seul barbacane-installation-https.service l'utilise (v2.16.0).
+systemctl mask stunnel4.service stunnel.target 2>/dev/null || true
 
 # ------------------------------------------------------------------ 4. journaux, audit, durcissement
 etape "journaux, audit, durcissement"
