@@ -1,0 +1,40 @@
+Preuve §10.14 — Checkmk sur SERVEUR INSTALLÉ (ISO tête 6ce9969f), 2026-12-27 11:20:40 UTC
+
+== ISO vérifiée : empreintes d arbre git == tête finale 6ce9969f
+   noyau=846ddb9a  serveur=f273a03e  Cargo.lock=76f3fb7c  (identiques à 6ce9969f)
+
+== Checkmk (2.4.0p44 Raw) : états des services de l hôte barbacane ==
+Check_MK Discovery | 0 | Services: all up to date, Host labels: all up to date, execution time 0.0 sec
+Check_MK Agent | 0 | Version: Barbacane-2.15.0, OS: linux
+Check_MK | 0 | [agent] Success, [piggyback] Success (but no data found for this host), execution time 0.1 sec
+Barbacane Version | 0 | version 2.15.0
+Barbacane Syslog | 0 | non réglé
+Barbacane Services | 0 | tous les services tournent
+Barbacane Sauvegardes | 1 | aucune sauvegarde planifiée, aucune réussie
+Barbacane Intégrité | 0 | fichiers du système intacts, contrôle du 2026-12-27 11:15:01 UTC
+Barbacane Enrôlements | 0 | aucune demande
+Barbacane Disques | 0 | volume le plus rempli : / à 20 %, 2788 Mio libres
+Barbacane Certificats | 0 | premier certificat à renouveler dans 360 jours
+Barbacane Bornes | 0 | 0 borne active
+Barbacane Antivirus | 0 | aucune borne n'a encore donné l'âge de sa base
+Barbacane Annuaire | 0 | non relié
+
+== Hôte ==
+barbacane | 0
+
+== Lecture directe de la page (étape 3), début ==
+<<<check_mk>>>
+Version: Barbacane-2.15.0
+AgentOS: linux
+<<<local:sep(0)>>>
+2 "Barbacane Services" - aucun relevé du système : attendre deux minutes après l'activation
+3 "Barbacane Disques" - lecture impossible sur le serveur
+1 "Barbacane Sauvegardes" - aucune sauvegarde planifiée, aucune réussie
+1 "Barbacane Intégrité" - aucun contrôle encore fait
+0 "Barbacane Version" - version 2.15.0
+0 "Barbacane Certificats" jours=360 premier certificat à renouveler dans 360 jours
+0 "Barbacane Bornes" actives=0|muettes=0|hors_service=0|horloge=0|certificats=0 0 borne active
+0 "Barbacane Antivirus" - aucune borne n'a encore donné l'âge de sa base
+0 "Barbacane Enrôlements" demandes=0|inconnus=0 aucune demande
+0 "Barbacane Annuaire" - non relié
+0 "Barbacane Syslog" - non réglé

@@ -425,13 +425,13 @@ if test_actif enrolement; then
     debut enrolement "enrôlement de la clé de sortie $SERIE_SORTIE"
     admin; cliquer "Clés et ports"
     brancher usb1 "$SERIE_SORTIE"; attendre "Enrôler en sortie" 60 "$D/01-cle-branchee.png"
-    # Preuves exactes : la clé apparaît dans la liste (bouton « Retirer ») et le texte « ACTIVÉ (seules
-    # ces clés…) » ; « ACTIVÉ » seul est aussi lu dans « désactivé » (faux OK jusqu'au 15/11).
+    # Preuves exactes : la clé apparaît dans la liste (bouton « Retirer ») et, mode actif, le texte
+    # « Seules les clés de sortie de cette liste sont acceptées en sortie. » (bouton « Accepter toute clé »).
     cliquer "Enrôler en sortie"
     si voir "Retirer" 30 "$D/02-cle-dans-la-liste.png" -- "clé enrôlée : elle figure dans la liste" "clé absente de la liste après « Enrôler »"
-    # Mode déjà actif (REPRISE=propre, enrôlement d'une vraie clé en plus) : ne pas cliquer « Désactiver ».
-    voir "seules ces clés sont acceptées" 5 || cliquer "accepter que ces clés"
-    si voir "seules ces clés sont acceptées" 30 "$D/03-mode-active.png" -- "mode « clés enrôlées » activé" "mode clés enrôlées non activé"
+    # Mode déjà actif (REPRISE=propre, enrôlement d'une vraie clé en plus) : ne pas cliquer « Accepter toute clé ».
+    voir "cette liste sont acceptées" 5 || cliquer "N'accepter que ces clés"
+    si voir "cette liste sont acceptées" 30 "$D/03-mode-active.png" -- "mode « clés enrôlées » activé" "mode clés enrôlées non activé"
     capture 04-page-enrolement; lire 04-page-enrolement >/dev/null
     cliquer "Retour au menu"; debrancher usb1; quitter_admin
 fi
