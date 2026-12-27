@@ -136,9 +136,14 @@ EOF
 for a in "\${@##* }"; do case "\$a" in *=[0-9]*) cp "$T/x.deb" "\${a%%=*}_1_all.deb"; echo "\$a" >> "$T/telecharges" ;; esac; done
 EOF
     chmod +x "$T"/bin/*
-    rm -rf "$T/out"
+    # Nouvelle version jointe : usbsas-hid demande un nom que seul barbacane fournit (défaut trouvé en essayant la 2.17.0).
+    rm -rf "$T/out" "$T/version"; mkdir -p "$T/version"
+    for p in "barbacane Provides" "usbsas-hid Depends"; do
+        printf 'Package: %s\nVersion: 1\nArchitecture: all\nMaintainer: x <x@x>\nDescription: x\n%s: usbsas-kiosk\n' "${p% *}" "${p#* }" > "$T/vrai/DEBIAN/control"
+        dpkg-deb -b "$T/vrai" "$T/version/${p% *}_1_all.deb" >/dev/null
+    done
     PATH="$T/bin:$PATH" "$B/borne/update/barbacane-update-prepare" --cle "$T/cles/maj.key" --sortie "$T/out" --version 110 \
-        --sans-clamav --iso-borne "$T/borne.iso" > "$T/sortie" 2>&1 || { cat "$T/sortie" >&2; exit 1; }
+        --sans-clamav --iso-borne "$T/borne.iso" --debs "$T/version" > "$T/sortie" 2>&1 || { cat "$T/sortie" >&2; exit 1; }
     [ "$(sort "$T/telecharges" | tr '\n' ' ')" = "fournisseur=1 noyau-2=2 noyau=1:2 " ] || { echo "ÉCHEC : paquets choisis"; cat "$T/telecharges"; exit 1; } >&2
     grep -q "ISO absents des sources de ce poste.*retire" "$T/sortie"; grep -q '"format": 2' "$T/sortie"
     deposer; attendu '"version":110' "$(appliquer)"; ok "mises à jour Debian calculées depuis l'ISO, sans rien ressortir de la borne"

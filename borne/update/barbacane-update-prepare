@@ -211,7 +211,8 @@ dependances = lambda c: [c[k] for k in ("Pre-Depends", "Depends") if k in c]
 a_voir = [(n, dependances(dispo[n])) for n in sorted(nouveaux)]
 for d in glob.glob(sys.argv[3] + "/*.deb") if sys.argv[3] else []:  # nouvelle version de Barbacane
     champ = lambda k: subprocess.run(["dpkg-deb", "-f", d, k], check=True, capture_output=True, text=True).stdout.strip()
-    presents.add(champ("Package"))
+    # Provides compris : usbsas-hid demande usbsas-kiosk, que seul le paquet barbacane fournit.
+    presents.update([champ("Package"), *re.findall(r"(?:^|, *)([a-z0-9.+-]+)", champ("Provides"))])
     a_voir.append((champ("Package"), [champ("Pre-Depends"), champ("Depends")]))
 present = lambda n: n in presents or any(p in presents for p in fournis.get(n, []))
 while a_voir:  # nouvelles dépendances (un nouveau noyau, par exemple)
