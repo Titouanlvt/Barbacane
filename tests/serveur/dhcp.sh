@@ -1,5 +1,5 @@
 #!/bin/bash
-# shellcheck disable=SC2015,SC2016 # ok ne peut pas échouer ; textes développés dans les conteneurs
+# shellcheck disable=SC1091,SC2015,SC2016,SC2154 # ok ne peut pas échouer ; textes développés dans les conteneurs ; n et ko : banc-bornes.sh
 # Adresses des bornes (v2.15.0, docs/suite/reseau-bornes.md) : le VRAI serveur DHCP de Debian 13
 # (systemd-networkd), le vrai pare-feu et la commande « barbacane », entre trois conteneurs sans réseau
 # extérieur : serveur, réseau des bornes (clients d'essai, faux serveur DHCP) et une borne (networkd, client).

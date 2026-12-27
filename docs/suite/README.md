@@ -63,6 +63,7 @@ jour restent des `.bcu` signés hors ligne et revérifiés par la borne.
 | [serveur-maj-audit.md](serveur-maj-audit.md) | Journal d'audit chaîné et mises à jour centralisées. |
 | [serveur-web.md](serveur-web.md) | Interface web d'administration (mTLS, Argon2id, CSRF, charte v2). |
 | [annuaire.md](annuaire.md) | Comptes locaux et annuaire (Active Directory, LDAP) : règles, réglage, messages. |
+| [installation-reseau.md](installation-reseau.md) | Installer les bornes par le réseau (HTTPS Boot), option décochée : risque, compatibilité d'un poste, procédure (v2.16.0). |
 | [reseau-bornes.md](reseau-bornes.md) | Adresses des bornes par le SI ou par le serveur : DHCP, équipements autorisés, alertes, homologation. |
 | [checkmk.md](checkmk.md) | Supervision du serveur par Checkmk : lecture seule, choix, protections, essais ; mise en place : manuel, §10.14. |
 | [serveur-utilisateurs.md](serveur-utilisateurs.md) | Utilisateurs (identifiant/PIN, LDAPS), sites et modes, clés USB. |

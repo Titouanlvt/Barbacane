@@ -27,6 +27,9 @@ certificat d'administrateur en fichier. Les références viennent des études [E
 « Adresses des bornes » (v2.15.0) : respecté si le SI les donne ; écart en Diffusion Restreinte si le serveur les donne, à justifier au dossier
 ([reseau-bornes.md](reseau-bornes.md) §6).
 
+« Installation des bornes par clé USB seulement » (v2.16.0) : écart dès que l'installation par le réseau est permise, avec son risque
+([installation-reseau.md](installation-reseau.md) §8).
+
 Le bouton **Exporter l'état daté** (ou `prereglage.comparer --dossier`) produit un document Markdown : date, version, auteur, constats.
 Il se joint au [dossier d'homologation](dossier-homologation.md) ou à un audit.
 

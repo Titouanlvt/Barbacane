@@ -111,7 +111,7 @@ done
 manifeste() { rm -rf "$T/lu"; mkdir "$T/lu"; zstd -qdc "$T"/out/*.bcu | tar -x -C "$T/lu"; cat "$(find "$T/lu" -name manifest.json)"; }
 prepare 106 maj --debs "$T/version"; manifeste | grep -q '"format": 2'
 rm "$T/version/barbacane-agent_1_all.deb"; prepare 106 maj --debs "$T/version" 2> "$T/avis"; manifeste | grep -q '"format": 1'
-! grep -q 'aucun paquet barbacane' "$T/avis"
+[ "$(grep -c 'aucun paquet barbacane' "$T/avis")" = 0 ]
 prepare 106 maj 2> "$T/avis"; grep -q 'aucun paquet barbacane' "$T/avis"; ok "paquet sans barbacane annoncé"
 ok "agent des bornes connectées : jamais installé sur une borne autonome"
 

@@ -65,7 +65,7 @@ fn formulaire(c: &mut Html, ctx: &Contexte, route: &'static str) {
 fn carte_amorcage(c: &mut Html, ctx: &Contexte, v: &Vue, r: &Installation) {
     c.b("<div class=\"b-carte\"><h2>Amorçage</h2><p>");
     resume(c, r, &v.etat, ctx.maintenant);
-    c.b("</p><p><b>Clé USB</b> : toujours possible, conseillée. <b>Réseau (HTTPS Boot)</b> : facultatif, pour les bornes connectées seulement.</p>");
+    c.b("</p><p><b>Clé USB</b>&nbsp;: toujours possible, conseillée. <b>Réseau (HTTPS Boot)</b>&nbsp;: facultatif, pour les bornes connectées seulement.</p>");
     c.b("<div class=\"b-avis b-avis--alerte\"><span><b>Risque de l'installation par le réseau.</b> ")
         .t(RISQUE)
         .b("</span></div>");
@@ -127,7 +127,7 @@ fn carte_poste(c: &mut Html, e: &EtatInstallation) {
     }
     c.b("<ol><li><a href=\"")
         .b(ROUTE_CERTIFICAT)
-        .b("\">Télécharger le certificat</a> et le copier sur une clé USB formatée en FAT32.</li><li>Dans le BIOS, l'ajouter aux autorités TLS et comparer son empreinte.</li><li>Garder Secure Boot actif, mettre un mot de passe au BIOS.</li><li>Choisir HTTPS Boot, une seule fois, avec l'adresse ci-dessous.</li><li>À l'écran, vérifier le disque affiché puis taper EFFACER.</li></ol><dl class=\"b-details\"><dt>Adresse</dt><dd class=\"b-mono\">")
+        .b("\">Télécharger le certificat</a> et le copier sur une clé USB formatée en FAT32.</li><li>Dans le BIOS, l'ajouter aux autorités TLS et comparer son empreinte.</li><li>Garder Secure Boot actif, mettre un mot de passe au BIOS.</li><li>Choisir HTTPS Boot, une seule fois, avec l'adresse plus bas.</li><li>À l'écran, vérifier le disque affiché puis taper EFFACER.</li></ol><dl class=\"b-details\"><dt>Adresse</dt><dd class=\"b-mono\">")
         .t(&e.url)
         .b("</dd><dt>Empreinte SHA-256</dt><dd class=\"b-mono\">")
         .t(&grouper(&e.empreinte))

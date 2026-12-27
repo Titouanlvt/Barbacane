@@ -275,7 +275,7 @@ fn page_checkmk(ctx: &pages::Contexte, ouverte: bool) -> String {
             0,
             "fichiers du système intacts, contrôle du 2026-11-25 04:10:00 UTC",
         ),
-        service("Barbacane Version", 0, "version 2.15.0"),
+        service("Barbacane Version", 0, "version 2.16.0"),
         service(
             "Barbacane Certificats",
             1,
@@ -725,7 +725,7 @@ fn main() {
             {"uuid": "1", "nom": "coffre-1", "derniere": {"le": T - 86400 / 2, "fichier": "x.cms", "octets": 48_300_000, "support": "coffre-1"}},
             {"uuid": "2", "nom": "coffre-2"}
         ],
-        "maj": {"paquet": {"sha256": "9c1f".repeat(16), "logiciel": "2.15.0", "version": 21500, "date": "2027-02-01", "octets": 612_000_000}}
+        "maj": {"paquet": {"sha256": "9c1f".repeat(16), "logiciel": "2.16.0", "version": 21600, "date": "2027-02-01", "octets": 612_000_000}}
     }))
     .unwrap();
     let d = tempfile::tempdir().unwrap();
@@ -742,7 +742,7 @@ fn main() {
         id: "d-1".into(),
         operation: barbacane_web::validations::Operation::MettreAJourServeur {
             sha256: "9c1f".repeat(16),
-            logiciel: "2.15.0".into(),
+            logiciel: "2.16.0".into(),
         },
         par: "admin.site-1".into(),
         par_numero: 1,
@@ -1102,6 +1102,7 @@ fn main() {
             page_installation::page(
                 &ctx,
                 &page_installation::Vue {
+                    alertes: vec!["Installation par le réseau impossible : l'ISO des bornes a changé (empreinte fausse) : rien n'est servi.".into()],
                     etat: EtatInstallation {
                         refus: Some("empreinte fausse".into()),
                         ..vue_installation(1, false, None, "").etat

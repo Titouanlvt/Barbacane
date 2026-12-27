@@ -28,6 +28,7 @@ d'un système GNU/Linux, recommandations pour TLS.
 | Bornes v1 hors ligne | non | produit distinct, aucun lien réseau |
 | Annuaire AD/LDAP de l'organisme | interface seulement | LDAPS, compte de service en lecture seule |
 | Service DHCP du serveur pour les bornes | si activé (éteint par défaut) | à justifier : service de plus, limité au réseau des bornes et aux adresses MAC déclarées ([reseau-bornes.md](reseau-bornes.md) §6) |
+| Installation des bornes par le réseau (HTTPS Boot) | si activée (éteinte par défaut) | à justifier. **Un serveur piraté, ou sa clé copiée, peut installer une fausse borne, et Secure Boot ne l'empêche pas.** Conseil : clé USB ([installation-reseau.md](installation-reseau.md) §8) |
 | Réseaux de niveau inférieur, Internet | **exclus** | aucune interconnexion (D1) |
 
 Informations traitées : métadonnées de décontamination (verdicts, empreintes, tailles, identifiants

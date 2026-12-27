@@ -1,5 +1,5 @@
 #!/bin/bash
-# shellcheck disable=SC2015,SC2016 # ok ne peut pas échouer ; textes développés dans les conteneurs
+# shellcheck disable=SC1091,SC2015,SC2016,SC2154 # ok ne peut pas échouer ; textes développés dans les conteneurs ; n et ko : banc-bornes.sh
 # Installation par le réseau (v2.16.0, docs/suite/installation-reseau.md) : le VRAI serveur HTTPS (stunnel),
 # le vrai pare-feu, les unités de l'ISO et la commande « barbacane », avec une petite image à la place de
 # l'ISO. Attaques et pannes comprises. L'installation complète : tests/iso/qemu-installation-reseau.sh.

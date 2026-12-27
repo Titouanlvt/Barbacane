@@ -831,7 +831,7 @@ ACTIONS = {
     "maj-borne.preparer": (maj_borne_preparer, "Préparer et signer une mise à jour des bornes : antivirus, Barbacane, règles YARA, images officielles, fichiers autorisés",
                            [Option("sans-antivirus", "sans la base antivirus du jour"), Option("version-barbacane", "avec cette version de Barbacane"),
                             Option("debian", "avec les mises à jour Debian, calculées depuis l'ISO de la borne : rien à ressortir de la borne"),
-                            Option("iso-borne", "ISO qui a installé la borne ; par défaut celle de la borne autonome créée ici", "FICHIER"),
+                            Option("iso-borne", "ISO qui a installé la borne ; par défaut celle de la borne autonome créée ici. Mises à jour de Debian seulement : la version de Barbacane se prend avec --version-barbacane", "FICHIER"),
                             Option("yara-forge", "avec les règles YARA Forge, gratuites et filtrées ; elles remplacent les règles de la borne"),
                             Option("yara", "dossier de vos règles .yar ; elles remplacent les règles de la borne, sauf celles de --yara-forge si les deux sont donnés", "DOSSIER"), Option("images", "dossier d'ISO téléchargées chez l'éditeur", "DOSSIER"),
                             Option("fichiers", "dossier de fichiers sûrs, copiés ensuite sans analyse ; la liste remplace la précédente, un dossier vide la retire", "DOSSIER")],

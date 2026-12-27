@@ -167,6 +167,11 @@ Un seul workspace Cargo ; `.cargo/config.toml` fait pointer `USBSAS_BIN_PATH` su
   Checkmk (`docs/suite/checkmk.md`) : ni nom ni adresse dans la page lue ; liste de services fixe. Bancs : `tests/suite/machine-tpm.sh`,
   `tests/suite/secours-depot.sh`, `tests/serveur/checkmk.sh`.
 
+- v2.16.0 : installation par le réseau (`docs/suite/installation-reseau.md`), `serveur/commande/src/installation.rs`. Micrologiciels : TLS 1.2 et RSA
+  seulement, donc stunnel à part, jamais la passerelle. Clé scellée (`systemd-creds`) : un conteneur d'essai doit avoir `/` en `rshared`, sinon systemd ne
+  donne aucun secret au service. Un `BootNext` posé par `virt-fw-vars` ne sert qu'une fois. L'installateur voit l'ISO reçue en `/dev/pmem0` ; c'est le signe
+  qui fait poser la question EFFACER. Bancs : `tests/serveur/installation.sh` (Docker), `tests/iso/qemu-installation-reseau.sh`.
+
 ## Travail autonome (règles de l'utilisateur, 17/11/2026)
 - Toute commande longue : `timeout`, en arrière-plan avec journal dans `/root/BARBACANE/logs/`,
   attente par `lab/attendre.sh JOURNAL MOTIF ÉCHÉANCE [BLOCAGE]` (jamais `pgrep -f` : se trouve lui-même).

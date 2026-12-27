@@ -112,6 +112,8 @@ restreindre) car Podman sans root en a besoin (D11). Compensation : un seul comp
 route par défaut** (D1 : aucune interconnexion) ; ni client DHCP, ni RA IPv6, ni LLMNR/mDNS.
 Service DHCP pour les bornes : éteint, sauf choix de l'administrateur ([reseau-bornes.md](reseau-bornes.md)) ; le pare-feu laisse alors passer les
 seules adresses MAC déclarées, sur l'interface bornes.
+Installation des bornes par le réseau : éteinte, sauf choix de l'administrateur ([installation-reseau.md](installation-reseau.md)) ; port 443 ouvert le temps
+d'une fenêtre, aux seules adresses MAC choisies, sur l'interface bornes.
 
 **nftables** (`/etc/nftables.conf`, généré depuis `nftables.conf.modele`), politique `drop` partout :
 
@@ -315,6 +317,7 @@ LOGICIEL, banc seulement**), ISO de test `suite-20261120` (219 paquets embarqué
 | Minuteries de scellement/export de l'audit, compte d'audit dédié | PRÉVU (v2.1.0) |
 | Synchronisation de l'annuaire toutes les heures, pare-feu ouvert sur la seule cible validée | FAIT (v2.14.0, [annuaire.md](annuaire.md)) ; preuve QEMU à faire |
 | Adresses des bornes par le serveur, au choix (DHCP de systemd-networkd) | FAIT (v2.15.0, [reseau-bornes.md](reseau-bornes.md)), banc en conteneurs ; preuve QEMU à faire |
+| Installation des bornes par le réseau, au choix (stunnel) | FAIT (v2.16.0, [installation-reseau.md](installation-reseau.md)), bancs en conteneurs et en machine virtuelle ; serveur installé à essayer |
 | Sauvegarde quotidienne planifiée, vidage PostgreSQL | PRÉVU |
 | Récepteur GNSS/radio comme source d'heure | PRÉVU |
 | `pam_faillock`, AIDE (intégrité des fichiers) | FAIT (v2.11.0, [durcissement.md](durcissement.md)) ; preuve QEMU à faire |

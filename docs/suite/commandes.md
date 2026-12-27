@@ -47,6 +47,8 @@ Sans argument : les étapes de la mise en service, une par une. Avec `chercher` 
 | `reseau.etat`, `autoriser`, `retirer` | page Serveur, Réseau des bornes | **OUI** ([réseau des bornes](reseau-bornes.md)) |
 | `reseau.regler` | page Serveur, Réseau des bornes | **OUI**, avant l'ouverture de la Console seulement |
 | `annuaire.configurer`, `arreter` | Annuaire | **OUI**, avant l'ouverture de la Console seulement |
+| `installation.etat`, `fermer`, `desactiver`, `certificat` (v2.16.0) | Serveur, Installation des bornes | **OUI** ([installation par le réseau](installation-reseau.md)) |
+| `installation.activer --accepter-risque`, `ouvrir` (v2.16.0) | Serveur, Installation des bornes | **OUI**, avant l'ouverture de la Console seulement |
 | `checkmk.etat`, `essayer` (v2.15.0) | Serveur, Supervision par Checkmk | **OUI** ([checkmk](checkmk.md)) |
 | `checkmk.configurer`, `arreter` (v2.15.0) | Serveur, Supervision par Checkmk | **OUI**, avant l'ouverture de la Console seulement |
 | `journal.verifier`, `conservation.etat` | Journal | **OUI** |

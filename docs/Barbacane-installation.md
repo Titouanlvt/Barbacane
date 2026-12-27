@@ -16,7 +16,7 @@ fournissez, contenu des archives) puis :
 - **copie** les seuls fichiers sains vers une clé de sortie ;
 - ou **blanchit** le support : effacement complet, puis réécriture des seuls fichiers sains.
 
-Aucune connaissance du projet n'est nécessaire. Ce manuel correspond à **Barbacane v2.15.0**.
+Aucune connaissance du projet n'est nécessaire. Ce manuel correspond à **Barbacane v2.16.0**.
 
 ## Les noms utilisés
 
@@ -515,8 +515,8 @@ Pour ajouter les mises à jour de Debian, cochez « Mises à jour de Debian » d
 `--iso-borne` suivi de l'ISO qui a installé la borne (v2.12.0). Rien ne ressort de la borne : gardez
 cette ISO. Une borne plus ancienne doit d'abord recevoir la 2.12.0.
 
-**Changer la version de Barbacane.** Les cases « Antivirus » et « Mises à jour de Debian » ne la changent pas, et rien ne le signale : la
-borne garde alors ses anciens programmes et leurs défauts. Pour passer à une nouvelle version :
+**Changer la version de Barbacane.** Les cases « Antivirus » et « Mises à jour de Debian » ne la changent pas : la
+borne garde alors ses anciens programmes et leurs défauts. Depuis la 2.16.0, la préparation le signale (« Même version de Barbacane »). Pour passer à une nouvelle version :
 
 1. sur le poste, prendre d'abord cette version de Barbacane (comme pour la première installation), puis ouvrir le menu ;
 2. **Mettre à jour**, cocher **Nouvelle version de Barbacane** (par commande : `maj-borne.preparer --version-barbacane`) ;
@@ -1428,6 +1428,40 @@ Une mise à jour du serveur coupe la Console quelques minutes : posez un *downti
 
 Choix de la méthode, protections et essais : `docs/suite/checkmk.md`.
 
+## 10.15 Installer les bornes par le réseau (v2.16.0, facultatif)
+
+**Par défaut, une borne s'installe avec une clé USB, et c'est notre conseil.** Cette option, décochée, permet à un poste compatible de télécharger l'ISO
+depuis le serveur (UEFI HTTPS Boot). Bornes connectées seulement : la borne autonome n'est jamais sur un réseau.
+
+> **Risque : un serveur piraté, ou sa clé copiée, peut installer une fausse borne, et Secure Boot ne l'empêche pas.**
+> Diffusion Restreinte et IGI 1300 : gardez la clé USB, ou justifiez cet écart au dossier.
+
+Essayée en machine virtuelle, **pas encore sur un vrai poste**. Vérifiez d'abord **un** poste de chaque modèle :
+
+1. BIOS à jour, UEFI, Secure Boot actif, 4 Go de mémoire au moins.
+2. Le BIOS a un menu **HTTP(S) Boot** et un menu pour **ajouter un certificat d'autorité TLS**. Sinon : clé USB.
+3. L'installation va au bout ; puis, certificat retiré du BIOS, le poste **refuse** de démarrer par le réseau. S'il démarre, n'utilisez pas cette option.
+
+Ensuite :
+
+1. Page **Serveur**, **Installation des bornes** : lisez le risque, cochez, puis **Permettre l'installation par le réseau**. Un second administrateur valide ;
+   si vous êtes seul (§10.6 bis), vous confirmez avec votre mot de passe.
+2. **Télécharger le certificat**, le copier sur une clé USB en FAT32, l'ajouter dans le BIOS du poste et **comparer son empreinte** à celle de la page. Mettez
+   un mot de passe au BIOS.
+3. Saisissez l'adresse MAC des postes et une durée de 1 à 8 heures, **Demander l'ouverture**, puis validez. Si le serveur donne les adresses (§10.13),
+   déclarez d'abord ces postes.
+4. Sur le poste, choisissez HTTPS Boot **une seule fois**, avec l'adresse de la page.
+5. L'écran montre le disque qui sera effacé. Vérifiez, puis tapez **EFFACER**. Tant que ce mot n'est pas tapé, rien n'est effacé.
+6. Enrôlez et validez la borne comme d'habitude (§12.3), puis **Fermer maintenant**.
+
+![Installation des bornes : risque, fenêtre ouverte, téléchargements](preuves/serveur-web/captures/installation-ouverte-jour.png)
+
+**Revenir à la clé USB seule** détruit la clé d'installation ; retirez alors le certificat du BIOS des postes. En cas de doute sur le serveur, faites-le tout de
+suite et réinstallez par clé USB les bornes concernées.
+
+Par commande : `installation.etat`, `installation.activer`, `installation.ouvrir`, `installation.fermer`, `installation.desactiver`,
+`installation.certificat`. Protections, limites et messages : `docs/suite/installation-reseau.md`.
+
 # 11. Console au quotidien
 
 ## 11.1 Parc : supervision des bornes
@@ -1718,6 +1752,7 @@ Par commande : `borne.demandes`, puis `borne.valider … --remplace UUID`. Messa
 | « Aucun support de sauvegarde » ou sauvegarde en échec | Support débranché ou plein : le rebrancher, puis **Sauvegarder maintenant**, page Serveur (§10.8). |
 | Configuration refusée | Un champ inconnu ou hors limites est cité : corriger, relancer `configuration.verifier`, reprendre la nouvelle empreinte. |
 | Borne « injoignable » | Câble, réseau des bornes, adresse ou ports du serveur ; la borne réessaie seule. |
+| Installation par le réseau : le poste ne démarre pas | Certificat absent ou ancien dans le BIOS, adresse mal saisie, fenêtre fermée ou poste non choisi : voir §10.15. Sinon, clé USB. |
 | Borne sans adresse | Adresses données par le serveur : borne pas déclarée, voir l'alerte page Serveur, **Réseau des bornes** (§10.13). Par le SI : voir l'équipe réseau. |
 | Borne « horloge dérivée » | Régler l'heure du serveur (§10.4) ; la borne prend l'heure du serveur. |
 | Jeton refusé sur la borne | Jeton expiré (1 h), déjà utilisé, ou d'un autre port d'enrôlement : en créer un nouveau. |
@@ -1739,7 +1774,7 @@ la racine et la CA serveur restent hors ligne (deux clés USB chiffrées au coff
 certificats sont déposés sur le serveur après la cérémonie (§10.5, v2.4.0). Un serveur de production
 refuse tout certificat de la PKI de TEST.
 
-## 14.2 Mesures en place (v2.15.0)
+## 14.2 Mesures en place (v2.16.0)
 
 - Serveur : disque chiffré LUKS2 scellé au TPM, pare-feu en liste blanche, aucune route par
   défaut, aucun accès distant, services en conteneurs sans root, journal persistant 1 an.
@@ -1747,6 +1782,7 @@ refuse tout certificat de la PKI de TEST.
   conforme au RGS (P-384/P-256, AES-256-GCM, Argon2id).
 - Console : certificat + mot de passe, quatre rôles, comptes nominatifs gérés dans la Console,
   double validation des actions sensibles, protection CSRF, aucun JavaScript.
+- Installation des bornes par le réseau (v2.16.0) : fermée par défaut, fenêtre courte, postes choisis, double validation (§10.15).
 - Aucun nom de fichier transmis ; mises à jour toujours signées hors ligne et revérifiées.
 - Clés du serveur (TLS, CA des bornes et des administrateurs, audit, sauvegardes, Syslog) et secrets
   (poivre des PIN, pseudonymes, quarantaine) dans le **TPM 2.0**, utilisés par un service dédié ; la
@@ -1765,6 +1801,8 @@ refuse tout certificat de la PKI de TEST.
   d'administration dédié).
 - Preuves faites avec un **TPM logiciel** (swtpm) seulement ; à vérifier sur un TPM matériel. Perte
   du TPM = nouvelle cérémonie et ré-enrôlement des bornes.
+- **Installation par le réseau (option)** : un serveur piraté, ou sa clé copiée, peut installer une fausse borne, et Secure Boot ne l'empêche pas.
+  Essayée en machine virtuelle seulement.
 - Certificat d'administrateur sur carte à puce ou clé de sécurité : possible depuis la 2.11.0, page Comptes, mais aucune vraie carte ni clé
   essayée. FIDO2 : pas encore.
 - Disques de 2 à 4 To, DVD, Blu-ray et poste physique : pas encore essayés (`docs/performances.md`, `docs/preuves/README.md`).
@@ -1775,7 +1813,6 @@ La feuille de route complète est dans `AVANCEMENT.md`, à la racine du dépôt.
 
 - **2.15.0** : DHCP du serveur pour le réseau des bornes (facultatif, le DHCP du SI reste le défaut), adresses MAC
   autorisées, alerte « nouvel équipement », borne réinstallée reconnue, supervision du serveur par Checkmk.
-- **2.16.0** : installation des bornes par le réseau (UEFI HTTPS Boot), choix du mode d'amorçage.
 - **2.17.0** : utilisateur identifié sur la borne autonome.
 - **3.0.0** : vrai matériel (TPM, démarrage sécurisé), relecture de sécurité, documentation finale, nouvelle clé de signature.
 - **Hors logiciel** : homologation par l'autorité de l'organisme, produits agréés (chiffreur IP, disque, poste

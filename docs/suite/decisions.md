@@ -470,6 +470,19 @@ Choix de Claude, faciles à changer :
 - **pas de PXE classique** : même avec Secure Boot, un faux serveur peut fournir son propre installateur, car seuls le chargeur et le noyau sont vérifiés ;
 - écart affiché en Diffusion Restreinte quand le serveur donne les adresses.
 
+## 26/12/2026 — installation par le réseau, HTTPS Boot (v2.16.0)
+
+Décidé par l'utilisateur, une fois le risque expliqué : livrée quand même, **option décochée**, risque affiché. Un serveur piraté, ou sa clé copiée, peut
+installer une fausse borne, et Secure Boot ne l'empêche pas ([installation-reseau.md](installation-reseau.md)).
+
+Choix de Claude, faciles à changer :
+
+- fenêtre de 8 heures et 20 postes au plus ; permettre et ouvrir en double validation, fermer et désactiver par un seul administrateur ;
+- **stunnel** (OpenSSL), à part, pour TLS 1.2 et RSA : la passerelle reste en TLS 1.3 et n'a aucun code de plus ;
+- clé **scellée par le TPM** mais utilisée en mémoire pendant une fenêtre ; née et utilisée dans le TPM, elle demanderait un module OpenSSL de plus ;
+- mot **EFFACER** tapé devant le poste, à la place d'un code affiché par la Console : l'installateur, sans réseau, ne pourrait pas le vérifier ;
+- ISO générique seulement : les ISO personnalisées portent un jeton, donc un secret.
+
 ## 26/12/2026 — supervision par Checkmk (demande de l'utilisateur, v2.15.0)
 
 - Lecture seule, facultative, fermée par défaut : Checkmk lit une page de la Console avec son propre certificat, depuis une seule adresse.

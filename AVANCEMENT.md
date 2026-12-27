@@ -50,6 +50,9 @@ labo Proxmox, mise à jour depuis la précédente, retour arrière, documentatio
 | **2.17.0** | utilisateur identifié sur la borne autonome (G2 de l'[étude E3](docs/suite/etude-conformite-e3.md)) |
 | **3.0.0** | vrai matériel, relecture de sécurité, documentation finale, nouvelle clé de signature de production |
 
+**2.16.0 : écrite, pas publiée.** Notes : [v2.16.0.md](docs/notes-de-version/v2.16.0.md) ; essais PVE à faire :
+[essais-2.16.0.md](docs/suite/essais-2.16.0.md).
+
 **2.15.0 : publiée (27/12/2026, étiquette `v2.15.0`).** Notes : [v2.15.0.md](docs/notes-de-version/v2.15.0.md) ; essais PVE menés :
 [essais-2.15.0.md](docs/suite/essais-2.15.0.md).
 
