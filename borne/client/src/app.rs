@@ -2219,7 +2219,7 @@ impl App {
                 .padding([2, 12])
                 .style(style::alerte)
                 .into(),
-            None => texte(consigne).into(),
+            None => texte(consigne),
         };
         let mut c = column![titre("Identification"), msg];
         if e != Etape::Identifiant {
