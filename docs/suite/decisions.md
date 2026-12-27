@@ -488,3 +488,14 @@ Choix de Claude, faciles à changer :
 - Lecture seule, facultative, fermée par défaut : Checkmk lit une page de la Console avec son propre certificat, depuis une seule adresse.
 - Écartés : agent officiel (root, un port de plus) et SNMP. Raisons et protections : [checkmk.md](checkmk.md).
 - « Barbacane Enrôlements » porte aussi l'alerte « nouvel équipement » du réseau des bornes, sans adresse MAC.
+
+## 27/12/2026 — feuille de route révisée et lecteurs de badge (acceptées par l'utilisateur)
+
+- Ordre : 2.17.0 utilisateur identifié et badge sur la borne autonome ; 2.18.0 borne connectée (clé dans le TPM, rapports attribués et signés, badge) ;
+  2.19.0 essais en retard, sans fonction nouvelle ; première borne réelle ; 3.0.0. Ensuite : ergonomie et statistiques, quarantaine par la borne,
+  dépôt vers le SI, contrôle des postes.
+- Lecteurs prévus : ACR122U et ACR1252U, sans essai physique possible aujourd'hui. Badge **et** PIN.
+- Clé de signature de production créée à l'étape « première borne réelle », et non à la 3.0.0 : l'ISO installée la contient.
+
+Choix de Claude, faciles à changer : pilote de Debian plutôt qu'un pilote maison ; option décochée et signalée tant qu'aucun vrai lecteur n'a été
+essayé ; identifiant tapé toujours possible ([lecteurs-badge.md](lecteurs-badge.md)).

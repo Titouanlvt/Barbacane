@@ -17,24 +17,8 @@
 - Vue d'ensemble FAIT/PRÉVU : [docs/suite/README.md](docs/suite/README.md).
 
 ## En cours
-- **Clé de signature de production** : à créer pour l'étape « première borne réelle », avant toute mise en service.
-- **Reste à essayer de la v2.11.0** : certificat sur une vraie carte à puce ou clé de sécurité ; `sauvegarde.restaurer` sur un serveur neuf
-  ([notes](docs/notes-de-version/v2.11.0.md)).
-- **Reste à essayer de la v2.12.0** : vraie machine de borne, vrai deuxième antivirus, vraie clé démarrable
-  ([notes](docs/notes-de-version/v2.12.0.md)).
-- **Reste à essayer de la v2.13.0** : vraie machine de borne, clé USB 2 puis USB 3 dans la même prise, installation depuis le kit sans Internet
-  ([notes](docs/notes-de-version/v2.13.0.md)).
-- **Reste à essayer de la v2.14.0** : un vrai Windows Server, le PIN refait d'un administrateur saisi sur une vraie borne après une restauration
-  ([notes](docs/notes-de-version/v2.14.0.md)).
-- **Reste à essayer de la v2.15.0** : une vraie puce TPM (Intel PTT ou puce soudée) pour la reconnaissance de machine, une vraie borne matérielle pour la
-  campagne usbsas complète ([notes](docs/notes-de-version/v2.15.0.md)). Fait sur le PVE (27/12) : campagne usbsas sur la 950, retrait pendant lecture et
-  écriture, et §10.14 Checkmk à la souris sur un serveur installé ([essais](docs/suite/essais-2.15.0.md)).
-- **Reste à essayer de la v2.16.0** : un vrai poste UEFI démarrant en HTTPS Boot et une vraie puce TPM côté serveur, pour l'installation d'une borne par le
-  réseau de bout en bout (poste réel → EFFACER → installation → enrôlement → battement → rapport) et les variantes « poste » des attaques et pannes
-  ([notes](docs/notes-de-version/v2.16.0.md)). Fait sur le PVE (27/12) : bancs d'installation réseau, serveur neuf (option décochée), installation pilotée
-  par la Console à deux administrateurs, mise à jour 2.15→2.16 et retour arrière, affichage des nouvelles pages ([essais](docs/suite/essais-2.16.0.md)).
-- **Installateur graphique** (maquette du 23/12) : non validé par l'utilisateur ; la 2.10.0 garde l'installateur Debian,
-  sans question, au style de l'Atelier.
+- **2.17.0** : utilisateur identifié et badge, sur la borne autonome.
+- **Installateur graphique** (maquette du 23/12) : non validé par l'utilisateur ; l'installateur Debian, sans question, au style de l'Atelier, est gardé.
 
 ## Chantiers clos
 Socle serveur et PKI de test, Liaison bornes (mTLS, enrôlement, battement), ISO serveur (LUKS2/TPM,
@@ -42,37 +26,76 @@ nftables, Podman), Borne connectée, Journal d'audit chaîné et mises à jour c
 (charte v2, sans JS), utilisateurs et clés USB, ISO des bornes depuis le serveur, rapports de
 passage, Quarantaine optionnelle, CI locale (`lab/ci-locale-bu.sh BRANCHE`). Détail : notes de version.
 
-## Feuille de route (acceptée par l'utilisateur le 26/12/2026)
+## Feuille de route (révisée, acceptée par l'utilisateur le 27/12/2026)
 
-Une version = une seule famille de fonctions. Porte de sortie de chaque version : revue de sécurité, CI locale, bancs QEMU, borne 950,
-labo Proxmox, mise à jour depuis la précédente, retour arrière, documentation. Tout réglage existe à l'écran **et** par la commande `barbacane`.
+Une seule version à la fois, une version = une seule famille de fonctions. Porte de sortie : revue de sécurité, CI locale, bancs QEMU, borne 950,
+labo Proxmox, mise à jour depuis la précédente, retour arrière, documentation. Tout réglage du serveur existe à l'écran **et** par la commande
+`barbacane` ; la borne autonome se règle à l'écran.
 
-| Version | Contenu |
-|---|---|
-| **2.15.0** | DHCP du serveur, module facultatif : le DHCP du SI reste le défaut, IPv4 seulement, réseau des bornes seulement ; adresses MAC autorisées, saisies à l'avance ou d'un bouton ; alerte « nouvel équipement » ; borne réinstallée reconnue, l'administrateur valide ; supervision du serveur par Checkmk, en lecture seule ; correctif usbsas du 23/12 (troncature interdite par Landlock) |
-| **2.16.0** | installation des bornes par le réseau en UEFI HTTPS Boot, décochée par défaut (clé USB), choix de l'amorçage dans la Console. Protège d'un faux serveur, pas d'un serveur piraté : risque affiché. PXE classique non livré : un faux serveur pourrait fournir son propre installateur. Outil de mise à jour des bornes : avertir quand la version de Barbacane n'est pas incluse et le dire dans l'aide de `--iso-borne` |
-| **2.17.0** | utilisateur identifié sur la borne autonome (G2 de l'[étude E3](docs/suite/etude-conformite-e3.md)) |
-| **3.0.0** | vrai matériel, relecture de sécurité, documentation finale, nouvelle clé de signature de production |
+| Ordre | Étape | Ce que l'on y gagne |
+|---|---|---|
+| fait | **2.16.0** installation des bornes par le réseau, publiée le 27/12/2026 | option décochée ; la clé USB reste la règle |
+| 1 | **2.17.0** qui fait chaque transfert, sur la borne autonome | le nom dans le rapport et l'export ; badge en option |
+| 2 | **2.18.0** la même chose sur la borne connectée, et sa clé dans le TPM | rapports attribués et signés ; clé de la borne impossible à copier |
+| 3 | **2.19.0** aucune fonction nouvelle : essais en retard et corrections | arriver sur la vraie machine sans dette |
+| 4 | **Première borne réelle** | lève le plus gros risque : tout n'a tourné qu'en machine virtuelle |
+| 5 | **3.0.0** relecture de sécurité et documentation finale | version proposable à un premier site |
 
-**2.16.0 : publiée (27/12/2026, étiquette `v2.16.0`).** Notes : [v2.16.0.md](docs/notes-de-version/v2.16.0.md) ; essais PVE menés :
-[essais-2.16.0.md](docs/suite/essais-2.16.0.md).
+### 2.17.0 — qui fait chaque transfert (borne autonome)
+Deux lots. Le premier peut sortir seul si le second pose problème.
+1. **Utilisateurs** : comptes créés à l'écran par un administrateur, identifiant et PIN avant chaque transfert, nom dans le rapport, le journal et
+   l'export signé. Décoché par défaut, imposé par le profil « Préparation IGI 1300 » (G2 de l'[étude E3](docs/suite/etude-conformite-e3.md)).
+2. **Badge et PIN**, en option : lecteurs **ACR122U et ACR1252U**, pilote de Debian 13. Développé avec des lecteurs simulés, **aucun essai physique** :
+   décoché, limite affichée, identifiant tapé toujours possible ([lecteurs-badge.md](docs/suite/lecteurs-badge.md)).
 
-**2.15.0 : publiée (27/12/2026, étiquette `v2.15.0`).** Notes : [v2.15.0.md](docs/notes-de-version/v2.15.0.md) ; essais PVE menés :
-[essais-2.15.0.md](docs/suite/essais-2.15.0.md).
+Fini quand : un transfert sans utilisateur est refusé, option active ; une borne mise à jour sans l'option ne change pas ; lecteur débranché en
+plein usage, la borne reste utilisable.
 
-Prévus avant cette révision, **sans version aujourd'hui** : quarantaine par la borne, dépôt vers le SI, ergonomie et statistiques, contrôle
-des postes. Module SOC/SIEM abandonné le 24/12/2026. L'ancien ordre et ses raisons : [decisions.md](docs/suite/decisions.md) et
-[point du 21/11](docs/suite/point-serveur-2026-11-21.md).
+### 2.18.0 — même garantie sur la borne connectée
+- Clé de la borne **dans le TPM** : c'est aujourd'hui un fichier sur le disque chiffré, alors que
+  [protocole-agent.md](docs/suite/protocole-agent.md) la dit déjà dans le TPM.
+- Rapport de passage rattaché à l'utilisateur et signé par la borne.
+- Badge et PIN avec les comptes du serveur.
 
-## Étape « première borne réelle », avant la 3.0.0
+Fini quand : une borne déjà enrôlée passe à la clé TPM sans être réinstallée ; un rapport modifié ou venu d'une autre borne est refusé.
 
-Tout est testé en machine virtuelle : c'est le plus gros risque restant. À réunir avant de commencer :
-- un **poste physique** fourni par l'utilisateur, dont le disque sera effacé (matériel : manuel, §2) ;
-- une **clé de signature de production neuve**, créée hors ligne par l'utilisateur seul (`cle.creer` ou menu de l'Atelier), sauvegardée au coffre.
+### 2.19.0 — essais en retard
+Tout ce qui manque **sans** demander de matériel (tableau ci-dessous), les défauts trouvés, et une fiche unique d'essai de la vraie machine.
 
-À vérifier sur le poste : installation depuis la clé, démarrage sécurisé et TPM matériel, écran tactile, ports USB, vraies
-clés, disque NVMe et espace de travail, lecteur de disques s'il y en a un, fluidité, mise à jour signée avec la clé de production,
-coupure de courant. Aucune mise en service avant cette étape.
+### Première borne réelle (borne autonome d'abord)
+- **Il faut** : un poste dont le disque sera effacé (manuel, §2) et une **clé de signature de production neuve**, créée hors ligne par l'utilisateur
+  seul (`cle.creer` ou menu de l'Atelier), rangée au coffre. La clé se crée **ici**, pas à la 3.0.0 : l'ISO installée la contient.
+- **On vérifie** : installation depuis la clé, démarrage sécurisé et TPM, écran tactile, ports USB (USB 2 puis USB 3 dans la même prise), vraies clés,
+  clé démarrable, NVMe, lecteur de disques, fluidité, mise à jour signée avec la clé de production, coupure de courant.
+- Aucune mise en service avant cette étape. Un poste disponible plus tôt fait passer cette étape devant la version en attente.
+
+### 3.0.0
+Corrections venues de la vraie machine, serveur sur une vraie machine avec TPM, relecture de sécurité de l'ensemble, documentation finale.
+
+### Après la 3.0.0, dans cet ordre
+1. **Ergonomie et statistiques** : le moins risqué.
+2. **Quarantaine par la borne** : demande une clé d'analyste gardée hors du serveur.
+3. **Dépôt vers le SI** : ouvre un chemin vers le réseau du site, étude de sécurité d'abord.
+4. **Contrôle des postes** : un second produit (agents Windows et Linux).
+
+Sans date : sortie sur disque gravable une seule fois (étude E3). Abandonné : module SOC/SIEM (24/12/2026) ; écarté : PXE classique. Anciens ordres et
+raisons : [decisions.md](docs/suite/decisions.md), [point du 21/11](docs/suite/point-serveur-2026-11-21.md).
+
+## Essais qui manquent, et ce qu'il faut pour les faire
+
+| Essai | Depuis | Il faut | Quand |
+|---|---|---|---|
+| Restauration sur un serveur neuf quand l'installation par le réseau est permise (faite sans elle en 2.14.0) | 2.16.0 | rien, labo | 2.19.0 |
+| Installation depuis le kit sans Internet | 2.13.0 | rien, labo | 2.19.0 |
+| PIN d'administrateur refait, saisi sur une borne installée après restauration | 2.14.0 | rien, labo | 2.19.0 |
+| Enrôlement après une installation par le réseau ; page d'installation en administrateur seul | 2.16.0 | rien, labo | 2.19.0 |
+| Annuaire Windows Server | 2.14.0 | licence d'évaluation acceptée par l'utilisateur | 2.19.0, sinon plus tard |
+| Vraie machine de borne, clé démarrable, USB 2 et 3, campagne usbsas, TPM (reconnaissance de machine) | 2.12.0 à 2.15.0 | un poste | première borne réelle |
+| Installation par HTTPS Boot | 2.16.0 | un poste compatible | première borne réelle ou 3.0.0 |
+| Vraie puce TPM du serveur | 2.4.0 | une machine pour le serveur | 3.0.0 |
+| Lecteurs de badge | 2.17.0 | un ACR1252U et deux badges ; un ACR122U si possible | dès qu'un lecteur est là |
+| Certificat d'administrateur sur carte à puce ou clé de sécurité | 2.11.0 | une carte ou une clé de sécurité | sans date |
+| Deuxième antivirus | 2.12.0 | un moteur gratuit, aucun trouvé | sans date |
 
 ## Reste à faire par composant
 - **PKI et passerelle** : vérification sur TPM matériel, renouvellement de la seule CA
@@ -84,9 +107,9 @@ coupure de courant. Aucune mise en service avant cette étape.
   clé distincte pour le `.bcu` serveur, plancher étendu, diffusion par lot avec double validation.
 - **Interface web** : service systemd durci, pare-feu d'administration, essai d'une vraie carte à puce
   (certificat possible depuis la 2.11.0), comparaison aux exports d'audit, fin du journal.
-- **Utilisateurs et clés USB** : rattachement aux rapports, mode par borne, rôles de site.
-- **Borne en ligne** : clé de la borne dans le TPM, session jointe aux rapports, captures des nouveaux écrans ; re-chiffrement en place.
-- **Rapports de passage** : analyse en échec, signature par la borne, analyse
+- **Utilisateurs et clés USB** : rattachement aux rapports (2.18.0), mode par borne, rôles de site.
+- **Borne en ligne** : clé dans le TPM et session jointe aux rapports (2.18.0), captures des nouveaux écrans ; re-chiffrement en place.
+- **Rapports de passage** : signature par la borne (2.18.0), analyse en échec, analyse
   réelle de bout en bout.
 - **Quarantaine** : chiffrement sur la borne pour une clé d'analyste hors serveur,
   envoi par l'agent, fichiers > 4 Mio.
