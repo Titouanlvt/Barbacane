@@ -205,3 +205,4 @@ Les transferts sont anonymes (horodatage + numéro de série des clés dans les
 rapports). Un lecteur de badge pourra s'insérer à l'endroit prévu par usbsas :
 le processus `identifier`, dont l'identifiant est déjà transmis à l'analyseur et
 aux rapports. L'option `badge` de `client.toml` est réservée à cet usage.
+Prévu en 2.17.0, badge et PIN : [lecteurs de badge](suite/lecteurs-badge.md).
