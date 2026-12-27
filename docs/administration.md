@@ -11,11 +11,14 @@ Sur l'écran d'accueil (ou l'écran « Clé détectée »), bouton discret
 - La session administrateur expire après **15 min** d'inactivité.
 
 Menu : État de la borne · Mettre à jour · Journaux · Profil de sécurité · Clés et ports ·
-Limites d'analyse · Administrateurs · Date et heure · Disque · Affichage · Redémarrer · Éteindre.
+Limites d'analyse · Utilisateurs · Administrateurs · Date et heure · Disque · Affichage · Redémarrer · Éteindre.
 
 **Un compte par administrateur** (borne autonome) : menu « Administrateurs ». Le premier compte remplace le PIN partagé, définitivement ;
 chaque action est ensuite inscrite au nom de son auteur ([détail](suite/comptes-borne-autonome.md)). Créer deux comptes au moins : un PIN
 oublié se règle alors depuis l'autre compte.
+
+**Utilisateurs** (borne autonome, facultatif) : identifiant et PIN avant chaque transfert, nom inscrit au rapport, au journal et dans l'export
+([détail](suite/utilisateurs-borne-autonome.md)).
 
 PIN perdu, sans autre compte : **réinstaller la borne** avec l'ISO (les clés enrôlées et les réglages sont
 perdus, à refaire). Il n'existe volontairement aucune porte dérobée : root est verrouillé,
@@ -199,10 +202,7 @@ Désactivé par défaut. Un serveur Barbacane peut analyser pour plusieurs borne
   autoriser la seule connexion sortante vers le serveur (adapter `/etc/nftables.conf`).
 - La lecture de la clé admin (mises à jour) reste locale à la borne.
 
-## 7. Identification par badge (prévu)
+## 7. Identification par badge
 
-Les transferts sont anonymes (horodatage + numéro de série des clés dans les
-rapports). Un lecteur de badge pourra s'insérer à l'endroit prévu par usbsas :
-le processus `identifier`, dont l'identifiant est déjà transmis à l'analyseur et
-aux rapports. L'option `badge` de `client.toml` est réservée à cet usage.
-Prévu en 2.17.0, badge et PIN : [lecteurs de badge](suite/lecteurs-badge.md).
+Borne autonome, en option et décochée : Administration → **Utilisateurs**. Le badge remplace l'identifiant, le PIN reste demandé. **Non essayé
+sur un vrai lecteur** ([détail](suite/utilisateurs-borne-autonome.md), [lecteurs](suite/lecteurs-badge.md)).

@@ -499,3 +499,14 @@ Choix de Claude, faciles à changer :
 
 Choix de Claude, faciles à changer : pilote de Debian plutôt qu'un pilote maison ; option décochée et signalée tant qu'aucun vrai lecteur n'a été
 essayé ; identifiant tapé toujours possible ([lecteurs-badge.md](lecteurs-badge.md)).
+
+## 27/12/2026 — utilisateurs de la borne autonome (v2.17.0)
+
+Choix de Claude, faciles à changer :
+
+- identification valable **un passage**, oubliée après 10 minutes sans action ; option cochée, un transfert qui ne peut pas être inscrit est refusé ;
+- **verrous séparés** de ceux des administrateurs ; PIN oublié : l'utilisateur est retiré puis recréé, comme un administrateur ;
+- le profil « Préparation IGI 1300 » active l'option **quand on le choisit** ; une borne déjà dans ce profil n'est pas bloquée par la mise à jour ;
+- nom absent de la clé de sortie : il ne sort de la borne que par l'export signé ;
+- badge associé après **deux poses**, pour écarter les numéros changeants ;
+- polkit, exigé par `pcscd`, réduit à une seule permission.

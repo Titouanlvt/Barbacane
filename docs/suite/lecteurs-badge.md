@@ -1,6 +1,7 @@
-# Lecteurs de badge de la borne (prévu, v2.17.0)
+# Lecteurs de badge de la borne (v2.17.0)
 
-État : **étude, rien n'est écrit dans le code**. Choix de l'utilisateur des 26 et 27/12/2026 : ACR122U et ACR1252U, badge **et** PIN,
+État : **écrit et essayé avec un lecteur simulé, jamais avec un vrai lecteur** ; fonctionnement et protections :
+[utilisateurs-borne-autonome.md](utilisateurs-borne-autonome.md). Choix de l'utilisateur des 26 et 27/12/2026 : ACR122U et ACR1252U, badge **et** PIN,
 développés sans lecteur physique.
 
 ## 1. À retenir

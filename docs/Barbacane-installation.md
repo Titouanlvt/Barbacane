@@ -16,7 +16,7 @@ fournissez, contenu des archives) puis :
 - **copie** les seuls fichiers sains vers une clé de sortie ;
 - ou **blanchit** le support : effacement complet, puis réécriture des seuls fichiers sains.
 
-Aucune connaissance du projet n'est nécessaire. Ce manuel correspond à **Barbacane v2.16.0**.
+Aucune connaissance du projet n'est nécessaire. Ce manuel correspond à **Barbacane v2.17.0**.
 
 ## Les noms utilisés
 
@@ -328,6 +328,19 @@ connexion. Chaque action est inscrite au nom de son auteur ([détail](suite/comp
 ![Administrateurs](captures/borne/jour/22-admin-comptes.png)
 
 Créez **deux comptes au moins** : en cas de PIN oublié, l'autre administrateur retire le compte et le crée de nouveau.
+
+## Un nom pour chaque transfert (borne autonome, facultatif)
+
+Administration → **Utilisateurs** :
+
+1. **Ajouter un utilisateur** : identifiant, puis PIN provisoire, à lui remettre en main propre. Il le change à son premier transfert.
+2. « Identifiant et PIN avant chaque transfert » : **Oui**.
+
+Le nom est ensuite inscrit dans le rapport de la borne, au journal et dans l'export. PIN oublié : retirer l'utilisateur, puis le créer de nouveau.
+Informez les utilisateurs : ce sont des données personnelles.
+
+**Badge** (ACR122U ou ACR1252U), même écran : il remplace l'identifiant, jamais le PIN. **Non essayé sur un vrai lecteur** : à vérifier avant de
+compter dessus. Sans lecteur, l'identifiant se tape ([détail](suite/utilisateurs-borne-autonome.md)).
 
 *Borne connectée (v2.6.0)* : ce PIN partagé ne sert que jusqu'à ce que le serveur distribue les
 PIN personnels des administrateurs ; ensuite il est refusé (§12.6).
@@ -1774,7 +1787,7 @@ la racine et la CA serveur restent hors ligne (deux clés USB chiffrées au coff
 certificats sont déposés sur le serveur après la cérémonie (§10.5, v2.4.0). Un serveur de production
 refuse tout certificat de la PKI de TEST.
 
-## 14.2 Mesures en place (v2.16.0)
+## 14.2 Mesures en place (v2.17.0)
 
 - Serveur : disque chiffré LUKS2 scellé au TPM, pare-feu en liste blanche, aucune route par
   défaut, aucun accès distant, services en conteneurs sans root, journal persistant 1 an.
@@ -1783,6 +1796,7 @@ refuse tout certificat de la PKI de TEST.
 - Console : certificat + mot de passe, quatre rôles, comptes nominatifs gérés dans la Console,
   double validation des actions sensibles, protection CSRF, aucun JavaScript.
 - Installation des bornes par le réseau (v2.16.0) : fermée par défaut, fenêtre courte, postes choisis, double validation (§10.15).
+- Borne autonome (v2.17.0), en option : utilisateur identifié avant chaque transfert, badge toujours avec le PIN.
 - Aucun nom de fichier transmis ; mises à jour toujours signées hors ligne et revérifiées.
 - Clés du serveur (TLS, CA des bornes et des administrateurs, audit, sauvegardes, Syslog) et secrets
   (poivre des PIN, pseudonymes, quarantaine) dans le **TPM 2.0**, utilisés par un service dédié ; la
@@ -1813,7 +1827,7 @@ La feuille de route complète est dans `AVANCEMENT.md`, à la racine du dépôt.
 
 - **2.15.0** : DHCP du serveur pour le réseau des bornes (facultatif, le DHCP du SI reste le défaut), adresses MAC
   autorisées, alerte « nouvel équipement », borne réinstallée reconnue, supervision du serveur par Checkmk.
-- **2.17.0** : utilisateur identifié sur la borne autonome.
+- **2.18.0** : borne connectée, clé dans le TPM, rapports attribués et signés, badge.
 - **3.0.0** : vrai matériel (TPM, démarrage sécurisé), relecture de sécurité, documentation finale, nouvelle clé de signature.
 - **Hors logiciel** : homologation par l'autorité de l'organisme, produits agréés (chiffreur IP, disque, poste
   d'administration), cérémonie réelle de la racine.

@@ -487,7 +487,7 @@ if test_actif captures; then
         "${B[@]}" pin "$PIN"; cliquer "Valider" || "${B[@]}" xy 730 638; attendre "Quitter le mode administrateur" 30; c 12-admin-menu
         for p in "État de la borne:13-admin-etat" "Clés et ports:14-admin-enrolement" "Mettre à jour:16-admin-mise-a-jour" \
                  "Journaux:17-admin-export" "Limites d'analyse:18-admin-limites" "À propos:19-admin-a-propos" \
-                 "Date et heure:20-admin-heure" "Profil de sécurité:21-admin-profil" "Administrateurs:22-admin-comptes"; do
+                 "Date et heure:20-admin-heure" "Profil de sécurité:21-admin-profil" "Administrateurs:22-admin-comptes" "Utilisateurs:25-admin-utilisateurs"; do
             cliquer "${p%%:*}"; sleep 3; c "${p##*:}"; cliquer "Retour" || true; voir "Quitter le mode administrateur" 20 || true
         done
         [ "$theme" = jour ] && { cliquer "Affichage"; sleep 3; c 15-admin-affichage; cliquer "Retour" || true; }

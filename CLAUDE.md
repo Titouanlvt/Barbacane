@@ -174,6 +174,11 @@ Un seul workspace Cargo ; `.cargo/config.toml` fait pointer `USBSAS_BIN_PATH` su
   qui fait poser la question EFFACER. Bancs : `tests/serveur/installation.sh` (Docker), `tests/iso/qemu-installation-reseau.sh`.
   Installateur Debian : `keymap=fr` est ignoré (clavier américain) ; toute question posée doit d'abord charger `fr` variante `latin9` (`choisir-disque.sh`).
 
+- v2.17.0 : utilisateurs de la borne autonome et badge (`docs/suite/utilisateurs-borne-autonome.md`), `utilisateurs.rs` d'admind, crate `borne/badge`.
+  L'utilisateur du passage est gardé par admind, jamais donné par l'écran avec l'opération. Compiler demande `libpcsclite-dev`. `pcscd` exige polkit : la
+  règle `systeme/polkit/` refuse tout sauf `barbacane-badge` ; ne pas mettre `PrivateNetwork` à `pcscd` (il perdrait les annonces d'udev). Banc :
+  `tests/suite/badge.sh` (Docker, lecteur `vpcd`). Aucun essai sur un vrai lecteur : le dire partout où l'option paraît.
+
 ## Travail autonome (règles de l'utilisateur, 17/11/2026)
 - Toute commande longue : `timeout`, en arrière-plan avec journal dans `/root/BARBACANE/logs/`,
   attente par `lab/attendre.sh JOURNAL MOTIF ÉCHÉANCE [BLOCAGE]` (jamais `pgrep -f` : se trouve lui-même).

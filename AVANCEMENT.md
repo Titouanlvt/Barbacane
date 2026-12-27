@@ -17,7 +17,8 @@
 - Vue d'ensemble FAIT/PRÉVU : [docs/suite/README.md](docs/suite/README.md).
 
 ## En cours
-- **2.17.0** : utilisateur identifié et badge, sur la borne autonome.
+- **2.17.0** : utilisateur identifié et badge, sur la borne autonome. Écrite, essayée hors PVE avec un lecteur simulé ; reste la campagne PVE
+  ([essais-2.17.0.md](docs/suite/essais-2.17.0.md)) et l'accord de l'utilisateur pour publier.
 - **Installateur graphique** (maquette du 23/12) : non validé par l'utilisateur ; l'installateur Debian, sans question, au style de l'Atelier, est gardé.
 
 ## Chantiers clos

@@ -92,6 +92,7 @@ redémarrait plus)**, anciennes révisions embarquées dans l'ISO. Détail :
 | Borne physique (BIOS, écran tactile, ports réels) | lab en VM ; seules les clés USB sont réelles |
 | Clé lente Phison, DVD/BD, CD-R | absents du lab |
 | `.github/workflows/iso.yml` avec Rust épinglé | laissé tel quel (décision du 18/11) : jeton sans droit `workflow`. Risque restant limité à l'ISO construite par la CI (`curl \| sh` de rustup.rs) ; constructions locales et installation sur poste passent par `systeme/rust/installer-rust.sh` (sha256 vérifié). Correctif prêt : `tests/garde-fou/ci-rust-epingle.patch` |
+| `libpcsclite-dev` dans `ci.yml` et `iso.yml` (v2.17.0) | même raison : sans lui, la CI GitHub (plus utilisée) ne compile pas `barbacane-badge`. Correctif prêt : `tests/garde-fou/ci-badge.patch` |
 
 ---
 

@@ -2,7 +2,7 @@
 
 Tous les tests automatisés tournent en CI (`.github/workflows/ci.yml`, ISO : `iso.yml` ; même chose en local sur bu : `tests/ci-locale.sh`) :
 shellcheck, phase 1 (usbsas mock), `cargo fmt`, `clippy -D warnings`, `cargo test`,
-scénarios de mise à jour, `cargo audit`.
+scénarios de mise à jour, `cargo audit`. À part, avec Docker : `tests/suite/badge.sh` (lecteur de badge simulé).
 
 ## Correspondance avec le cahier des charges (§5)
 
