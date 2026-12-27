@@ -1,0 +1,45 @@
+[Unit]
+Description=Barbacane : lecture du numéro des badges
+Requires=pcscd.socket
+After=pcscd.socket
+# Option décochée par défaut (Administration → Utilisateurs)
+ConditionPathExists=/var/lib/barbacane/admin/badge
+
+[Service]
+ExecStart=/usr/bin/barbacane-badge
+Environment=RUST_LOG=info
+User=barbacane-badge
+RuntimeDirectory=barbacane-badge
+# Le numéro lu n'est donné qu'à root (barbacane-admind)
+RuntimeDirectoryMode=0700
+UMask=0077
+MemoryMax=64M
+TasksMax=16
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

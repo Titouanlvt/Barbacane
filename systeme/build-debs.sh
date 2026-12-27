@@ -14,10 +14,15 @@ if ! command -v cargo >/dev/null; then
     apt-get update -q
     apt-get install -y -q --no-install-recommends pkgconf clang cmake git dpkg-dev curl ca-certificates \
         libssl-dev libkrb5-dev libseccomp-dev libudev-dev libusb-1.0-0-dev protobuf-compiler libdbus-1-dev \
-        libwayland-dev libxkbcommon-dev libfuse3-dev build-essential
+        libwayland-dev libxkbcommon-dev libfuse3-dev libpcsclite-dev build-essential
     "$REPO/systeme/rust/installer-rust.sh"   # rustup-init épinglé et vérifié (pas de curl | sh)
     # shellcheck disable=SC1091
     . "${CARGO_HOME:-$HOME/.cargo}/env"
+fi
+# Lecture des badges (v2.17.0) : absent d'un poste de préparation installé avant.
+if ! pkg-config --exists libpcsclite; then
+    [ "$(id -u)" = 0 ] || { echo "libpcsclite-dev absent : apt install libpcsclite-dev, ou lancer en root" >&2; exit 1; }
+    apt-get install -y -q --no-install-recommends libpcsclite-dev pkgconf
 fi
 command -v cargo-deb >/dev/null || cargo install --locked cargo-deb
 cd "$REPO"
@@ -51,7 +56,7 @@ cargo build --release --locked -p usbsas -p usbsas-net -p usbsas-cmdexec -p usbs
     -p usbsas-scsi2files -p usbsas-tar2files -p usbsas-usbdev -p usbsas-hid
 cargo-deb --no-build "${REV_ARGS[@]}" -p usbsas
 cargo-deb --no-build "${REV_ARGS[@]}" -p usbsas-hid
-cargo build --release --locked -p barbacane-client -p barbacane-analyzer -p barbacane-admind -p barbacane-optique
+cargo build --release --locked -p barbacane-client -p barbacane-analyzer -p barbacane-admind -p barbacane-optique -p barbacane-badge
 # Zone de démarrage Ventoy de confiance (clés démarrables reconstruites) : empreinte vérifiée
 "$REPO/systeme/ventoy/preparer.sh" "$REPO/systeme/ventoy/dist"
 cargo-deb --no-build "${REV_ARGS[@]}" -p barbacane-client

@@ -111,7 +111,7 @@ ne produit qu'une PKI de **TEST**, refusée par un serveur en mode production.
 | Dossier | Contenu |
 |---|---|
 | `noyau/` | pile de lecture/écriture USB isolée, issue d'usbsas (CEA) ([écarts](docs/noyau/ecarts.md)) |
-| `borne/` | `client` (interface), `analyzer`, `optique`, `admind`, `parcours`, `update`, `agent` (Borne connectée) |
+| `borne/` | `client` (interface), `analyzer`, `optique`, `badge`, `admind`, `parcours`, `update`, `agent` (Borne connectée) |
 | `serveur/` | `pki`, `cles` (service des clés, TPM), `protocole`, `passerelle`, `audit`, `maj`, `web`, `iso`, `iso-bornes`, `sauvegarde`, `commande` (commande `barbacane`), `maj-serveur` ([README](serveur/README.md)) |
 | `systeme/` | ISO de la borne (`iso/`), paquets Debian, unités systemd, pare-feu, durcissement, Ventoy, mkosi (expérimental) |
 | `tests/` | mock et EICAR, interface sous Xvfb, mises à jour, ISO sous QEMU, serveur, suite, campagnes Proxmox, CI locale |
@@ -156,7 +156,7 @@ docs/pdf/generer.sh                                    # Manuel Barbacane en PDF
 ```
 
 Dépendances (Debian 13) : `pkgconf clang cmake libssl-dev libkrb5-dev libseccomp-dev libudev-dev
-libusb-1.0-0-dev protobuf-compiler libdbus-1-dev libwayland-dev libxkbcommon-dev libfuse3-dev
+libusb-1.0-0-dev protobuf-compiler libdbus-1-dev libwayland-dev libxkbcommon-dev libfuse3-dev libpcsclite-dev
 clamav-daemon 7zip bubblewrap minisign xorriso dosfstools mtools exfatprogs ntfs-3g`.
 
 ## Licence

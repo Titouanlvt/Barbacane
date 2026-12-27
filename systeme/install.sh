@@ -64,7 +64,7 @@ if [ -z "$DEBS" ]; then
     etape "Compilation (usbsas, Barbacane)"
     apt-get install -y -q --no-install-recommends pkgconf clang cmake git dpkg-dev curl ca-certificates \
         libssl-dev libkrb5-dev libseccomp-dev libudev-dev libusb-1.0-0-dev protobuf-compiler libdbus-1-dev \
-        libwayland-dev libxkbcommon-dev
+        libwayland-dev libxkbcommon-dev libpcsclite-dev
     if ! command -v cargo >/dev/null; then
         "$REPO/systeme/rust/installer-rust.sh"   # rustup-init épinglé et vérifié (pas de curl | sh)
     fi

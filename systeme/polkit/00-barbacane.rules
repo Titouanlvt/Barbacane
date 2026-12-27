@@ -1,0 +1,9 @@
+// Barbacane : polkit n'est là que parce que pcscd l'exige (lecture des badges). Sans cette règle, il
+// donnerait à la session de l'écran ce que la borne lui refusait jusque-là : éteindre, régler l'heure,
+// parler au lecteur de badge. root n'est pas concerné.
+polkit.addRule(function(action, subject) {
+    if (action.id.indexOf("org.debian.pcsc-lite.") === 0 && subject.user === "barbacane-badge") {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NO;
+});
