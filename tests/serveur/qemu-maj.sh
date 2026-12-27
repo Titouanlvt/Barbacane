@@ -121,6 +121,10 @@ parcours_maj() {
     racine "nft list set inet barbacane annuaire; nft list ruleset | grep '@annuaire.* accept'"
     [ "$RC" = 0 ] && ! grep -q elements "$SORTIE" && ok "mise à jour : règle de l'annuaire présente, aucune cible ouverte" \
         || echec "mise à jour : règle de l'annuaire : $(cat "$SORTIE")"
+    # v2.16.0 : installation par le réseau posée par la mise à jour, mais fermée.
+    racine "nft list set inet barbacane installation && nft list ruleset | grep '@installation.* accept' && ! ss -Htln | grep '10.0.2.15:443 '"
+    [ "$RC" = 0 ] && ! grep -q elements "$SORTIE" && ok "mise à jour : installation par le réseau fermée (aucun poste autorisé, rien en écoute)" \
+        || echec "mise à jour : installation par le réseau : $(cat "$SORTIE")"
     racine "barbacane-maj-serveur appliquer /mnt/n10.bms" 300
     [ "$RC" != 0 ] && grep -q 'version installée 10' "$SORTIE" && ok "même paquet rejoué : refusé ($(tail -n 1 "$SORTIE"))" || echec "paquet rejoué : $(tail -n 2 "$SORTIE")"
 

@@ -424,11 +424,21 @@ if [ -z "${MAJ_ISO:-}" ] || dpkg --compare-versions "$AVANT" ge 2.15.0; then
     awk '/chain dhcp(_sortie)? \{/ { n++; c = 1; next } c && /}/ { c = 0 } c && NF { r = 1 } END { exit !(n == 2 && !r) }' <<<"$nft" \
         && ok "pare-feu : chaînes DHCP vides à l'installation (adresses données par le SI)" || echec "pare-feu : chaînes DHCP absentes ou non vides"
 fi
+# v2.16.0 : installation des bornes par le réseau, fermée par défaut. Sa règle existe, mais aucun poste n'y est inscrit et rien n'écoute.
+regle_installation=()
+if [ -z "${MAJ_ISO:-}" ] || dpkg --compare-versions "$AVANT" ge 2.16.0; then
+    regle_installation=("iifname \"$IF_BORNES\" ip daddr 10.0.2.15 tcp dport 443 ether saddr @installation ct state new accept")
+    awk '/set installation \{/ { s = p = 1 } s && /elements/ { e = 1 } s && /}/ { exit } END { exit !(p && !e) }' <<<"$nft" \
+        && ok "pare-feu : ensemble installation vide (aucun poste autorisé)" || echec "pare-feu : ensemble installation absent ou non vide"
+    ! grep -qE '^(10\.0\.2\.15|0\.0\.0\.0|\*|\[::\]):443$' <<<"$(section ecoute)" \
+        && ok "installation par le réseau : rien n'écoute sur le port 443 des bornes" || echec "installation par le réseau : port 443 des bornes en écoute"
+fi
 autorises=$(grep -E '\baccept\b' <<<"$nft" | grep -v 'type nat hook' | grep -vE '@(syslog|annuaire)' | sed 's/^[[:space:]]*//' | sort || true)
 attendu=$(printf '%s\n' 'ct state established,related accept' 'ct state established,related accept' 'iif "lo" accept' \
     "iifname \"$IF_ADMIN\" ip daddr 10.0.3.15 tcp dport 443 ct state new accept" \
-    "iifname \"$IF_BORNES\" ip daddr 10.0.2.15 tcp dport { $PA, $PB } ct state new accept" 'oif "lo" accept' | sort)
-[ "$autorises" = "$attendu" ] && ok "pare-feu : 6 règles d'acceptation, toutes attendues" \
+    "iifname \"$IF_BORNES\" ip daddr 10.0.2.15 tcp dport { $PA, $PB } ct state new accept" 'oif "lo" accept' \
+    "${regle_installation[@]}" | sort)
+[ "$autorises" = "$attendu" ] && ok "pare-feu : $((6 + ${#regle_installation[@]})) règles d'acceptation, toutes attendues" \
     || { echec "pare-feu : règles d'acceptation inattendues"; diff <(echo "$attendu") <(echo "$autorises") || true; }
 grep -qE 'udp dport 123|dport 53' <<<"$nft" && echec "pare-feu : NTP ou DNS sortant autorisé"
 # Écoute : passerelle (relayée par pasta) seulement sur l'adresse « bornes » ; rien d'autre que la boucle locale
