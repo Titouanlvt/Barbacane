@@ -242,6 +242,47 @@ pub(crate) fn apt_install_argv(debs: &[PathBuf], present_seulement: bool) -> Vec
     argv
 }
 
+/// Seuls paquets nouveaux qu'une borne accepte d'ajouter : barbacane-badge et ce qu'il demande.
+const PAQUETS_BADGE: &str = include_str!("../../../systeme/badge/paquets.txt");
+
+/// Composants du badge, si le paquet les apporte tous.
+pub(crate) fn debs_badge(debs: &[PathBuf]) -> Option<Vec<PathBuf>> {
+    std::iter::once("barbacane-badge")
+        .chain(PAQUETS_BADGE.lines().filter(|l| !l.starts_with('#')))
+        .map(|nom| {
+            debs.iter()
+                .find(|d| {
+                    d.file_name()
+                        .and_then(|f| f.to_str())
+                        .and_then(|f| f.split_once('_'))
+                        .is_some_and(|(n, _)| n == nom)
+                })
+                .cloned()
+        })
+        .collect()
+}
+
+fn installer(ctx: &Ctx, debs: &[PathBuf], present_seulement: bool) -> Result<()> {
+    let argv = apt_install_argv(debs, present_seulement);
+    let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
+    if let Err(e) = ctx.run(&argv) {
+        // Même raison que pour apt : hors du confinement d'admind (initramfs).
+        let _ = ctx.run(&[
+            "systemd-run",
+            "--wait",
+            "--pipe",
+            "--collect",
+            "--quiet",
+            "--unit=barbacane-maj-dpkg",
+            "dpkg",
+            "--configure",
+            "-a",
+        ]);
+        return Err(e);
+    }
+    Ok(())
+}
+
 pub fn apply(ctx: &Ctx) -> Result<Outcome> {
     apply_from(ctx, &ctx.conf.import_dir, None)
 }
@@ -347,27 +388,23 @@ pub fn apply_from(ctx: &Ctx, dir: &Path, attendue: Option<u64>) -> Result<Outcom
     }
     let mut reboot = false;
     if !debs.is_empty() {
-        let argv = apt_install_argv(&debs, m.format == 2);
-        let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
-        if let Err(e) = ctx.run(&argv) {
-            // Même raison que pour apt : hors du confinement d'admind (initramfs).
-            let _ = ctx.run(&[
-                "systemd-run",
-                "--wait",
-                "--pipe",
-                "--collect",
-                "--quiet",
-                "--unit=barbacane-maj-dpkg",
-                "dpkg",
-                "--configure",
-                "-a",
-            ]);
+        if let Err(e) = installer(ctx, &debs, m.format == 2) {
             bail!(
                 "échec de l'installation des paquets Debian ({e:#}). Signatures et règles déjà appliquées ; \
                  version du paquet non enregistrée : réappliquez un paquet corrigé."
             );
         }
         report += &format!("- paquets Debian : {} fourni(s), appliqué(s)\n", debs.len());
+        // À part : un badge impossible à installer ne fait jamais échouer la mise à jour.
+        if ctx.borne_autonome().is_ok()
+            && !ctx.badge_installe()
+            && let Some(badge) = debs_badge(&debs)
+        {
+            report += &match installer(ctx, &badge, false) {
+                Ok(()) => "- lecture des badges : composants ajoutés, option décochée\n".into(),
+                Err(e) => format!("- lecture des badges NON ajoutée : {e:#}\n"),
+            };
+        }
         reboot = true;
     }
     // Rotation de la clé de signature : la nouvelle clé publique arrive signée par l'ancienne.

@@ -28,6 +28,8 @@
 #     --etat-borne FICHIER     ancienne méthode, borne d'avant la 2.12.0 : dpkg-status exporté par la
 #                              borne. À éviter : une clé sortie de la borne va sur un poste connecté
 #     --debs DOSSIER           paquets .deb supplémentaires (usbsas, Barbacane)
+#     --badge DOSSIER          paquets Debian de la lecture des badges (liste : systeme/badge/paquets.txt), pour les
+#                              bornes autonomes installées avant la 2.17.0 et déjà passées en 2.17.0 ; avec --debs
 #     --nouvelle-cle FICHIER   clé publique minisign remplaçant l'actuelle après application
 #
 # La clé secrète ne doit JAMAIS être copiée sur la borne.
@@ -36,7 +38,7 @@ set -euo pipefail
 die() { echo "ERREUR : $*" >&2; exit 1; }
 etape() { echo; echo "== $*"; }
 
-CLE='' SORTIE='' VERSION='' CLAMAV='' SANS_CLAMAV=0 YARA_SRC='' YARA_DIR=() ETAT='' ISO_BORNE='' FORMAT=1 DEBS='' NOUVELLE_CLE='' IMAGES='' AUTORISES=''
+CLE='' SORTIE='' VERSION='' CLAMAV='' SANS_CLAMAV=0 YARA_SRC='' YARA_DIR=() ETAT='' ISO_BORNE='' FORMAT=1 DEBS='' BADGE='' NOUVELLE_CLE='' IMAGES='' AUTORISES=''
 while [ $# -gt 0 ]; do
     case "$1" in
         --cle) CLE="$2"; shift 2 ;;
@@ -51,8 +53,9 @@ while [ $# -gt 0 ]; do
         --iso-borne) ISO_BORNE="$2"; FORMAT=2; shift 2 ;;
         --etat-borne) ETAT="$2"; shift 2 ;;
         --debs) DEBS="$2"; shift 2 ;;
+        --badge) BADGE="$2"; shift 2 ;;
         --nouvelle-cle) NOUVELLE_CLE="$2"; shift 2 ;;
-        -h|--help) sed -n '2,33p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,35p' "$0"; exit 0 ;;
         *) die "option inconnue : $1 (voir --help)" ;;
     esac
 done
@@ -190,9 +193,11 @@ from urllib.parse import unquote
 # Paquets de l'ISO : nom -> version la plus récente présente (sans époque, absente des noms de fichiers).
 def sans_epoque(v): return v.split(":", 1)[-1]
 def plus_recent(a, b): return subprocess.run(["dpkg", "--compare-versions", a, "gt", b]).returncode == 0
-iso = {}
+iso, installes = {}, set()
 for l in open(sys.argv[1]):
     m = re.fullmatch(r"([a-z0-9.+-]+)_([^_]+)_(amd64|all)\.deb", unquote(os.path.basename(l.strip())))
+    if m and l.startswith("/barbacane/debs/"):
+        installes.add(m[1])
     if m and not m[1].startswith(("barbacane", "usbsas")):
         v = sans_epoque(m[2])
         if m[1] not in iso or plus_recent(v, iso[m[1]]):
@@ -200,31 +205,39 @@ for l in open(sys.argv[1]):
 # Paquets disponibles : version, dépendances, noms virtuels fournis.
 dispo, fournis = {}, {}
 for bloc in open(sys.argv[2], errors="replace").read().split("\n\n"):
-    c = dict(re.findall(r"^(Package|Version|Architecture|Depends|Pre-Depends|Provides): (.*)$", bloc, re.M))
+    c = dict(re.findall(r"^(Package|Version|Architecture|Priority|Depends|Pre-Depends|Provides): (.*)$", bloc, re.M))
     if c.get("Architecture") in ("amd64", "all"):
         dispo[c["Package"]] = c
         for p in re.findall(r"(?:^|, *)([a-z0-9.+-]+)", c.get("Provides", "")):
             fournis.setdefault(p, []).append(c["Package"])
 nouveaux = {n for n, v in iso.items() if n in dispo and plus_recent(sans_epoque(dispo[n]["Version"]), v)}
-presents = set(iso)
+# L'ISO contient aussi des paquets de Debian que l'installateur ne pose pas (polkitd, par exemple). Sont sûrement
+# sur la borne : ceux de /barbacane/debs et le système minimal. Les autres sont joints dès qu'un de ceux-là les
+# demande ; la borne ignore ceux qu'elle a déjà.
+# shortcut: demandé seulement par un paquet incertain (un noyau), un paquet de l'ISO est cru présent ; sinon toute la
+# chaîne de compilation serait jointe. À revoir si un nouveau noyau demande un paquet que l'installateur ne pose pas.
+presents = {n for n in iso if n in installes or dispo.get(n, {}).get("Priority") in ("required", "important")}
 dependances = lambda c: [c[k] for k in ("Pre-Depends", "Depends") if k in c]
-a_voir = [(n, dependances(dispo[n])) for n in sorted(nouveaux)]
+a_voir = [(n, dependances(dispo[n]), n in presents) for n in sorted(nouveaux)]
 for d in glob.glob(sys.argv[3] + "/*.deb") if sys.argv[3] else []:  # nouvelle version de Barbacane
     champ = lambda k: subprocess.run(["dpkg-deb", "-f", d, k], check=True, capture_output=True, text=True).stdout.strip()
+    if champ("Package") in ("barbacane-agent", "barbacane-badge") and champ("Package") not in installes:
+        continue  # la borne ne l'a pas, et ne l'ajoutera pas
     # Provides compris : usbsas-hid demande usbsas-kiosk, que seul le paquet barbacane fournit.
     presents.update([champ("Package"), *re.findall(r"(?:^|, *)([a-z0-9.+-]+)", champ("Provides"))])
-    a_voir.append((champ("Package"), [champ("Pre-Depends"), champ("Depends")]))
-present = lambda n: n in presents or any(p in presents for p in fournis.get(n, []))
+    a_voir.append((champ("Package"), [champ("Pre-Depends"), champ("Depends")], True))
+def present(n, sur): return any(p in presents or (not sur and p in iso) for p in (n, *fournis.get(n, [])))
 while a_voir:  # nouvelles dépendances (un nouveau noyau, par exemple)
-    nom, champs = a_voir.pop()
+    nom, champs, sur = a_voir.pop()
     for groupe in filter(None, re.split(r", *", ", ".join(champs))):
         noms = [re.match(r"[a-z0-9.+-]+", x.strip())[0] for x in groupe.split("|")]
-        if any(present(n) for n in noms):
+        if any(present(n, sur) for n in noms):
             continue
+        noms.sort(key=lambda n: n not in iso)  # d'abord ce que la borne a peut-être déjà
         n = next((x for x in (n if n in dispo else next(iter(fournis.get(n, [])), None) for n in noms) if x), None)
         if n is None:
             sys.exit(f"dépendance introuvable : {groupe} (demandée par {nom})")
-        presents.add(n); nouveaux.add(n); a_voir.append((n, dependances(dispo[n])))
+        presents.add(n); nouveaux.add(n); a_voir.append((n, dependances(dispo[n]), sur))
 absents = sorted(n for n in iso if n not in dispo)
 if absents:
     print(f"ATTENTION : {len(absents)} paquet(s) de l'ISO absents des sources de ce poste (contrib, non-free, "
@@ -247,7 +260,41 @@ if [ -n "$DEBS" ]; then
     cp "$DEBS"/*.deb "$P/debs/" || die "aucun .deb dans $DEBS"
     for d in "$P"/debs/*.deb; do dpkg-deb --info "$d" >/dev/null 2>&1 || die "paquet invalide : $d"; done
     # Format 2 : la borne ne met à jour que ce qu'elle a déjà. Une borne autonome n'installe jamais l'agent réseau (D12).
-    if compgen -G "$P/debs/barbacane-agent_*.deb" >/dev/null; then FORMAT=2; fi
+    if compgen -G "$P/debs/barbacane-agent_*.deb" >/dev/null || compgen -G "$P/debs/barbacane-badge_*.deb" >/dev/null; then FORMAT=2; fi
+fi
+
+if [ -n "$BADGE" ]; then
+    etape "Lecture des badges"
+    compgen -G "$P/debs/barbacane-badge_*.deb" >/dev/null || die "--badge : paquet barbacane-badge absent de --debs"
+    compgen -G "$BADGE/pcscd_*.deb" >/dev/null || die "--badge : composants absents de $BADGE"
+    cp "$BADGE"/*.deb "$P/debs/"
+    echo "Ajoutée aux bornes autonomes déjà en 2.17.0 ou plus. Une borne plus ancienne prend seulement la nouvelle version."
+fi
+
+# Sans l'ISO de la borne, rien ne peut être ajouté : une dépendance nouvelle serait refusée par toutes les bornes, après coup.
+if [ -n "$DEBS" ] && [ -z "$ISO_BORNE$ETAT" ]; then
+    python3 -I - "$P/debs" <<'PY' || die "mise à jour impossible à installer"
+import glob, re, subprocess, sys
+# Sur toute borne depuis la 2.12.0
+connus = set("""7zip bubblewrap ca-certificates cage clamav-daemon cryptsetup-bin e2fsprogs fonts-dejavu-core libc6 libegl-mesa0
+libgbm1 libgcc-s1 libgl1-mesa-dri libpam-systemd libseccomp2 libssl3t64 libudev1 libwayland-egl1 nftables usbsas-server""".split())
+def champ(d, k): return subprocess.run(["dpkg-deb", "-f", d, k], check=True, capture_output=True, text=True).stdout.strip()
+def noms(v, sep): return [re.match(r"[a-z0-9.+-]+", x.strip())[0] for x in re.split(sep, v) if x.strip()]
+debs = {champ(d, "Package"): d for d in glob.glob(sys.argv[1] + "/*.deb")}
+for d in debs.values():
+    connus.update([champ(d, "Package"), *noms(champ(d, "Provides"), ",")])
+refus = False
+for nom, d in sorted(debs.items()):
+    if nom in ("barbacane-agent", "barbacane-badge"):  # ignorés par une borne qui ne les a pas
+        continue
+    for groupe in re.split(",", champ(d, "Pre-Depends") + "," + champ(d, "Depends")):
+        if groupe.strip() and not connus.intersection(noms(groupe, r"\|")):
+            sur = nom.startswith(("barbacane", "usbsas"))
+            refus |= sur
+            print(f"{'ERREUR' if sur else 'ATTENTION'} : {nom} demande {groupe.strip()}, absent des bornes installées et de cette mise à jour",
+                  file=sys.stderr)
+sys.exit(refus)
+PY
 fi
 
 if [ -n "$NOUVELLE_CLE" ]; then

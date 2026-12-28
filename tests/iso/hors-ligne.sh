@@ -55,7 +55,7 @@ while read -r p; do
 done <<< "$INTERDITS"
 
 # Aucun fichier « agent » dans les paquets Barbacane (binaire, unité systemd, configuration).
-for d in barbacane usbsas-server usbsas-hid; do
+for d in barbacane barbacane-badge usbsas-server usbsas-hid; do
     f=$(grep "^${d}_" "$W/debs.txt" | head -1) || true
     [ -n "$f" ] || { echec "paquet $d absent de l'ISO"; continue; }
     chemin=$(xorriso -indev "$ISO" -find / -name "$f" 2>/dev/null | tr -d "'" | head -1)

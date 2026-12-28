@@ -115,11 +115,31 @@ rm "$T/version/barbacane-agent_1_all.deb"; prepare 106 maj --debs "$T/version" 2
 prepare 106 maj 2> "$T/avis"; grep -q 'aucun paquet barbacane' "$T/avis"; ok "paquet sans barbacane annoncé"
 ok "agent des bornes connectées : jamais installé sur une borne autonome"
 
+# Dépendance nouvelle, absente des bornes installées : refusée ici plutôt que par toutes les bornes (défaut de la 2.17.0).
+nouveau() { # nom, champs en plus : paquet vide dans $T/version
+    mkdir -p "$T/n/DEBIAN"; chmod 755 "$T/n/DEBIAN"
+    printf 'Package: %s\nVersion: 1\nArchitecture: all\nMaintainer: x <x@x>\nDescription: x\n%b' "$1" "${2:-}" > "$T/n/DEBIAN/control"
+    dpkg-deb -b "$T/n" "$T/version/${1}_1_all.deb" >/dev/null
+}
+nouveau barbacane 'Depends: cage, libc6 (>= 2.39), pcscd\n'
+if (prepare 107 maj --debs "$T/version") 2> "$T/avis"; then echo "ÉCHEC : dépendance absente acceptée" >&2; exit 1; fi
+grep -q 'barbacane demande pcscd' "$T/avis"; ok "dépendance absente des bornes : refusée à la préparation"
+nouveau barbacane; nouveau barbacane-badge 'Depends: pcscd\n'
+prepare 107 maj --debs "$T/version"; manifeste | grep -q '"format": 2'
+mkdir "$T/badge"; if (prepare 107 maj --debs "$T/version" --badge "$T/badge") 2>/dev/null; then echo "ÉCHEC : badge vide accepté" >&2; exit 1; fi
+mv "$T/version" "$T/garde"; mkdir "$T/version"
+while read -r p; do nouveau "$p"; done < <(grep -v '^#' "$B/systeme/badge/paquets.txt")
+mv "$T"/version/*.deb "$T/badge/"; rm -rf "$T/version"; mv "$T/garde" "$T/version"
+prepare 108 maj --debs "$T/version" --badge "$T/badge"; deposer; attendu "composants ajoutés, option décochée" "$(appliquer)"
+prepare 109 maj --debs "$T/version"; deposer; R=$(appliquer); attendu '"version":109' "$R"
+if grep -q "lecture des badges" <<< "$R"; then echo "ÉCHEC : badge annoncé sans ses composants" >&2; exit 1; fi
+ok "badge : ajouté seulement si la mise à jour porte tous ses composants"
+
 # Paquets Debian calculés depuis l'ISO de la borne (dépôts simulés) : ni paquet absent de l'ISO, ni paquet déjà à jour.
 if grep -q '^VERSION_CODENAME=trixie$' /etc/os-release; then
     mkdir -p "$T/bin" "$T/iso/pool" "$T/iso/barbacane/debs" "$T/vrai/DEBIAN"
     chmod 755 "$T/vrai/DEBIAN"
-    touch "$T"/iso/pool/{noyau_1_amd64,noyau-1_1_amd64,ajour_2%3a5_all,retire_1_all}.deb "$T/iso/barbacane/debs/barbacane_2.12.0-1_amd64.deb"
+    touch "$T"/iso/pool/{noyau_1_amd64,noyau-1_1_amd64,ajour_2%3a5_all,retire_1_all,pool_1_all}.deb "$T/iso/barbacane/debs/barbacane_2.12.0-1_amd64.deb"
     xorriso -as mkisofs -quiet -R -o "$T/borne.iso" "$T/iso" 2>/dev/null
     printf 'Package: x\nVersion: 1\nArchitecture: all\nMaintainer: x <x@x>\nDescription: x\n' > "$T/vrai/DEBIAN/control"
     dpkg-deb -b "$T/vrai" "$T/x.deb" >/dev/null
@@ -128,6 +148,7 @@ if grep -q '^VERSION_CODENAME=trixie$' /etc/os-release; then
 p() { printf 'Package: %s\nVersion: %s\nArchitecture: %s\n%s\n' "$@"; }
 p noyau 1:2 amd64 $'Depends: noyau-2 (= 2), absent | virtuel\n'
 p noyau-1 1 amd64 ''; p noyau-2 2 amd64 ''; p ajour 2:5 all ''; p pas-sur-la-borne 9 all ''
+p pool 1 all ''
 p fournisseur 1 all $'Provides: virtuel (= 1)\n'
 EOF
     cat > "$T/bin/apt-get" <<EOF
@@ -139,12 +160,13 @@ EOF
     # Nouvelle version jointe : usbsas-hid demande un nom que seul barbacane fournit (défaut trouvé en essayant la 2.17.0).
     rm -rf "$T/out" "$T/version"; mkdir -p "$T/version"
     for p in "barbacane Provides" "usbsas-hid Depends"; do
-        printf 'Package: %s\nVersion: 1\nArchitecture: all\nMaintainer: x <x@x>\nDescription: x\n%s: usbsas-kiosk\n' "${p% *}" "${p#* }" > "$T/vrai/DEBIAN/control"
+        # « pool » : dans l'ISO, mais jamais posé par l'installateur (comme polkitd) ; il doit être joint.
+        printf 'Package: %s\nVersion: 1\nArchitecture: all\nMaintainer: x <x@x>\nDescription: x\n%s: usbsas-kiosk%s\n' "${p% *}" "${p#* }" "$([ "${p#* }" = Provides ] || echo ", pool")" > "$T/vrai/DEBIAN/control"
         dpkg-deb -b "$T/vrai" "$T/version/${p% *}_1_all.deb" >/dev/null
     done
     PATH="$T/bin:$PATH" "$B/borne/update/barbacane-update-prepare" --cle "$T/cles/maj.key" --sortie "$T/out" --version 110 \
         --sans-clamav --iso-borne "$T/borne.iso" --debs "$T/version" > "$T/sortie" 2>&1 || { cat "$T/sortie" >&2; exit 1; }
-    [ "$(sort "$T/telecharges" | tr '\n' ' ')" = "fournisseur=1 noyau-2=2 noyau=1:2 " ] || { echo "ÉCHEC : paquets choisis"; cat "$T/telecharges"; exit 1; } >&2
+    [ "$(sort "$T/telecharges" | tr '\n' ' ')" = "fournisseur=1 noyau-2=2 noyau=1:2 pool=1 " ] || { echo "ÉCHEC : paquets choisis"; cat "$T/telecharges"; exit 1; } >&2
     grep -q "ISO absents des sources de ce poste.*retire" "$T/sortie"; grep -q '"format": 2' "$T/sortie"
     deposer; attendu '"version":110' "$(appliquer)"; ok "mises à jour Debian calculées depuis l'ISO, sans rien ressortir de la borne"
 else

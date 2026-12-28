@@ -40,7 +40,7 @@ lancer cargo 'set -e
   tests/suite/machine-tpm.sh
   sudo tests/suite/secours-depot.sh'
 if [ "${1:-}" = --iso ]; then
-  lancer iso "set -e; systeme/iso/build-iso.sh ${CI_ISO_OPTIONS:-} --sortie '$J/ci.iso' && bash tests/iso/hors-ligne.sh '$J/ci.iso' && bash tests/iso/qemu.sh '$J/ci.iso' '$J/qemu'"
+  lancer iso "set -e; systeme/iso/build-iso.sh ${CI_ISO_OPTIONS:-} --sortie '$J/ci.iso' && tests/maj/depuis-2.16.sh systeme/mkosi/paquets && bash tests/iso/hors-ligne.sh '$J/ci.iso' && bash tests/iso/qemu.sh '$J/ci.iso' '$J/qemu'"
 fi
 
 ko=0

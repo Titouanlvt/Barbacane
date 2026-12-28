@@ -57,6 +57,8 @@ pub struct Config {
     pub sysfs_usb: PathBuf,
     /// Lecteur de badge (barbacane-badge)
     pub badge_socket: PathBuf,
+    /// Présent si le paquet barbacane-badge est installé
+    pub badge_programme: PathBuf,
     /// Tests : n'exécute aucune commande système (systemctl, apt-get, reboot…)
     pub dry_run: bool,
     /// Borne en ligne seulement : configuration de l'agent. Absente (borne hors ligne) → aucune
@@ -87,6 +89,7 @@ impl Default for Config {
             usbsas_config: "/etc/usbsas/config.toml".into(),
             sysfs_usb: "/sys/bus/usb/devices".into(),
             badge_socket: "/run/barbacane-badge/badge.sock".into(),
+            badge_programme: "/usr/bin/barbacane-badge".into(),
             dry_run: false,
             agent_config: "/etc/barbacane/agent.toml".into(),
             agent_compte: "barbacane-agent".into(),

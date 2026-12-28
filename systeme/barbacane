@@ -480,11 +480,21 @@ def cle_copier(o):
 SANS_BARBACANE = "aucun paquet barbacane dans cette mise à jour : la version de Barbacane des bornes ne changera pas (--version-barbacane)"
 
 
+BADGE = ("ajouter la lecture des badges aux bornes autonomes déjà en 2.17.0 ou plus ; une borne plus ancienne passe d'abord en 2.17.0, "
+         "puis demande une seconde mise à jour avec --badge")
+
+
 def maj_borne_preparer(o):
     libre()
     sortie, options = ISOS / "mises-a-jour", []
     if o["sans-antivirus"] and not any(o[k] for k in ("version-barbacane", "debian", "yara", "yara-forge", "images", "fichiers")):
         raise incorrect("rien à mettre dans la mise à jour : --version-barbacane, --debian, --yara, --yara-forge, --images ou --fichiers")
+    if o["badge"] and not o["version-barbacane"]:
+        raise incorrect("--badge va avec --version-barbacane")
+    if o["badge"] and KIT.exists() and not (KIT / "badge").is_dir():
+        raise refus("ce poste n'a pas les composants du badge : refaire la clé du poste sans Internet (kit.creer) avec cette version")
+    if o["badge"] and not KIT.exists() and "VERSION_CODENAME=trixie\n" not in Path("/etc/os-release").read_text():
+        raise refus("--badge : à préparer sur Debian 13, comme la borne")
     if o["yara"] and not Path(o["yara"]).is_dir():
         raise incorrect(f"Ce dossier n'existe pas : {o['yara']}")
     if o["yara-forge"] and KIT.exists() and not (KIT / "yara").is_dir():
@@ -512,6 +522,7 @@ def maj_borne_preparer(o):
             + ([f"autoriser {len(autorises)} fichier(s) sans analyse ; cette liste remplace la précédente"] if o["fichiers"] else [])
             + (["ajouter les règles YARA Forge filtrées" + ("" if KIT.exists() else ", téléchargées sur github.com")] if o["yara-forge"] else [])
             + (["ces règles YARA remplacent toutes celles de la borne"] if o["yara"] or o["yara-forge"] else [])
+            + ([BADGE] if o["badge"] else [])
             + ([] if o["version-barbacane"] else [SANS_BARBACANE]))
     phrase = secret("Phrase de passe de la clé de signature")
     outils("minisign", "zstd", *([] if KIT.exists() else ["clamav-freshclam"]))
@@ -530,7 +541,13 @@ def maj_borne_preparer(o):
             lancer(["env", "AVEC_AGENT=1", DEPOT / "systeme/build-debs.sh"])
         options += ["--debs", KIT / "version" if KIT.exists() else DEPOT / "systeme/mkosi/paquets"]
     avant = set(sortie.glob("*.bcu"))
-    with tempfile.NamedTemporaryFile("w") as liste, tempfile.NamedTemporaryFile("w") as permis, tempfile.TemporaryDirectory() as regles:
+    with tempfile.NamedTemporaryFile("w") as liste, tempfile.NamedTemporaryFile("w") as permis, tempfile.TemporaryDirectory() as regles, tempfile.TemporaryDirectory() as badge:
+        if o["badge"]:
+            if not KIT.exists():
+                noms = [n for n in (DEPOT / "systeme/badge/paquets.txt").read_text().split("\n") if n and n[0] != "#"]
+                lancer(["apt-get", "update", "-qq"])
+                lancer(["env", "-C", badge, "apt-get", "download", "-qq", "-o", "APT::Sandbox::User=root", *noms])
+            options += ["--badge", KIT / "badge" if KIT.exists() else badge]
         if o["yara-forge"]:
             if not KIT.exists():
                 outils("ca-certificates")
@@ -552,7 +569,7 @@ def maj_borne_preparer(o):
     if not nouveau:
         raise Arret(f"aucun fichier .bcu dans {sortie}")
     return {"etat": "signee", "fichiers": [str(nouveau[-1]), f"{nouveau[-1]}.minisig"],
-            "avertissements": [] if o["version-barbacane"] else [SANS_BARBACANE]}
+            "avertissements": [BADGE] if o["badge"] else [] if o["version-barbacane"] else [SANS_BARBACANE]}
 
 
 def maj_borne_copier(o):
@@ -830,6 +847,7 @@ ACTIONS = {
                    [CLE, POUR, Option("publique-seule", "seulement la clé publique, à poser sur un serveur installé sans elle")], "cle.copier --cle /dev/sdb", "sauvegarder sauvegarde coffre", ""),
     "maj-borne.preparer": (maj_borne_preparer, "Préparer et signer une mise à jour des bornes : antivirus, Barbacane, règles YARA, images officielles, fichiers autorisés",
                            [Option("sans-antivirus", "sans la base antivirus du jour"), Option("version-barbacane", "avec cette version de Barbacane"),
+                            Option("badge", "avec la lecture des badges, pour les bornes autonomes installées avant la 2.17.0 et déjà passées en 2.17.0 (demande --version-barbacane)"),
                             Option("debian", "avec les mises à jour Debian, calculées depuis l'ISO de la borne : rien à ressortir de la borne"),
                             Option("iso-borne", "ISO qui a installé la borne ; par défaut celle de la borne autonome créée ici. Mises à jour de Debian seulement : la version de Barbacane se prend avec --version-barbacane", "FICHIER"),
                             Option("yara-forge", "avec les règles YARA Forge, gratuites et filtrées ; elles remplacent les règles de la borne"),

@@ -49,6 +49,7 @@ FIN
 # Dépôt minimal : vrais menu et installeur, scripts de construction simulés qui notent leurs options.
 mkdir -p "$W"/depot/{systeme/{iso,kit,mkosi/paquets},serveur/{iso,maj,commande},borne/update,target/release}
 cp "$SRC"/systeme/{atelier.sh,barbacane} "$W/depot/systeme/"; cp "$SRC/systeme/kit/installer.sh" "$W/depot/systeme/kit/"
+cp -r "$SRC/systeme/badge" "$W/depot/systeme/"
 cp "$SRC"/borne/update/barbacane-update-{keygen,prepare} "$W/depot/borne/update/"
 for b in passerelle registre syslog web audit cles maj-serveur serveur; do echo "$b" > "$W/depot/target/release/barbacane-$b"; done
 cp "$SRC/serveur/commande/configuration-exemple.toml" "$W/depot/serveur/commande/"
@@ -66,7 +67,11 @@ echo "\$(basename "\$0") \$*" >> "$W/options"
 while [ \$# -gt 0 ]; do [ "\$1" = --sortie ] && S=\$2; shift; done
 for i in 1 2 3 4 5 6; do echo "[\$i/6] Étape \$i"; sleep "\$(cat "$W/lenteur")"; done
 t=\$(mktemp -d); mkdir -p "\$t/barbacane/debs"
-for p in usbsas-server usbsas-hid barbacane \$([[ "\$S" != *connectee* ]] || echo barbacane-agent); do echo p > "\$t/barbacane/debs/\${p}_1_amd64.deb"; done
+mkdir -m 755 -p "\$t/p/DEBIAN"
+for p in usbsas-server usbsas-hid barbacane \$(if [[ "\$S" = *connectee* ]]; then echo barbacane-agent; else echo barbacane-badge; grep -v '^#' "$W/depot/systeme/badge/paquets.txt"; fi); do
+    printf 'Package: %s\nVersion: 1\nArchitecture: amd64\nMaintainer: x <x@x>\nDescription: x\n' "\$p" > "\$t/p/DEBIAN/control"
+    dpkg-deb -b "\$t/p" "\$t/barbacane/debs/\${p}_1_amd64.deb" >/dev/null
+done
 xorriso -as mkisofs -quiet -R -o "\$S" -graft-points /barbacane="\$t/barbacane" 2>/dev/null
 echo "ISO simulée prête"; echo "  fichier  : \$S"
 FIN
@@ -164,6 +169,8 @@ json 'all(m in r["erreur"] for m in ("365 au moins", "frequence", "heure", "gard
 echo "- commandes : mises à jour Debian d'une borne, depuis son ISO"
 code 2 executer maj-borne.preparer --iso-borne "$iso" --simuler; code 2 executer maj-borne.preparer --debian --iso-borne "$W/absente.iso" --simuler
 code 0 executer maj-borne.preparer --debian --sans-antivirus --simuler
+code 2 executer maj-borne.preparer --badge --simuler
+code 0 executer maj-borne.preparer --badge --version-barbacane --simuler --json; json 'any("seconde mise à jour" in x for x in r["simulation"])'
 echo "- commandes : mise à jour des bornes, fichiers autorisés sans analyse"
 mkdir -p "$W/permis/outils" "$W/vide"; echo outil > "$W/permis/outils/mon outil.exe"
 code 2 executer maj-borne.preparer --sans-antivirus --fichiers "$W/absent"
@@ -296,9 +303,18 @@ options build-iso-serveur | grep -q -- "--cle-maj-serveur .*/maj-serveur.pub"
 
 echo "- mise à jour des bornes avec les règles YARA Forge, sans Internet"
 touches 4 Enter; voir "Que voulez-vous mettre à jour"; touches 1 Enter; voir "Règles YARA Forge"
-touches Space Down Down Down Space Enter; voir "garderont leur version"; touches Enter; voir "clé de signature"; touches "phrase de passe" Enter; voir "Mise à jour prête"; touches Tab Enter
+touches Space Down Down Down Down Space Enter; voir "garderont leur version"; touches Enter; voir "clé de signature"; touches "phrase de passe" Enter; voir "Mise à jour prête"; touches Tab Enter
 voir "Que voulez-vous faire"
 tar --zstd -tf "$(ls "$W"/maison/iso-barbacane/mises-a-jour/*.bcu)" | grep -q 'yara/yara-forge-core\.yar$'
+[ ! -s "$W/apt" ]
+rm "$W"/maison/iso-barbacane/mises-a-jour/*
+
+echo "- mise à jour des bornes avec la lecture des badges, sans Internet"
+touches 4 Enter; voir "Que voulez-vous mettre à jour"; touches 1 Enter; voir "Lecture des badges"
+touches Space Down Space Down Space Enter; voir "seconde mise à jour"; touches Enter; voir "clé de signature"; touches "phrase de passe" Enter; voir "Mise à jour prête"; touches Tab Enter
+voir "Que voulez-vous faire"
+tar --zstd -tf "$(ls "$W"/maison/iso-barbacane/mises-a-jour/*.bcu)" > "$W/contenu"
+for p in barbacane barbacane-badge $(grep -v '^#' "$SRC/systeme/badge/paquets.txt"); do grep -q "debs/${p}_" "$W/contenu"; done
 [ ! -s "$W/apt" ]
 
 echo "- mise à jour du serveur"

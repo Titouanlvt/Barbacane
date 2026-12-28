@@ -88,7 +88,7 @@ impl Ctx {
         }
     }
 
-    fn borne_autonome(&self) -> Result<()> {
+    pub(crate) fn borne_autonome(&self) -> Result<()> {
         if crate::serveur::Liaison::ouvrir(self)?.is_some() {
             bail!("borne en ligne : les utilisateurs se gèrent dans la Console du serveur");
         }
@@ -97,6 +97,11 @@ impl Ctx {
 
     pub(crate) fn identification(&self) -> bool {
         self.path(EXIGEE).exists()
+    }
+
+    /// Une borne installée avant la 2.17.0 reçoit ces composants par une mise à jour préparée pour cela.
+    pub(crate) fn badge_installe(&self) -> bool {
+        self.conf.badge_programme.exists()
     }
 
     fn badge_actif(&self) -> bool {
@@ -108,6 +113,7 @@ impl Ctx {
             "exigee": self.identification(),
             "utilisateurs": self.utilisateurs().map_or(0, |u| u.liste.len()),
             "badge": self.badge_actif(),
+            "badge_installe": self.badge_installe(),
         })
     }
 
@@ -313,6 +319,11 @@ impl Ctx {
 
     pub(crate) fn set_badge(&self, actif: bool) -> Result<String> {
         self.borne_autonome()?;
+        if actif && !self.badge_installe() {
+            bail!(
+                "composants du badge absents de cette borne : préparez une mise à jour avec « Lecture des badges »"
+            );
+        }
         self.presence(BADGE, actif)?;
         log::info!("lecture des badges : {actif}");
         if actif {

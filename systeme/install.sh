@@ -3,7 +3,7 @@
 # Idempotent : peut être relancé (mise à niveau, reprise après erreur).
 #
 #   sudo systeme/install.sh [options]
-#     --debs DOSSIER        paquets déjà construits (usbsas-server, usbsas-hid, barbacane) ;
+#     --debs DOSSIER        paquets déjà construits (usbsas-server, usbsas-hid, barbacane, barbacane-badge) ;
 #                           sinon ils sont compilés depuis ce dépôt (Rust installé si besoin)
 #     --cle-publique FICHIER   clé publique minisign des mises à jour (/etc/barbacane/maj.pub)
 #     --clamav DOSSIER      base ClamAV initiale (*.cvd/*.cld) ; sinon téléchargée une fois (réseau requis)
@@ -75,7 +75,7 @@ if [ -z "$DEBS" ]; then
 fi
 
 etape "Installation des paquets"
-apt-get install -y -q "$DEBS"/usbsas-server_*.deb "$DEBS"/barbacane_*.deb "$DEBS"/usbsas-hid_*.deb
+apt-get install -y -q "$DEBS"/usbsas-server_*.deb "$DEBS"/barbacane_*.deb "$DEBS"/barbacane-badge_*.deb "$DEBS"/usbsas-hid_*.deb
 
 etape "Configuration"
 # Configuration usbsas : posée à la première installation, ensuite conservée (ports relevés sur place).

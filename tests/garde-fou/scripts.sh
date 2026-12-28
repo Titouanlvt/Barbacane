@@ -35,7 +35,7 @@ lancer() { # lancer COMMANDE… : rc dans $rc, sorties dans $T/sortie
 # --- avec /etc/pve : refus immédiat, aucune commande appelée
 touch /run/garde-fou-test; mkdir -p /etc/pve
 for s in "$REPO/systeme/install.sh --sans-rar --debs /inexistant" "$REPO/systeme/iso/configurer.sh" \
-         "$REPO/systeme/deb/preinst install" "$REPO/noyau/usbsas-hid/debian/preinst install" \
+         "$REPO/systeme/deb/preinst install" "$REPO/systeme/deb-badge/preinst install" "$REPO/noyau/usbsas-hid/debian/preinst install" \
          "$REPO/noyau/usbsas/debian/preinst install"; do
     read -r -a cmd <<< "$s"
     lancer "${cmd[@]}"
@@ -59,7 +59,7 @@ for s in "$REPO/systeme/install.sh --sans-rar --debs /inexistant" "$REPO/systeme
         ko "$n bloqué hors Proxmox (code $rc)"; cat "$T/sortie"
     fi
 done
-for s in systeme/deb/preinst noyau/usbsas-hid/debian/preinst noyau/usbsas/debian/preinst; do
+for s in systeme/deb/preinst systeme/deb-badge/preinst noyau/usbsas-hid/debian/preinst noyau/usbsas/debian/preinst; do
     lancer "$REPO/$s" install
     if [ "$rc" -eq 0 ]; then ok "$s accepte hors Proxmox"; else ko "$s refuse hors Proxmox (code $rc)"; fi
 done

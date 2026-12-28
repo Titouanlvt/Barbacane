@@ -1,0 +1,13 @@
+# Paquets Debian de la lecture des badges, absents des bornes installées avant la 2.17.0. Liste FERMÉE, lue par
+# admind à la compilation : les seuls paquets nouveaux qu'une borne accepte d'ajouter, avec barbacane-badge.
+# Contrôlée par tests/maj/depuis-2.16.sh.
+libccid
+libduktape207
+libpcsclite1
+libpolkit-agent-1-0
+libpolkit-gobject-1-0
+pcscd
+polkitd
+runit-helper
+sgml-base
+xml-core

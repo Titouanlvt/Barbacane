@@ -1,5 +1,5 @@
 #!/bin/bash
-# Construit les paquets de production (sans « mock ») : usbsas-server, usbsas-hid, barbacane.
+# Construit les paquets de production (sans « mock ») : usbsas-server, usbsas-hid, barbacane, barbacane-badge.
 # Sortie : systeme/mkosi/paquets/ (utilisés par install.sh --debs et par mkosi).
 # AVEC_AGENT=1 (build-iso.sh --profil en-ligne SEULEMENT) : construit aussi barbacane-agent.
 set -euo pipefail
@@ -60,11 +60,12 @@ cargo build --release --locked -p barbacane-client -p barbacane-analyzer -p barb
 # Zone de démarrage Ventoy de confiance (clés démarrables reconstruites) : empreinte vérifiée
 "$REPO/systeme/ventoy/preparer.sh" "$REPO/systeme/ventoy/dist"
 cargo-deb --no-build "${REV_ARGS[@]}" -p barbacane-client
+cargo-deb --no-build "${REV_ARGS[@]}" -p barbacane-badge
 mkdir -p "$OUT"
 # Un seul exemplaire de chaque paquet : d'anciennes révisions laissées ici partiraient dans l'ISO
 # ou la mise à jour, et apt/dpkg installerait la plus récente, pas celle qu'on vient de construire.
 rm -f "$OUT"/*.deb
-cp "$CARGO_TARGET_DIR"/debian/usbsas-server_*.deb "$CARGO_TARGET_DIR"/debian/usbsas-hid_*.deb "$CARGO_TARGET_DIR"/debian/barbacane_*.deb "$OUT/"
+cp "$CARGO_TARGET_DIR"/debian/usbsas-server_*.deb "$CARGO_TARGET_DIR"/debian/usbsas-hid_*.deb "$CARGO_TARGET_DIR"/debian/barbacane_*.deb "$CARGO_TARGET_DIR"/debian/barbacane-badge_*.deb "$OUT/"
 # Borne en ligne : l'agent réseau, paquet à part (jamais dans la borne hors ligne, D12).
 if [ "${AVEC_AGENT:-0}" = 1 ]; then
     cargo build --release --locked -p barbacane-agent

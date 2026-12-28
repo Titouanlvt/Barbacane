@@ -87,7 +87,9 @@ if [ "${1:-}" = --travail ]; then
                 xorriso -report_about SORRY -osirrox on -indev "$W/$i.iso" -extract /barbacane/debs "$K/$i"
             done
             mkdir "$K/version" "$K/programmes"
-            cp "$K"/borne-autonome/{usbsas-server,usbsas-hid,barbacane}_*.deb "$K"/borne-connectee/barbacane-agent_*.deb "$K/version/"
+            cp "$K"/borne-autonome/{usbsas-server,usbsas-hid,barbacane,barbacane-badge}_*.deb "$K"/borne-connectee/barbacane-agent_*.deb "$K/version/"
+            mkdir "$K/badge"
+            grep -v '^#' "$REPO/systeme/badge/paquets.txt" | while read -r p; do cp "$K/borne-autonome/${p}"_*.deb "$K/badge/"; done
             for b in passerelle registre syslog web audit cles maj-serveur serveur; do
                 cp "${CARGO_TARGET_DIR:-$REPO/target}/release/barbacane-$b" "$K/programmes/"
             done
@@ -423,8 +425,9 @@ maj_bornes() {
     [ ! -d "$KIT" ] || version="Version de Barbacane apportée par la clé"
     [ -f "$SECRETE" ] || { message "Clé secrète absente" "Il faut la clé secrète pour signer :\n$SECRETE\n\nRecopiez-la ici, ou créez-la avec le menu « Clé de signature »."; return; }
     en_cours && { message "Création en cours" "Attendez la fin de la création de l'ISO."; return; }
-    d --title " Préparer une mise à jour " --separate-output --no-tags --checklist "\nPour des bornes déjà installées. L'Atelier fabrique un fichier signé, à apporter sur une clé USB ou à déposer dans la Console. L'antivirus est à refaire au moins chaque semaine.\n\nQue doit-elle contenir ? Espace ou clic pour cocher." 20 74 7 \
+    d --title " Préparer une mise à jour " --separate-output --no-tags --checklist "\nPour des bornes déjà installées. L'Atelier fabrique un fichier signé, à apporter sur une clé USB ou à déposer dans la Console. L'antivirus est à refaire au moins chaque semaine.\n\nQue doit-elle contenir ? Espace ou clic pour cocher." 21 74 8 \
         antivirus "Antivirus" on barbacane "$version" off \
+        badge "Lecture des badges (bornes installées avant la 2.17.0)" off \
         debian "Mises à jour de Debian (demande l'ISO de la borne)" off \
         yaraforge "Règles YARA Forge, gratuites (détection en plus)" off \
         yara "Vos propres règles YARA" off images "Images officielles (ISO Windows, Debian)" off \
@@ -449,6 +452,11 @@ maj_bornes() {
     if [[ $choix = *" fichiers "* ]]; then
         d --title " Fichiers autorisés " --inputbox "\nDossier des fichiers que les bornes copieront SANS les analyser, reconnus par leur empreinte exacte.\n\nCette liste remplace la précédente. Un dossier vide retire toutes les autorisations." 14 74 "$HOME/fichiers-autorises" || return
         options+=(--fichiers "$R")
+    fi
+    if [[ $choix = *" badge "* ]]; then
+        [[ $choix = *" barbacane "* ]] || { message "Lecture des badges" "Cochez aussi « Nouvelle version de Barbacane » : ses composants vont ensemble."; return; }
+        options+=(--badge)
+        message "Lecture des badges" "Une borne installée avant la 2.17.0 doit déjà être passée en 2.17.0 : sinon elle prend la nouvelle version, sans le badge. Préparez alors une seconde mise à jour, avec la même case.\n\nBornes autonomes seulement. L'option reste décochée sur la borne."
     fi
     if [[ $choix != *" barbacane "* ]]; then
         d --title " Même version de Barbacane " --yes-label "Continuer" --no-label "Annuler" --yesno "\nLa case « Nouvelle version de Barbacane » n'est pas cochée : les bornes garderont leur version de Barbacane.\n\nC'est normal pour une mise à jour de l'antivirus ou de Debian." 12 74 || return

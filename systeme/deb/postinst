@@ -14,9 +14,6 @@ if [ "$1" = "configure" ] || [ "$1" = "reconfigure" ]; then
     id -u barbacane-optique >/dev/null 2>&1 || \
         adduser --system --ingroup barbacane --home /nonexistent --no-create-home barbacane-optique
     if getent group cdrom >/dev/null; then adduser --quiet barbacane-optique cdrom; fi
-    # Lecture des badges : compte sans aucun groupe, seul admis par polkit auprès de pcscd
-    id -u barbacane-badge >/dev/null 2>&1 || \
-        adduser --system --home /nonexistent --no-create-home barbacane-badge
     # Interface : socket usbsas (groupe usbsas), rendu graphique
     for g in usbsas video render input; do
         if getent group "$g" >/dev/null; then adduser --quiet barbacane-kiosk "$g"; fi
@@ -102,7 +99,7 @@ if [ "$1" = "configure" ] || [ "$1" = "reconfigure" ]; then
     udevadm control --reload-rules >/dev/null 2>&1 || true
     # Borne hors ligne : pas de mise à jour réseau des signatures
     systemctl disable --now clamav-freshclam.service >/dev/null 2>&1 || true
-    for s in clamav-daemon nftables barbacane-travail barbacane-swap barbacane-disque usbsas-server barbacane-analyzer barbacane-admind barbacane-optique barbacane-badge barbacane-kiosk hid-dealer; do
+    for s in clamav-daemon nftables barbacane-travail barbacane-swap barbacane-disque usbsas-server barbacane-analyzer barbacane-admind barbacane-optique barbacane-kiosk hid-dealer; do
         systemctl enable "$s.service" >/dev/null 2>&1 || true
     done
     systemctl mask getty@tty2.service autovt@tty2.service >/dev/null 2>&1 || true
@@ -111,8 +108,6 @@ if [ "$1" = "configure" ] || [ "$1" = "reconfigure" ]; then
     # lui qui exécute apt pendant une mise à jour hors ligne ; le redémarrer tuerait apt en pleine
     # installation (lab 18/11 : « réponse invalide : EOF »). admind fait redémarrer la borne ensuite.
     if [ -d /run/systemd/system ]; then
-        # Installé à l'instant, pcscd a pu démarrer avant de connaître sa condition (pcscd.socket.d)
-        [ -e /var/lib/barbacane/admin/badge ] || systemctl stop pcscd.socket pcscd.service >/dev/null 2>&1 || true
         systemctl try-restart barbacane-analyzer.service >/dev/null 2>&1 || true
         systemctl start barbacane-swap.service barbacane-disque.service >/dev/null 2>&1 || true
     fi

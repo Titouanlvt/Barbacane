@@ -1,0 +1,17 @@
+#!/bin/sh
+# Paquet barbacane-badge : compte sans aucun groupe, seul admis par polkit auprès de pcscd. Le service ne
+# démarre que si l'option est cochée (ConditionPathExists).
+set -e
+
+if [ "$1" = "configure" ] || [ "$1" = "reconfigure" ]; then
+    id -u barbacane-badge >/dev/null 2>&1 || \
+        adduser --system --home /nonexistent --no-create-home barbacane-badge
+    systemctl daemon-reload >/dev/null 2>&1 || true
+    systemctl enable barbacane-badge.service >/dev/null 2>&1 || true
+    if [ -d /run/systemd/system ]; then
+        # Installé à l'instant, pcscd a pu démarrer avant de connaître sa condition (pcscd.socket.d)
+        [ -e /var/lib/barbacane/admin/badge ] || systemctl stop pcscd.socket pcscd.service >/dev/null 2>&1 || true
+    fi
+fi
+
+#DEBHELPER#

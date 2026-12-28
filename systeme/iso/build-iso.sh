@@ -11,7 +11,7 @@
 #   profil en-ligne seulement (borne de la suite) :
 #                                     --ca-serveur CA.pem --serveur IPV4 --port-enrolement PORT --port-service PORT
 #                                     [--nom-serveur NOM] [--reseau dhcp|IPV4/PREFIXE] [--routeur IPV4]
-#     --debs          paquets usbsas-server, usbsas-hid, barbacane (défaut : construits par build-debs.sh)
+#     --debs          paquets usbsas-server, usbsas-hid, barbacane, barbacane-badge (défaut : construits par build-debs.sh)
 #     --cle-publique  clé minisign des mises à jour (défaut : systeme/iso/maj.pub s'il existe)
 #     --clamav        base ClamAV initiale (défaut : téléchargée avec freshclam)
 #     --yara          règles YARA initiales
@@ -191,7 +191,8 @@ else
     note "paquets fournis : $DEBS"
 fi
 PAQUETS_BARBACANE=(usbsas-server usbsas-hid barbacane)
-[ "$PROFIL" = en-ligne ] && PAQUETS_BARBACANE+=(barbacane-agent)
+# Badges : borne autonome seulement
+if [ "$PROFIL" = en-ligne ]; then PAQUETS_BARBACANE+=(barbacane-agent); else PAQUETS_BARBACANE+=(barbacane-badge); fi
 for p in "${PAQUETS_BARBACANE[@]}"; do
     ls "$DEBS/${p}"_*.deb >/dev/null 2>&1 || { echo "paquet $p absent de $DEBS" >> "$JOURNAL"; false; }
 done
@@ -217,8 +218,7 @@ else
 journal debootstrap --variant=minbase trixie "$T/chroot" "$MIROIR"
 echo "deb $MIROIR trixie main contrib non-free non-free-firmware" > "$T/chroot/etc/apt/sources.list"
 mkdir -p "$T/chroot/debs"
-cp "$DEBS"/usbsas-server_*.deb "$DEBS"/usbsas-hid_*.deb "$DEBS"/barbacane_*.deb "$T/chroot/debs/"
-[ "$PROFIL" = en-ligne ] && cp "$DEBS"/barbacane-agent_*.deb "$T/chroot/debs/"
+for p in "${PAQUETS_BARBACANE[@]}"; do cp "$DEBS/${p}"_*.deb "$T/chroot/debs/"; done
 journal chroot "$T/chroot" apt-get update -qq
 mapfile -t PAQUETS < <(grep -vE '^\s*(#|$)|^(barbacane|usbsas-server|usbsas-hid)$' "$ICI/paquets.txt")
 # Disque chiffré déverrouillé par le TPM

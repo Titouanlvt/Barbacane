@@ -510,3 +510,7 @@ Choix de Claude, faciles à changer :
 - nom absent de la clé de sortie : il ne sort de la borne que par l'export signé ;
 - badge associé après **deux poses**, pour écarter les numéros changeants ;
 - polkit, exigé par `pcscd`, réduit à une seule permission.
+
+28/12/2026 : la première 2.17.0 était refusée par les bornes 2.16.0, car `barbacane` exigeait `pcscd`. La lecture des badges passe dans un paquet à part.
+Règle : **`barbacane` et `usbsas-*` n'exigent jamais un paquet Debian absent des bornes installées** ; c'est la version déjà installée qui lance apt.
+Contrôle : `tests/maj/depuis-2.16.sh`, et refus par l'outil de préparation.

@@ -178,6 +178,8 @@ Un seul workspace Cargo ; `.cargo/config.toml` fait pointer `USBSAS_BIN_PATH` su
   L'utilisateur du passage est gardé par admind, jamais donné par l'écran avec l'opération. Compiler demande `libpcsclite-dev`. `pcscd` exige polkit : la
   règle `systeme/polkit/` refuse tout sauf `barbacane-badge` ; ne pas mettre `PrivateNetwork` à `pcscd` (il perdrait les annonces d'udev). Banc :
   `tests/suite/badge.sh` (Docker, lecteur `vpcd`). Aucun essai sur un vrai lecteur : le dire partout où l'option paraît.
+  `barbacane` et `usbsas-*` ne doivent JAMAIS exiger un paquet Debian nouveau : la version déjà installée lance apt, et refuserait toute la mise à jour.
+  Le badge est donc un paquet à part (`barbacane-badge`, `systeme/badge/paquets.txt`). Banc : `tests/maj/depuis-2.16.sh` (Docker, vrais paquets).
 
 ## Travail autonome (règles de l'utilisateur, 17/11/2026)
 - Toute commande longue : `timeout`, en arrière-plan avec journal dans `/root/BARBACANE/logs/`,

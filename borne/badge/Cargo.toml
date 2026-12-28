@@ -12,3 +12,24 @@ hex = "0.4.3"
 log = "0.4.34"
 pcsc = "2.9.0"
 serde_json = "1.0.154"
+
+# Paquet à part : une borne installée avant la 2.17.0 n'a ni pcscd ni polkitd, et doit pouvoir recevoir le
+# paquet barbacane sans eux.
+[package.metadata.deb]
+name = "barbacane-badge"
+maintainer = "Barbacane"
+copyright = "Barbacane"
+license-file = ["../../LICENSE", "0"]
+extended-description = "Lecture du numéro des badges sur la borne autonome Barbacane (option décochée par défaut) : service confiné, pcscd et polkitd bridés."
+revision = "1"
+depends = "$auto, barbacane, pcscd, libccid"
+section = "utility"
+priority = "optional"
+maintainer-scripts = "../../systeme/deb-badge/"
+assets = [
+  ["target/release/barbacane-badge", "usr/bin/", "755"],
+  ["../../systeme/systemd/barbacane-badge.service", "usr/lib/systemd/system/", "644"],
+  ["../../systeme/systemd/pcscd.socket.d/barbacane.conf", "usr/lib/systemd/system/pcscd.socket.d/", "644"],
+  ["../../systeme/systemd/pcscd.service.d/barbacane.conf", "usr/lib/systemd/system/pcscd.service.d/", "644"],
+  ["../../systeme/polkit/00-barbacane.rules", "usr/share/polkit-1/rules.d/", "644"],
+]

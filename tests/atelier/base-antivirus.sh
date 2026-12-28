@@ -37,7 +37,7 @@ cp "\$D/donnees.tar" "\$S"
 FIN2
 printf '#!/bin/bash\nexit 0\n' > "$W/bin/apt-get"; cp "$W/bin/apt-get" "$W/bin/getent"
 chmod +x "$W"/bin/*
-touch "$W"/debs/{usbsas-server,usbsas-hid,barbacane}_1_amd64.deb "$W/deps/x.deb" "$W/netinst.iso"
+touch "$W"/debs/{usbsas-server,usbsas-hid,barbacane,barbacane-badge}_1_amd64.deb "$W/deps/x.deb" "$W/netinst.iso"
 mount --bind "$W/bin" /usr/local/sbin; mount --bind "$W/base" /var/lib/clamav; mount --bind "$W/suivi" /run/barbacane-atelier
 
 ISO="$W/maison/iso-barbacane/barbacane-borne-autonome.iso"

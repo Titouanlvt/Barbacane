@@ -34,7 +34,9 @@ copyright = "Barbacane"
 license-file = ["../../LICENSE", "0"]
 extended-description = "Borne autonome hors ligne d'analyse et de copie de clés USB, au-dessus d'usbsas."
 revision = "1"
-depends = "$auto, usbsas-server, cryptsetup-bin, e2fsprogs, cage, libpam-systemd, ca-certificates, clamav-daemon, 7zip, bubblewrap, nftables, libwayland-egl1, libegl-mesa0, libgl1-mesa-dri, libgbm1, fonts-dejavu-core, pcscd, libccid"
+# Une dépendance nouvelle bloque la mise à jour des bornes installées : paquet à part (barbacane-badge) ;
+# contrôle : tests/maj/depuis-2.16.sh
+depends = "$auto, usbsas-server, cryptsetup-bin, e2fsprogs, cage, libpam-systemd, ca-certificates, clamav-daemon, 7zip, bubblewrap, nftables, libwayland-egl1, libegl-mesa0, libgl1-mesa-dri, libgbm1, fonts-dejavu-core"
 recommends = "usbsas-hid, 7zip-rar"
 provides = "usbsas-kiosk"
 # État du disque : dans barbacane-agent jusqu'à la 2.11
@@ -50,12 +52,6 @@ assets = [
   ["target/release/barbacane-optique", "usr/bin/", "755"],
   ["../../systeme/etc/optique.toml", "etc/barbacane/", "644"],
   ["../../systeme/systemd/barbacane-optique.service", "usr/lib/systemd/system/", "644"],
-  # Badges (option décochée) : pcscd et polkitd bridés
-  ["target/release/barbacane-badge", "usr/bin/", "755"],
-  ["../../systeme/systemd/barbacane-badge.service", "usr/lib/systemd/system/", "644"],
-  ["../../systeme/systemd/pcscd.socket.d/barbacane.conf", "usr/lib/systemd/system/pcscd.socket.d/", "644"],
-  ["../../systeme/systemd/pcscd.service.d/barbacane.conf", "usr/lib/systemd/system/pcscd.service.d/", "644"],
-  ["../../systeme/polkit/00-barbacane.rules", "usr/share/polkit-1/rules.d/", "644"],
   ["../../systeme/etc/analyzer.toml", "etc/barbacane/", "644"],
   ["../../systeme/etc/client.toml", "etc/barbacane/", "644"],
   ["../../systeme/etc/admind.toml", "etc/barbacane/", "644"],

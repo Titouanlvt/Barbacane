@@ -24,7 +24,8 @@ une ligne à ajouter, si besoin.
 
 ## 3. Ce que cela change dans la borne
 
-- **Paquets** : `pcscd`, `libccid`, `libpcsclite1` et leurs dépendances (dont `polkitd`), dans l'ISO et dans le paquet de mise à jour.
+- **Paquets** : `pcscd`, `libccid`, `libpcsclite1` et leurs dépendances (dont `polkitd`), dans l'ISO de la borne autonome. Une borne mise à jour les reçoit
+  par une seconde mise à jour, préparée avec `--badge`.
 - **Module noyau `pn533_usb`** : il prend l'ACR122U avant `pcscd`. À interdire dans `systeme/modprobe/barbacane.conf`.
 - **Surface d'attaque** : un service de plus lit ce qu'un appareil USB envoie. Service arrêté tant que l'option est décochée ; l'unité Debian est
   déjà sans capacité et en lecture seule ; ajouter la coupure du réseau et n'ouvrir l'accès qu'à un seul compte.

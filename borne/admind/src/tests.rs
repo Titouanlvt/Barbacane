@@ -20,6 +20,7 @@ fn ctx(dir: &Path) -> Ctx {
         usbsas_config: dir.join("usbsas.toml"),
         sysfs_usb: dir.join("sysfs"),
         badge_socket: dir.join("badge.sock"),
+        badge_programme: dir.join("barbacane-badge"),
         dry_run: true,
         // Absente : borne hors ligne (profil v1), sauf dans les tests « serveur ».
         agent_config: dir.join("agent.toml"),
@@ -1073,6 +1074,27 @@ fn installation_des_paquets_sans_no_download() {
     assert!(argv.last().unwrap().starts_with('/'));
 }
 
+/// Liste fermée : barbacane-badge et ses dépendances, tous présents, rien d'autre.
+#[test]
+fn composants_du_badge() {
+    let chemins = |noms: &[&str]| -> Vec<PathBuf> {
+        noms.iter()
+            .map(|n| PathBuf::from(format!("/x/{n}_1-1_amd64.deb")))
+            .collect()
+    };
+    let mut noms = vec!["barbacane", "barbacane-agent", "openssh-server"];
+    noms.extend(["pcscd", "libccid", "libpcsclite1", "polkitd"]);
+    noms.extend(["libpolkit-agent-1-0", "libpolkit-gobject-1-0"]);
+    noms.extend(["libduktape207", "runit-helper", "sgml-base", "xml-core"]);
+    assert_eq!(crate::update::debs_badge(&chemins(&noms)), None);
+    noms.push("barbacane-badge");
+    let v = crate::update::debs_badge(&chemins(&noms)).unwrap();
+    assert_eq!(v.len(), 11);
+    for interdit in ["barbacane", "barbacane-agent", "openssh-server"] {
+        assert!(!v.contains(&chemins(&[interdit])[0]), "{interdit}");
+    }
+}
+
 // ───────────── Borne en ligne (agent) : inactif en profil hors ligne ─────────────
 
 /// Profil en ligne simulé : configuration d'agent, dossiers d'état et d'exécution.
@@ -2050,7 +2072,7 @@ fn utilisateurs_de_la_borne_autonome() {
     admin(json!({"op": "set_identification", "enabled": true})).unwrap();
     assert_eq!(
         c.status()["identification"],
-        json!({"exigee": true, "utilisateurs": 1, "badge": false}),
+        json!({"exigee": true, "utilisateurs": 1, "badge": false, "badge_installe": false}),
         "aucun nom sans connexion"
     );
     let texte = std::fs::read_to_string(c.path("utilisateurs.json")).unwrap();
@@ -2237,6 +2259,11 @@ fn badge_associe_et_lu() {
         req(&c, json!({"op": "badge_lu"})).unwrap()["lecteur"],
         false
     );
+    // Borne installée avant la 2.17.0 : refus clair, rien d'activé.
+    let e = admin(json!({"op": "set_badge", "enabled": true})).unwrap_err();
+    assert!(e.to_string().contains("composants du badge absents"), "{e}");
+    assert!(!c.path("badge").exists());
+    std::fs::write(&c.conf.badge_programme, "").unwrap();
     admin(json!({"op": "set_badge", "enabled": true})).unwrap();
     // Service arrêté : pas de lecteur, jamais une erreur (l'identifiant se tape).
     assert_eq!(

@@ -1264,7 +1264,11 @@ fn view_utilisateurs<'a>(
                 ),
                 reglage(
                     "Badge à la place de l'identifiant (PIN toujours demandé)",
-                    "Lecteurs ACR122U et ACR1252U. Non essayé sur un vrai lecteur.",
+                    if i["badge_installe"] == false {
+                        "Composants absents : préparez une mise à jour avec « Lecture des badges »."
+                    } else {
+                        "Lecteurs ACR122U et ACR1252U. Non essayé sur un vrai lecteur."
+                    },
                     "set_badge",
                     badge
                 ),

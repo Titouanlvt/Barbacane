@@ -54,7 +54,8 @@ la clé publique à la main sur chaque borne (mode maintenance).
 borne ne doit pas aller sur un poste connecté à Internet.
 
 1. Sur le poste, Debian 13 relié à Internet : menu de l'Atelier **Mettre à jour**, case « Mises à jour de Debian », ou
-   `systeme/barbacane executer maj-borne.preparer --debian`.
+   `systeme/barbacane executer maj-borne.preparer --debian`. Badge sur une borne d'avant la 2.17.0 :
+   [utilisateurs-borne-autonome.md](suite/utilisateurs-borne-autonome.md).
 2. Ou directement (`apt-get update` fait, outils : `minisign zstd clamav-freshclam git xorriso`) :
 
 ```shell

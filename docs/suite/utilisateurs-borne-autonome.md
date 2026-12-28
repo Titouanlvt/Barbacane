@@ -46,6 +46,10 @@ Limites :
 - **Sans lecteur**, lecteur débranché ou en panne : l'écran le dit, et l'identifiant se tape comme avant.
 - Le badge n'ouvre jamais l'administration.
 
+**Borne installée avant la 2.17.0** : ses composants manquent, l'écran le dit et le badge ne se coche pas ; tout le reste fonctionne. Une fois la borne en
+2.17.0, préparer une seconde mise à jour avec « Lecture des badges » (`maj-borne.preparer --version-barbacane --badge`). La borne n'ajoute jamais que
+`barbacane-badge` et les paquets de la liste fermée `systeme/badge/paquets.txt`, signés, et seulement s'ils sont tous là.
+
 Lecteurs, raisons et essai final : [lecteurs-badge.md](lecteurs-badge.md).
 
 ## 4. Comment le badge est lu
@@ -70,5 +74,5 @@ Si la liste d'autorisation USB d'usbsas (`usbcore.authorized_default=0`, non act
 
 ## 5. Essais
 
-`cargo test` (règles, blocages, profil, réponses anormales) et `tests/suite/badge.sh` (vrais `pcscd`, `polkitd` et unités systemd, lecteur simulé). Sur
+`cargo test` (règles, blocages, profil, réponses anormales) et `tests/suite/badge.sh` (vrais `pcscd`, `polkitd` et unités systemd, lecteur simulé), `tests/maj/depuis-2.16.sh`. Sur
 le PVE : [essais-2.17.0.md](essais-2.17.0.md).

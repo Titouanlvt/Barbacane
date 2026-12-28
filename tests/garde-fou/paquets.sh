@@ -10,7 +10,7 @@ D=${1:?dossier des .deb}
 trap 'rmdir /etc/pve 2>/dev/null || true' EXIT
 mkdir /etc/pve
 echecs=0
-for deb in "$D"/barbacane_*.deb "$D"/usbsas-server_*.deb "$D"/usbsas-hid_*.deb; do
+for deb in "$D"/barbacane_*.deb "$D"/barbacane-badge_*.deb "$D"/usbsas-server_*.deb "$D"/usbsas-hid_*.deb; do
     nom=$(dpkg-deb -f "$deb" Package)
     dpkg-deb -I "$deb" preinst >/dev/null 2>&1 || { echo "ÉCHEC $nom : pas de preinst"; echecs=$((echecs + 1)); continue; }
     rc=0; dpkg -i "$deb" > /tmp/garde-fou-dpkg.txt 2>&1 || rc=$?
