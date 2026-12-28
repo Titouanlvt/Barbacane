@@ -16,9 +16,13 @@ DEBS=$(realpath "$1"); BADGE=${2:+$(realpath "$2")}
 D216="7zip, bubblewrap, ca-certificates, cage, clamav-daemon, cryptsetup-bin, e2fsprogs, fonts-dejavu-core, libc6 (>= 2.39), libegl-mesa0, libgbm1, libgl1-mesa-dri, libpam-systemd, libwayland-egl1, nftables, usbsas-server"
 if [ -z "${IMAGE:-}" ]; then
     IMAGE=barbacane-borne-2.16
+    # Ce que l'ISO de la 2.16.0 installe, sans les micrologiciels (gros, sans effet sur les dépendances) ni ses propres paquets.
+    LISTE=$(git show v2.16.0:systeme/iso/paquets.txt) || { echo "étiquette v2.16.0 absente : git fetch origin tag v2.16.0" >&2; exit 1; }
+    LISTE=$(grep -vE '^\s*(#|$)|^(barbacane|usbsas-|firmware-)|-microcode$' <<< "$LISTE" | tr '\n' ' ')
     docker build -q -t "$IMAGE" - >/dev/null <<FIN2
 FROM debian:trixie
-RUN apt-get update -q && apt-get install -y -q --no-install-recommends $(sed 's/([^)]*)//g; s/usbsas-server//; s/,/ /g' <<< "$D216") libseccomp2 libudev1 libssl3t64 adduser
+RUN sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.list.d/debian.sources
+RUN apt-get update -q && apt-get install -y -q --no-install-recommends $LISTE $(sed 's/([^)]*)//g; s/usbsas-server//; s/,/ /g' <<< "$D216") libseccomp2 libudev1 libssl3t64 adduser
 FIN2
 fi
 docker run --rm -i --network none -v "$DEBS:/debs:ro" ${BADGE:+-v "$BADGE:/badge:ro"} -v "$PWD/systeme/badge:/liste:ro" -e "D216=$D216" "$IMAGE" bash -euo pipefail <<'FIN2'
